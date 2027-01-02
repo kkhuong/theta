@@ -979,7 +979,7 @@ at the node, before and after):
   have no counterpart. A `.theta` keeps every nodelock (and `held`).
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
-`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), WHY in `crates/theta-study/src/why/`, engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `open_decision.rs`):
+`crates/theta-study/src/spots/exploit.rs` (theta-api lists them) with their maths in `exploit/maths.rs`, WHY in `crates/theta-study/src/why/`, engine in `crates/theta-postflop/src/rnr.rs`, `rnr_walk.rs`, `open_decision.rs`):
 
     theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
     theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%
@@ -1837,7 +1837,7 @@ the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full
 Result (250 iterations, 255 decisions, 1 MB): EV BB 2.32, CO 2.94, BTN 3.75 bb (they add up to the 9bb pot), and each
 player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
 
-- **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
+- **Players** by seat in any order, else first to act after the flop first: `name`, `stack` (behind), `range` (any syntax of section 3,
   or 1326 weights), optional `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
 - **Bets:** exactly as for two players (section 9): the same text is the same game. `{"bet": "33,75,a", "raise": "60 | a"}` for every street, or per
   street (`flop`, `turn`, `river`), raises by level, `donk` bets (into whoever bet last on the street before, while that player still has to act), and one

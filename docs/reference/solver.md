@@ -1505,8 +1505,8 @@ out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of tw
 The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
 decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)
 there is nothing to solve a decision against: `"not_solved_yet"` in either engine. A spot dealt to and stopped counts by the same
-100,000 visits as any other. The numbers and the choice are in one place
-(`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
+100,000 visits as any other. The choice is in one place
+(`theta_study::rarespots::lines`: `RARE`, `LineReach::mark`; `SOLVED_VISITS` is `theta_preflop::mc::aimed`'s); a decision that is not rare has no mark, however few deals.
 
 **Why 100,000.** Against the exact engine, three players, chip EV and ICM, seeds 1 to 3: of the decisions with 10,000 to 30,000 visits 61 % and 39 % lose over
 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
@@ -1520,7 +1520,7 @@ decision that did not learn together with the others it says little: 3 chips whe
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
 taken at (`at`, a path) and how often the hands that got there took it. `mark_text` says what the mark means and `study.how` how to study the line (give that
 seat a player model that takes the action and solve again); the pages show both, so these words are written once. `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
-player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
+player-model flow takes. `crates/theta-study/src/rarespots/lines.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
 **Solving a rare spot** (`rare_spots`; which decisions: `crates/theta-study/src/rarespots.rs`, the deals: `crates/theta-preflop/src/mc/aimed.rs`). More deals of the whole hand hardly help: one in

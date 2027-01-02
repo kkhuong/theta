@@ -406,7 +406,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
             Leak::Passive => from.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max) - at(to),
         };
     }
-    // A hand that nothing in the other's range beats on the river leaks into no fold (`theta_postflop::unbeaten`).
+    // A hand that nothing in the other's range beats on the river leaks into no fold (`crate::unbeaten`).
     let mut kept = 0.0;
     if kinds[to] == ActionGroup::Fold {
         for (i, never) in super::lock::unbeaten_at(&mut spot, &path, player)?.into_iter().enumerate() {

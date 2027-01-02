@@ -79,7 +79,7 @@ pub const PHASES_DEFAULT: bool = true;
 static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
 /// Whether the CPU walks take streets in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
-/// Answer-neutral.
+/// Answer-neutral, but for the last digits with three players and wide ranges (`multiway::solver::Ctx::pairs`).
 #[inline]
 pub fn phases() -> bool {
     match PHASES.load(std::sync::atomic::Ordering::Relaxed) {

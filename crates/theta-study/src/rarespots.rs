@@ -4,10 +4,12 @@
 //! Below a rare decision every decision is rare: a *family*, from its top down. Its decisions learn together, the solved ones too. No common
 //! decision is among them, so the solve's own strategies stay as they are.
 
+pub mod lines;
+
+use lines::{line_reach, Mark, McLines};
 use std::collections::HashSet;
 use theta_preflop::mc::aimed::{Asked, Before, Spots};
 use theta_preflop::mc::McSolver;
-use theta_preflop::rare::{line_reach, Mark, McLines};
 use theta_runtime::error::Error;
 
 /// A decision the solution hardly ever gets to.

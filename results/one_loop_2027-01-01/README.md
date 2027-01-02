@@ -94,6 +94,30 @@ Solves against a trusted read (`rnr_walk.rs`) had DCFR's update, the lock's play
 
 **The same bits**: 120 solves against a read (five boards, suits reduced or not, a nodelock or none, either hero, trust 0, 0.35 and 1; the stored numbers and every number of the read-out; 1 and 4 threads), and `cpu_speed` for two and three players.
 
+# The slower spots, mended (2027-01-02)
+
+The numbers judge found two players with few hands 2 to 4 % slower than before the loop (b9a582ba4), and four players on a turn 9 to 14 % slower on 4 threads. The timings above had wide ranges and, for four players, one thread: neither shows there.
+
+**Four players, turn, several threads.** Landing 2 put every street in phases for them too; before, they went node by node. In phases a street's own decisions sit on one thread. Now a decision that is worth several threads (`PAR_WORK`) splits its
+actions again when there are several, and everything below it goes in phases as before.
+
+**Two players, few hands.** What a walk does once for each node shows when a node has 30 hands: noting an end was a call of its own; the walker's own reach was looked up where only the opponents' is asked; the hands a card takes were found by a
+division; a check asked the same reach twice behind every card and allocated a list for every street.
+
+Against b9a582ba4, release build (fat LTO), fastest of 5 to 11 in turn (the same program against itself: up to 3 %, on 4 threads up to 6 %); minus is quicker. Every answer is the same to the bit.
+
+| Spot | Round, landed | Round, now | Check, now |
+|---|---|---|---|
+| 4 players, turn, all-ins only, 4 threads: f32 / 16-bit | +16.9 / +14.5 % | -0.8 / -6.2 % | -3.3 / -9.3 % |
+| the same f32, 1 thread | | +0.9 % | -2.8 % |
+| 4 players, turn with bets, 4 threads, f32 | +2.9 % | -6.6 % | -5.3 % |
+| 3 players, turn, wide, 1 / 4 threads | | -6.0 / -3.2 % | / -10.1 % |
+| 2 players, few hands, 1 thread: river / turn / turn 16-bit | +4.1 / +2.8 / +1.7 % | +0.6 / +0.6 / -0.6 % | -1.3 / +0.9 / +0.9 % |
+| 2 players, few hands, flop, 1 / 4 threads | +3.5 % / | +4.3 (median +2.1) / -2.7 % | +1.1 / +1.7 % |
+| 2 players, wide, turn, 1 / 4 threads | | -0.3 / +0.8 % | +1.1 % / |
+
+Instructions, two players with few hands, one thread: a round +0.1 % (river, turn) and +1.1 % (flop), a check -1.1 % (turn) and +0.5 % (flop); landed: +2.4 and +2.8 % for a round of the river and turn, +3.4 % for a check of the turn.
+
 # What is still walked or updated apart
 
 | What | Goes or stays | Why, and the cost |

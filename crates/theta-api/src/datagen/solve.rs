@@ -3,7 +3,8 @@
 //! and four to `multiway::solve_full`; both give the same form, so the outputs of any number of players are the same lists.
 
 use super::arrays::{self, f32s_of};
-use super::form::{self, List, Spot, View};
+use crate::postflop::multiway::inputs;
+use super::form::{self, Spot, View};
 use serde::{Deserialize, Serialize};
 use theta_postflop::method::CfrVariant;
 use theta_postflop::multiway;
@@ -196,8 +197,9 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
     let down = s.inputs.checked_down()?;
     let unknown = || format!("{} with averages weighted by t^{}: not solved by this build", r.algorithm, r.averaging);
     let (target_pct, max_iterations, check_every, bunching) = (r.target.accuracy_pct, r.target.max_iterations, r.check_every, v.bunching.clone());
-    let f = match (&s.inputs, &down) {
-        (List::Two(i), List::Two(down)) => {
+    let (i, down) = (&*s.inputs.0, &*down.0);
+    let f = match i.players() {
+        2 => {
             let variant = match r.algorithm.as_str() {
                 "dcfr" => u8::try_from(r.averaging).ok().and_then(CfrVariant::of_averaging),
                 "dcfr+" if r.averaging == 4 => Some(CfrVariant::DcfrPlus),
@@ -218,7 +220,7 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 variant: variant.ok_or_else(unknown)?,
             })?
         }
-        (List::Many(i), List::Many(down)) => {
+        _ => {
             let algorithm = match (r.algorithm.as_str(), r.averaging) {
                 ("dcfr", 2) => CfrVariant::Dcfr,
                 ("dcfr", 3) => CfrVariant::DcfrG3,
@@ -226,11 +228,10 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 ("dcfr+", 4) => CfrVariant::DcfrPlus,
                 _ => return Err(unknown()),
             };
-            let List::Many(chips) = s.inputs.in_chips()? else { return Err("the list in chips has other players".into()) };
-            let game = |i: &crate::postflop::multiway::inputs::Inputs| Ok(i.game(algorithm, multiway::solver::default_memory_limit(), Some(false))?);
-            multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), fingerprint: &|g| i.fingerprint(g), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
+            let chips = s.inputs.in_chips()?.0;
+            let game = |list: &inputs::Inputs| Ok(inputs::game(list, algorithm, multiway::solver::default_memory_limit(), Some(false))?);
+            multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), fingerprint: &|g| inputs::fingerprint(i, g), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
         }
-        _ => return Err("the list checked down has other players".into()),
     };
     let device = match f.device {
         FlopDevice::Gpu => "gpu",

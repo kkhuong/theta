@@ -65,7 +65,7 @@ export const POTS = {
   blindsOf: (a) => (a.big_blind == null && !a.cash ? 'nobody' : ''),
 };
 /** Nobody posted a small blind. The last to act after the flop sits right before the big blind only then. @param {Request} a */
-const deadSmall = (a) => { const n = a.table_stacks?.length; return !!a.seats?.dead_sb || (n > 2 && a.players.at(-1).seat === n - 2); };
+const deadSmall = (a) => { const n = a.table_stacks?.length; return a.seats?.dead_sb ?? (n > 2 && a.players.some((/** @type {{ seat?: number, name?: string }} */ p) => p.seat === n - 2 && /^(btn|bu)$/i.test(p.name ?? ''))); };
 /** The positions a request says its players had: their seats', else the ones it names, in the order they act. @param {Request} a */
 function saidPositions(a) {
   const n = a.table_stacks?.length;

@@ -2,7 +2,7 @@
 //! Counted here from the actions alone, apart from the engine's rules.
 
 use serde_json::{json, Value};
-use theta_api::postflop::multiway::inputs::Inputs as Many;
+use theta_api::postflop::multiway::inputs as multiway_inputs;
 use theta_postflop::method::CfrVariant;
 use theta_postflop::multiway::tree as many;
 use theta_postflop::tree::{Action, Node};
@@ -117,7 +117,8 @@ fn tree(args: &Value, stacks: &[f64], big: f64) -> (Seen, String) {
         (0..3).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability_fast()))
     } else {
-        let mut g = Many::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}")).game(CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap();
+        let list = multiway_inputs::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}"));
+        let mut g = multiway_inputs::game(&list, CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap();
         seen.many(&g.root, &start, "", big, g.ctx.cfg.chip as f64);
         (0..2).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability()))
@@ -237,7 +238,7 @@ fn three(more: Value) -> Value {
 /// The smallest bet that ends up in the list of a call, two players and three.
 fn used(more: Value) -> [Value; 2] {
     let list = |v: Value| v["tree"]["caps"]["min_bet"].clone();
-    [list(json!(Inputs::of_call(&two(more.clone())).unwrap())), list(json!(Many::of_call(&three(more)).unwrap()))]
+    [list(json!(Inputs::of_call(&two(more.clone())).unwrap())), list(json!(multiway_inputs::of_call(&three(more)).unwrap()))]
 }
 
 #[test]
@@ -258,7 +259,7 @@ fn who_has_which_smallest_bet() {
     ] {
         assert_eq!(used(more.clone()), [smallest.clone(), smallest], "{more}");
     }
-    let said = [Inputs::of_call(&two(json!({"big_blind": 1, "caps": {"min_bet": 0.5}}))).unwrap_err(), Many::of_call(&three(json!({"big_blind": 1, "caps": {"min_bet": 0.5}}))).err().unwrap()];
+    let said = [Inputs::of_call(&two(json!({"big_blind": 1, "caps": {"min_bet": 0.5}}))).unwrap_err(), multiway_inputs::of_call(&three(json!({"big_blind": 1, "caps": {"min_bet": 0.5}}))).err().unwrap()];
     assert!(said.iter().all(|e| e.contains("less than the big blind, 1")), "{said:?}");
     // Pio's algorithms: Pio's tree, whatever the blinds are.
     for more in [json!({"big_blind": 1}), json!({"big_blind": 1, "caps": {"min_bet": 0.5}})] {

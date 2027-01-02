@@ -76,7 +76,7 @@ Words and cards.
 | B30 | SHA-256 as hex, base64 | was written in preflop/abstraction/sha256.rs, both saves of theta-postflop, api/cache/sums.rs, datagen/mixes.rs and hub.rs, play/preflop.rs. Left: api/cache.rs:174 and :848; source_id.rs:164 stays (build.rs compiles it alone); update/code.rs writes keys as hex, no sums | theta-runtime `sha256.rs: Sha256, hex, hex_of_file`; base64 in arrays.rs | 40 | done but cache.rs: hrc, limits, fixes-below |
 | B31 | FNV-1a | postflop/tree.rs:145, preflop/native/mapped.rs:149, preflop/realize.rs:1530, runtime/tuning.rs:626, study/spots/cfr_tree.rs:14 | theta-runtime; the values are in cache names and files | 20 | many |
 | B32 | `median` | postflop/convergence.rs:153, study/models/vault.rs:328, api/tune.rs:368; quantiles in datagen/pilot.rs:26, play/lib.rs:382 | theta-runtime | 20 | size |
-| B33 | Work spread over the cores, answers in order | preflop/fgs.rs:1809, preflop/nash/folded.rs:54, api/nash/montecarlo.rs:1045, fgs/review.rs:1018 | theta-runtime `resources.rs` | 70 | hrc, answer, exact, rare |
+| B33 | Work spread over the cores, answers in order | preflop/fgs.rs:1809, preflop/nash/folded.rs:54, api/nash/montecarlo.rs:1045, study/review/quick.rs `review_all` | theta-runtime `resources.rs` | 70 | hrc, answer, exact, rare |
 
 The app's parts, and programs.
 

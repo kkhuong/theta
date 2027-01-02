@@ -535,7 +535,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         let k = action_index(&actions, &fl.action)?;
         let fold = fold_of(&actions);
         let hands = hands_to_set(spot, path, player, labels, &actions)?;
-        // Hands that never fold (`theta_postflop::unbeaten`): out of the count, with what the target leaves them. A fold 0 %; where
+        // Hands that never fold (`crate::unbeaten`): out of the count, with what the target leaves them. A fold 0 %; where
         // the action is the only other one, always.
         let mut never = vec![false; NUM_COMBOS];
         hands.iter().for_each(|hand| never[hand.at] = hand.never_folds);
@@ -646,7 +646,7 @@ pub(super) fn fold_of(actions: &[Action]) -> Option<usize> {
 }
 
 /// The hands (1326) of who acts at `path` that never fold there: on the river, those nothing in the other's range beats
-/// (`theta_postflop::unbeaten`, the one rule of every tool that moves hands to a number).
+/// (`crate::unbeaten`, the one rule of every tool that moves hands to a number).
 pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<Vec<bool>, String> {
     let NodeKind::Decision { board, .. } = spot.node(path)? else {
         return Err(format!("{path} is not a decision"));
@@ -657,7 +657,7 @@ pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<
     }
     let cards: Vec<(u8, u8)> = spot.hands.iter().map(|h| theta_postflop::cards::parse_board(h).map(|c| (c[0], c[1]))).collect::<Result<_, _>>()?;
     let theirs = row(&spot.range(1 - player, path), 0).unwrap_or_default();
-    Ok(theta_postflop::unbeaten::unbeaten(&board, &cards, cards.iter().copied().zip(theirs)))
+    Ok(crate::unbeaten::unbeaten(&board, &cards, cards.iter().copied().zip(theirs)))
 }
 
 /// Takes the fold of the hands that never fold away and gives it to their other actions, as they share them (a hand that hardly took any:

@@ -510,6 +510,7 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
 /// The range export of a decision of `source`; see [`export_mc`].
 pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
     use theta_library::export::ComboRange;
+    use theta_preflop::abstraction::OpenedWhenAsked;
     let decisions = source.decisions.iter().map(|&(index, path)| ((index, path), path));
     let (index, path) = crate::nash::decision_of(&Selector::typed(&a.node), source.setup, decisions).map_err(|e| format!("export.node: {e}"))?;
     let path = format_path(path);
@@ -527,7 +528,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     let boards = match &a.board {
         _ if d.street == 0 => Vec::new(),
         Some(text) => {
-            let board = Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("export.board: three to five cards, like As9c7h")?.streets;
+            let board = Board::given(text).map_err(|rule| format!("export.board: {rule}"))?.streets;
             if own.as_ref().is_some_and(|own| own.len() > board.len() || own.iter().zip(&board).any(|(a, b)| a != b)) {
                 return Err("export.board: it must start with the board of the calculation".into());
             }
@@ -538,18 +539,8 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     if d.street > 0 && boards.len() <= d.street {
         return Err(format!("export.board: the decision is on street {}, give a board of {} cards", d.street, d.street + 2));
     }
-    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
-    let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
-        if source.is_none() {
-            source = Some(crate::nash::bucket_source(settings)?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(theta_preflop::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => set
-                .combo_buckets(street, &boards[..=street], player)?
-                .ok_or_else(|| format!("the abstraction has no buckets on street {street}")),
-        }
-    };
+    let mut groups = OpenedWhenAsked::new(|| crate::nash::bucket_source(settings));
+    let mut buckets = |street: usize, player: usize| groups.buckets_on(&boards, street, player);
     let mut combos_of = |action: usize| ComboRange::of_mc(solver, index, action, &boards, &mut buckets);
     let content = match a.format.as_str() {
         "html" => {

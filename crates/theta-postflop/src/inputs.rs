@@ -1,4 +1,4 @@
-//! What a postflop spot is built from, as far as this crate goes: the tree, the hands and the rake, everything said and nothing filled in. The one place that
+//! What a postflop spot is built from, for any number of players, as far as this crate goes: the tree, the hands and the rake, everything said and nothing filled in. The one place that
 //! makes a [`Game`] for a solve that is not a user's typed Pio session: [`Spot::game`]. What a file holds of it is [`Tree`], [`Hands`] and [`Rake`]
 //! (`theta_study::spots::resolved` has the whole list, with the table of a tournament and who folded); a program that solves thousands of spots of its own
 //! gives the engine's own values and goes through no text.
@@ -9,6 +9,7 @@ use theta_runtime::err;
 use crate::cards::{card_str, combo_str, parse_card, Card};
 use crate::range::Range;
 use crate::solver::{BuildOptions, Game};
+use crate::multiway::tree as many;
 use crate::tree::{self as pt, TreeConfig};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -35,23 +36,32 @@ pub struct Rake {
     pub on_folds: bool,
 }
 
-/// `crate::tree::TreeConfig`: chips, sizes in % of the pot.
+/// The settings of a tree for any number of players, by player in the order they act after the flop: chips, sizes in % of the pot. Two builders read it
+/// (`crate::tree` for two players, `crate::multiway::tree` for two to four): [`Tree::for_two`], [`Tree::for_many`]. Each refuses what it can't play.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Tree {
     pub board: String,
     pub pot: f64,
-    /// What each player can still put in (OOP, IP). Between two it is the smaller stack for both.
+    /// What each player can still put in. Between two it is the smaller stack for both.
     pub stacks: Vec<f64>,
-    /// Per player (OOP, IP) and street (flop, turn, river).
-    pub bets: [[Menu; 3]; 2],
+    /// By player, then flop, turn, river.
+    pub bets: Vec<[Menu; 3]>,
     pub bets_and_raises_per_street: u32,
     pub allin_threshold: f64,
     pub allin_commit: [f64; 3],
     pub chip_unit: f64,
     pub caps: Caps,
     pub runout_rules: Vec<RunoutRule>,
+    /// By player: can only fold at the first decision.
+    pub sits_out: Vec<bool>,
+    /// Parts of a chip that are counted: 100, 10,000 or 1,000,000; with three or more under chip EV also a multiple of them (300 where bets go in steps
+    /// of 1/3). Two players: always [`PARTS_FOR_TWO`].
+    pub parts_of_a_chip: i64,
 }
+
+/// What the tree of two players counts a chip in.
+pub const PARTS_FOR_TWO: i64 = 1_000_000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -94,23 +104,8 @@ pub struct RunoutRule {
     /// Stack to pot when the street begins, from and below (null: without end).
     #[serde(deserialize_with = "named")]
     pub spr: Option<(f64, Option<f64>)>,
-    pub bets: [Option<Menu>; 2],
-}
-
-/// Whether a list is of 3 and more players from before 2027-01-01, when they had a menu of their own. (One of the two words missing is a damaged file, and
-/// named as that.)
-fn of_the_old_menus(v: &Value) -> bool {
-    #[derive(Deserialize, Default)]
-    #[serde(default)]
-    struct Old {
-        allin_commit: Option<Value>,
-        bets: Vec<Vec<serde_json::Map<String, Value>>>,
-    }
-    #[derive(Deserialize)]
-    struct List {
-        tree: Old,
-    }
-    List::deserialize(v).is_ok_and(|l| l.tree.allin_commit.is_none() && l.tree.bets.iter().flatten().next().is_some_and(|menu| !menu.contains_key("reraise")))
+    /// By player; null: as the tree's.
+    pub bets: Vec<Option<Menu>>,
 }
 
 /// A list of inputs read from a file: its version first, as a newer list may hold fields this one has no name for.
@@ -120,8 +115,9 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
         return Err(theta_runtime::fault::said::file_version(Some(newer)).error(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
     theta_runtime::poker::solved(v)?;
-    if of_the_old_menus(v) {
-        return Err(theta_runtime::fault::said::earlier_theta("the bet sizes of 3 and more players in the form of two", "solve the spot again"));
+    // (One of the two words missing: a damaged file, named as that.)
+    if v.as_object().is_some_and(|list| list.contains_key("tree") && !["dealt_in", "seats"].iter().any(|word| list.contains_key(*word))) {
+        return Err(theta_runtime::fault::said::earlier_theta("one list of inputs for two players and more", "solve the spot again"));
     }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(format!("what the spot is built from: {e}")).caused_by(e))
 }
@@ -177,8 +173,8 @@ pub(crate) fn sizes(m: &Menu) -> pt::StreetSizes {
 pub(crate) const STREETS: [&str; 3] = ["flop", "turn", "river"];
 
 impl Tree {
-    /// The tree's settings in words.
-    pub fn of(c: &TreeConfig) -> Result<Tree, Error> {
+    /// The settings of two players' tree.
+    pub fn of_two(c: &TreeConfig) -> Result<Tree, Error> {
         // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
         let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _ } = c; // (the algorithm says it: `setup::set_up_tree`)
         let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
@@ -189,21 +185,45 @@ impl Tree {
                 cards: cards.iter().map(|c| c.map(card_str)).collect(),
                 line: line.as_ref().map(|l| crate::line::to_file(&l.join(":"))).transpose()?,
                 spr: spr.map(|(lo, hi)| (lo, hi.is_finite().then_some(hi))),
-                bets: [sizes[0].as_ref().map(menu), sizes[1].as_ref().map(menu)],
+                bets: sizes.iter().map(|s| s.as_ref().map(menu)).collect(),
             })
         };
         Ok(Tree {
             board: board.iter().map(|&c| card_str(c)).collect(),
             pot: *pot,
             stacks: vec![*eff_stack; 2],
-            bets: [0, 1].map(|p| [0, 1, 2].map(|s| menu(&sizes[p][s]))),
+            bets: sizes.iter().map(|player| player.each_ref().map(menu)).collect(),
             bets_and_raises_per_street: *cap,
             allin_threshold: *allin_threshold,
             allin_commit: *allin_commit,
             chip_unit: *chip_unit,
             caps: Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
             runout_rules: runout.rules.iter().map(rule).collect::<Result<_, _>>()?,
+            sits_out: vec![false; 2],
+            parts_of_a_chip: PARTS_FOR_TWO,
         })
+    }
+
+    /// The settings of a tree of the builder for two to four players.
+    pub fn of_many(c: &many::TreeConfig) -> Tree {
+        // (Taken apart by name, as in `of_two`.)
+        let many::TreeConfig { board, pot, stacks, menus, cap, allin_threshold, allin_commit, caps, round_to, sit_out, chip, iso_swaps: _ } = c;
+        let many::Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
+        let chips = |units: i64| units as f64 / *chip as f64;
+        Tree {
+            board: board.iter().map(|&c| card_str(c)).collect(),
+            pot: chips(*pot),
+            stacks: stacks.iter().map(|&s| chips(s)).collect(),
+            bets: menus.iter().map(|player| player.each_ref().map(menu)).collect(),
+            bets_and_raises_per_street: *cap,
+            allin_threshold: *allin_threshold,
+            allin_commit: *allin_commit,
+            chip_unit: chips(*round_to),
+            caps: Caps { max_bet: max_bet.map(chips), max_bet_total: max_bet_total.map(chips), max_raises, bet_increment: bet_increment.map(chips), min_bet: min_bet.map(chips) },
+            runout_rules: vec![],
+            sits_out: sit_out.clone(),
+            parts_of_a_chip: *chip,
+        }
     }
 }
 
@@ -212,20 +232,31 @@ pub fn too_fine(unit: f64) -> bool {
 }
 
 impl Tree {
-    /// The settings for the engine.
-    pub fn config(&self) -> Result<TreeConfig, Error> {
+    /// How many players; an error where a list is not of as many.
+    pub fn players(&self) -> Result<usize, TreeError> {
+        let n = self.stacks.len();
+        let (menus, sits_out) = (self.bets.len(), self.sits_out.len());
+        if [menus, sits_out] == [n; 2] && self.runout_rules.iter().all(|r| r.bets.len() == n) { Ok(n) } else { Err(TreeError::ByPlayer { stacks: n, menus, sits_out }) }
+    }
+
+    /// The settings for the builder of two players.
+    pub fn for_two(&self) -> Result<TreeConfig, Error> {
         let t = self;
         let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
+        let players = t.players()?;
+        let ([a, b], [oop, ip], [false, false], PARTS_FOR_TWO) = (&t.stacks[..], &t.bets[..], &t.sits_out[..], t.parts_of_a_chip) else {
+            return Err(if players == 2 { TreeError::NotForTwo.into() } else { TreeError::Stacks(players).into() });
+        };
+        let (a, b) = (*a, *b);
         let rule = |r: &RunoutRule| {
             Ok::<_, Error>(pt::RunoutRule {
                 street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| TreeError::RuleStreetName(r.street.clone()))?,
                 cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| TreeError::RuleCardName(c.into()))).transpose()).collect::<Result<_, _>>()?,
                 line: r.line.as_ref().map(|l| Ok::<_, Error>(crate::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
                 spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
-                sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
+                sizes: [0, 1].map(|p| r.bets[p].as_ref().map(sizes)),
             })
         };
-        let [a, b] = t.stacks[..] else { return Err(TreeError::Stacks(t.stacks.len()).into()) };
         if !(a.is_finite() && b.is_finite()) {
             return Err(TreeError::StackNoNumber(a, b).into());
         }
@@ -233,7 +264,7 @@ impl Tree {
             board: crate::cards::parse_board(&t.board)?,
             pot: t.pot,
             eff_stack: a.min(b),
-            sizes: [0, 1].map(|p| [0, 1, 2].map(|s| sizes(&t.bets[p][s]))),
+            sizes: [oop, ip].map(|player| player.each_ref().map(sizes)),
             cap: t.bets_and_raises_per_street,
             allin_threshold: t.allin_threshold,
             caps: pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
@@ -243,6 +274,33 @@ impl Tree {
             pio_rounding: false,
         };
         check(&config)?;
+        Ok(config)
+    }
+
+    /// The settings for the builder of two to four players. `amount`: chips in the parts that are counted (refused where they are no amount).
+    pub fn for_many(&self, amount: &dyn Fn(f64) -> Result<i64, Error>, isomorphism: bool) -> Result<many::TreeConfig, Error> {
+        let t = self;
+        let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
+        t.players()?;
+        if !t.runout_rules.is_empty() {
+            return Err(TreeError::RulesForMany.into());
+        }
+        let some = |x: Option<f64>| x.map(amount).transpose();
+        let config = many::TreeConfig {
+            board: crate::cards::parse_board(&t.board)?,
+            pot: amount(t.pot)?,
+            stacks: t.stacks.iter().map(|&s| amount(s)).collect::<Result<_, _>>()?,
+            menus: t.bets.iter().map(|player| player.each_ref().map(sizes)).collect(),
+            cap: t.bets_and_raises_per_street,
+            allin_threshold: t.allin_threshold,
+            allin_commit: t.allin_commit,
+            caps: many::Caps { max_bet: some(max_bet)?, max_bet_total: some(max_bet_total)?, max_raises, bet_increment: some(bet_increment)?, min_bet: some(min_bet)? },
+            round_to: amount(t.chip_unit)?.max(1),
+            chip: t.parts_of_a_chip,
+            sit_out: t.sits_out.clone(),
+            iso_swaps: [isomorphism; 6],
+        };
+        crate::multiway::inputs::check(&config)?;
         Ok(config)
     }
 }
@@ -385,7 +443,7 @@ mod tests {
             chip_unit: 0.25, allin_commit: [0.5, 0.6, 0.7],
             runout: pt::RunoutSizes { rules: vec![rule(Some((0.5, 1.5)), None), rule(Some((1.5, f64::INFINITY)), None), rule(None, Some(&["c", "c"]))] }, pio_rounding: false,
         };
-        assert_eq!(Tree::of(&config).unwrap().config().unwrap(), config);
+        assert_eq!(Tree::of_two(&config).unwrap().for_two().unwrap(), config);
     }
 
     /// What no spot can have is refused: an amount, a weight.
@@ -406,10 +464,10 @@ mod tests {
     /// Between two the smaller stack counts, whoever has it.
     #[test]
     fn the_smaller_stack_is_the_effective_one() {
-        let mut tree = Tree::of(&TreeConfig { board: crate::cards::parse_board("Kh9h5d2d7c").unwrap(), pot: 10.0, eff_stack: 30.0, ..Default::default() }).unwrap();
+        let mut tree = Tree::of_two(&TreeConfig { board: crate::cards::parse_board("Kh9h5d2d7c").unwrap(), pot: 10.0, eff_stack: 30.0, ..Default::default() }).unwrap();
         for stacks in [[30.0, 20.0], [20.0, 30.0]] {
             tree.stacks = stacks.to_vec();
-            assert_eq!(tree.config().unwrap().eff_stack, 20.0, "{stacks:?}");
+            assert_eq!(tree.for_two().unwrap().eff_stack, 20.0, "{stacks:?}");
         }
     }
 }
