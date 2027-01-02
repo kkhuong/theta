@@ -777,12 +777,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -798,8 +798,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -821,10 +821,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "export": {
           "format": "csv",
@@ -1339,12 +1339,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -1360,8 +1360,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -1383,10 +1383,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "quality": {
           "verdict": "not_converged",
@@ -1991,11 +1991,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 29128,
-            "size": "28.4 KB",
+            "bytes": 26584,
+            "size": "26.0 KB",
             "streets": {
               "preflop": {
-                "bytes": 24328,
+                "bytes": 24400,
                 "size": "23.8 KB"
               },
               "flop": {
@@ -2012,8 +2012,8 @@
               }
             },
             "ends": {
-              "bytes": 2064,
-              "size": "2.02 KB"
+              "bytes": 2184,
+              "size": "2.13 KB"
             },
             "path_bytes": 240,
             "measured": true
@@ -2035,10 +2035,10 @@
             ]
           },
           "total": {
-            "bytes": 575416,
-            "size": "562 KB"
+            "bytes": 572872,
+            "size": "559 KB"
           },
-          "allocated_bytes": 29128
+          "allocated_bytes": 26584
         },
         "stale": "reset without deals: the EVs are of the strategies before it; deal on",
         "quality": {
@@ -2464,12 +2464,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -2485,8 +2485,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -2508,10 +2508,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "quality": {
           "verdict": "not_converged",
@@ -3016,12 +3016,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -3037,8 +3037,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -3060,10 +3060,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "stale": "dealt below one decision only: the players' EVs are from before; deal over the whole tree",
         "quality": {

@@ -1982,11 +1982,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 297912,
-            "size": "291 KB",
+            "bytes": 299856,
+            "size": "293 KB",
             "streets": {
               "preflop": {
-                "bytes": 274000,
+                "bytes": 274768,
                 "size": "268 KB"
               },
               "flop": {
@@ -2003,8 +2003,8 @@
               }
             },
             "ends": {
-              "bytes": 23912,
-              "size": "23.4 KB"
+              "bytes": 25088,
+              "size": "24.5 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -2026,10 +2026,10 @@
             ]
           },
           "total": {
-            "bytes": 844200,
-            "size": "824 KB"
+            "bytes": 846144,
+            "size": "826 KB"
           },
-          "allocated_bytes": 297912
+          "allocated_bytes": 299856
         },
         "icm_units": {
           "chips_in_play": 60.0,
@@ -4333,11 +4333,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 297912,
-            "size": "291 KB",
+            "bytes": 299856,
+            "size": "293 KB",
             "streets": {
               "preflop": {
-                "bytes": 274000,
+                "bytes": 274768,
                 "size": "268 KB"
               },
               "flop": {
@@ -4354,8 +4354,8 @@
               }
             },
             "ends": {
-              "bytes": 23912,
-              "size": "23.4 KB"
+              "bytes": 25088,
+              "size": "24.5 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -4392,10 +4392,10 @@
             ]
           },
           "total": {
-            "bytes": 178629259,
+            "bytes": 178631203,
             "size": "170 MB"
           },
-          "allocated_bytes": 297912
+          "allocated_bytes": 299856
         },
         "icm_units": {
           "chips_in_play": 60.0,

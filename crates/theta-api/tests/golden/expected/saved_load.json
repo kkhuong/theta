@@ -415,12 +415,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -436,8 +436,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -459,10 +459,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "quality": {
           "verdict": "not_converged",
@@ -1553,12 +1553,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 58592,
-            "size": "57.2 KB",
+            "bytes": 59000,
+            "size": "57.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 53984,
-                "size": "52.7 KB"
+                "bytes": 54128,
+                "size": "52.9 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -1574,8 +1574,8 @@
               }
             },
             "ends": {
-              "bytes": 4608,
-              "size": "4.50 KB"
+              "bytes": 4872,
+              "size": "4.76 KB"
             },
             "path_bytes": 624,
             "measured": true
@@ -1597,10 +1597,10 @@
             ]
           },
           "total": {
-            "bytes": 604880,
+            "bytes": 605288,
             "size": "591 KB"
           },
-          "allocated_bytes": 58592
+          "allocated_bytes": 59000
         },
         "quality": {
           "verdict": "not_converged",

@@ -1,6 +1,6 @@
 # One tree for the two preflop solvers
 
-Design for F5 of the foundation plan, 2 January 2027; no code yet. Read at main 4f23995fb.
+Design for F5 of the foundation plan, 2 January 2027; steps 1 to 3 are built. Read at main 4f23995fb.
 
 **In short.** The exact solver (`nash.rs`) and Monte Carlo (`mc.rs`) already grow the same tree from the same rules. Each has its own type for it, its own builder, and everybody who reads a
 tree is written for both. It becomes one generic type with one walk; what a solver learns at a decision stays its own. No answer moves, and dealing should be as fast (section 3 says what is to be measured). One
@@ -35,10 +35,12 @@ two more: `Source::Given` and `build_given`. The checks of stacks and blinds sta
 A new file, `tree/hand.rs`:
 
     pub struct HandTree<D, E> { nodes: Vec<Node<D, E>> }          // pre-order, 0 is the root
-    pub struct Node<D, E> { above: Option<Above>, edge: Vec<Action>, path: Vec<Action>, kind: NodeKind<D, E> }
-    pub enum NodeKind<D, E> { Decision(Turn<D>), End(HandEnd<E>) }
+    pub struct Node<D, E> { parent: Option<(usize, usize)>, edge: Vec<Action>, path: Vec<Action>, kind: NodeKind<D, E> }
+    pub enum NodeKind<D, E> { Decision(Turn<D>), End(Finish<E>) }
     pub struct Turn<D> { actor: usize, street: usize, children: Vec<usize>, own: D }
-    pub struct HandEnd<E> { street: Option<u8>, own: E }
+    pub struct Finish<E> { players: Vec<usize>, street: Option<u8>, own: E }
+
+Each solver names its own by aliases (`mc::{Tree, Node, Decision, End}`, `nash::{...}`), and what it keeps there is `own` (`Learning` and `Results`, `Play` and `Showdown`).
 
 - `D` and `E` are the solver's: today's `Decision` and `End` without the fields above. Nothing inside them changes, so the nodelock (F1) and this do not meet.
 - **One walk**, `grow(from, &Growth, &mut impl Grower)`: `Growth` has the rules, the most players in a pot, the most nodes and `Forced::{OwnNode, JoinsTheEdge}`. A `Grower` is told of each decision and
@@ -57,13 +59,14 @@ Why not one trait over two types: that is what there is now, four times. Why not
   to save them (the owner, 2 January: plain code first). The answer's memory figures count them, so those move.
 - Later, not here: the paths are 4.7 of those 45 MB and could be worked out from the node above. They are read as slices in many places.
 - Checked by: deals a second over the whole tree for two players and for 8 with play after the flop, deals a second to one branch, seconds of an exact solve, release build, before and after, several runs each. Up to 5 % slower in all, against main 7aa2eca5d, is accepted for plainer code (the owner, 2 January). Before, one thread, deals a second: 2 players 3.01
-  million over the whole tree and 2.95 million to one decision, 6 players 0.42 and 1.85 million, 8 players played on 0.195 and 0.42 million.
+  million over the whole tree and 2.95 million to one decision, 6 players 0.42 and 1.85 million, 8 players played on 0.195 and 0.42 million. After steps 1 to 3 (and the stop rule), the fastest of twelve runs each: 1.5 % slower in all, from 1.0 % faster to 4.1 % slower in the
+  eight cases, and the same answers; the stop rule alone is 1.2 % of it.
 
 ## 4. Commits, each with the same answers to the bit
 
 1. Tests first: the counted bytes are the built ones; the two trees of the same hand are the same but for forced actions; it fails if one builder changes alone.
 2. `HandTree` and its questions; Monte Carlo on it.
-3. The exact solver on it. Its `players` at a node goes into `D` and `E`.
+3. The exact solver on it. Its `players` at a decision goes into `D`; those of an end are in `Finish`, for both.
 4. The one walk; the four builders go, then the two readers of a given tree. One check of stacks and blinds.
 5. The readers: `Shape` goes, `SpotTree` and `ExportTree` shrink.
 6. The edits.
