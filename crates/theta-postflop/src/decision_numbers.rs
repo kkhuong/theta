@@ -115,9 +115,27 @@ fn floored(regrets: &[f32]) -> Vec<f32> {
     regrets.iter().map(|x| x.max(0.0)).collect()
 }
 
+/// `sums`; of a last iterate, which has none, its regrets floored at 0, whose average strategy is its answer.
+fn sums_or_answer<'a>(regrets: &[f32], sums: &'a [f32]) -> Cow<'a, [f32]> {
+    if sums.is_empty() && !regrets.is_empty() {
+        floored(regrets).into()
+    } else {
+        sums.into()
+    }
+}
+
 fn decoded<T: Copy + Into<f32>>(codes: &[T], scale: f32, largest: f32) -> Vec<f32> {
     let step = scale / largest;
     codes.iter().map(|&x| x.into() * step).collect()
+}
+
+impl<'a> Numbers<'a> {
+    fn of_rows(regrets: &'a [f32], sums: &'a [f32]) -> Numbers<'a> {
+        Numbers::F32 {
+            regrets: regrets.into(),
+            sums: sums_or_answer(regrets, sums),
+        }
+    }
 }
 
 impl Numbers<'_> {
@@ -412,15 +430,7 @@ impl<'a> Decision<'a> {
                 } else {
                     &a.regrets
                 };
-                let sums = if a.strat_sum.is_empty() {
-                    floored(&a.regrets).into()
-                } else {
-                    a.strat_sum[..].into()
-                };
-                Numbers::F32 {
-                    regrets: regrets[..].into(),
-                    sums,
-                }
+                Numbers::of_rows(regrets, &a.strat_sum)
             }
         };
         let aux = aux.filter(|_| !small);
@@ -539,16 +549,12 @@ impl<'a> Decision<'a> {
     pub(crate) fn of_many(a: &'a many::ActionNode, precision: Precision) -> Decision<'a> {
         let (actions, hands) = (a.actions.len(), hands_of_many(a));
         let small = precision == Precision::Strategy16;
-        // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: its answer, the regret match, stands in for them.
-        let no_sums = |regrets: &[f32], sums: usize| sums == 0 && !regrets.is_empty();
+        // (Low-memory mode, `Game::set_last_iterate`, keeps no strategy sums.)
         let numbers = if small {
             let (regrets, sums) = a.state();
-            let sums = if no_sums(&regrets, sums.len()) {
-                floored(&regrets).into()
-            } else {
-                sums
-            };
-            Numbers::Strategy(positive_shares(&sums, actions, hands).into())
+            Numbers::Strategy(
+                positive_shares(&sums_or_answer(&regrets, &sums), actions, hands).into(),
+            )
         } else if let Some(p) = &a.packed {
             let (sum_scale, sums) = if p.strat.is_empty() && !p.regrets.is_empty() {
                 let answer = positive_shares(&floored(&p.regrets()), actions, hands);
@@ -567,15 +573,7 @@ impl<'a> Decision<'a> {
                 sums,
             }
         } else {
-            let sums = if no_sums(&a.regrets, a.strat_sum.len()) {
-                floored(&a.regrets).into()
-            } else {
-                a.strat_sum[..].into()
-            };
-            Numbers::F32 {
-                regrets: a.regrets[..].into(),
-                sums,
-            }
+            Numbers::of_rows(&a.regrets, &a.strat_sum)
         };
         let kept = |row: &'a [f32]| if small { Cow::default() } else { row.into() };
         let lock = a.lock.as_ref().map(|l| (&l.strategy[..], &l.mask[..]));
