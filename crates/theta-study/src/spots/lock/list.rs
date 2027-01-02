@@ -37,8 +37,8 @@ pub fn locks(args: &Value) -> Result<Output, String> {
         }
         None => None,
     };
-    let list = spot.kept.locked.clone();
-    let held = spot.kept.held.clone();
+    let list = spot.kept.nodelocks.locked();
+    let held = spot.kept.nodelocks.held();
     // What each nodelock set on purpose is: who, where (the line in words) and the nodelocked mix of the range. The
     // decisions only kept as solved by `earlier` (`held`) are listed apart, without details (there can be hundreds).
     let mut details = Vec::new();

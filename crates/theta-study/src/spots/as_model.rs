@@ -169,7 +169,7 @@ fn take_off(a: Args) -> Result<Output, String> {
         Some(s) => player_index(s)?,
         None => player(handle).ok_or("no model is on this spot")?,
     };
-    let user_locks = spot.kept.locked.clone();
+    let user_locks = spot.kept.nodelocks.locked();
     let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
     forget(handle);
     (spot.kept.model, spot.nodelocks.put) = (None, None);
@@ -184,7 +184,7 @@ fn put_on(a: Args) -> Result<Done, String> {
     let spot = get(&handle)?;
     let mut spot = spot.lock().unwrap();
     let Ready { accuracy, max_iterations, again } = ready(&spot, &a)?;
-    let (check_every, user_locks) = (a.check_every, spot.kept.locked.clone());
+    let (check_every, user_locks) = (a.check_every, spot.kept.nodelocks.locked());
     let profile = resolve(a.model.as_ref().ok_or("model: a name or a profile")?, a.dir.as_deref())?;
     crate::models::must_play(&profile, crate::models::Part::Postflop)?;
     let p = player_index(a.player.as_deref().ok_or("player: oop or ip")?)?;

@@ -199,8 +199,8 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
                     save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
                     let mut open = load_spot(&file, false, false, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}: {w}")));
-                    if open.kept.locked != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
-                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.kept.locked, open.engine.locked_paths().unwrap()));
+                    if open.kept.nodelocks.locked() != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
+                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.kept.nodelocks.locked(), open.engine.locked_paths().unwrap()));
                     }
                     run_solver(&mut open, 0.0, 60, None, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}, solved on: {w}")));
@@ -585,7 +585,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
                     let spot = get(&again).unwrap();
                     let spot = spot.lock().unwrap();
                     let want: &[&str] = if both { &["r:0", "r:0:c"] } else { &["r:0"] };
-                    let mut listed = spot.kept.locked.clone();
+                    let mut listed = spot.kept.nodelocks.locked();
                     listed.sort();
                     assert_eq!((spot.engine.locked_paths().unwrap(), listed), (want.iter().map(|p| p.to_string()).collect(), want.iter().map(|p| p.to_string()).collect::<Vec<_>>()), "{what}, .{ending}");
                     assert!(want.iter().all(|p| spot.engine.lock_at(p).unwrap().is_some() && !spot.engine.has_pios_lock(p).unwrap()), "{what}, .{ending}");
@@ -771,7 +771,7 @@ fn a_refused_lock_leaves_the_spot_as_it_was() {
         let state = || {
             let spot = get("refused").unwrap();
             let spot = spot.lock().unwrap();
-            (spot.engine.iteration().unwrap(), spot.kept.iterations, spot.results.ev.map(f64::to_bits), spot.kept.locked.clone())
+            (spot.engine.iteration().unwrap(), spot.kept.iterations, spot.results.ev.map(f64::to_bits), spot.kept.nodelocks.locked())
         };
         let state = || (state(), super::lock::locks(&json!({"handle": "refused"})).unwrap().json);
         let before = state();

@@ -47,7 +47,7 @@ pub(crate) fn values_of_hand(handle: &str, path: &str, hand: &str, action_ev: &[
 /// The actions at the decision `path` and how often the solve itself takes each. Where it is nodelocked, or was since the last solve, from before
 /// that; None: it was nodelocked before this run of the program saw it (a file's), and nobody knows.
 pub(in crate::spots) fn played_by_the_solve(spot: &mut Spot, path: &str) -> Result<Option<Vec<Taken>>, Error> {
-    if spot.kept.stale.is_some() || spot.kept.locked.iter().any(|locked| locked == path) {
+    if spot.kept.stale.is_some() || spot.kept.nodelocks.has(path) {
         return Ok(spot.nodelocks.played.get(path).cloned());
     }
     let played = read_node(spot, path, vec![], false)?.actions;

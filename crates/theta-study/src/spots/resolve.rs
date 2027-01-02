@@ -96,12 +96,11 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
         }
     }
     // What sits on the tree. The rest is [`the_rest`]'s, once the spot is solved. (No `..`: a new field is decided on in both.)
-    let Kept { locked, held, model, typed: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
-    (spot.kept.locked, spot.kept.held, spot.kept.model) = (locked, held, model);
+    let Kept { nodelocks, model, typed: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
+    (spot.kept.nodelocks, spot.kept.model) = (nodelocks, model);
     if !now_thetas.is_empty() {
         spot.file_notes.push(format!("locked by a PioSolver command in the file, nodelocked by Theta now: {}", now_thetas.join(", ")));
-        let new: Vec<String> = now_thetas.into_iter().filter(|p| !spot.kept.locked.contains(p)).collect();
-        spot.kept.locked.extend(new);
+        now_thetas.iter().for_each(|path| spot.kept.nodelocks.put_unknown(path));
     }
     spot.nodelocks.guessed = from.nodelocks.guessed.take();
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
@@ -112,7 +111,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
 /// What a spot that was solved again has of its file's words beside what sits on the tree ([`put_back`]). `same_game`: with that; `storage`: the file's.
 pub(super) fn the_rest(spot: &mut Spot, file: Kept, same_game: bool, storage: KeptIn) -> Result<(), String> {
     // Its own by now: the inputs (the same ones), the iterations, where its solve went, and nothing is stale.
-    let Kept { typed, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, locked: _, held: _, model: _ } = file;
+    let Kept { typed, ladders, target: Target { pace, aim: _, rule: _ }, inputs: _, iterations: _, stale: _, nodelocks: _, model: _ } = file;
     // (What was typed stays what the spot says, as after a plain opening.)
     spot.kept.typed = typed;
     if same_game {
@@ -198,7 +197,7 @@ mod tests {
                 if name != "a trusted read" && far(&plain) < 1.0 {
                     wrong.push(format!("{name} {kind}: plain is {:?}, as {:?}", evs(&plain), evs(&was)));
                 }
-                let list = |v: &Value| get(v["handle"].as_str().unwrap()).unwrap().lock().unwrap().kept.locked.clone();
+                let list = |v: &Value| get(v["handle"].as_str().unwrap()).unwrap().lock().unwrap().kept.nodelocks.locked();
                 if list(&again) != list(&open) || !list(&plain).is_empty() {
                     wrong.push(format!("{name} {kind}: listed {:?}, {:?} solved again, {:?} plain", list(&open), list(&again), list(&plain)));
                 }

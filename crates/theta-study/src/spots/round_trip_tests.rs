@@ -214,7 +214,7 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
     assert!(e.contains("strategies only") && e.contains("from_start"), "{e}");
     let e = lock(&json!({"handle": "contents", "line": "r:0", "strategy": {"0": "QQ+"}, "partial": true})).unwrap_err();
     assert!(e.contains("strategies only"), "{e}");
-    assert!(get("contents").unwrap().lock().unwrap().kept.locked.is_empty(), "refused before anything changed");
+    assert!(get("contents").unwrap().lock().unwrap().kept.nodelocks.locked().is_empty(), "refused before anything changed");
     // Saved again in full numbers it is still the strategies.
     let again = d.join("again.theta").to_string_lossy().into_owned();
     save(&json!({"handle": "contents", "save": again})).unwrap();
@@ -548,7 +548,7 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
         ("not solved", whole, 0),
     ];
     let (mut cells, mut wrong) = (0, vec![]);
-    let rows = |s: &Spot| s.kept.locked.iter().map(|p| s.engine.lock_at(p).unwrap().map(|l| format!("{l:?}"))).collect::<Vec<_>>();
+    let rows = |s: &Spot| s.kept.nodelocks.locked().iter().map(|p| s.engine.lock_at(p).unwrap().map(|l| format!("{l:?}"))).collect::<Vec<_>>();
     // (16 bits take no new nodelock on any device; one in a file: `a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit`.)
     for storage in ["f32", "low_memory", "compact", "compact_avg"] {
         for tree in TREES {
@@ -580,7 +580,7 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
                                 continue;
                             }
                         };
-                        if (&open.kept.locked, rows(&open), &open.kept.stale) != (&spot.kept.locked, held.clone(), &unsolved) {
+                        if (&open.kept.nodelocks.locked(), rows(&open), &open.kept.stale) != (&spot.kept.nodelocks.locked(), held.clone(), &unsolved) {
                             wrong.push(format!("{what}: other nodelocks, or another word on whether they are solved: {:?}", open.kept.stale));
                         }
                         if read(&mut open) != want {
@@ -726,7 +726,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
         let change = theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap().meta["changes"][0].clone();
         assert_eq!((&change["what"], &change["from"], &change["to"], &change["at_iteration"]), (&json!("storage"), &json!("f32"), &json!("16bit"), &json!(open.kept.iterations)), "{change}");
         assert!(results_text(&open, "x").contains(note) && note.contains("solved in storage f32 and opened in 16bit") && note.contains("nodelocks hold"), "{device}: {note}");
-        let is_held = |s: &Spot| assert_eq!((&s.kept.locked, format!("{:?}", s.engine.lock_at("r:0").unwrap().unwrap())), (&spot.kept.locked, held.clone()), "{device}");
+        let is_held = |s: &Spot| assert_eq!((&s.kept.nodelocks.locked(), format!("{:?}", s.engine.lock_at("r:0").unwrap().unwrap())), (&spot.kept.nodelocks.locked(), held.clone()), "{device}");
         is_held(&open);
         let now = measured(&open);
         assert!((0..2).all(|p| (now.0[p] - then.0[p]).abs() < 0.01) && (now.1 - then.1).abs() < 0.01, "{device}: {now:?} for {then:?}");
@@ -959,7 +959,7 @@ fn a_line_names_the_same_decision_on_a_later_street() {
         let mut spot = spot.lock().unwrap();
         save_spot(&mut spot, &file, false).unwrap();
         let open = load_native(&file, None).unwrap();
-        assert_eq!((&open.nodelocks.incentives, &open.kept.locked), (&spot.nodelocks.incentives, &spot.kept.locked));
+        assert_eq!((&open.nodelocks.incentives, &open.kept.nodelocks.locked()), (&spot.nodelocks.incentives, &spot.kept.nodelocks.locked()));
         assert_eq!((open.nodelocks.incentives.as_slice(), open.engine.incentives_at(&line).unwrap()), (&[line][..], Some(vec![5.0, 0.0, 0.0])));
         assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap());
         let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
@@ -1136,9 +1136,9 @@ fn nodelocks_come_back_from_a_cfr() {
         save_spot(&mut spot, &file, false).unwrap();
         let mut open = load_spot(&file, false, false, None).unwrap();
         let near = |a: &Spot, b: &Spot, by: f64| (a.results.exploitability - b.results.exploitability).abs() < by;
-        let held = |s: &Spot| s.engine.lock_at(&spot.kept.locked[0]).unwrap().unwrap();
+        let held = |s: &Spot| s.engine.lock_at(&spot.kept.nodelocks.locked()[0]).unwrap().unwrap();
         let (was, is) = (held(&spot), held(&open));
-        assert_eq!((&was.1, &open.kept.locked, &open.nodelocks.guessed), (&is.1, &spot.kept.locked, &None), "{name}");
+        assert_eq!((&was.1, &open.kept.nodelocks.locked(), &open.nodelocks.guessed), (&is.1, &spot.kept.nodelocks.locked(), &None), "{name}");
         // (The rows of the hands left free say nothing.)
         assert!(was.0.iter().zip(&is.0).all(|(a, b)| (0..NUM_COMBOS).filter(|&i| was.1[i]).all(|i| (a[i] - b[i]).abs() < 1e-3)), "{name}");
         assert!(near(&open, &spot, 0.01), "{name}: {} for {}", open.results.exploitability, spot.results.exploitability);
@@ -1172,10 +1172,10 @@ fn nodelocks_come_back_from_a_cfr() {
         save_spot(&mut spot, &file, false).unwrap();
         let mut open = load_spot(&file, false, false, None).unwrap();
         let (was, now) = (spot.results.exploitability, open.results.exploitability);
-        assert!((was - now).abs() < 0.02 && open.nodelocks.guessed.is_none() && open.kept.locked == spot.kept.locked, "pio_cfr, {name}: {was} saved, {now} opened");
-        assert_eq!(open.engine.locked_paths().unwrap(), spot.kept.locked, "pio_cfr, {name}");
-        let hands: Vec<usize> = if name == "partial" { spot.engine.pio_lock_at(&spot.kept.locked[0]).unwrap().unwrap() } else { (0..NUM_COMBOS).collect() };
-        let (rows, path) = (open.strategy(&spot.kept.locked[0]).unwrap(), spot.kept.locked[0].clone());
+        assert!((was - now).abs() < 0.02 && open.nodelocks.guessed.is_none() && open.kept.nodelocks.locked() == spot.kept.nodelocks.locked(), "pio_cfr, {name}: {was} saved, {now} opened");
+        assert_eq!(open.engine.locked_paths().unwrap(), spot.kept.nodelocks.locked(), "pio_cfr, {name}");
+        let hands: Vec<usize> = if name == "partial" { spot.engine.pio_lock_at(&spot.kept.nodelocks.locked()[0]).unwrap().unwrap() } else { (0..NUM_COMBOS).collect() };
+        let (rows, path) = (open.strategy(&spot.kept.nodelocks.locked()[0]).unwrap(), spot.kept.nodelocks.locked()[0].clone());
         for s in [&mut *spot, &mut open] {
             run_solver(s, 0.0, 200, None, None).unwrap();
         }
@@ -1428,7 +1428,7 @@ fn a_spot_shows_the_game_that_is_there() {
     // Nodelocks go with the tree they were on.
     let h = made(false, 100.0);
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
-    let locked = |h: &str| get(h).unwrap().lock().unwrap().kept.locked.len();
+    let locked = |h: &str| get(h).unwrap().lock().unwrap().kept.nodelocks.locked().len();
     run(&h, "show_node r:0");
     assert_eq!(locked(&h), 1);
     run(&h, "build_tree\nlock_node r:0");
@@ -1449,7 +1449,7 @@ fn a_reading_command_keeps_a_nodelock_of_pios_algorithms() {
     let state = || {
         let spot = get(&h).unwrap();
         let spot = spot.lock().unwrap();
-        (spot.kept.locked.clone(), spot.kept.held.clone(), spot.kept.stale.clone())
+        (spot.kept.nodelocks.locked(), spot.kept.nodelocks.held(), spot.kept.stale.clone())
     };
     let before = state();
     assert_eq!(before.0.len(), 1);

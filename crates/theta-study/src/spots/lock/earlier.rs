@@ -72,7 +72,7 @@ pub(super) fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: 
     }
     let mut out = Vec::new();
     for p in todo {
-        if spot.kept.locked.contains(&p) {
+        if spot.kept.nodelocks.has(&p) {
             continue;
         }
         edit.remember(spot, &p)?;
@@ -84,8 +84,7 @@ pub(super) fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: 
             spot.engine.cmd(&format!("set_strategy {p} {}", numbers.join(" ")))?;
             spot.engine.cmd(&format!("lock_node {p}"))?;
         }
-        spot.kept.locked.push(p.clone());
-        spot.kept.held.push(p.clone());
+        spot.kept.nodelocks.put(&p, Asked::EarlierPlay);
         out.push(p);
     }
     Ok(out)

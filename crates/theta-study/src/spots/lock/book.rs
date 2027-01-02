@@ -5,8 +5,6 @@ use super::*;
 /// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
 pub(in crate::spots) struct Book {
-    /// What the nodelocks of each decision were set to on purpose; a decision only held as solved has none.
-    pub(in crate::spots) set: std::collections::HashMap<String, SetOnPurpose>,
     /// How the solve itself played the decisions nodelocked since, from before their first nodelock (`played_by_the_solve`).
     pub(super) played: std::collections::HashMap<String, Vec<action::Taken>>,
     /// Decisions given incentives by postflop_incentives.
@@ -18,27 +16,6 @@ pub(in crate::spots) struct Book {
     pub(in crate::spots) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     pub(super) dropped: usize,
-}
-
-/// What somebody set at a decision: all of it in one value, so that it goes with its nodelock and comes back with it, whatever is added here.
-#[derive(Clone, Debug, PartialEq)]
-pub(in crate::spots) struct SetOnPurpose {
-    /// The hands (1326) that the nodelocks named. The others of a whole decision are nodelocked as the solve had them.
-    pub(in crate::spots) named: Vec<bool>,
-    /// The shares of the range that the last one set (`set_shares`); empty: none.
-    pub(in crate::spots) shares: Vec<SetShare>,
-}
-
-/// The decision `path` is nodelocked no more: out of every list of the spot's.
-pub(super) fn forget(spot: &mut Spot, path: &str) {
-    keep_nodelocks(spot, |kept| kept != path);
-}
-
-/// Only the decisions that `stays` are still nodelocked: the others go out of every list of the spot's.
-pub(in crate::spots) fn keep_nodelocks(spot: &mut Spot, stays: impl Fn(&str) -> bool) {
-    spot.kept.locked.retain(|path| stays(path));
-    spot.kept.held.retain(|path| stays(path));
-    spot.nodelocks.set.retain(|path, _| stays(path));
 }
 
 /// At most this many edits are kept for undo (the oldest go first).
@@ -54,16 +31,13 @@ pub(super) struct Edit {
     pub(super) nodes: Vec<Prior>,
 }
 
-/// A decision before an edit: its lock (rows and hands, `Engine::lock_at`), incentives, and whether it was listed in
-/// `Spot::locked` and in `Book::held`.
+/// A decision before an edit: its lock in the tree (rows and hands, `Engine::lock_at`) and its incentives.
 pub(super) struct Prior {
     pub(super) path: String,
     pub(super) lock: Option<(Vec<Vec<f64>>, Vec<bool>)>,
     pub(super) incentives: Option<Vec<f32>>,
-    pub(super) listed: bool,
-    pub(super) held: bool,
-    /// `Book::set`.
-    pub(super) set: Option<SetOnPurpose>,
+    /// What was known of its nodelock; None: it had none.
+    pub(super) asked: Option<Asked>,
 }
 
 impl Edit {
@@ -80,9 +54,7 @@ impl Edit {
             path: path.to_string(),
             lock: spot.engine.lock_at(path)?,
             incentives: spot.engine.incentives_at(path)?,
-            listed: spot.kept.locked.iter().any(|l| l == path),
-            held: spot.kept.held.iter().any(|l| l == path),
-            set: spot.nodelocks.set.get(path).cloned(),
+            asked: spot.kept.nodelocks.at(path).map(|nodelock| nodelock.asked.clone()),
         });
         Ok(())
     }
@@ -127,10 +99,10 @@ pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     if spot.engine.incentives_at(path)? != prior.incentives {
         spot.engine.set_incentives(path, prior.incentives.clone())?;
     }
-    set_listed(&mut spot.kept.locked, path, prior.listed);
-    set_listed(&mut spot.kept.held, path, prior.held);
-    spot.nodelocks.set.remove(path);
-    spot.nodelocks.set.extend(prior.set.clone().map(|set| (path.clone(), set)));
+    match &prior.asked {
+        Some(asked) => spot.kept.nodelocks.put(path, asked.clone()),
+        None => spot.kept.nodelocks.take_off(path),
+    }
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
 }
@@ -155,10 +127,10 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
     let mut changed: Vec<String> = Vec::new();
     if a.unlock_all {
         let mut edit = Edit::new();
-        if !spot.fast && spot.kept.locked.iter().any(|p| p.split(':').any(is_card_name)) {
+        if !spot.fast && spot.kept.nodelocks.locked().iter().any(|p| p.split(':').any(is_card_name)) {
             spot.engine.tell_twin_cards_apart();
         }
-        for t in spot.kept.locked.clone() {
+        for t in spot.kept.nodelocks.locked() {
             edit.remember(spot, &t)?;
             if spot.fast {
                 spot.engine.fast_unlock(&t)?;
@@ -171,7 +143,7 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
             // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node).
             spot.engine.cmd("unlock_all")?;
         }
-        keep_nodelocks(spot, |_| false);
+        spot.kept.nodelocks.keep(|_| false);
         edit.commit(spot);
     } else {
         if !spot.fast {
@@ -216,9 +188,9 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
     }
     let after = results_json(spot);
     let what = if a.unlock_all { "unlocked all" } else if a.undo_all { "undid every nodelock edit" } else { "undid the nodelock edit" };
-    let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.kept.locked.len());
+    let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.kept.nodelocks.locked().len());
     run.iter().flat_map(crate::accuracy::went_to).for_each(|l| text.push_str(&format!("\n{l}")));
-    let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.locked, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
+    let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.nodelocks.locked(), "held": spot.kept.nodelocks.held(), "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
     if a.undo_all && spot.nodelocks.dropped > 0 {
         // The oldest edits were not kept (the caps): the nodelocks are as they were after them, not as solved.

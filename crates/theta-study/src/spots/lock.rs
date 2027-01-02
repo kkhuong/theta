@@ -9,7 +9,7 @@ use super::by_frequency::{fitted, folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::{Fit, Share};
 use super::painted_lock::{Canvas, Painted};
-use super::set_shares::{self, SetShare};
+use super::set_shares;
 use super::rarely_played::Doubts;
 use theta_runtime::error::Error;
 
@@ -17,6 +17,7 @@ mod bonus;
 mod book;
 mod earlier;
 mod list;
+mod nodelock;
 mod play;
 mod request;
 mod worth;
@@ -25,6 +26,7 @@ pub use bonus::*;
 pub(super) use book::*;
 use earlier::*;
 pub use list::*;
+pub(super) use nodelock::{Asked, Nodelocks};
 pub(crate) use play::*;
 pub use request::*;
 pub(crate) use worth::*;
@@ -150,7 +152,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             if raw {
                 // (No edit for undo: it knows Theta's nodelocks.)
                 spot.engine.unlock_raw(target)?;
-                forget(&mut spot, target);
+                spot.kept.nodelocks.take_off(target);
                 continue;
             }
             let actions = spot.actions(target)?;
@@ -165,7 +167,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 } else {
                     spot.engine.cmd(&format!("unlock_node {target}"))?;
                 }
-                forget(&mut spot, target);
+                spot.kept.nodelocks.take_off(target);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
@@ -206,13 +208,11 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 kind = "partial";
             }
             // (A nodelock of some hands frees the others, so those it named before too; the first one of a decision starts anew.)
-            let goes_on = !request.partial && spot.kept.locked.iter().any(|locked| locked == target) && !spot.kept.held.iter().any(|held| held == target);
-            set_listed(&mut spot.kept.locked, target, true);
-            let set = spot.nodelocks.set.entry(target.clone()).or_insert_with(|| SetOnPurpose { named: vec![false; NUM_COMBOS], shares: Vec::new() });
-            set.named.iter_mut().zip(&named).for_each(|(name, now)| *name = *now || (*name && goes_on));
-            set.shares = shares;
-            // Set on purpose now: no longer only earlier play kept as solved.
-            set_listed(&mut spot.kept.held, target, false);
+            let goes_on = !request.partial && spot.kept.nodelocks.has(target) && !spot.kept.nodelocks.holds(target);
+            // (Those named before count on, where it goes on.)
+            let before = spot.kept.nodelocks.named(target).filter(|_| goes_on);
+            let named = named.iter().enumerate().map(|(hand, &now)| now || before.is_some_and(|before| before[hand])).collect();
+            spot.kept.nodelocks.put(target, Asked::Set { named, shares });
         }
         if left_out.len() == targets.len() { Err(exploit::no_hand_gets_to(&path)) } else { Ok(()) }
     })();
@@ -253,8 +253,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         text.push_str(&format!("\n{}", rest_without_ev(blind)));
     }
-    let mut out = json!({"handle": request.handle, "path": path, "paths": targets, "lock": if request.unlock { "none" } else { kind }, "locked": spot.kept.locked,
-                         "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
+    let mut out = json!({"handle": request.handle, "path": path, "paths": targets, "lock": if request.unlock { "none" } else { kind }, "locked": spot.kept.nodelocks.locked(),
+                         "frozen": frozen, "held": spot.kept.nodelocks.held(), "edits": spot.nodelocks.edits.len(),
                          "before": before, "after": after, "compare": compare, "node": node.json});
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
