@@ -1,6 +1,6 @@
 {
   "name": "postflop_quiz",
-  "description": "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake).",
+  "description": "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, costly, mistake, not_judged).",
   "input_schema": {
     "type": "object",
     "additionalProperties": false,

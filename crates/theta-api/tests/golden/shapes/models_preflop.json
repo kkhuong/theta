@@ -137,6 +137,9 @@
         "type": "string"
       }
     },
+    "pot_swings": {
+      "[]": "number"
+    },
     "seats": {
       "[]": "string"
     },
@@ -279,6 +282,9 @@
           },
           "type": "string"
         }
+      },
+      "pot_swings": {
+        "[]": "number"
       },
       "seats": {
         "[]": "string"

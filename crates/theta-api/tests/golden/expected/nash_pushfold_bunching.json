@@ -253,7 +253,13 @@
           "root": "[]",
           "decisions": 15,
           "missing": []
-        }
+        },
+        "pot_swings": [
+          2.0,
+          2.0,
+          2.0,
+          2.0
+        ]
       },
       "text": [
         "CO    start    12.0000  ev    12.1276  (+0.1276)  exploitable by 0.000007",
@@ -521,7 +527,13 @@
           "root": "[]",
           "decisions": 15,
           "missing": []
-        }
+        },
+        "pot_swings": [
+          2.0,
+          2.0,
+          2.0,
+          2.0
+        ]
       },
       "text": [
         "CO    start    12.0000  ev    12.1310  (+0.1310)  exploitable by 0.000030",

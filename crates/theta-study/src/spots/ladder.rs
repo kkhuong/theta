@@ -536,7 +536,7 @@ fn run_steps(
             game_value: r.game_value.into(), change: since(theory.game_value, r.game_value), node_ev: r.node_ev.into(), node_ev_change: since(theory.node_ev, r.node_ev),
             replies: r.replies, lines, file, why_less: None,
             run: Run {
-                iterations: run.iterations, converged: run.converged, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
+                iterations: run.iterations, converged: run.converged, exploitability_pct: num(copy.exploitability_pct()),
                 seconds: num(started.elapsed().as_secs_f64()), worst_gain, weaker_side,
                 cfr_variant: run.cfr_variant.as_deref().map(theta_postflop::kernel::CfrVariant::parse).transpose()?,
             },

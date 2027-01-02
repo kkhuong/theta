@@ -169,7 +169,7 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
         let (t, j) = s.with_chosen(|| timed("postflop_solve_multiway", args))?;
         let players = |key: &str| j["players"].as_array().into_iter().flatten().map(|p| f(&p[key])).collect::<Vec<f64>>();
         let ran = json!({"device": j["run"]["device"], "kernel": j["run"].get("gpu_kernel").cloned().unwrap_or(Value::Null), "note": j["run"]["device_note"], "failure": j["run"]["gpu_failure"]["error"], "loop_s": t});
-        return Ok((t, Answer::Players { ev: players("ev"), gain: players("best_response_gain"), pot: multiway_pot(args) }, true, j["iterations"].as_u64().unwrap_or(0), ran));
+        return Ok((t, Answer::Players { ev: players("ev"), gain: players("best_response_gain"), pot: crate::postflop::multiway::inputs::swing_of_call(args)? }, true, j["iterations"].as_u64().unwrap_or(0), ran));
     }
     let (t, j) = match work {
         // The spot solved on the path, then its first decision locked: only the solve after the lock counts.
@@ -200,18 +200,6 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
 fn gpu_failure(ran: &Value) -> Option<String> {
     let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::says_no_memory(n));
     ran["failure"].as_str().or(note).map(String::from)
-}
-
-/// What the pot of a 3-way spot is worth in the units of its EVs: chips, or its share of the prizes by its share of the chips.
-fn multiway_pot(args: &Value) -> f64 {
-    let n = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let sum = |v: &Value| v.as_array().into_iter().flatten().map(n).sum::<f64>();
-    let pot = n(&args["pot"]);
-    if args["equity"]["payouts"].is_null() {
-        return pot;
-    }
-    let chips = pot + sum(&args["others"]) + args["players"].as_array().into_iter().flatten().map(|p| n(&p["stack"])).sum::<f64>();
-    pot / chips * sum(&args["equity"]["payouts"])
 }
 
 /// The decision of one class spot: the paths measured and the choice.

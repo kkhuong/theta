@@ -41,7 +41,7 @@ pub(super) struct Exactness {
     sides: Sides,
     /// The pot here, chips and in the EVs' unit.
     pot: f64,
-    pot_value: f64,
+    pot_value: Option<f64>,
     /// The share of each player's hands that come here, and how often the betting does (both multiplied; the cards given).
     comes: PerPlayer,
     reached: f64,
@@ -53,11 +53,14 @@ pub(super) struct Exactness {
 
 impl Exactness {
     fn of(at: &GainsAt, spot: &Spot) -> Exactness {
-        let pot_value = spot.worth_of(at.pot);
+        let worth = PotScale {
+            pot: spot.worth().said(spot.worth_of(at.pot)),
+            ..spot.worth()
+        };
         let sides = at.gain.map_or(Sides::default(), |gain| {
             Sides::of(
                 gain,
-                pot_value,
+                worth,
                 &bunching::two_seats(spot.kept.typed.as_deref()),
             )
         });
@@ -71,10 +74,10 @@ impl Exactness {
             gain: at.gain.map(PerPlayer::from),
             exploitability_pct: at
                 .gain
-                .map(|[oop, ip]| (oop + ip) / 2.0 / pot_value * 100.0),
+                .and_then(|[oop, ip]| worth.pct((oop + ip) / 2.0)),
             sides,
             pot: at.pot,
-            pot_value,
+            pot_value: worth.pot,
             comes: at.comes.into(),
             reached,
             reached_text: reached_text(reached),
@@ -635,7 +638,8 @@ fn try_to_solve_on(
     cap: u32,
     before: &Exactness,
 ) -> Result<Attempt, Error> {
-    let (stop, target) = (stopped(), accuracy / 100.0 * before.pot_value);
+    let pot_value = before.pot_value.ok_or("the pot is worth nothing to either player here (every place pays the same): every play is as good, and there is nothing to solve")?;
+    let (stop, target) = (stopped(), accuracy / 100.0 * pot_value);
     let done = spot
         .engine
         .with_game_on(spot.threads, |game| -> Result<_, Error> {

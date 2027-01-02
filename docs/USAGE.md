@@ -1140,7 +1140,8 @@ one call:
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
   action (and in % of the pot), and a verdict, by the EV first: best (the top EV, or within 1 % of the pot of it and
-  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (played 5 %+, whatever it costs), mistake. At a nodelocked decision, or one of a player who
+  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (within it, 5–25 %), costly (it costs more, though the solver plays it 5 %+), mistake;
+  `not_judged` without the EV of the choice, or of another action that the solver plays 5 %+ (where the mix was typed in: of any action; `without_ev`: that action); `best` and the losses are null then. `words`: the verdict as a player reads it. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
 - `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_swing`, what
   the pot is worth to the player to act in the EVs' unit (`table.pot_swing` of a decision of `nash` or `load` with detail `table`; under payouts his equity
@@ -2406,9 +2407,9 @@ on to see how the other player adapted.
   each bucket's share of both ranges and the player to act's strategy in it), **Hand categories** (made hands and
   draws, same columns). Click a bucket, category or draw to show only those combos on the grid, in the hand panel
   and in the combo table (the pill above the tabs clears it).
-- **Quiz** (`Q`, Preflop and Postflop): a hand dealt from the range of the player to act; pick an action (click or
+- **Quiz** (`Q`, Preflop and Postflop; on Postflop's Sims screen under the current card): a hand dealt from the range of the player to act; pick an action (click or
   `1`–`9`); the solver's mix, each action's EV, your EV loss and a verdict, `Space` for the next; the session score
-  is kept in this browser (Reset score). Postflop it deals combos (and respects a study filter: quiz yourself on
+  is kept in this browser (Reset score); a choice that is not judged, for an action has no EV, is no part of it. Postflop it deals combos (and respects a study filter: quiz yourself on
   flush draws only); preflop it deals hand classes (every combo of a class plays alike).
 - **Flop report…** (Postflop, spot header): the spot of the form on 13, 44, 47, 95, 184 or all 1755 flops with a small
   tree; Estimate time first, then Run: progress per flop, the table fills as flops finish; averages by texture or by
@@ -2798,8 +2799,10 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot on average (weaker side: BB, 1.5%)`, and where the solve ended above its target
   `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
-  player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
-  average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
+  player has from deviating, as a share of what the pot before the first action is worth to him (`pot_swings` of the answer, by seat: chips; under a
+  tournament model his equity with the pot won, less the average with it won by another; null where it is worth nothing to him, and then he has no
+  share; with FGS and continuation the pot is valued by plain ICM while the gains are in the model's own values, a few per cent apart in the
+  spot measured: FGS of depth 1, three players); Monte Carlo measures no exploitability and says so.
 - **Exact:** the same call in Default mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
   the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;

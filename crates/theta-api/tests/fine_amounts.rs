@@ -67,7 +67,7 @@ const ANSWER_LINES: [&str; 7] = ["at", "path", "action", "start", "export_path",
 /// Differences between an answer and that of the same call in chips `10^places` times larger. `chips`: the values are chips
 /// (chip EV) and must be the larger ones divided, to the bit; else they are the same numbers.
 fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str, out: &mut Vec<String>) {
-    const VALUES: [&str; 9] = ["ev", "start_equity", "exploitability", "equity", "ev_vs_best", "ev_sum", "edge", "eqpre", "eqpost"];
+    const VALUES: [&str; 11] = ["ev", "start_equity", "exploitability", "equity", "ev_vs_best", "ev_sum", "edge", "eqpre", "eqpost", "pot_swings", "pot_swing"];
     // (Two solves have two ids.)
     const SKIP: [&str; 13] = ["solve_id", "note", "steps", "memory", "seconds", "saved", "settings", "run", "elapsed_ms", "warnings", "build_seconds", "cpu_seconds", "ms"];
     let over = 10f64.powi(places);

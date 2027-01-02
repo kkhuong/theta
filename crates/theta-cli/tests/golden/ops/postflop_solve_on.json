@@ -19,15 +19,13 @@
       },
       "accuracy": {
         "type": "number",
-        "default": 0.1,
-        "description": "Solve until neither player's mistake from here on is above this % of the pot here.",
+        "description": "Solve until neither player's mistake from here on is above this % of the pot here. Default: what the spot was solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached.",
         "minimum": 0
       },
       "max_iterations": {
         "type": "integer",
         "minimum": 1,
-        "default": 2000,
-        "description": "Most iterations."
+        "description": "Most iterations. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river."
       }
     },
     "description": "A field that is null counts as left out, where null is not one of its values."

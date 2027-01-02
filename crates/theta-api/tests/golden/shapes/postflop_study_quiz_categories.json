@@ -89,7 +89,9 @@
       "ev_loss_pct_pot": "number",
       "frequency": "number",
       "mix_ev": "number",
-      "verdict": "string"
+      "verdict": "string",
+      "without_ev": "null",
+      "words": "string"
     },
     "hand": "string",
     "handle": "string",
