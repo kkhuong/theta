@@ -10,6 +10,12 @@ import { ACTION_COLORS } from './actions.js';
 import { bb } from './simsmodel.js';
 
 /** @typedef {{ actor: string, street: string, drawing: boolean, pot: number, stack: number | null, choices: string[], mix: number[], took?: string | null }} Step */
+/** Hands with the same live cards: their share of the range, and a chance for each choice. @typedef {{ live: string, weight: number, chances: number[] }} Row */
+/** What every ready answer of badugi_study says. @typedef {{ line: string[], tables: number[], stacks_bb: number[], stack_bb: number, deep_above_bb: number, big_blind: number, status: string, history: Step[],
+ *   exact_possible: boolean, exact_off: number | null, exact_from: string | null, exact_after: number, exact_by_net: boolean, pot: number, seats: string[] }} Told */
+/** A decision. @typedef {Told & Step & { ready: true, over: false, hands: Row[], to_call: number, unseen: number }} Spot */
+/** The end of a hand. @typedef {Told & { ready: true, over: true }} Over */
+/** An answer of badugi_study, which no golden holds: it takes a trained table. @typedef {Spot | Over | { ready: false, status: string, tables: number[] }} Study */
 /** @typedef {{ steps: Step[], cur: number, end: { pot: number, seats: string[] } | null }} Walked */
 
 export const RANKS = 'A23456789TJQK';
@@ -54,16 +60,17 @@ export function sum(spot, hands) {
 
 /**
  * An answer on the line already walked keeps what comes after it, so a player can go back and forth; any other starts a new one.
- * @param {Walked | null} before @param {any} answer of badugi_study, ready
+ * @param {Walked | null} before @param {Spot | Over} answer
  * @returns {Walked}
  */
 export function walk(before, answer) {
-  const { history, over } = answer;
+  const { history } = answer;
   const cur = history.length;
-  const on = before && before.steps.length >= cur + (over ? 0 : 1) && history.every((/** @type {Step} */ s, /** @type {number} */ i) => before.steps[i].took === s.took);
+  const on = before && before.steps.length >= cur + (answer.over ? 0 : 1) && history.every((s, i) => before.steps[i].took === s.took);
   // The numbers are the answer's: a round solved exactly says others than the training did.
-  if (on) return { ...before, cur, steps: before.steps.map((s, i) => (i < cur ? history[i] : i === cur && !over ? { ...answer, took: s.took } : s)) };
-  return { steps: over ? history : [...history, { ...answer, took: null }], cur, end: over ? { pot: answer.pot, seats: answer.seats } : null };
+  if (on) return { ...before, cur, steps: before.steps.map((s, i) => (i < cur ? history[i] : i === cur && !answer.over ? { ...answer, took: s.took } : s)) };
+  if (answer.over) return { steps: history, cur, end: { pot: answer.pot, seats: answer.seats } };
+  return { steps: [...history, { ...answer, took: null }], cur, end: null };
 }
 
 /** A draw is the start of the round it leads to. @param {Step} s */

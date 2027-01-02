@@ -6,13 +6,23 @@ import { run } from './api.js';
 import { h, clear, button, field, segmented, text, showProblem, clearProblem } from './ui.js';
 import { cardEl } from './spotparts.js';
 
+/**
+ * The table as every play operation answers it; what a golden's hand had none of is typed here.
+ * @typedef {Omit<import('../../../types/operations').Answers['badugi_play_state'], 'bot' | 'draw_hint' | 'drew' | 'last_off'> & { bot: { cards: string, live: number, name: string } | null, draw_hint: string | null, drew: number[][], last_off: number | null }} View
+ */
+/** @typedef {{ cards: string, name: string, live: string, discard: Set<string> }} Side */
+
+/** @type {Record<string, string>} */
 const STREETS = { 'pre-draw': 'before the first draw', 'draw 1': 'after draw 1', 'draw 2': 'after draw 2', 'draw 3': 'after draw 3' };
+/** @type {Record<string, string>} */
 const DRAWS = { 'pre-draw': 'draw 1', 'draw 1': 'draw 2', 'draw 2': 'draw 3' };
 
+/** @param {string} s */
 function cardsOf(s) {
   return (String(s).match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 }
 
+/** @param {HTMLElement} el @param {string} cards @param {number} liveMask @param {Set<string> | null} thrown @param {((card: string) => unknown) | null} onPick */
 function paintCards(el, cards, liveMask, thrown, onPick) {
   clear(el, cardsOf(cards).map((c, i) => {
     const live = (liveMask & (1 << i)) !== 0;
@@ -28,17 +38,18 @@ function paintCards(el, cards, liveMask, thrown, onPick) {
   }));
 }
 
-const drawsText = (v, seat) => (v.drew[seat].length ? ` · drew ${v.drew[seat].join(', ')}` : '');
-/** What a review adds up, and how many decisions that leaves out. */
+const drawsText = (/** @type {View} */ v, /** @type {number} */ seat) => (v.drew[seat].length ? ` · drew ${v.drew[seat].join(', ')}` : '');
+/** What a review adds up, and how many decisions that leaves out. @param {import('../../../types/operations').Answers['badugi_play_review']} r */
 const reviewed = (r) => {
   if (!r.decisions.length) return 'you had no decisions in this hand';
   const left = r.not_judged ? `${r.not_judged} of your ${r.decisions.length} decisions not judged` : '';
   return r.judged ? `${r.total_loss.toFixed(1)} chips lost${left ? ` · ${left}` : ' in all'}` : 'none of your decisions could be judged';
 };
 
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
+/** @type {Record<string, string>} */
 const SOURCE = { exact: 'exact solve', blueprint: 'blueprint, sampled', 'check-down': 'approximate, assumes a check-down', none: 'no solve for this spot' };
-const signed = (x) => (x > -0.05 ? '+' : '−') + Math.abs(x).toFixed(1);
+const signed = (/** @type {number} */ x) => (x > -0.05 ? '+' : '−') + Math.abs(x).toFixed(1);
 
 export function badugiTool() {
   const errEl = h('div', { hidden: true });
@@ -50,17 +61,22 @@ export function badugiTool() {
   const heroLabel = h('div', { class: 'fld-l' });
   const botLabel = h('div', { class: 'fld-l' });
   const acts = h('div', { class: 'row' });
+  /** @type {Set<string>} */
   const thrown = new Set();
+  /** @type {View | null} */
   let state = null;
   let busy = false;
 
   const startBtn = button('Start playing', start, { kind: 'primary' });
+  /** @type {'quick' | 'blueprint'} */
   let botKind = 'blueprint';
   const botPick = segmented([['blueprint', 'Blueprint bot'], ['quick', 'Quick bot']], botKind, (v) => { botKind = v; }, { label: 'Bot' });
   const botStatus = h('p', { class: 'small muted' });
   const reviewEl = h('div', { class: 'bd-review', hidden: true });
-  let poll = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let poll;
 
+  /** @param {View} v */
   function paintBot(v) {
     botStatus.textContent = v.bot_status;
     clearTimeout(poll);
@@ -75,6 +91,7 @@ export function badugiTool() {
     }
   }
 
+  /** @param {number} session */
   async function review(session) {
     if (busy) return;
     busy = true;
@@ -99,6 +116,7 @@ export function badugiTool() {
     }
   }
 
+  /** @param {string} c */
   function pick(c) {
     if (busy) return;
     if (thrown.has(c)) thrown.delete(c);
@@ -108,11 +126,13 @@ export function badugiTool() {
   }
 
   function paintHero() {
+    if (!state) return;
     paintCards(heroCards, state.hero.cards, state.hero.live, thrown, state.drawing ? pick : null);
   }
 
   function paintActs() {
     const v = state;
+    if (!v) return;
     const session = v.session;
     clear(acts);
     if (v.phase === 'showdown' || v.phase === 'over') {
@@ -130,6 +150,7 @@ export function badugiTool() {
     }
   }
 
+  /** @param {View} v */
   function show(v) {
     state = v;
     thrown.clear();
@@ -137,9 +158,10 @@ export function badugiTool() {
     reviewEl.hidden = true;
     paintBot(v);
     logEl.hidden = false;
-    startBtn.querySelector('span').textContent = 'New session';
+    const name = startBtn.querySelector('span');
+    if (name) name.textContent = 'New session';
     const me = v.human, bot = 1 - me;
-    const seat = (who, s) => `${who} · ${v.stacks[s]} chips${v.button === s ? ' · button' : ''}${drawsText(v, s)}`;
+    const seat = (/** @type {string} */ who, /** @type {number} */ s) => `${who} · ${v.stacks[s]} chips${v.button === s ? ' · button' : ''}${drawsText(v, s)}`;
     heroLabel.textContent = `${seat('You', me)} · ${v.hero.name}`;
     botLabel.textContent = `${seat('Bot', bot)}${v.bot ? ` · ${v.bot.name}` : ''}`;
     paintHero();
@@ -154,6 +176,7 @@ export function badugiTool() {
     logEl.scrollTop = logEl.scrollHeight;
   }
 
+  /** @param {string} message @param {() => Promise<unknown>} call */
   async function send(message, call) {
     if (busy) return;
     busy = true;
@@ -161,7 +184,7 @@ export function badugiTool() {
     status.textContent = message;
     for (const b of [startBtn, ...acts.querySelectorAll('button')]) b.disabled = true;
     try {
-      show(await call());
+      show(/** @type {View} */ (await call()));
     } catch (e) {
       if (state) show(state);
       else status.textContent = '';
@@ -200,15 +223,18 @@ export function badugiTool() {
 
   // Ranking tryout, kept so the earlier operations stay on the page.
   let seed = 1;
-  const rankHero = { cards: '', name: '', live: 0, discard: new Set() };
-  const rankVill = { cards: '', name: '', live: 0, discard: new Set() };
+  /** @type {Side} */
+  const rankHero = { cards: '', name: '', live: '', discard: new Set() };
+  /** @type {Side} */
+  const rankVill = { cards: '', name: '', live: '', discard: new Set() };
   const seedBox = text(String(seed), { mono: true, label: 'Seed' });
   const rankResult = h('p', { class: 'small muted' });
   const rankHeroEl = h('div', { class: 'bd-cards' });
   const rankVillEl = h('div', { class: 'bd-cards' });
+  /** @param {Side} side @param {HTMLElement} el */
   function paintRank(side, el) {
     const list = cardsOf(side.cards);
-    const live = String(side.live || '');
+    const { live } = side;
     clear(el, list.map((c) => {
       const btn = h('button', {
         type: 'button',
@@ -222,11 +248,12 @@ export function badugiTool() {
       return btn;
     }));
   }
+  /** @param {Side} side @param {HTMLElement} el @param {Omit<Side, 'discard'>} hand */
   function setRank(side, el, { cards, name, live }) {
     Object.assign(side, { cards, name, live, discard: new Set() });
     paintRank(side, el);
   }
-  /** Both hands, after a deal or a draw. */
+  /** Both hands, after a deal or a draw. @param {Omit<Side, 'discard'>} hero @param {Omit<Side, 'discard'>} vill */
   function showRank(hero, vill) {
     setRank(rankHero, rankHeroEl, hero);
     setRank(rankVill, rankVillEl, vill);
@@ -239,14 +266,14 @@ export function badugiTool() {
   }
   async function drawRank() {
     const r = await run('badugi_draw', { cards: rankHero.cards, discard: [...rankHero.discard].join(''), other: rankVill.cards, other_discard: [...rankVill.discard].join(''), seed: seed + 11 });
-    showRank(r, r.other);
+    if (r.other) showRank(r, r.other);
   }
   async function compareRank() {
     const r = await run('badugi_showdown', { hero: rankHero.cards, villain: rankVill.cards });
     rankResult.textContent = r.winner === 1 ? 'First hand wins' : r.winner === -1 ? 'Second hand wins' : 'Split';
   }
 
-  const guarded = (f) => async () => {
+  const guarded = (/** @type {() => Promise<unknown>} */ f) => async () => {
     clearProblem(rankErr);
     try { await f(); } catch (e) { showProblem(rankErr, e); }
   };

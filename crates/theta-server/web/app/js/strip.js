@@ -13,19 +13,27 @@
 //   streetTools(card), cardTools(card)   optional: [{ label, title, run, off }] under a street card, under the current card
 // }
 
+/** @typedef {import('./simsmodel.js').StripCard | import('./simsmodel.js').FoldsCard} Card */
+/** @typedef {{ label: string, title?: string, run: () => unknown, off?: string | null | false }} CardTool */
+/**
+ * @typedef {{ goTo: (index: number) => unknown, play: (index: number, token: string) => unknown, openFolds: (index: number) => unknown, canGo?: (index: number) => boolean, openStreet?: string | null,
+ *   amount?: (x: import('./ui.js').Num) => string, streetTools?: (c: import('./simsmodel.js').StreetCard) => CardTool[] | undefined, cardTools?: (c: import('./simsmodel.js').SeatCard) => CardTool[] | undefined }} Does
+ */
+
 import { h, icon, toast, ICONS } from './ui.js';
 import { ACTION_COLORS } from './actions.js';
 import { bb, cardText, pct } from './simsmodel.js';
 
-/** A playing card in the four-colour deck: white text on the suit's colour. */
+/** A playing card in the four-colour deck: white text on the suit's colour. @param {string} id @param {string} [cls] */
 export function cardChip(id, cls = 'sm-card') {
   const c = cardText(id);
   return h('span', { class: cls, style: { background: c.color } }, c.t);
 }
 
-const swatch = (color) => h('span', { class: 'sm-sw', style: { background: color }, 'aria-hidden': 'true' });
-const tools = (list = []) => list.map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label));
+const swatch = (/** @type {string} */ color) => h('span', { class: 'sm-sw', style: { background: color }, 'aria-hidden': 'true' });
+const tools = (/** @type {CardTool[]} */ list = []) => list.map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label));
 
+/** @param {import('./simsmodel.js').StreetCard} c @param {string} cls @param {Does} does */
 function streetCard(c, cls, does) {
   const go = c.index != null && (does.canGo?.(c.index) ?? true) ? () => does.goTo(c.index) : null;
   return h('div', { class: cls },
@@ -35,6 +43,7 @@ function streetCard(c, cls, does) {
     tools(does.streetTools?.(c)));
 }
 
+/** @param {import('./simsmodel.js').FoldsCard} c @param {string} cls @param {Does} does */
 function foldsCard(c, cls, does) {
   return h('div', { class: cls },
     h('button', { type: 'button', class: 'sm-card-h', title: `Show ${c.from}–${c.to} one by one`, 'aria-label': `${c.from} to ${c.to} fold: show each seat`, onclick: () => does.openFolds(c.index) },
@@ -42,6 +51,7 @@ function foldsCard(c, cls, does) {
     h('span', { class: 'sm-act sm-chosen', title: `All ${c.count} fold at ${pct(c.freq)}` }, swatch(ACTION_COLORS.fold), h('span', { class: 'sm-act-t' }, `Fold ×${c.count}`), h('b', null, pct(c.freq))));
 }
 
+/** @param {import('./simsmodel.js').SeatCard} c @param {string} cls @param {Does} does */
 function seatCard(c, cls, does) {
   const isCur = c.status === 'cur';
   const acts = c.acts.length ? c.acts.map((a) => h('button', {
@@ -57,6 +67,7 @@ function seatCard(c, cls, does) {
     isCur && does.cardTools ? h('div', { class: 'sm-tools' }, tools(does.cardTools(c))) : null);
 }
 
+/** @param {Card} c @param {Does} does */
 export function stripCard(c, does) {
   const open = c.kind === 'street' && does.openStreet != null && c.street === does.openStreet;
   const cls = `sm-card sm-${c.kind} sm-${c.status}${c.status === 'cur' ? ' sm-cur' : ''}${open ? ' sm-open' : ''}`;
@@ -69,8 +80,9 @@ export function stripCard(c, does) {
   }
 }
 
+/** @param {HTMLElement} strip */
 export function keepInView(strip) {
-  const c = strip.querySelector('.sm-cur');
+  const c = /** @type {HTMLElement | null} */ (strip.querySelector('.sm-cur'));
   if (!c) return;
   const left = c.offsetLeft - strip.offsetLeft;
   const right = left + c.offsetWidth;

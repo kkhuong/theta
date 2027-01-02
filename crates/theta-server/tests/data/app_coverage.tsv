@@ -24,6 +24,8 @@ badugi_draw	app	badugitool.js
 badugi_draw.cards	app	badugitool.js
 badugi_draw.discard	app	badugitool.js
 badugi_draw.seed	app	badugitool.js
+badugi_draw.other	app	badugitool.js
+badugi_draw.other_discard	app	badugitool.js
 badugi_showdown	app	badugitool.js
 badugi_showdown.hero	app	badugitool.js
 badugi_showdown.villain	app	badugitool.js
@@ -34,6 +36,7 @@ badugi_solve_last_round.cap	app	badugitool.js
 badugi_study	app	badugistudy.js
 badugi_study.line	app	badugistudy.js
 badugi_study.players	app	badugistudy.js
+badugi_study.stack_bb	app	badugistudy.js
 badugi_study.exact	app	badugistudy.js
 badugi_study.exact_target_pct	app	badugistudy.js
 badugi_play_new	app	badugitool.js
