@@ -34,6 +34,15 @@ function progressRow() {
   return row;
 }
 
+/** The line that says that a save waits for the rare spots being solved now, out of sight while none does. `off`: it listens no longer. */
+export function saveWaitsLine() {
+  const el = h('p', { class: 'rare-note', role: 'status', hidden: true }, 'The file is saved once the rare spots being solved now are done.');
+  const draw = () => { el.hidden = !(solver.busy() && solver.current?.saveWaits); };
+  const off = solver.on(draw);
+  draw();
+  return { el, off };
+}
+
 /** The note of `node` (a decision of a view), or null. `page`: as the page names and writes things, with `labelAt(path, token)`, its name of an action, and
  *  `named`, the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object, how: string } }} node
  *  @param {import('./rarespots.js').Page & { labelAt: (path: string, token: string) => string, named: ReadonlyArray<string> }} page */

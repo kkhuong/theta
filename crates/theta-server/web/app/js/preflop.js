@@ -23,7 +23,7 @@ import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { cellsOf } from './gridpng.js';
-import { rareNote } from './rarenote.js';
+import { rareNote, saveWaitsLine } from './rarenote.js';
 import { passText } from './rarespots.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
@@ -117,7 +117,8 @@ export function preflopPage() {
   exactBtn.hidden = true;
   const usedBtn = button('Solved with', () => { const x = solver.solvedWith(last?.result); if (x) showUsedRows(usedPreflop(x)); }, { kind: 'ghost sm', title: 'Engine, accuracy, payouts, bunching, device and the changed settings of the hand on screen' });
   usedBtn.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
+  const saveWaits = [saveWaitsLine(), saveWaitsLine()]; // for this page and for the Sims screen
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, saveWaits[0].el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘O)', onclick: () => openSaved() }, 'Open…'),
@@ -322,7 +323,7 @@ export function preflopPage() {
     }
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
-    if (p.phase === 'rare_spots') return { f: p.fraction, t: `${p.status}${run.saveWaits ? '. The file is saved once the spots being solved now are done.' : ''}` };
+    if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
@@ -1196,7 +1197,7 @@ export function preflopPage() {
       }
       const strip = sims.below;
       sims.below = () => [seatModelsNote(last?.result, takeModelsOff), strip?.()];
-      clear(simHost, sims.el);
+      clear(simHost, saveWaits[1].el, sims.el);
     }
     el.hidden = true;
     setupHost.hidden = true;
@@ -1312,7 +1313,7 @@ export function preflopPage() {
     if (e.metaKey || e.ctrlKey || e.key === 'Escape') return onKey(e);
     return false;
   }
-  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { clearTimeout(memTimer); offs.forEach((f) => f()); sims?.dispose(); setup?.dispose(); setStatus(); } };
+  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { clearTimeout(memTimer); offs.forEach((f) => f()); saveWaits.forEach((line) => line.off()); sims?.dispose(); setup?.dispose(); setStatus(); } };
 }
 
 /** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */
