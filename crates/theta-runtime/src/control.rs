@@ -81,17 +81,9 @@ thread_local! {
     static CURRENT: RefCell<Option<Control>> = const { RefCell::new(None) };
 }
 
-struct Installed(Option<Control>);
-
-impl Drop for Installed {
-    fn drop(&mut self) {
-        CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-    }
-}
-
 /// Runs `f` on this thread under `control`; the control that was there before comes back afterwards.
 pub fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
-    let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
+    let _for_now = crate::scoped::for_now(&CURRENT, Some(control));
     f()
 }
 
@@ -99,13 +91,11 @@ pub fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
 pub fn carry<R>(f: impl FnOnce() -> R) -> impl FnOnce() -> R {
     let (control, watch) = (current(), crate::interrupt::current());
     move || {
-        let before = crate::interrupt::set(watch);
-        let out = match control {
+        let _for_now = crate::interrupt::for_now(watch);
+        match control {
             Some(control) => under(control, f),
             None => f(),
-        };
-        crate::interrupt::set(before);
-        out
+        }
     }
 }
 
@@ -117,6 +107,22 @@ pub fn current() -> Option<Control> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is carried to another thread is gone from it afterwards, also when the work breaks off: a pool keeps its threads.
+    #[test]
+    fn what_is_carried_does_not_stay() {
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let _watched = crate::interrupt::for_now(Some(crate::interrupt::Watch { stop, phase: None }));
+        let broken = under(Control::default(), || carry(|| {
+            assert!(current().is_some() && crate::interrupt::stopped());
+            panic!("for the test");
+        }));
+        let left = std::thread::spawn(move || {
+            let broke = std::panic::catch_unwind(std::panic::AssertUnwindSafe(broken)).is_err();
+            (broke, current().is_some(), crate::interrupt::stopped())
+        });
+        assert_eq!(left.join().unwrap(), (true, false, false));
+    }
 
     #[test]
     fn installed_and_restored() {
@@ -142,7 +148,7 @@ mod tests {
 /// with the error [`crate::interrupt::STOPPED`], since there is no result
 /// yet to return.
 pub fn building() -> Building {
-    let Some(control) = current() else { return Building(None) };
+    let Some(control) = current() else { return Building { _watch: None } };
     let started = std::time::Instant::now();
     let progress = control.progress.clone();
     let phase: Option<crate::interrupt::PhaseFn> = progress.map(|progress| {
@@ -162,7 +168,7 @@ pub fn building() -> Building {
         }) as crate::interrupt::PhaseFn
     });
     let watch = crate::interrupt::Watch { stop: control.cancel.clone(), phase };
-    Building(Some(crate::interrupt::set(Some(watch))))
+    Building { _watch: Some(crate::interrupt::for_now(Some(watch))) }
 }
 
 /// [`building`] for the making of the result of an operation that calculated
@@ -176,18 +182,12 @@ pub fn results() -> Building {
 }
 
 /// Holds the watch that was there before [`building`], and puts it back.
-pub struct Building(Option<Option<crate::interrupt::Watch>>);
-
-impl Drop for Building {
-    fn drop(&mut self) {
-        if let Some(before) = self.0.take() {
-            crate::interrupt::set(before);
-        }
-    }
+pub struct Building {
+    _watch: Option<crate::scoped::ForNow<std::cell::RefCell<Option<crate::interrupt::Watch>>>>,
 }
 
 /// The building is over and something can be shown from here on: a cancel
 /// now stops the sampling, which returns what it has.
 pub fn building_done() {
-    crate::interrupt::set(None);
+    crate::interrupt::clear();
 }

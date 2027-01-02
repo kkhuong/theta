@@ -19,6 +19,7 @@ pub mod updater;
 use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
 pub use code::{open, seal, Release};
+pub use theta_runtime::tempdir::canonical;
 pub use updater::{fetch_url, local_version, parse_version, Applied, Failed, Fetched, State, Status, Updater};
 
 use serde_json::Value;
@@ -93,26 +94,6 @@ impl Config {
 
 fn is_root(dir: &Path) -> bool {
     dir.join("version.txt").is_file() && dir.join("Cargo.toml").is_file() && dir.join("crates").is_dir()
-}
-
-/// `path` with symbolic links resolved, as `canonicalize`, but without Windows' verbatim prefix (`\\?\C:\...` becomes
-/// `C:\...`, `\\?\UNC\server\share` becomes `\\server\share`): git and other programs refuse the verbatim form
-/// ("cannot mkdir \\?\C:\...", the public CI's first Windows test run, 2026-12-18). Elsewhere `canonicalize` itself.
-pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
-    let p = path.canonicalize()?;
-    #[cfg(windows)]
-    {
-        let s = p.to_string_lossy();
-        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
-            return Ok(PathBuf::from(format!(r"\\{rest}")));
-        }
-        if let Some(rest) = s.strip_prefix(r"\\?\") {
-            if rest.as_bytes().get(1) == Some(&b':') {
-                return Ok(PathBuf::from(rest));
-            }
-        }
-    }
-    Ok(p)
 }
 
 /// The copy of the program this executable belongs to: `THETA_UPDATE_ROOT`, else the directory

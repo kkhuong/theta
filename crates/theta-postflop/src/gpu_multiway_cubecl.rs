@@ -2451,7 +2451,7 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::multiway::solver::Algorithm;
+    use crate::method::CfrVariant;
     use crate::gpu_multiway_check::*;
 
     impl TermEval for GpuMultiwayCubecl {
@@ -2605,7 +2605,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU driver")]
     fn gpu3_cubecl_every_schedule_matches_the_cpu() {
         use crate::gpu_multiway_check as check;
-        use crate::multiway::solver::Algorithm::*;
+        use crate::method::CfrVariant::*;
         for (name, client) in test_clients() {
             if let Some(why) = crate::gpu_df_cube::df_refusal(&client) {
                 eprintln!("{name}: {why}: skipped");
@@ -2736,10 +2736,10 @@ mod tests {
         solve("river_wide", river_wide, 60, false, 0.2);
     }
 
-    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    /// The averages weighted by t^3 and t^4 (`CfrVariant::DcfrG3`, `DcfrG4`).
     #[test]
     fn gpu3_cubecl_matches_the_cpu_river_under_other_averaging_weights() {
-        for a in [Algorithm::DcfrG3, Algorithm::DcfrG4] {
+        for a in [CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
             for (rt, c) in solver_clients() {
                 let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
                 let make = || {

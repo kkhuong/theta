@@ -27,8 +27,8 @@ while g.exploitability_fast().0 > 0.003 * g.cfg.pot { for _ in 0..10 { g.iterate
 Money model: `pot` is dead money at the root, `invested[p]` what each player put in since the root; a chip-EV payoff
 is the change of the player's stack, so the two payoffs of a terminal sum to the pot (minus rake).
 
-Tree options (`TreeConfig`): per player and street `StreetSizes` (bets as % of pot, raises as % of the pot after
-calling, OOP donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
+Tree options (`TreeConfig`): per player and street `StreetSizes` (street_sizes.rs, the same for any number of players) (bets as % of pot, raises as % of the pot after
+calling, donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
 `reraise[k]` level k + 2, the last one repeating; `raise_sizes(level)`, `set_raise_level`; docs/reference/solver.md
 "Postflop trees: raise sizes by raise level"), `allin_commit` (per street: a bet or raise putting in at least that
 share of the stack behind becomes all-in, GTO Wizard's all-in threshold; 0 = off), `runout` (`RunoutSizes`: menus by
@@ -161,7 +161,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   (`results/stochastic_rounding_2026-12-14/README.md`, `examples/stochastic_eval.rs`). Recommended for 16-bit
   solves aimed below ~0.1 % of the pot.
 - RNR ("trust the read", `Game::set_trust`, `src/rnr.rs`, `src/rnr_walk.rs`), the exploit view
-  (`Game::node_best_response`), WHY (`Game::why`, `src/why.rs`) and incentives in the fast DCFR (`Game::set_incentives`,
+  (`Game::node_best_response`), the values of an action against groups of the other player's hands (`Game::open_decision`, `src/open_decision.rs`: what theta-study's WHY is made of) and incentives in the fast DCFR (`Game::set_incentives`,
   Pio's semantics: value + incentive x matchup in the regret update; used by theta-api's least-exploitable frequency
   locks): docs/USAGE.md §9 "Exploit tools".
 
@@ -546,7 +546,7 @@ payoff's units, with reaches following the average strategies from the root.
 off), the same semantics as theta-preflop's `tree::caps` so preflop and postflop agree: `max_bet` caps a bet and each
 raise increment over the street's largest bet; `max_bet_total` caps a player's street total; `max_raises` raises
 after the opening bet (Washington: bet + 3 raises); sizes are rounded to the nearest `bet_increment` (at least the
-smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the smallest bet / raise increment.
+smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the smallest bet (a raise is always at least the last bet or raise).
 Sizes above the cap become the cap and equal sizes merge; an all-in stays (for the exact stack) only when the stack
 is within the cap.
 
@@ -622,13 +622,11 @@ isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load
 
 Two small modules for callers above the engine (moved here from theta-api / theta-realize in refactor phase 2):
 
-- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust`, `postflop_why` and `postflop_lock` with
+- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust` and `postflop_lock` with
   `fit: "exploit"`. `exploit_result(br, ev, range, classes)`: each hand's best action from the per-action
   best-response values (`Game::node_best_response`), the gain over the solved play, sums per hand class and over the
   range. `TRUST_SWEEP` and `trust_hero(locked, hero)`: the levels and who exploits in "trust the read" (Restricted
-  Nash Response, `rnr.rs`). `why_kind` / `why_kinds`, `bet_kind` (a `BetKind`; the words of both are theta-study's `why`) and `why_by_kind(view, index,
-  kinds)`: the WHY split (`solver::why`) summed by kind of hand and by the opponent's kind; `play_sometimes`: a
-  decision's strategy with a hardly played action mixed in (the private copy the split uses). `range_frequencies`,
+  Nash Response, `rnr.rs`). `range_frequencies`,
   `fit_target` and `fit_frequencies(target, node_pot, max, play)`: the least-exploitable frequency fit (a price per
   action, Pio's incentives, tuned by dual ascent between chunks of 10 iterations; `play` sets the incentives,
   iterates and returns the range's frequencies).

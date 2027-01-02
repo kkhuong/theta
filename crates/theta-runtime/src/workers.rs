@@ -46,13 +46,7 @@ pub fn current() -> Option<Worker> {
 
 /// Runs `f` as `w`'s job ([`current`]); the previous value is put back after.
 pub fn as_worker<R>(w: Worker, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Worker>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            CURRENT.with(|c| c.set(self.0));
-        }
-    }
-    let _r = Restore(CURRENT.with(|c| c.replace(Some(w))));
+    let _for_now = crate::scoped::for_now(&CURRENT, Some(w));
     f()
 }
 

@@ -35,6 +35,10 @@ fn a_dealt_hand() {
     let hand = json!({"stacks": [1500, 900, 2100], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "threads": 1, "iterations": 0});
     call("nash", &with(&hand, json!({"save": at("new.theta")})));
     let solved = call("nash", &with(&hand, json!({"iterations": 2000, "seed": 7, "sampling": "explore", "runouts": 3, "stacks": [1500, 900, 2200], "save": at("solved.theta")})));
+    // As after a pass over the rare spots.
+    let bytes = std::fs::read(at("solved.theta")).unwrap();
+    let pass = json!({"seed": 7, "deals_each": 100_000, "under_visits": 10_000, "finished": 3, "refused": 2, "left": 1});
+    std::fs::write(at("solved.theta"), theta_runtime::stored::mangled::meta(&bytes, |m| m["settings"]["rare_spots"] = pass)).unwrap();
     // Nodelocked, and nothing dealt since.
     let lock = json!({"steps": [{"lock": {"node": 0, "action": 1, "range": "TT+"}}]});
     let locked = call("load", &with(&lock, json!({"path": at("solved.theta"), "save": at("a.theta")})));
@@ -102,7 +106,7 @@ fn three_players() {
     let dir = TempDir::new("kept-three");
     let at = |n: &str| dir.path().join(n);
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let pot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 1000, "target_exploitability": 50.0});
+    let pot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 1000, "target_exploitability": 50.0});
     call("postflop_solve_multiway", &with(&pot, json!({"save": at("new.theta")})));
     let args = json!({"iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77, "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular",
         "equity": {"model": "icm", "payouts": [50, 30, 20]}, "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}], "save": at("a.theta")});

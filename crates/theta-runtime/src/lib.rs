@@ -60,6 +60,7 @@ pub mod rules;
 pub mod running;
 pub mod scoped;
 pub mod split_mix;
+pub mod sha256;
 pub mod stored;
 pub mod run_id;
 pub mod sysinfo;

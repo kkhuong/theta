@@ -9,21 +9,70 @@
 //! sure it is only reached while it is alive. The tests run under Miri
 //! (`cargo +nightly miri test -p theta-runtime --lib scoped`; docs/agents.md §9).
 //!
-//! Used by theta-api's `control::between_chunks` (a live Monte Carlo session answers viewers between
+//! [`for_now`] is the same for a plain setting of the thread (a flag, a budget, a choice): every setting for the length of a call goes through it.
+//!
+//! [`ScopedHook`] is used by theta-api's `control::between_chunks` (a live Monte Carlo session answers viewers between
 //! two chunks of deals).
 #![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::thread::LocalKey;
+
+/// A `Cell` or `RefCell` of a `thread_local!`, for [`for_now`].
+pub trait Slot: 'static {
+    type Value;
+    fn put(&self, value: Self::Value) -> Self::Value;
+}
+
+impl<T: 'static> Slot for Cell<T> {
+    type Value = T;
+    fn put(&self, value: T) -> T {
+        self.replace(value)
+    }
+}
+
+impl<T: 'static> Slot for RefCell<T> {
+    type Value = T;
+    fn put(&self, value: T) -> T {
+        self.replace(value)
+    }
+}
+
+/// A setting of this thread for a while: `slot` holds `value` until the guard is dropped, then what it held before. Also after a panic, so
+/// that no later call on the thread runs with a setting nobody asked for. Calls nest.
+///
+/// ```
+/// thread_local! { static LOW_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// fn with_low_memory<R>(build: impl FnOnce() -> R) -> R {
+///     let _for_this_build = theta_runtime::scoped::for_now(&LOW_MEMORY, true);
+///     build()
+/// }
+/// assert!(with_low_memory(|| LOW_MEMORY.get()) && !LOW_MEMORY.get());
+/// ```
+#[must_use = "the setting ends when this is dropped: keep it in a variable (`let _for_now = ..`)"]
+pub fn for_now<S: Slot>(slot: &'static LocalKey<S>, value: S::Value) -> ForNow<S> {
+    ForNow { slot, before: Some(slot.with(|s| s.put(value))), _this_thread: std::marker::PhantomData }
+}
+
+/// Puts back what a slot held before [`for_now`].
+pub struct ForNow<S: Slot> {
+    slot: &'static LocalKey<S>,
+    before: Option<S::Value>,
+    /// (The slot is this thread's: not to be sent to another.)
+    _this_thread: std::marker::PhantomData<*const ()>,
+}
+
+impl<S: Slot> Drop for ForNow<S> {
+    fn drop(&mut self) {
+        if let Some(before) = self.before.take() {
+            drop(self.slot.with(|s| s.put(before)));
+        }
+    }
+}
 
 /// Runs `f` with `switch` on for this thread; afterwards (also when `f` panics) it is as it was before.
 pub fn switched_on<R>(switch: &'static std::thread::LocalKey<Cell<bool>>, f: impl FnOnce() -> R) -> R {
-    struct Restore(&'static std::thread::LocalKey<Cell<bool>>, bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            self.0.set(self.1);
-        }
-    }
-    let _restore = Restore(switch, switch.replace(true));
+    let _for_now = for_now(switch, true);
     f()
 }
 
@@ -96,7 +145,31 @@ impl<A: ?Sized + 'static> ScopedHook<A> {
 
 #[cfg(test)]
 mod tests {
-    use super::ScopedHook;
+    use super::{for_now, ScopedHook};
+
+    thread_local! {
+        static COUNT: std::cell::Cell<u8> = const { std::cell::Cell::new(1) };
+        static NAME: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+
+    #[test]
+    fn a_setting_for_now_nests_and_ends_with_a_panic_too() {
+        let now = || (COUNT.get(), NAME.with_borrow(String::clone));
+        {
+            let _count = for_now(&COUNT, 2);
+            let _name = for_now(&NAME, "a".into());
+            assert_eq!(now(), (2, "a".into()));
+            let caught = std::panic::catch_unwind(|| {
+                let _count = for_now(&COUNT, 3);
+                let _name = for_now(&NAME, "b".into());
+                assert_eq!(now(), (3, "b".into()));
+                panic!("inside");
+            });
+            assert!(caught.is_err());
+            assert_eq!(now(), (2, "a".into()));
+        }
+        assert_eq!(now(), (1, String::new()));
+    }
 
     thread_local! {
         static SLOT: ScopedHook<Vec<u32>> = const { ScopedHook::new() };

@@ -45,7 +45,8 @@ fn same_under(reach: &[f32], swap: &[u32]) -> bool {
 /// Asks, at a deal of a measuring walk, for which left-out cards the twin's row stands.
 ///
 /// `opponents`: the reach of every player but the one being valued; `swap(i, pair)`: the swap table of the `i`-th of them.
-/// `left`: the cards left out (`Mirror::rep` names the twin). Where all opponents equal themselves under a card's swap the twin's row
+/// `left`: the cards left out (`Mirror::rep` names the twin; `Mirror::pair` is asked of `swap` only, so a caller may number more suit changes than
+/// swaps, up to 31: then `swap` leads from the twin's hands to the left-out card's). Where all opponents equal themselves under a card's swap the twin's row
 /// stands. Else `walk(card, reaches)` values the twin's subtree with every opponent's hands swapped, which is the left-out
 /// card's own subtree in the twin's frame, and `apart` counts the card. Rows come back in the order of `left`, so a sum over
 /// them does not depend on the threads.
@@ -57,9 +58,9 @@ pub(crate) fn left_out<'a, R: Send>(
     walk: impl Fn(Mirror, &[Vec<f32>]) -> R + Sync,
 ) -> Own<R> {
     // A bit per swap: asked once per deal. A dead-card river (`IDENTITY_PAIR`) swaps nothing.
-    let (mut asked, mut parted) = (1u8 << IDENTITY_PAIR, 0u8);
+    let (mut asked, mut parted) = (1u32 << IDENTITY_PAIR, 0u32);
     for m in left.clone() {
-        let bit = 1u8 << m.pair;
+        let bit = 1u32 << m.pair;
         if asked & bit == 0 {
             asked |= bit;
             if !opponents.iter().enumerate().all(|(i, r)| same_under(r, swap(i, m.pair))) {
@@ -85,6 +86,23 @@ pub(crate) fn left_out<'a, R: Send>(
     Own(left.par_iter().map(own).collect())
 }
 
+/// Every way to rename the suits that the swaps in `sym` (`tree::SUIT_PAIRS`) make together, nothing renamed first: `[suit]` is what it becomes.
+pub(crate) fn suit_maps(sym: &[bool; 6]) -> Vec<[u8; 4]> {
+    let mut maps = vec![[0u8, 1, 2, 3]];
+    let mut at = 0;
+    while at < maps.len() {
+        for (&(a, b), _) in crate::tree::SUIT_PAIRS.iter().zip(sym).filter(|(_, &holds)| holds) {
+            let mut next = maps[at];
+            next.swap(a as usize, b as usize);
+            if !maps.contains(&next) {
+                maps.push(next);
+            }
+        }
+        at += 1;
+    }
+    maps
+}
+
 /// One seat's hands as the walks use them.
 pub(crate) struct Seat<'a> {
     pub hands: &'a [(Card, Card)],
@@ -93,9 +111,22 @@ pub(crate) struct Seat<'a> {
     pub swaps: &'a [Option<Vec<u32>>],
 }
 
+/// What a game reads through suit swaps, all of it checked: the tables of every seat ([`swaps`]) and every deal of its tree ([`deal`]). `deals` walks the
+/// tree and gives each one to the check: the board, the cards built, those left out.
+pub(crate) fn of_a_game(
+    root: &[Card],
+    sym: &[bool; 6],
+    seats: &[Seat<'_>],
+    deals: impl FnOnce(&mut dyn FnMut(&[Card], &[Card], &[Mirror]) -> Result<(), Error>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    swaps(root, sym, seats)?;
+    let held = seats.iter().flat_map(|s| s.hands).fold(0u64, |m, &(a, b)| m | 1 << a | 1 << b);
+    deals(&mut |board, cards, left| deal(board, root.len(), cards, left, sym, held))
+}
+
 /// The swap tables of every seat: each its own inverse, taking every hand to the hand with the two suits swapped, of the same
 /// weight; and every swap the tree uses (`sym`) there for every seat and leaving the starting board as it is.
-pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), Error> {
+fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), Error> {
     let name = |pair: usize| {
         let (a, b) = pair_suits(pair as u8);
         let s = |x: u8| char::from(b"cdhs"[x as usize]);
@@ -286,6 +317,13 @@ impl TwinTable {
     /// `seat`'s twins while the swaps `live` hold.
     pub(crate) fn class(&self, seat: usize, live: &[bool; 6]) -> &Arc<Class> {
         &self.sets.iter().find(|s| s.0 == *live).expect("a set of swaps some deal leaves").1[seat]
+    }
+
+    /// Of `hands` hands of `seat` the first twin of each on `board`, a river too.
+    pub(crate) fn first_twins(&self, seat: usize, board: &[Card], hands: usize) -> Vec<u32> {
+        let live = live_pairs(&board[self.root..], &self.sym);
+        let class = self.sets.iter().find(|set| set.0 == live).map(|set| &set.1[seat]);
+        class.map_or_else(|| (0..hands as u32).collect(), |class| class.first_twins(hands))
     }
 
     /// `seat`'s twins at its decision on `board`, or `None` where no swap holds or no card is dealt any more (a river).

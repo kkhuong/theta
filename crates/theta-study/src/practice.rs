@@ -10,7 +10,7 @@
 //!   given hands again (Repeat my misses). Each hand comes with the table as it was faced (seat, cards, board, pot,
 //!   what there is to call, chips behind, the line so far in Theta's names) and the choices, most aggressive first.
 //!   Its `answer` (Theta's mix and each action's EV) is for `practice_grade`; a page shows it only after a pick.
-//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_preflop::grade`: Theta's best action, or one
+//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_grade::grade`: Theta's best action, or one
 //!   it takes at least 10% of the time, plays as Theta and costs 0), with Theta's mix, each action's cost, the hand's
 //!   EV with the mix, EQ, EQR and pot odds (a call faced), and what was played at the table.
 //! - `practice_score`: a round's score from its graded picks: hands played as Theta, EV lost beside what the same
@@ -22,6 +22,7 @@
 use crate::equity::AnteKind;
 use crate::myhands::answer::{Decision, MixKind, Replay, Review, Street, Verb};
 use crate::Output;
+use theta_runtime::amount::big_blinds_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -280,7 +281,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         if a.act.street != 0 || d.table.at.is_some_and(|x| before_the_flop && k >= x) {
             continue;
         }
-        let amount = fmt_bb(a.act.chips() / bb);
+        let amount = big_blinds_text(a.act.chips() / bb);
         let text = match a.verb {
             Verb::Fold => "fold".to_string(),
             Verb::Check => "check".to_string(),
@@ -308,7 +309,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         Decision::Preflop(p) => {
             let other = [d.action, d.best].into_iter().find(|x| *x != "fold").unwrap_or("push");
             let stack = replay.and_then(|r| r.players.get(r.hero)).map_or(0.0, |p| p.stack) / bb;
-            let (name, kind) = if other == "call" { ("Call all-in".to_string(), MixKind::Call) } else { (format!("All-in {}bb", fmt_bb(stack)), MixKind::Allin) };
+            let (name, kind) = if other == "call" { ("Call all-in".to_string(), MixKind::Call) } else { (format!("All-in {}bb", big_blinds_text(stack)), MixKind::Allin) };
             let ev_other = p.edge_bb.map(|e| if d.action == "fold" { -e } else { e });
             let bf = if d.best == "fold" { 0.0 } else { 1.0 };
             let mix = vec![(of(name, kind, bf, ev_other), other.to_string()), (of("Fold".into(), MixKind::Fold, 1.0 - bf, p.edge_bb.map(|_| 0.0)), "fold".into())];
@@ -348,16 +349,6 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         },
         key: String::new(),
     })
-}
-
-/// Big blinds as the app writes them: two decimals under 10, one from 10, trailing zeros dropped.
-fn fmt_bb(x: f64) -> String {
-    let t = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
-    if t.contains('.') {
-        t.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        t
-    }
 }
 
 /// A decision's leak key in a grouping (My Hands' own keys for spot, class, street and line; position as the seats).
@@ -476,7 +467,7 @@ pub fn grade(args: &Value) -> Result<Output, String> {
     let has_ev = evs.iter().all(|e| e.is_finite());
     let (best, loss, counted, verdict) = if has_ev {
         // My Hands' grading: in bb, a loss under 0.5bb is a small mistake.
-        let g = theta_preflop::grade::grade(&evs, &freqs, pick, 0.5);
+        let g = theta_grade::grade(&evs, &freqs, pick, 0.5);
         (g.best, Some(g.ev_loss), Some(g.counted_loss), g.verdict)
     } else {
         // No EVs (preflop under ICM): Theta's most frequent action.

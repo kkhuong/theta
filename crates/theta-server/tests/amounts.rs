@@ -38,7 +38,7 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     if !payouts {
         let players = json!([{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ"}, {"name": "BB", "stack": 8.0 * x, "range": "AA,KJ"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,22"}]);
         let file = d.join(format!("{h}-3.theta")).to_string_lossy().into_owned();
-        ask("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 6.0 * x, "round_to": 0.01 * x, "small_blind": 0.5 * x, "big_blind": x, "ante": 0, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 40, "threads": 1,
+        ask("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 6.0 * x, "round_to": 0.01 * x, "small_blind": 0.5 * x, "big_blind": x, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "iterations": 40, "threads": 1,
             "device": "cpu", "hand_evs": true, "save": file}));
         ask("postflop_load_multiway", json!({"file": file, "threads": 1, "hand_evs": true, "lines": ["x"]}));
     }

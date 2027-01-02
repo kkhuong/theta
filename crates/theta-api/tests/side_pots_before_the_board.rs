@@ -10,7 +10,7 @@ fn solve(v: &Value) -> Result<Value, String> {
 /// A river nobody can bet on, `players` as (stack, invested, hand), with `more` over it. Kc Qd 7h 4s 2c: KK beats QQ beats 77 beats AA beats JJ.
 fn river(pot: f64, players: &[(f64, f64, &str)], more: Value) -> Value {
     let players: Vec<Value> = players.iter().enumerate().map(|(i, (stack, put, hand))| json!({"name": (b"ABCD"[i] as char).to_string(), "stack": stack, "invested": put, "range": hand})).collect();
-    let mut v = json!({"board": "Kc Qd 7h 4s 2c", "pot": pot, "ante": 0, "players": players, "bets": {"bet": [], "raise": [], "allin": false}, "iterations": 10, "threads": 1, "device": "cpu"});
+    let mut v = json!({"board": "Kc Qd 7h 4s 2c", "pot": pot, "ante": 0, "players": players, "bets": {"bet": [], "raise": []}, "iterations": 10, "threads": 1, "device": "cpu"});
     v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     v
 }
@@ -54,12 +54,12 @@ fn a_short_player_wins_the_main_pot_only() {
 /// A bets 15 into 30. C folds: the side pot of 12 is A's at once, and B still has the main pot. C calls: 12 and C's 15 are A's.
 #[test]
 fn a_fold_leaves_the_side_pot_to_the_one_who_bet() {
-    let bets = |c: &str| json!({"bets": {"bet": [50], "raise": [], "allin": false}, "cap": 1, "locks": [{"line": "", "player": "A", "strategy": {"b15": "QsQh"}}, {"line": "b15", "player": "C", "strategy": {c: "JsJh"}}]});
+    let bets = |c: &str| json!({"bets": {"bet": [50], "raise": []}, "cap": 1, "locks": [{"line": "", "player": "A", "strategy": {"b15": "QsQh"}}, {"line": "b15", "player": "C", "strategy": {c: "JsJh"}}]});
     pays(&river(30.0, &SHORT, bets("f")), &[12.0, 18.0, 0.0], "C folds");
     pays(&river(30.0, &SHORT, bets("c")), &[27.0, 18.0, -15.0], "C calls");
     // The best hand folds the side pot away: C has KK, A 77, B QQ.
     let bluffed = [(50.0, 12.0, "7s7c"), (0.0, 6.0, "QsQh"), (50.0, 12.0, "KsKh")];
-    let fold = json!({"bets": {"bet": [50], "raise": [], "allin": false}, "cap": 1, "locks": [{"line": "", "player": "A", "strategy": {"b15": "7s7c"}}, {"line": "b15", "player": "C", "strategy": {"f": "KsKh"}}]});
+    let fold = json!({"bets": {"bet": [50], "raise": []}, "cap": 1, "locks": [{"line": "", "player": "A", "strategy": {"b15": "7s7c"}}, {"line": "b15", "player": "C", "strategy": {"f": "KsKh"}}]});
     pays(&river(30.0, &bluffed, fold), &[12.0, 18.0, 0.0], "a bluff");
 }
 
@@ -113,7 +113,7 @@ fn a_file_says_who_can_win_which_pot() {
     for (what, more) in [("chips", json!({})), ("prizes", json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}))] {
         let betting = |put, iterations: u32, save: &str| {
             let mut v = river(30.0, &wide(put), more.clone());
-            v.as_object_mut().unwrap().extend(json!({"bets": {"bet": [50], "raise": [100], "allin": true}, "iterations": iterations, "target_exploitability": 0, "save": save, "compress": false}).as_object().unwrap().clone());
+            v.as_object_mut().unwrap().extend(json!({"bets": {"bet": [50, "a"], "raise": [100]}, "iterations": iterations, "target_exploitability": 0, "save": save, "compress": false}).as_object().unwrap().clone());
             solve(&v).unwrap()
         };
         let (short, long) = (at("short.theta"), at("long.theta"));
@@ -295,7 +295,7 @@ fn whole_hands_are_paid_as_the_preflop_engine_pays_them() {
         let chips = |u: i64| u as f64 / 100.0;
         let pot = s.pot();
         let players: Vec<Value> = seats.iter().map(|&p| json!({"stack": chips(behind[p]), "invested": chips(start[p] - behind[p]), "seat": p, "range": "AA,KK"})).collect();
-        let mut call = json!({"board": "7c 5d 2h", "pot": chips(pot), "players": players, "bets": {"bet": [50]}, "small_blind": 0.5, "big_blind": 1, "ante": chips(ante),
+        let mut call = json!({"board": "7c 5d 2h", "pot": chips(pot), "players": players, "bets": {"bet": [50], "raise": []}, "small_blind": 0.5, "big_blind": 1, "ante": chips(ante),
             "table_stacks": behind.iter().map(|&u| chips(u)).collect::<Vec<_>>(), "equity": {"model": "icm", "payouts": [50, 30, 20]}});
         if ante > 0 {
             call["ante_type"] = json!(name);

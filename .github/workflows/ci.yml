@@ -129,11 +129,12 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install sqlite --no-progress -y
       # Part 1 alone needs every program; the others build what their tests start. (theta-check has its own job: with it, its dependencies' features
-      # build Theta twice.) The examples are linked on every system here, but for a train, whose lint checks that they compile.
+      # build Theta twice.) The programs alone, as they are shipped: built together with tests or examples, they hold what only those ask for (the slow
+      # reference solvers, scripts/check-tests-only.sh).
       - name: Build
         id: build
         if: startsWith(matrix.part, '1/')
-        run: cargo build --profile fast-test --locked --workspace --exclude theta-check ${{ !startsWith(github.ref, 'refs/heads/ci/train-') && '--lib --bins --examples' || '' }}
+        run: cargo build --profile fast-test --locked --workspace --exclude theta-check
       - name: Docs cover every operation and command
         if: startsWith(matrix.part, '1/') && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
@@ -155,6 +156,14 @@ jobs:
       - name: Doctests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
+      # On every system, but for a train, whose lint checks that they compile.
+      - name: Link the examples
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !startsWith(github.ref, 'refs/heads/ci/train-') }}
+        run: cargo build --profile fast-test --locked --workspace --exclude theta-check --examples
+      # The tests left their own build of the programs in the place of these. (Nothing is compiled again.)
+      - name: The programs as they are shipped, for the steps below
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo build --profile fast-test --locked --workspace --exclude theta-check
       - name: Smoke test the binaries
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
@@ -465,7 +474,10 @@ jobs:
         with:
           key: mem-xplat-${{ matrix.platform.name }}
       - name: Build the release CLI and the memory probe
-        run: cargo build --release --locked -p theta-cli --bin theta -p theta-runtime --example mem_probe
+        shell: bash
+        run: |
+          cargo build --release --locked -p theta-cli --bin theta
+          cargo build --release --locked -p theta-runtime --example mem_probe
       - name: Measure (results/mem_xplat_2026-12-19/measure.sn)
         shell: bash
         run: |

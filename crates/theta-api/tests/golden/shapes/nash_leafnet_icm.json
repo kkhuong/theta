@@ -91,6 +91,8 @@
             "range": "string"
           }
         },
+        "gain?": "number",
+        "gain_text?": "string",
         "led_off?": {
           "action": "string",
           "at": "string",
@@ -98,12 +100,14 @@
           "player": "number",
           "seat": "string"
         },
-        "not_a_strategy?": "boolean",
+        "mark?": "string",
+        "mark_text?": "string",
         "path": "string",
         "player": "number",
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
+        "solvable?": "boolean",
         "street": "number",
         "study?": {
           "hook": {
@@ -113,12 +117,15 @@
             "seat": "number",
             "seat_name": "string"
           },
-          "note": "string",
-          "steps": {
-            "[]": "string"
-          }
+          "how": "string",
+          "note": "string"
         },
         "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number",
+          "why": "string"
+        },
         "visits": "number"
       }
     },

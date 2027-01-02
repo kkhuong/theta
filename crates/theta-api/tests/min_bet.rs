@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use theta_api::postflop::multiway::inputs::Inputs as Many;
-use theta_postflop::multiway::solver::Algorithm;
+use theta_postflop::method::CfrVariant;
 use theta_postflop::multiway::tree as many;
 use theta_postflop::tree::{Action, Node};
 use theta_study::spots::resolved::Inputs;
@@ -117,7 +117,7 @@ fn tree(args: &Value, stacks: &[f64], big: f64) -> (Seen, String) {
         (0..3).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability_fast()))
     } else {
-        let mut g = Many::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}")).game(Algorithm::Dcfr, 1 << 30, Some(false)).unwrap();
+        let mut g = Many::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}")).game(CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap();
         seen.many(&g.root, &start, "", big, g.ctx.cfg.chip as f64);
         (0..2).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability()))
@@ -159,7 +159,8 @@ fn no_bet_is_below_a_big_blind() {
             a["bets"] = json!({"turn": {"bet": bet, "raise": raise}, "river": {"bet": bet, "raise": raise}});
         } else {
             a["players"] = stacks.iter().zip(hands).map(|(s, h)| json!({"stack": s, "range": h})).collect();
-            (a["bets"], a["round_to"]) = (json!({"bet": bet, "raise": raise, "allin": true}), json!(big / 100.0));
+            let with_all_in: Vec<Value> = bet.iter().map(|x| json!(x)).chain([json!("a")]).collect();
+            (a["bets"], a["round_to"]) = (json!({"bet": with_all_in, "raise": raise}), json!(big / 100.0));
         }
         let (now, answer) = tree(&a, &stacks, big);
         assert_eq!(now.illegal, 0, "{k}: {a}");
@@ -227,7 +228,7 @@ fn two(more: Value) -> Value {
 }
 
 fn three(more: Value) -> Value {
-    let mut a = json!({"board": "Kh9h5d2d3c", "pot": 2, "ante": 0, "bunching": "none", "round_to": 0.01, "iterations": 10, "bets": {"bet": [10, 20, 33, 75]},
+    let mut a = json!({"board": "Kh9h5d2d3c", "pot": 2, "ante": 0, "bunching": "none", "round_to": 0.01, "iterations": 10, "bets": {"bet": [10, 20, 33, 75], "raise": []},
         "players": [{"stack": 20, "range": "KK"}, {"stack": 20, "range": "99"}, {"stack": 20, "range": "AKs"}]});
     a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     a

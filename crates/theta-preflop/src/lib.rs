@@ -1,7 +1,7 @@
 //! theta-preflop: theta's preflop engine (was theta-core; refactor phase 2, docs/REFACTOR_2026-12.md), first
 //! ported from HoldemResources Calculator 4.1.0. Preflop trees and betting rules, equity tables, Nash solvers
 //! (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, continuation and realization
-//! (`realize`, was theta-realize), decision grading. Hand-history parsing moved to theta-history
+//! (`realize`, was theta-realize). Hand-history parsing moved to theta-history
 //! (refactor phase 4); the FGS review of imported hands takes a [`fgs::review::ReviewHand`] built above.
 //!
 //! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
@@ -35,7 +35,6 @@ pub mod mc_gpu;
 /// A hand, its table and its prizes in words, for the files.
 pub mod named;
 pub mod abstraction;
-pub mod rangetools;
 pub mod spot;
 pub mod continuation;
 /// The data files compiled into the program (see build.rs, `write_embedded_data`).
@@ -43,14 +42,9 @@ pub mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));
 }
 pub mod native;
-/// Grading a decision against a solve: EV loss, the equilibrium mix, verdicts (Play vs theta and My Hands; was
-/// theta-api `play/review.rs`; below both services, which may not use each other).
-pub mod grade;
 /// Memory estimates before a preflop build: per-node prices (was theta-api `preflop_memory.rs`).
 pub mod memory;
 /// Rare-line marking: how often a preflop decision is reached, the 0.1 % rule, the action that led off (was theta-api `nash/rare.rs`).
 pub mod rare;
-/// EV, EQ and EQR of the hand classes of a preflop decision (GTO Wizard's numbers).
-pub mod eqr;
 /// Equity realization: exact postflop values at the flop for the Monte Carlo solver (was theta-realize).
 pub mod realize;

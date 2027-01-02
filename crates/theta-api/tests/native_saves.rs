@@ -168,7 +168,7 @@ fn a_save_that_fails_loses_no_solve() {
     let cfr = d.join("x.cfr").to_string_lossy().into_owned();
     assert!(refused("postflop_solve", long(turn()), json!({"save": cfr, "save_precision": "strategy16"})).contains(".theta"));
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 100_000_000,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "iterations": 100_000_000,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     assert!(refused("postflop_solve_multiway", three.clone(), json!({"save": nowhere})).contains("no such folder"));
@@ -204,7 +204,7 @@ fn multiway_game_as_theta() {
             {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
             {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 40, "check_every": 1000, "threads": 2,
+        "bets": {"bet": [50, "a"], "raise": []}, "iterations": 40, "check_every": 1000, "threads": 2,
         "cash": "wa-1-3", "lines": ["x-x"],
         "bunching": {"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40},
         "save": file,
@@ -266,7 +266,7 @@ fn a_save_keeps_its_bunching() {
     let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}, {"seat": "SB", "range": "KK"}]});
     let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "stack": 60, "oop_range": "KK,AK,QJs,JTs", "ip_range": "AA,KQ,98s,A2s",
         "bets": {"river": {"bet": "50,a"}}, "max_iterations": 40, "accuracy": 0, "threads": 2, "bunching": folds});
-    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "iterations": 20, "threads": 2, "bunching": folds,
         "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
     // (Two players: exact by itself on a river where the folds weigh this much. Three are always marginal.)
     for (solve, load, method, mut args) in [("postflop_solve", "postflop_load", "exact", two), ("postflop_solve_multiway", "postflop_load_multiway", "marginal", three)] {
@@ -288,7 +288,7 @@ fn a_full_disk_after_a_solve() {
     use theta_runtime::{files::full, unsaved};
     let d = dir("full-disk");
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 10,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "iterations": 10,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});

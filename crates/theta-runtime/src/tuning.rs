@@ -594,17 +594,7 @@ pub fn path() -> Option<PathBuf> {
     if let Some(p) = env::TUNING_FILE.get() {
         return Some(p);
     }
-    let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let dir = if cfg!(target_os = "macos") {
-        home()?.join("Library/Application Support/theta")
-    } else if cfg!(windows) {
-        PathBuf::from(std::env::var_os("APPDATA")?).join("theta")
-    } else if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()) {
-        PathBuf::from(x).join("theta")
-    } else {
-        home()?.join(".config/theta")
-    };
-    Some(dir.join("tuning.json"))
+    Some(crate::cache::config_dir()?.join("tuning.json"))
 }
 
 /// `THETA_TUNE=off` (or 0, false, no).
@@ -977,13 +967,7 @@ thread_local! {
 
 /// Runs a calibration's work: what this thread solves meanwhile is its own, not a solve it should stop for ([`solving`]).
 pub fn own_solves<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            OWN.with(|o| o.set(self.0));
-        }
-    }
-    let _restore = Restore(OWN.with(|o| o.replace(true)));
+    let _for_now = crate::scoped::for_now(&OWN, true);
     f()
 }
 

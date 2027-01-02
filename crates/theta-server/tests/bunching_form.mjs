@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
 const P = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const Seats = await import(pathToFileURL(path.join(jsDir, 'seats.js')).href);
 const { sayBlinds } = await import(pathToFileURL(path.join(jsDir, 'amounts.js')).href);
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
@@ -19,16 +20,24 @@ const form = (x) => ({ ...structuredClone(P.DEFAULT_FORM), ...x });
 eq('typed spot', P.foldArgs(form({})), { seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, off', P.foldArgs(form({ bunching: 'none' })), { bunching: 'none', seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, separable', P.foldArgs(form({ bunching: 'separable' })).bunching, { method: 'separable' });
-eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
-// Positions that cannot say who folded: asked for, nothing sent (not even a method alone, an error on the server).
-eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
-eq('no such seat at the table', P.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
-eq('U9 is a seat', P.seatsAsk(form({ ipPos: 'U9' })), null);
+eq('players, pot and depth chosen', Seats.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
+// Positions that cannot say who folded: asked for, and no method alone is sent (an error on the server). The seats are: without them it would solve another game.
+eq('one seat twice', [Seats.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', { seats: { oop: 'BB', ip: 'BB' } }]);
+eq('no such seat at the table', Seats.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
+eq('U9 is a seat', Seats.seatsAsk(form({ ipPos: 'U9' })), null);
+// Two dealt in: the big blind and the button, who posts the small blind and has one name.
+eq('heads-up: no such seat', Seats.seatsAsk(form({ ipPos: 'CO', dealt: '2' })), 'With two players dealt in, choose BB and BTN');
+for (const ipPos of ['SB', 'BTN']) for (const x of [{ dealt: '2' }, { folded: Seats.NOBODY }]) eq(`heads-up, ${ipPos}`, Seats.seatsArg(form({ ipPos, ...x })), { oop: 'BB', ip: 'BTN', players: 2 });
+const three = (x) => form({ live: ['SB', 'BB', 'BTN'], players: [], ...x });
+eq('three in the pot, two dealt in', [Seats.seatsAsk(three({ dealt: '2' })), Seats.seatsArg(three({ dealt: '2' })).players], ['Choose at least 3 players dealt in', 2]);
+for (const [oopPos, ipPos, dealt] of [['BTN', 'BB', '2'], ['SB', 'BB', '2'], ['BTN', 'BB', '']]) eq(`a wrong order is sent: ${oopPos}, ${ipPos}`, P.foldArgs(form({ oopPos, ipPos, dealt, bunching: 'none' })).seats, { oop: dealt && oopPos === 'SB' ? 'BTN' : oopPos, ip: ipPos, ...(dealt ? { players: 2 } : {}) });
+eq('three in the pot, nobody folded', Seats.seatsArg(three({ folded: Seats.NOBODY })).players, 3);
+eq('players dealt in to choose from', [form({}), three({})].map((f) => Seats.dealtChoices(f).map((x) => x[0]).join(' ')), [' 2 3 4 5 6 7 8 9', ' 3 4 5 6 7 8 9']);
 
 const folds = P.lineFolds([{ seat: 'CO', range: '72o' }, { seat: 'BTN', range: null }, { seat: 'SB', range: '83o' }, { seat: 'BB', range: null }], 'BTN raise, BB call');
 eq('line folds', folds.folded.map((x) => x.seat), ['CO', 'SB']);
 eq('nobody folded', P.lineFolds([{ seat: 'SB', range: null }, { seat: 'BB', range: null }], ''), 'nobody folded');
-eq('nobody folded: sent', P.bunchingArg(form({ folded: P.NOBODY, bunching: 'separable' })), 'nobody folded');
+eq('nobody folded: sent', P.bunchingArg(form({ folded: Seats.NOBODY, bunching: 'separable' })), 'nobody folded');
 const spot = P.spotForm(null, P.flopSpotFields({ args: { big_blind: 100, equity: { model: 'chip_ev' } }, pot: 550, behind: [1800, 1800], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'BTN', folded: folds }).fields);
 eq('line: source', P.foldsFrom(spot), 'line');
 eq('line: sent', P.bunchingArg(spot), { ...folds, method: 'marginal', by_default: true });
@@ -39,14 +48,14 @@ eq('a new typed spot forgets the folds', P.bunchingArg(P.spotForm(spot, { board:
 const moved = (x) => { const f = structuredClone({ ...spot, ...x }); P.movePositions(f); return [f.folded, f.lineFolded]; };
 eq('moved: a folded seat in the pot', moved({ ipPos: 'CO' }), [null, null]);
 eq('moved: the two swapped', moved({ oopPos: 'BTN', ipPos: 'BB' }), [folds, folds]);
-eq('moved: nobody had folded', moved({ ipPos: 'CO', folded: P.NOBODY, lineFolded: P.NOBODY }), [null, null]);
+eq('moved: nobody had folded', moved({ ipPos: 'CO', folded: Seats.NOBODY, lineFolded: Seats.NOBODY }), [null, null]);
 const hand = { default: '8max', in_pot: ['BTN', 'BB'], raiser: 'HJ', left_out: ['HJ'], depth_bb: 40 };
 eq('moved: a hand of other seats', moved({ ipPos: 'CO', folded: hand, lineFolded: hand }), [null, null]);
 
 // "From preflop…": the range comes with its seat and, two left in, the other seat and the line's folds.
 const took = (who, src, x = {}) => { const f = form(x); P.takeRange(f, who, src); return [f.oopPos, f.ipPos, f.folded, f.lineFolded]; };
 eq('from preflop: two left', took('oop', { seat: 'BB', live: ['CO', 'BB'], folds }), ['BB', 'CO', folds, folds]);
-eq('from preflop: heads-up', took('ip', { seat: 'SB', live: ['SB', 'BB'], folds: P.NOBODY }), ['BB', 'SB', P.NOBODY, P.NOBODY]);
+eq('from preflop: heads-up', took('ip', { seat: 'SB', live: ['SB', 'BB'], folds: Seats.NOBODY }), ['BB', 'SB', Seats.NOBODY, Seats.NOBODY]);
 eq('from preflop: more to act', took('ip', { seat: 'CO', live: ['CO', 'BTN', 'BB'], folds: null }), ['BB', 'CO', null, null]);
 eq('from preflop: more to act, an older line of other seats', took('ip', { seat: 'CO', live: ['CO', 'BTN', 'BB'], folds: null }, { folded: folds, lineFolded: folds }), ['BB', 'CO', null, null]);
 eq('from a postflop range: nothing said', took('oop', { label: 'OOP' }), ['BB', 'BTN', null, null]);
@@ -65,13 +74,14 @@ eq('back: exact by the server itself is On', back({ ...folds, method: 'exact', b
 eq('back: separable', back({ ...folds, method: 'separable' }), { ...folds, method: 'separable' });
 eq('back: off', back('none'), 'none');
 eq('back: nobody folded', back('nobody folded'), 'nobody folded');
+for (const b of ['nobody folded', { method: 'none', reason: 'nobody folded before the flop' }]) eq('back: nobody folded, of a heads-up file', P.foldArgs(backForm(b, { oop: 'BB', ip: 'SB' })), { bunching: 'nobody folded', seats: { oop: 'BB', ip: 'BTN', players: 2 } });
 eq('back: absent', back(undefined), undefined);
 // A spot off for its own reason keeps it, and is not the user's Off.
 const why = { method: 'none', reason: 'a reason' };
 eq('back: a reason', [back(why), backForm(why).bunching], [why, 'auto']);
 // The form's own solve comes back as the form was: positions, table, pot type, method; its charts follow the positions again.
 const asked = form({ oopPos: 'SB', ipPos: 'CO', dealt: 6, potType: '3bet', depth: 40, bunching: 'separable' });
-const seats = P.seatsArg(asked);
+const seats = Seats.seatsArg(asked);
 const again = backForm({ default: '8max', in_pot: ['CO', 'SB'], depth_bb: 40, read_from: { source: 'seats' }, method: 'separable' }, seats);
 eq('back: the form', [P.foldArgs(again), again.folded], [P.foldArgs(asked), null]);
 eq('back: the form, off', P.foldArgs(backForm('none', seats)), { bunching: 'none', seats });

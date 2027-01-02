@@ -27,6 +27,7 @@ use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
 use theta_postflop::tree::{Action, ActionNode, Node};
+use theta_postflop::settle::range_frequencies;
 use theta_postflop::Game;
 use theta_runtime::control;
 
@@ -147,11 +148,7 @@ fn preset_menus(name: &str, pot_type: &str) -> Result<[StreetPreset; 3], String>
 /// "flop", "turn,river" or ["turn", "river"] as street indices (0 flop .. 2 river), sorted.
 fn street_list(v: &Value, what: &str) -> Result<Vec<usize>, String> {
     let list: Vec<String> = match v {
-        Value::String(s) => s
-            .split([',', ' '])
-            .filter(|x| !x.is_empty())
-            .map(String::from)
-            .collect(),
+        Value::String(s) => super::bets::listed(s),
         Value::Array(x) => x
             .iter()
             .filter_map(|y| y.as_str().map(String::from))
@@ -301,19 +298,8 @@ const ALLIN: &str = "100000";
 
 /// "20,33,a" or [20, 33, "a"] as sizes, sorted, all-in last.
 fn parse_menu(v: &Value, what: &str) -> Result<Vec<Size>, String> {
-    let toks = size_tokens(v, what)?;
-    let mut out: Vec<Size> = toks
-        .iter()
-        .map(|t| {
-            if t == "a" {
-                Ok(Size::AllIn)
-            } else {
-                t.parse::<f64>()
-                    .map(Size::Pct)
-                    .map_err(|e| format!("{what}: {t}: {e}"))
-            }
-        })
-        .collect::<Result<_, _>>()?;
+    let list = super::bets::SizeList::read(v, what)?;
+    let mut out: Vec<Size> = list.percents.into_iter().map(Size::Pct).chain(list.all_in.then_some(Size::AllIn)).collect();
     out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out.dedup();
     if out.is_empty() {
@@ -723,18 +709,13 @@ fn shares(seen: &[Seen]) -> BTreeMap<Slot, Shares> {
     }
     let mut by: BTreeMap<Slot, Sums> = BTreeMap::new();
     for s in seen {
-        let nh = s.reach.len();
-        let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
-        if mass <= 0.0 {
+        let taken = range_frequencies(&s.avg, &s.reach);
+        if taken.is_empty() {
             continue;
         }
         let sums = by.entry(s.slot).or_default();
         sums.total += s.weight;
         for (a, size) in s.sizes.iter().enumerate() {
-            let f: f64 = (0..nh)
-                .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
-                .sum::<f64>()
-                / mass;
             let sum = match (size, s.actions[a]) {
                 (Some(size), _) => {
                     &mut sums
@@ -747,7 +728,7 @@ fn shares(seen: &[Seen]) -> BTreeMap<Slot, Shares> {
                 (None, Action::Call) => sums.rest.entry("call").or_default(),
                 (None, _) => sums.rest.entry("fold").or_default(),
             };
-            *sum += f * s.weight;
+            *sum += taken[a] * s.weight;
         }
     }
     by.into_iter()
@@ -881,7 +862,8 @@ fn choose(
 }
 
 /// The spot's bets object with the focus streets' menus.
-fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
+fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Value, String> {
+    let players = super::bets::two_players_of(base)?;
     let mut spot = base.clone();
     let bets = spot
         .as_object_mut()
@@ -892,7 +874,7 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
         *bets = json!({});
     }
     for (slot, m) in menus {
-        let who = if slot.player == 0 { "oop" } else { "ip" };
+        let who = players[slot.player].as_str();
         let street = STREET_NAMES[slot.street];
         if !bets[who].is_object() {
             bets[who] = json!({});
@@ -908,7 +890,7 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
             Kind::Raise => bets[who][street]["raise"] = json!(format!("{text} | {ALLIN}")),
         }
     }
-    spot
+    Ok(spot)
 }
 
 /// A solve's figures (the tree itself is dropped as soon as its sizes are chosen: one big tree in memory at a time).
@@ -1110,7 +1092,7 @@ fn solve(
 ) -> Result<Solved, String> {
     check_cancel()?;
     let t = Instant::now();
-    let v = spot_with(base, menus);
+    let v = spot_with(base, menus)?;
     let a: SolveArgs = crate::parse(&v)?;
     let (mut spot, info) = step.under(a.accuracy.unwrap_or(0.0), || build_and_solve(&a, None))?;
     check_cancel()?;

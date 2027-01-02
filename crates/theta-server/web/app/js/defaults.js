@@ -7,7 +7,7 @@ export const SOLVER = {
   geo: 66, allinThreshold: 40, addAllinSpr: 7, // a tree's: bets after the flop in % of the pot, when a raise is all-in (%), below which SPR all-in is added
   // 2-way after the flop: accuracy in % of the pot and iterations at most, on a flop and later; Fast mode's accuracy; a street without sizes.
   flopAccuracy: 0.05, laterAccuracy: 0.5, flopIterations: 2000, laterIterations: 1200, fastAccuracy: 1.5, sizes: { bet: '33,75', raise: '60', cap: 4 },
-  multiway: { iterations: 1000, accuracy: 0.3, cap: 4, roundTo: 1 },
+  multiway: { iterations: 1000, accuracy: 0.3 },
   reportAccuracy: 1.5,
   review: { pushBb: 15, flops: 12, accuracy: 1.5, iterations: 200 },
 };
@@ -15,7 +15,7 @@ export const SOLVER = {
 /** Where the app asks for something else than the solver's default, or the solver has none. */
 export const APP = {
   deals: 10_000_000, cashIterations: 150, // (the solver: 1,000,000 and 300)
-  cap: 2, blankCap: 3, multiwayRoundTo: 0.01, // bets and raises a street: the form's, and of a field left blank (the solver: 4; 1 chip)
+  cap: 2, blankCap: 3, // bets and raises a street: the form's, and of a field left blank (the solver: 4)
   furtherIterations: 300, exportHands: 100_000, // (the solver: 0 and 100)
   open: 2.2, cashOpen: 3, threeBet: 3, // the quick tree: bb and times (the solver: 2.3 and 2.5)
 };

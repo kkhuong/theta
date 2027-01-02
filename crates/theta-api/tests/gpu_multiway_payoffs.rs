@@ -33,7 +33,7 @@ fn spot(equity: &Value, device: &str) -> Value {
         "players": [{"name": "SB", "stack": 40, "seat": 4, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"},
             {"name": "BB", "stack": 25, "seat": 5, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
             {"name": "CO", "stack": 60, "seat": 2, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
-        "bets": {"bet": [50], "raise": [100], "allin": true}})
+        "bets": {"bet": [50, "a"], "raise": [100]}})
 }
 
 /// One iteration on the device from the CPU's state against the CPU's own next one: every decision's regrets. Without
@@ -176,7 +176,7 @@ fn auto_takes_a_large_tree_by_the_default_under_every_payoff() {
         let a = json!({"board": "Qh9c5d2s", "pot": 12, "ante": 0, "iterations": 1, "check_every": 1, "device": "auto", "compress": false, "equity": equity,
             "others": [20, 45, 110],
             "players": [{"name": "SB", "stack": 60, "range": "QQ,JT,A9s"}, {"name": "BB", "stack": 60, "range": "99,KQ,T8s"}, {"name": "CO", "stack": 60, "range": "AQ,55,KJs"}],
-            "bets": {"turn": {"bet": [66], "raise": [], "allin": true}, "river": {"bet": [75], "raise": [], "allin": true}}, "cap": 2});
+            "bets": {"turn": {"bet": [66, "a"], "raise": []}, "river": {"bet": [75, "a"], "raise": []}}, "cap": 2});
         theta_api::call("postflop_solve_multiway", &a).unwrap().json
     };
     let chips = run(json!({"model": "chip_ev"}));

@@ -106,39 +106,6 @@ pub(crate) fn plots_schema() -> Value {
     })
 }
 
-fn decision_of(solver: &Solver, selector: &Selector) -> Result<usize, String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    match selector {
-        Selector::Index(i) => decisions.get(*i).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            decisions
-                .iter()
-                .copied()
-                .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
-        }
-    }
-}
-
-fn action_of(solver: &Solver, node: usize, selector: &Selector) -> Result<usize, String> {
-    let children = &solver.nodes[node].decision().unwrap().children;
-    let action = match selector {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
-        }
-    };
-    if action >= children.len() {
-        return Err(format!("the decision has {} actions", children.len()));
-    }
-    Ok(action)
-}
-
 /// Computes the plots, in order, on the solved hand.
 pub(crate) fn run(plots: &[PlotArgs], solver: &mut Solver, seats: &[String], factor: f64) -> Result<Vec<Value>, String> {
     let mut out = Vec::with_capacity(plots.len());
@@ -148,24 +115,24 @@ pub(crate) fn run(plots: &[PlotArgs], solver: &mut Solver, seats: &[String], fac
             | PlotArgs::RangeVsPlayers { node, action }
             | PlotArgs::RangeVsBestResponse { node, action, .. }
             | PlotArgs::RangeVsHands { node, action, .. } => {
-                let node = decision_of(solver, node)?;
-                (node, action_of(solver, node, action)?)
+                let node = selection::decision(solver, node)?;
+                (node, selection::action(solver, node, action)?)
             }
         };
         let mut value = match plot {
             PlotArgs::HotCold { .. } => hot_cold(solver, node, action, seats)?,
             PlotArgs::RangeVsPlayers { .. } => range_vs_players(solver, node, action, seats, factor)?,
             PlotArgs::RangeVsBestResponse { response_node, response_action, .. } => {
-                let response = decision_of(solver, response_node)?;
-                let response_action = action_of(solver, response, response_action)?;
+                let response = selection::decision(solver, response_node)?;
+                let response_action = selection::action(solver, response, response_action)?;
                 let mut value = range_vs_best_response(solver, node, action, response, response_action, seats, factor)?;
                 value["response_node"] = json!(solver.nodes[response].path_string());
                 value["response_action"] = json!(response_action);
                 value
             }
             PlotArgs::RangeVsHands { equity_node, equity_action, hands, .. } => {
-                let equity_node = decision_of(solver, equity_node)?;
-                let equity_action = action_of(solver, equity_node, equity_action)?;
+                let equity_node = selection::decision(solver, equity_node)?;
+                let equity_action = selection::action(solver, equity_node, equity_action)?;
                 let mut value = range_vs_hands(solver, node, action, equity_node, equity_action, hands, factor)?;
                 value["equity_node"] = json!(solver.nodes[equity_node].path_string());
                 value["equity_action"] = json!(equity_action);

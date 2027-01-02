@@ -146,13 +146,15 @@ impl Game {
         // built (`unmerge_dead_rivers`; the suit twins are handled below).
         self.unmerge_dead_rivers();
         if self.reduced {
-            let perms = suit_perms(&self.t.sym);
-            if !perms.is_empty()
+            let maps = crate::twins::suit_maps(&self.t.sym);
+            // (The first changes nothing.)
+            let twins = &maps[1..];
+            if !twins.is_empty()
                 && skip_splits_twins(
                     &self.root,
                     player,
                     &mut vec![("r:0".to_string(), None)],
-                    &perms,
+                    twins,
                     skip,
                 )
             {
@@ -518,25 +520,6 @@ impl<N: Send> Walk<'_, N> {
 pub(super) fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
     t.twins()
         .class(player, &live_pairs(&board[t.root_cards..], &t.sym))
-}
-
-/// Every suit permutation but the identity made of the swaps in `sym` (`tree::SUIT_PAIRS`): the twins of a path.
-fn suit_perms(sym: &[bool; 6]) -> Vec<[u8; 4]> {
-    let mut all = vec![[0u8, 1, 2, 3]];
-    let mut i = 0;
-    while i < all.len() {
-        for (k, &(a, b)) in crate::tree::SUIT_PAIRS.iter().enumerate() {
-            if sym[k] {
-                let mut q = all[i];
-                q.swap(a as usize, b as usize);
-                if !all.contains(&q) {
-                    all.push(q);
-                }
-            }
-        }
-        i += 1;
-    }
-    all.split_off(1)
 }
 
 /// Whether `skip` tells apart two suit twins (`perms`) of a decision of `player`. `parts` is the path so far, each

@@ -559,13 +559,7 @@ thread_local! {
 /// Tests: `f` with the rule of a Mac, or of the other systems ([`win_carries`]), on this thread.
 #[doc(hidden)]
 pub fn as_on_a_mac<R>(mac: bool, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<bool>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            MAC.set(self.0);
-        }
-    }
-    let _restore = Restore(MAC.replace(Some(mac)));
+    let _for_now = crate::scoped::for_now(&MAC, Some(mac));
     f()
 }
 

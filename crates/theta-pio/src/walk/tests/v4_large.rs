@@ -164,75 +164,21 @@ fn v4l_set_strategy_pack_writes_both_ends() {
     ));
 }
 
-/// Bit 30's expand copies the anchor. An equal fill is `1/n` on every
-/// lane below the width, and two actions rebuild row 1 as `1 - anchor`.
-/// KK against QQ on this river, and AA against KK on the flop and the
-/// turn, leave a positive dot, so `+0 / dot` is +0. Three treys that
-/// share 3c conflict on every pair, and AA on this river sits past the
-/// width, so those dots are +0 and the quotient is NaN. A NaN anchor
-/// is not a finite expand.
+/// A NaN anchor is not a finite expand.
 #[test]
-fn v4l_line_quotient_dots_the_anchor_planes() {
-    let quot = |board: &str, street: usize, oop: &str, ip: &str| {
-        let board = parse_board(board).unwrap();
-        let mut cfg = TreeConfig {
-            board,
-            pot: 100.0,
-            eff_stack: 100.0,
-            ..Default::default()
-        };
-        cfg.sizes[0][street].bet = vec![100.0];
-        let oop = Range::parse(oop).unwrap();
-        let ip = Range::parse(ip).unwrap();
-        let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-        v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
-        let Node::Action(a) = &g.game.root else {
-            panic!("root");
-        };
-        let q = v4l_line_quotient(a, &g.nodes.get(a.id), &g.game.t.hands).unwrap();
-        q
-    };
-    assert_eq!(
-        quot("Kc Qd 7h 4s 2c", 2, "KK", "QQ").to_bits(),
-        0.0f64.to_bits()
-    );
-    assert_eq!(
-        quot("Kc Qd 7h 4s 2c", 2, "33", "33").to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Kc Qd 7h 4s 2c", 2, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-    assert!(quot("Kc Qd 7h 4s 2c", 2, "AA", "AA").is_nan());
-    assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
-    assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-    assert_eq!(
-        quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-
-    let board = parse_board("Ac Kd 2h").unwrap();
-    let mut cfg = TreeConfig {
-        board,
-        pot: 100.0,
-        eff_stack: 100.0,
-        ..Default::default()
-    };
+fn v4l_anchors_finite_sees_a_nan() {
+    let mut cfg = TreeConfig { board: parse_board("Ac Kd 2h").unwrap(), pot: 100.0, eff_stack: 100.0, ..Default::default() };
     cfg.sizes[0][0].bet = vec![100.0];
-    let oop = Range::parse("AA").unwrap();
-    let ip = Range::parse("KK").unwrap();
+    let (oop, ip) = (Range::parse("AA").unwrap(), Range::parse("KK").unwrap());
     let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
-    let Node::Action(a) = &mut g.game.root else {
+    let Node::Action(a) = &g.game.root else {
         panic!("root");
     };
+    assert!(v4l_anchors_finite(a, &g.nodes.get(a.id)));
     let n = g.game.t.hands[0].len();
-    g.nodes
-        .slot(a.id)
-        .as_mut()
-        .and_then(|p| p.v4_large.as_mut())
-        .unwrap()
-        .planes[(2 * 2 - 1) * n] = f32::NAN;
-    assert!(v4l_line_quotient(a, &g.nodes.get(a.id), &g.game.t.hands).is_none());
+    g.nodes.slot(a.id).as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes[3 * n] = f32::NAN;
+    assert!(!v4l_anchors_finite(a, &g.nodes.get(a.id)));
 }
 
 /// Two actions count every lane below the width: row 1 is `1 - anchor`.
@@ -1026,11 +972,7 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
         v4l_update(
             &mut a,
             &mut a_pio,
-            &[vec![f64::from(v0)], vec![f64::from(v1)]],
-            &g,
-            &[1.0],
-            1.0,
-            &[1.0],
+            &Lesson { vals: &[vec![f64::from(v0)], vec![f64::from(v1)]], g: &g, gate: &[1.0], t: 1.0 },
         );
         a.strat_sum[0].to_bits()
     }
@@ -1139,7 +1081,7 @@ fn v4_large_wide_lane_splits_on_width() {
         };
         let g = Tables::of_hands([vec![oop], vec![(3, 2)]]);
         let cols: Vec<Vec<f64>> = vals.iter().map(|&v| vec![f64::from(v)]).collect();
-        v4l_update_wide(&mut a, &mut a_pio, &cols, &g, &[1.0], 1.0, &[1.0]);
+        v4l_update_wide(&mut a, &mut a_pio, &Lesson { vals: &cols, g: &g, gate: &[1.0], t: 1.0 });
         a.strat_sum[0].to_bits()
     };
     let flop = parse_board("Kc Qd 7h").unwrap();

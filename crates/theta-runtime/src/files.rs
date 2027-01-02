@@ -426,13 +426,7 @@ thread_local! {
 
 /// Runs `f` with `wish` on this thread; the one before comes back, also after a panic.
 fn wishing<R>(wish: Option<std::sync::Arc<Wish>>, f: impl FnOnce() -> R) -> R {
-    struct Back(Option<std::sync::Arc<Wish>>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            WISH.with(|w| *w.borrow_mut() = self.0.take());
-        }
-    }
-    let _back = Back(WISH.with(|w| w.replace(wish)));
+    let _for_now = crate::scoped::for_now(&WISH, wish);
     f()
 }
 

@@ -10,7 +10,7 @@
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
 //!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
-//!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
+//!   decision is graded with Play's grading (`theta_grade::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
@@ -51,11 +51,12 @@ use crate::equity::AnteKind;
 use crate::spots::action::{Action, Kind, Taken};
 use crate::spots::exploit::{explain, WhyArgs};
 use crate::spots::same_combo;
-use theta_preflop::grade::grade;
+use theta_grade::grade;
 use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
+use theta_runtime::amount::big_blinds_text;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -855,7 +856,7 @@ fn first_flop_action_for(line: &[String], oop: bool) -> bool {
 }
 
 fn short(a: &Action, bb: f64) -> String {
-    let amount = fmt_bb(a.amount.unwrap_or(0.0) / bb);
+    let amount = big_blinds_text(a.amount.unwrap_or(0.0) / bb);
     match a.action {
         Kind::Fold => "fold".into(),
         Kind::Check => "check".into(),
@@ -868,18 +869,6 @@ fn short(a: &Action, bb: f64) -> String {
 /// What the smaller tree is, said with each decision it graded.
 const SMALL_TREE: &str = "the full tree was over the memory limit: solved with one flop bet size (50%) and only check or all-in on the turn and river, so bets there are graded against those";
 
-/// Big blinds as the app writes them: two decimals under 10 bb, one from 10 bb, trailing zeros dropped ("7.5", "3.13",
-/// "34.3", "2").
-fn fmt_bb(x: f64) -> String {
-    // Halves away from zero, as the app's numbers (3.125 -> 3.13).
-    let s = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    }
-}
-
 /// A tree action in Theta's own names, as the app writes them (simsmodel.js postflopLabel): "Fold", "Check",
 /// "Call 1.9bb", "b33 (1.9bb)", "r50 (6.8bb)" (rNN: the raise as % of the pot after calling, Pio's convention, to
 /// the street total shown), "All-in 36.8bb" (what it puts in now). `mine`: the player's chips on the street before it.
@@ -889,10 +878,10 @@ fn theta_name(a: &Action, mine: f64, bb: f64) -> String {
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
-        Kind::Call => format!("Call {}bb", fmt_bb(amount / bb)),
-        _ if a.is_allin() => format!("All-in {}bb", fmt_bb(amount / bb)),
-        Kind::Bet => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
-        Kind::Raise => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
+        Kind::Call => format!("Call {}bb", big_blinds_text(amount / bb)),
+        _ if a.is_allin() => format!("All-in {}bb", big_blinds_text(amount / bb)),
+        Kind::Bet => format!("b{pct} ({}bb)", big_blinds_text(amount / bb)),
+        Kind::Raise => format!("r{pct} ({}bb)", big_blinds_text((mine + amount) / bb)),
     }
 }
 
@@ -918,7 +907,7 @@ fn fmt_chips(x: f64) -> String {
 /// "Bet 3.13 bb (50%)", "Raise 9.38 bb (60%)", "All-in 34.3 bb" (the amount is what the action puts in now, as the
 /// tree's own labels).
 fn label_bb(a: &Action, bb: f64) -> String {
-    let (amount, pct) = (fmt_bb(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
+    let (amount, pct) = (big_blinds_text(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
@@ -933,7 +922,7 @@ fn label_bb(a: &Action, bb: f64) -> String {
 /// 6 bb", "Call 2 bb", "All-in 34.3 bb", "Check", "Fold". A hand history's "raise" is a bet when nobody has bet on
 /// the street yet.
 fn played_text(kind: Does, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
-    let amount = fmt_bb(added / bb);
+    let amount = big_blinds_text(added / bb);
     match kind {
         Does::Fold => "Fold".into(),
         Does::Check => "Check".into(),
@@ -1002,7 +991,7 @@ fn replay_actions(h: &Hand) -> Vec<Replayed> {
                 Verb::Bet => format!("bets {x}{all_in}"),
                 Verb::Raise => format!("raises to {x}{all_in}"),
             };
-            Replayed { act: a.clone(), verb, text: words(format!("{} bb", fmt_bb(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
+            Replayed { act: a.clone(), verb, text: words(format!("{} bb", big_blinds_text(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
         })
         .collect()
 }
@@ -1178,7 +1167,7 @@ fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Acti
     })
 }
 
-/// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
+/// How loud a tree action is (`crate::why::split::loudness`): fold 0, check or call 1, a bet or raise 2 +
 /// its street total. WHY explains the louder of two actions against the quieter.
 fn loudness(a: &Action) -> f64 {
     match a.action {
@@ -1366,7 +1355,7 @@ fn odds_for(d: &Graded, m: &Money, equity: Option<f64>, whys: &[(usize, usize, W
     // semi-bluff before the river).
     let plain = || -> Option<(bool, bool)> {
         let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
-        weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
+        weak.then_some((true, has_draw || crate::why::kinds::is_draw_kind(hand_kind)))
     };
     let mut bluffs: Vec<(usize, Bluff)> = Vec::new();
     for (k, &j) in reads_wanted.iter().enumerate() {
@@ -1621,8 +1610,8 @@ mod tests {
         assert_eq!(played_text(Does::Raise, false, 1500.0, false, 200.0), "Bet 7.5 bb");
         assert_eq!(played_text(Does::Raise, true, 1200.0, false, 200.0), "Raise 6 bb");
         assert_eq!(played_text(Does::Call, true, 400.0, false, 200.0), "Call 2 bb");
-        assert_eq!(fmt_bb(11.875), "11.9");
-        assert_eq!(fmt_bb(2.0), "2");
+        assert_eq!(big_blinds_text(11.875), "11.9");
+        assert_eq!(big_blinds_text(2.0), "2");
     }
 
     #[test]

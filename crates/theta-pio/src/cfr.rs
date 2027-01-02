@@ -47,6 +47,7 @@
 //! invested-chip fields.
 
 use crate::pio_mem::hand_width;
+use crate::walk::shorts_of;
 use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
 use theta_postflop::solver::{average, Game};
 
@@ -887,7 +888,7 @@ fn same(saved: &SavedNode, node: &Node, board: &[Card]) -> bool {
         Node::Action(a) => {
             saved.kind == a.player as u8
                 && saved.board == a.board
-                && saved.invested == chips_of(a.invested)
+                && saved.invested == shorts_of(a.invested)
                 && saved.children.len() == a.children.len()
                 && saved
                     .children
@@ -909,7 +910,7 @@ fn same(saved: &SavedNode, node: &Node, board: &[Card]) -> bool {
             saved.kind == 3
                 && saved.children.is_empty()
                 && saved.board == board
-                && saved.invested == chips_of(*invested)
+                && saved.invested == shorts_of(*invested)
         }
     }
 }
@@ -927,7 +928,7 @@ fn differ(saved: &SavedNode, node: &Node, line: &str) -> Option<(String, String)
     match node {
         Node::Action(a) => {
             let (p, o) = (a.player, 1 - a.player);
-            if saved.kind != p as u8 || saved.board != a.board || saved.invested != chips_of(a.invested) {
+            if saved.kind != p as u8 || saved.board != a.board || saved.invested != shorts_of(a.invested) {
                 return None;
             }
             // As the paths name them: a bet by all the bettor has put in.
@@ -941,8 +942,8 @@ fn differ(saved: &SavedNode, node: &Node, line: &str) -> Option<(String, String)
                 let ours = a.actions.get(i).zip(n).map(|(_, n)| format!("{line}:{}", theta_postflop::tree::child_id(a.invested, n)));
                 let same = match (s, n) {
                     (Some(s), Some(n)) if s.kind < 2 || s.kind == 3 => match n {
-                        Node::Action(b) => s.kind < 2 && s.invested == chips_of(b.invested),
-                        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => s.kind == 3 && s.invested == chips_of(*invested),
+                        Node::Action(b) => s.kind < 2 && s.invested == shorts_of(b.invested),
+                        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => s.kind == 3 && s.invested == shorts_of(*invested),
                         Node::Chance(_) => false,
                     },
                     (Some(_), Some(n)) => matches!(n, Node::Chance(_)),
@@ -964,10 +965,6 @@ fn differ(saved: &SavedNode, node: &Node, line: &str) -> Option<(String, String)
         }),
         _ => None,
     }
-}
-
-fn chips_of(invested: [f64; 2]) -> [u16; 2] {
-    [invested[0].round() as u16, invested[1].round() as u16]
 }
 
 pub fn load_error(code: u8) -> &'static str {

@@ -51,14 +51,13 @@ struct Stored {
 }
 
 fn key(s: &Structure, rule: Rule) -> String {
-    use sha2::{Digest, Sha256};
     let mut text = serde_json::to_string(&(VERSION, s, PREFLOP_DISCOUNT)).unwrap();
     // (Files from before the setting are of the mean, and keep their name.)
     if rule != Rule::BEFORE {
         text += rule.name();
     }
-    let d = Sha256::digest(text.as_bytes());
-    d.iter().take(10).map(|b| format!("{b:02x}")).collect()
+    // (Ten bytes of it name the file.)
+    theta_runtime::sha256::hex(text)[..20].to_string()
 }
 
 pub fn dir() -> Option<std::path::PathBuf> {

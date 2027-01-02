@@ -458,6 +458,9 @@ pub struct NashArgs {
     /// Monte Carlo: then sample below one decision only.
     #[serde(default)]
     pub(super) solve_branch: Option<branch::SolveBranchArgs>,
+    /// Monte Carlo: then deals aimed at rare spots.
+    #[serde(default)]
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Monte Carlo: stop sampling once HRC's convergence indicator is below this.
     #[serde(default)]
     pub(super) target_ci: Option<f64>,
@@ -1225,6 +1228,16 @@ pub(crate) struct FrequencyLockArgs {
 pub(crate) enum Selector {
     Index(usize),
     Label(String),
+}
+
+impl Selector {
+    /// A selector given as text: a number is the position among the decisions, anything else a path; the first decision if empty.
+    pub(crate) fn typed(text: &str) -> Selector {
+        match text.trim() {
+            "" => Selector::Index(0),
+            text => text.parse().map_or_else(|_| Selector::Label(text.to_string()), Selector::Index),
+        }
+    }
 }
 
 pub(super) use theta_study::equity::AnteKind;
