@@ -145,9 +145,9 @@ pub(crate) fn operations() -> Vec<Operation> {
                           badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.",
             input_schema: object(
                 json!({
-                    "file": {"type": "string", "description": "Its name in badugi_tables, e.g. \"3max-10bb.bin\"."},
+                    "table": {"type": "string", "description": "The file's name in badugi_tables, e.g. \"3max-10bb.bin\"."},
                 }),
-                &["file"],
+                &["table"],
             ),
         },
         Operation {

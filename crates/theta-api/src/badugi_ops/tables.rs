@@ -93,17 +93,18 @@ pub(super) fn badugi_tables_op(a: BadugiTablesArgs) -> Result<Output, Error> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct BadugiTableGetArgs {
-    file: String,
+    /// Not `file`: a server kept to one folder takes that for a place in it.
+    table: String,
 }
 
 pub(super) fn badugi_table_get_op(a: BadugiTableGetArgs) -> Result<Output, Error> {
-    if !library::reads(&a.file) {
-        return Err(err!("file: {} is no name of badugi_tables", a.file));
+    if !library::reads(&a.table) {
+        return Err(err!("table: {} is no name of badugi_tables", a.table));
     }
     let folder = tables_folder()?;
     let all = fetched::list(fetched::BADUGI)?;
-    let file = all.iter().find(|f| f.file == a.file);
-    let file = file.ok_or_else(|| err!("file: {} is not published", a.file))?;
+    let file = all.iter().find(|f| f.file == a.table);
+    let file = file.ok_or_else(|| err!("table: {} is not published", a.table))?;
     let progress = control::current().and_then(|c| c.progress);
     let say = |there: u64| {
         if let Some(progress) = &progress {
@@ -115,7 +116,7 @@ pub(super) fn badugi_table_get_op(a: BadugiTableGetArgs) -> Result<Output, Error
         }
     };
     let got = fetched::fetch(fetched::BADUGI, file, &folder, &say, &control::cancelled)?;
-    let mut json = json!({"file": a.file, "here": got.is_some()});
+    let mut json = json!({"file": a.table, "here": got.is_some()});
     control::mark_stopped(&mut json, got.is_none());
     let text = if got.is_some() {
         "is here"
@@ -123,7 +124,7 @@ pub(super) fn badugi_table_get_op(a: BadugiTableGetArgs) -> Result<Output, Error
         "was stopped; what came stays for the next time"
     };
     Ok(Output {
-        text: format!("{} {text}", a.file),
+        text: format!("{} {text}", a.table),
         json,
     })
 }

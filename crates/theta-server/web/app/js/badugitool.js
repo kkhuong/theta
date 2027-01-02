@@ -74,10 +74,11 @@ export function badugiTool() {
   /** Big blinds each; null: the table's usual stack. @type {number | null} */
   let stack = null;
   const pickEl = h('div', { class: 'bs-tables' });
-  /** The tables there is a strategy for, and how deep each is. The bot can be chosen only where there is more than one. @param {number} n */
-  async function offer(n) {
+  /** The tables there is a strategy for, and how deep each is. The bot can be chosen only where there is more than one.
+   * @param {number} n @param {number | null} [each] */
+  async function offer(n, each = null) {
     try {
-      const r = /** @type {import('./badugimodel.js').Study} */ (await run('badugi_study', { players: n }));
+      const r = /** @type {import('./badugimodel.js').Study} */ (await run('badugi_study', { players: n, stack_bb: each ?? undefined }));
       players = n;
       const stacks = r.ready ? r.stacks_bb : [], deepAbove = r.ready ? r.deep_above_bb : Infinity;
       stack = r.ready ? r.stack_bb : null;
@@ -318,7 +319,7 @@ export function badugiTool() {
     acts,
   );
 
-  const more = badugiTables(() => offer(players));
+  const more = badugiTables((f) => offer(f.players ?? players, f.players ? f.stack_bb : stack));
   const el = h('div', { class: 'tl-one bd-tool' },
     h('p', { class: 'small muted' }, 'Badugi against bots, under WSOP rules: blinds 5/10, limits 10/20. At a table the bots play the trained strategy that Badugi study shows, and after each hand you can see what every decision of yours won or lost. Heads-up with 20 big blinds there are two bots that solve as they go, with no raise cap. Both solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a solve of the whole hand, which plays hands with the same live cards alike and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
     h('div', { class: 'bt-head' }, pickEl, more.button), more.panel,

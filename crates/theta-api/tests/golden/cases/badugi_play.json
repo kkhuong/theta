@@ -3,7 +3,7 @@
  "steps": [
   {"op": "badugi_solve_last_round", "args": {"cards": "As2h3d4c", "iterations": 2}, "only": ["/cards", "/name", "/iterations", "/pot", "/hands", "/bunching", "/strategy/0/action", "/strategy/1/action"]},
   {"op": "badugi_tables", "args": {"online": false}, "only": ["/files"]},
-  {"op": "badugi_table_get", "args": {"file": "../other.bin"}, "error": true},
+  {"op": "badugi_table_get", "args": {"table": "../other.bin"}, "error": true},
   {"op": "badugi_play_new", "args": {"seed": 1}, "keep": {"s": "/session"}, "only": ["/hand_no", "/street", "/phase", "/pot", "/stacks", "/button", "/human", "/hero", "/bot", "/legal", "/cap", "/bunching", "/bot_kind"]},
   {"op": "badugi_play_state", "args": {"session": "{s}"}, "only": ["/your_turn", "/actor", "/seats", "/folded", "/shown"]},
   {"op": "badugi_play_draw", "args": {"session": "{s}", "discard": ""}, "error": true},

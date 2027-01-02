@@ -333,7 +333,7 @@ export function badugiStudy() {
     h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl));
   body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, targetEl, exactEl, rareEl, mixEl, colsEl);
   // A new table is a new choice above: the answer on the page is asked for again.
-  const more = badugiTables(() => load(walked ? upTo(walked.cur) : []));
+  const more = badugiTables((f) => (walked || !f.players ? load(walked ? upTo(walked.cur) : []) : load([], f.players, f.stack_bb)));
   const el = h('div', { class: 'tl-one bs-tool' }, errEl, h('div', { class: 'bt-head' }, tablesEl, more.button), more.panel, status, body);
   load([]);
   return { el, run: () => load(walked ? upTo(walked.cur) : []) };

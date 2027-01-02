@@ -1,7 +1,7 @@
 // theta app: the trained Badugi tables this computer has and can fetch (badugi_tables, badugi_table_get), under Badugi study and
 // Badugi Play.
 //
-//   badugiTables(onGot)   a button that opens the list; onGot() once a table has come
+//   badugiTables(onGot)   a button that opens the list; onGot(file) once one has come
 
 import { run } from './api.js';
 import { h, clear, button, runJob, showProblem, clearProblem } from './ui.js';
@@ -12,7 +12,7 @@ const mb = (/** @type {number} */ bytes) => `${Math.max(1, Math.round(bytes / 1e
 /** What a file is, in a player's words. @param {File} f */
 const named = (f) => (f.players ? `${f.players}-max, ${f.stack_bb ? `${f.stack_bb}bb` : 'deep'}` : 'Draw 1 solver for deep 3-max to 6-max');
 
-/** @param {() => unknown} onGot */
+/** @param {(file: File) => unknown} onGot */
 export function badugiTables(onGot) {
   const errEl = h('div', { hidden: true });
   const listEl = h('div', { class: 'bt-list' });
@@ -51,12 +51,12 @@ export function badugiTables(onGot) {
     if (fetching) return;
     clearProblem(errEl);
     const said = h('span', { class: 'small', role: 'status' }, 'Starting…');
-    const job = runJob('badugi_table_get', { file: f.file }, (p) => { if (p.status) said.textContent = p.status; });
+    const job = runJob('badugi_table_get', { table: f.file }, (p) => { if (p.status) said.textContent = p.status; });
     fetching = { file: f.file, said, job };
     paint();
     try {
       const r = /** @type {{ here: boolean }} */ (/** @type {unknown} */ (await job.promise));
-      if (r.here) { f.here = 'yes'; onGot(); }
+      if (r.here) { f.here = 'yes'; onGot(f); }
     } catch (e) { showProblem(errEl, e); } finally {
       fetching = null;
       paint();
