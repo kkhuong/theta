@@ -369,3 +369,44 @@ fn what_carried_before_iterations_is_asked_again() {
     assert!(nash(json!({"steps": [jam_trash, share]})).is_ok());
     assert!(nash(json!({"steps": [jam_trash, one_more, share]})).unwrap_err().contains("do not say yet which hands to choose"));
 }
+
+/// A player with 900,000 chips beside 900 and 1,600, two seats: his pot is worth next to nothing and the others' a good part of a seat. With everybody's
+/// gains held against the pot of one of them a nodelock at the second decision was refused ("495.5 % of the pot").
+#[test]
+fn each_gain_goes_by_the_players_own_pot() {
+    let lock = json!([{"frequency_lock": {"node": "[F]", "targets": [-1, 0.5]}}]);
+    let satellite = json!({"model": "satellite", "seats": 2, "seat_value": 100});
+    let answer = nash(json!({"stacks": [900000, 900, 1600], "big_blind": 200, "small_blind": 100, "equity": satellite, "iterations": 150, "steps": lock}));
+    let answer = answer.unwrap();
+    let swings = numbers(&answer["pot_swings"]);
+    assert!(swings[0] < 0.01 * swings[1], "{swings:?}");
+    assert!((share(at(&answer, "[F]"), 1) - 0.5).abs() < 1e-9);
+}
+
+/// Two equal prizes, three stacks of 10 bb: everybody has something to win when the hand begins, but for the big blind who faces two all-ins a fold is as
+/// good as the pot won. A call there lost "40,882,730,750,790 % of the pot".
+#[test]
+fn a_pot_that_is_worth_nothing_inside_the_hand() {
+    let asked = |more: Value| {
+        let mut args = json!({"stacks": [10, 10, 10], "max_active": 3, "equity": {"model": "icm", "payouts": [50, 50]}, "mode": "default"});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        nash(args).unwrap()
+    };
+    let solved = asked(json!({}));
+    assert!(numbers(&solved["pot_swings"]).into_iter().all(|swing| swing > 1.0), "{}", solved["pot_swings"]);
+    let accuracy = solved["accuracy"]["exploitability_pct"].as_f64().unwrap();
+    assert!(accuracy > 0.0 && accuracy < 1.0, "{accuracy}");
+    let node = at(&solved, "[R10, C9.5]");
+    assert!(node["table"]["pot_swing"].is_null(), "{}", node["table"]);
+    let of = |action: usize, what: &str| node["actions"][action][what][12].clone();
+    let graded = |action: usize| {
+        let args = json!({"strategy": [of(0, "strategy"), of(1, "strategy")], "evs": [of(0, "ev"), of(1, "ev")], "action": action, "pot_swing": node["table"]["pot_swing"]});
+        theta_api::call("quiz_grade", &args).unwrap().json
+    };
+    let (fold, call) = (graded(0), graded(1));
+    assert_eq!([&fold["verdict"], &fold["ev_loss_pct_pot"]], [&json!("best"), &Value::Null]);
+    assert_eq!([&call["verdict"], &call["ev_loss_pct_pot"]], [&json!("mistake"), &Value::Null]);
+    assert!(call["ev_loss"].as_f64().unwrap() > 1.0, "{call}");
+    let locked = asked(json!({"steps": [{"frequency_lock": {"node": "[R10, C9.5]", "targets": [-1, 0.5]}}]}));
+    assert!((share(at(&locked, "[R10, C9.5]"), 1) - 0.5).abs() < 1e-9);
+}
