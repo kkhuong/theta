@@ -58,6 +58,7 @@
       "isomorphic": "boolean",
       "iterations": "number",
       "pot_value": "number",
+      "stale?": "string",
       "units": "string",
       "weaker_side": {
         "gain_pct": "number",
@@ -69,7 +70,10 @@
         "player": "string"
       }
     },
-    "compare": {
+    "changed?": {
+      "[]": "string"
+    },
+    "compare?": {
       "actions": {
         "[]": {
           "ev": {
@@ -115,18 +119,18 @@
       }
     },
     "edits": "number",
-    "frozen": {
+    "frozen?": {
       "[]": "string"
     },
     "handle": "string",
     "held": {
       "[]": "string"
     },
-    "lock": "string",
+    "lock?": "string",
     "locked": {
       "[]": "string"
     },
-    "node": {
+    "node?": {
       "actions": {
         "[]": {
           "action": "string",
@@ -216,13 +220,22 @@
       "pot": "number",
       "pot_start": "number",
       "pot_value": "number",
+      "set_shares?": {
+        "[]": {
+          "action": "string",
+          "asked": "number",
+          "nodelocked": "number",
+          "now": "number"
+        }
+      },
+      "set_shares_note?": "string",
       "spr": "number",
       "stale?": "string",
       "to_call": "number",
       "type": "string"
     },
-    "path": "string",
-    "paths": {
+    "path?": "string",
+    "paths?": {
       "[]": "string"
     },
     "run": {
@@ -414,6 +427,15 @@
         "player": "string"
       }
     },
+    "set_shares?": {
+      "[]": {
+        "action": "string",
+        "asked": "number",
+        "nodelocked": "number",
+        "now": "number"
+      }
+    },
+    "set_shares_note?": "string",
     "spr": "number",
     "to_call": "number",
     "type": "string"

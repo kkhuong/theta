@@ -19,6 +19,7 @@ mod aim;
 mod by_frequency;
 mod call_value;
 mod rarely_played;
+mod set_shares;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -2096,7 +2097,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
         combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
         values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
-        locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
+        locked: false, shares_note: None, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
     let units = match (&spot.payoffs, &kind) {
@@ -2224,6 +2225,14 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 out["stale"] = json!(why);
             }
             out["actions"] = json!(node.actions);
+            if let Some(set) = spot.nodelocks.shares.get(path).filter(|_| node.locked) {
+                let shares = set_shares::now(set, &node.actions);
+                node.shares_note = set_shares::sentence(&shares);
+                out["set_shares"] = json!(shares);
+                if let Some(note) = &node.shares_note {
+                    out["set_shares_note"] = json!(note);
+                }
+            }
             out["grid"] = Value::Object(grid);
             if with_hands {
                 node.hands = (0..NUM_COMBOS).filter(|&i| range[i] > 0.0).map(|i| action::Hand {
@@ -2351,6 +2360,9 @@ fn node_text(node: &action::Node, eqr_pot: Option<[f64; 2]>) -> String {
             s.push_str(&format!("{who} to act on {board}, pot {}, to call {}\n", fmt_num(pot + invested[0] + invested[1]), fmt_num(node.to_call)));
             for a in &node.actions {
                 s.push_str(&format!("  {:<20} {:>6.1}%   EV {}\n", a.action.label, a.frequency.unwrap_or(0.0) * 100.0, ev(a.ev.flatten())));
+            }
+            if let Some(note) = &node.shares_note {
+                s.push_str(&format!("{note}\n"));
             }
         }
         NodeKind::Chance { board } => s.push_str(&format!("card dealt to {board}: {}\n", node.cards)),

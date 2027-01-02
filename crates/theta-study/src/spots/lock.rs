@@ -9,6 +9,7 @@ use super::run::StoppedBy;
 use super::by_frequency::{folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::{Fit, Share};
+use super::set_shares::{self, SetShare};
 use super::rarely_played::Doubts;
 use theta_runtime::error::Error;
 
@@ -111,6 +112,8 @@ impl Earlier {
 pub(super) struct Book {
     /// The hands (1326) that the nodelocks of a decision named. The others of a whole decision are nodelocked as the solve had them.
     pub(super) named: std::collections::HashMap<String, Vec<bool>>,
+    /// The shares of the range that the nodelock of a decision set (`set_shares`).
+    pub(super) shares: std::collections::HashMap<String, Vec<SetShare>>,
     /// How the solve itself played the decisions nodelocked since, from before their first nodelock (`played_by_the_solve`).
     played: std::collections::HashMap<String, Vec<action::Taken>>,
     /// Decisions given incentives by postflop_incentives.
@@ -146,6 +149,8 @@ struct Prior {
     held: bool,
     /// `Book::named`.
     named: Option<Vec<bool>>,
+    /// `Book::shares`.
+    shares: Option<Vec<SetShare>>,
 }
 
 impl Edit {
@@ -165,6 +170,7 @@ impl Edit {
             listed: spot.kept.locked.iter().any(|l| l == path),
             held: spot.kept.held.iter().any(|l| l == path),
             named: spot.nodelocks.named.get(path).cloned(),
+            shares: spot.nodelocks.shares.get(path).cloned(),
         });
         Ok(())
     }
@@ -213,6 +219,8 @@ fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     set_listed(&mut spot.kept.held, path, prior.held);
     spot.nodelocks.named.remove(path);
     spot.nodelocks.named.extend(prior.named.clone().map(|named| (path.clone(), named)));
+    spot.nodelocks.shares.remove(path);
+    spot.nodelocks.shares.extend(prior.shares.clone().map(|shares| (path.clone(), shares)));
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
 }
@@ -802,8 +810,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 set_listed(&mut spot.kept.locked, t, false);
                 continue;
             }
+            let asked = if a.unlock { Vec::new() } else { a.shares_asked(&spot.actions(t)?)? };
             if !a.unlock {
-                let asked = a.shares_asked(&spot.actions(t)?)?;
                 doubts.look_at(&mut spot, t, &asked)?;
             }
             edit.remember(&spot, t)?;
@@ -816,6 +824,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 set_listed(&mut spot.kept.locked, t, false);
                 set_listed(&mut spot.kept.held, t, false);
                 spot.nodelocks.named.remove(t);
+                spot.nodelocks.shares.remove(t);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
@@ -837,6 +846,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 }
                 return Err("partial: name the hands to lock (strategy or ranges)".into());
             }
+            let NodeKind::Decision { player, .. } = spot.node(t)? else { return Err(format!("{t} is not a decision")) };
+            let shares = set_shares::set(&mut spot, t, player, &asked, &strat)?;
             frozen.extend(hold_earlier(&mut spot, t, earlier, &mut edit)?);
             if spot.fast {
                 spot.engine.fast_lock(t, &strat, if a.partial { Some(&named) } else { None })?;
@@ -858,6 +869,10 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             set_listed(&mut spot.kept.locked, t, true);
             let names = spot.nodelocks.named.entry(t.clone()).or_insert_with(|| vec![false; NUM_COMBOS]);
             names.iter_mut().zip(&named).for_each(|(name, now)| *name = *now || (*name && goes_on));
+            spot.nodelocks.shares.remove(t);
+            if !shares.is_empty() {
+                spot.nodelocks.shares.insert(t.clone(), shares);
+            }
             // Set on purpose now: no longer only earlier play kept as solved.
             set_listed(&mut spot.kept.held, t, false);
         }
@@ -955,6 +970,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
         spot.kept.locked.clear();
         spot.kept.held.clear();
         spot.nodelocks.named.clear();
+        spot.nodelocks.shares.clear();
         edit.commit(spot);
     } else {
         if !spot.fast {
