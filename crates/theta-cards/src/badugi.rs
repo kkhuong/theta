@@ -282,44 +282,56 @@ pub fn deal(seed: u64, n: usize) -> Result<Vec<[Card; 4]>, Error> {
     Ok(out)
 }
 
-/// Replace the cards of `hand` named in `discard`. Drawn cards come from the remaining deck,
-/// shuffled with `seed`. Current-hand cards that are kept stay out of the deck.
-pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], Error> {
-    let throw = if discard.trim().is_empty() {
-        [false; 4]
-    } else {
-        let chars = letters(discard);
-        if chars.len() % 2 != 0 {
-            return Err("discard cards look like As2h".into());
-        }
-        let mut flags = [false; 4];
-        for pair in chars.chunks(2) {
-            let c = card_of(pair)?;
-            let Some(i) = hand.iter().position(|&x| x == c) else {
-                return Err(err!("{} is not in the hand", card_name(c)));
-            };
-            if flags[i] {
-                return Err(err!("duplicate discard {}", card_name(c)));
-            }
-            flags[i] = true;
-        }
-        flags
-    };
-    let mut dead = 0u64;
-    for &c in &hand {
-        dead |= 1u64 << c;
+/// Which cards of `hand` the text names.
+fn thrown(hand: [Card; 4], discard: &str) -> Result<[bool; 4], Error> {
+    let mut flags = [false; 4];
+    let chars = letters(discard);
+    if chars.len() % 2 != 0 {
+        return Err("discard cards look like As2h".into());
     }
-    let mut deck: Vec<Card> = (0..52u8).filter(|&c| dead & (1u64 << c) == 0).collect();
+    for pair in chars.chunks(2) {
+        let c = card_of(pair)?;
+        let Some(i) = hand.iter().position(|&x| x == c) else {
+            return Err(err!("{} is not in the hand", card_name(c)));
+        };
+        if flags[i] {
+            return Err(err!("duplicate discard {}", card_name(c)));
+        }
+        flags[i] = true;
+    }
+    Ok(flags)
+}
+
+/// Replace the cards each hand names in its discard, one hand after the other. Drawn cards come from one deck without any card
+/// of these hands, shuffled with `seed`, so no card is ever in two places.
+pub fn draw_all<const N: usize>(
+    hands: [([Card; 4], &str); N],
+    seed: u64,
+) -> Result<[[Card; 4]; N], Error> {
+    let mut out = 0u64;
+    for c in hands.iter().flat_map(|x| x.0) {
+        if out & (1u64 << c) != 0 {
+            return Err(err!("{} is in both hands", card_name(c)));
+        }
+        out |= 1u64 << c;
+    }
+    let mut deck: Vec<Card> = (0..52u8).filter(|&c| out & (1u64 << c) == 0).collect();
     Shuffler::new(seed).shuffle(&mut deck);
-    let mut next = hand;
-    let mut k = 0usize;
-    for i in 0..4 {
-        if throw[i] {
-            next[i] = deck[k];
-            k += 1;
+    let mut deck = deck.into_iter();
+    let mut next = hands.map(|x| x.0);
+    for (next, (hand, discard)) in next.iter_mut().zip(hands) {
+        for (card, throw) in next.iter_mut().zip(thrown(hand, discard)?) {
+            if throw {
+                *card = deck.next().ok_or("no card is left to draw")?;
+            }
         }
     }
     Ok(next)
+}
+
+/// [`draw_all`] of one hand.
+pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], Error> {
+    draw_all([(hand, discard)], seed).map(|[next]| next)
 }
 
 #[cfg(test)]
@@ -489,5 +501,20 @@ mod tests {
         assert!(parse_hand("As2h3d").is_err());
         assert!(parse_hand("AsAs2h3d").is_err());
         assert_eq!(hand_text(h("as2H3d4C")), "As2h3d4c");
+    }
+
+    #[test]
+    fn two_hands_draw_from_one_deck() {
+        for seed in 0..2_000 {
+            let [a, b] = deal(seed, 2).unwrap()[..] else {
+                panic!("two hands")
+            };
+            let all = [hand_text(a), hand_text(b)];
+            let [c, d] = draw_all([(a, &all[0]), (b, &all[1])], seed).unwrap();
+            let held = [a, b, c, d].concat().iter().fold(0u64, |x, c| x | 1 << c);
+            assert_eq!(held.count_ones(), 16, "seed {seed}");
+        }
+        let a = h("As2h3d4c");
+        assert!(draw_all([(a, ""), (h("As5h6d7c"), "")], 1).is_err());
     }
 }

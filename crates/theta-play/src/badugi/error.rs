@@ -36,7 +36,7 @@ impl fmt::Display for PlayError {
             NotACard(s) => write!(f, "could not parse card {s}"),
             NotHeld(s) => write!(f, "{s} is not in your hand"),
             NamedTwice(s) => write!(f, "{s} is named twice"),
-            OutOfStep => f.write_str("the bot lost track of the hand; deal the next one"),
+            OutOfStep => f.write_str("the bot lost track of the hand; start a new session"),
         }
     }
 }

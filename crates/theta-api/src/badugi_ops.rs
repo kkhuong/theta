@@ -47,12 +47,15 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "badugi_draw",
             description: "Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, \
-                          shuffled with seed. An empty discard stands pat.",
+                          shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same \
+                          deck: no card is in both hands, and nobody draws a card either held.",
             input_schema: object(
                 json!({
                     "cards": {"type": "string", "description": "Four cards, e.g. \"As2h3dKc\"."},
                     "discard": {"type": "string", "description": "Cards to throw, e.g. \"Kc\". Empty stands pat."},
                     "seed": {"type": "integer", "description": "Shuffle seed for the remaining deck."},
+                    "other": {"type": "string", "description": "A second hand, whose cards are not in the deck. The answer has it as other."},
+                    "other_discard": {"type": "string", "default": "", "description": "Cards the second hand throws."},
                 }),
                 &["cards", "discard", "seed"],
             ),
@@ -163,7 +166,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             description: "Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's \
                           strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
                           source says what judged it: exact (last round), blueprint (sampled, with its error), \
-                          check-down (approximate) or none.",
+                          check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
             input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
         },
         Operation {
@@ -274,14 +277,26 @@ struct BadugiDrawArgs {
     cards: String,
     discard: String,
     seed: u64,
+    other: Option<String>,
+    #[serde(default)]
+    other_discard: String,
 }
 
 fn badugi_draw_op(a: BadugiDrawArgs) -> Result<Output, Error> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
-    let next = theta_cards::badugi::draw(cards, &a.discard, a.seed)?;
+    let Some(other) = &a.other else {
+        let next = theta_cards::badugi::draw(cards, &a.discard, a.seed)?;
+        return Ok(Output {
+            json: badugi_view(next),
+            text: badugi_text(next),
+        });
+    };
+    let other = theta_cards::badugi::parse_hand(other)?;
+    let both = [(cards, &a.discard[..]), (other, &a.other_discard[..])];
+    let [next, other] = theta_cards::badugi::draw_all(both, a.seed)?;
     Ok(Output {
-        json: badugi_view(next),
-        text: badugi_text(next),
+        json: joined([badugi_view(next), json!({"other": badugi_view(other)})]),
+        text: format!("{}\n{}", badugi_text(next), badugi_text(other)),
     })
 }
 
@@ -330,6 +345,9 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
         "last_exploitability": v.last_exploitability,
         "last_pot": v.last_pot,
         "draws_done": v.draws_done,
+        "drew": v.drew(),
+        "last_off": v.last_exploitability.filter(|_| v.last_pot > 0.0).map(|x| x / v.last_pot),
+        "bot_training": v.bot_training,
         "bunching": NO_BUNCHING,
         "cap": v.cap,
         "bot_kind": v.bot_kind.word(),
@@ -398,6 +416,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
             "name": r.name,
             "iterations": r.iterations,
             "exploitability": r.exploitability,
+            "off": r.exploitability / r.pot,
             "pot": r.pot,
             "hands": r.hands,
             "bunching": NO_BUNCHING,
@@ -773,7 +792,9 @@ fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
 
 fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     let r = with_play(a.session, |g| g.review())?;
-    let total: f64 = r.iter().filter_map(|x| x.loss).sum();
+    let losses: Vec<f64> = r.iter().filter_map(|x| x.loss).collect();
+    let (total, judged) = (losses.iter().sum::<f64>(), losses.len());
+    let unjudged = r.len() - judged;
     let list: Vec<Value> = r
         .iter()
         .map(|x| {
@@ -802,9 +823,11 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
             )
         })
         .collect();
-    text.push(format!("total loss {total:.2} chips"));
+    text.push(format!(
+        "total loss {total:.2} chips in {judged} judged decisions, {unjudged} not judged"
+    ));
     Ok(Output {
-        json: json!({"decisions": list, "total_loss": total}),
+        json: json!({"decisions": list, "total_loss": total, "judged": judged, "not_judged": unjudged}),
         text: text.join("\n"),
     })
 }

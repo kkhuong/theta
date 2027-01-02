@@ -517,6 +517,10 @@ impl TableTrainer {
             }
         }
         mass.push(stop);
+        if mass.iter().sum::<f32>() <= 0.0 {
+            // Nobody is there, so nothing is won from anyone, and there is no answer to follow.
+            return base;
+        }
         let (c, _) = sample(rng, &mass, 0.0);
         for (a, (x, _)) in parts.iter().enumerate().filter(|x| mass[x.0] > NEVER) {
             self.add_guess(

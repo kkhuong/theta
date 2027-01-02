@@ -811,6 +811,58 @@ impl Game {
         }
     }
 
+    /// Whether player `me` can hold `mine` at all.
+    fn can_hold(&self, me: usize, mine: u32) -> bool {
+        let all = combos();
+        let mask = all[mine as usize].mask;
+        match &self.spec.deals {
+            Deals::Random => mask & !self.deck == 0,
+            Deals::List(l) => l.iter().any(|(a, b, w)| {
+                let hand = if me == 0 { a } else { b };
+                *w > 0.0 && combo_index(*hand) as u32 == mine
+            }),
+            Deals::Ranges(r) => {
+                let mut other = all.iter().zip(&r[1 - me]);
+                other.any(|(c, w)| *w > 0.0 && c.mask & mask == 0)
+            }
+        }
+    }
+
+    /// A deal in which player `me` holds `mine`, as often as the other then holds its hand. Only where
+    /// [`Self::can_hold`].
+    fn deal_to(&self, me: usize, mine: u32, rng: &mut Rng) -> Deal {
+        let all = combos();
+        let mask = all[mine as usize].mask;
+        loop {
+            let other = match &self.spec.deals {
+                // From its own range: with another hand of `me` in the deal, what clashes with that one would be missing.
+                Deals::Ranges(_) => {
+                    let cum = [&self.cum, &self.cum1][1 - me];
+                    let u = rng.unit() * cum[cum.len() - 1];
+                    cum.partition_point(|&x| x <= u).min(cum.len() - 1) as u32
+                }
+                deals => {
+                    let d = self.deal(rng);
+                    if matches!(deals, Deals::List(_)) && d.now[me] != mine {
+                        continue;
+                    }
+                    d.now[1 - me]
+                }
+            };
+            let theirs = all[other as usize].mask;
+            if theirs & mask == 0 {
+                let mut now = [other; 2];
+                now[me] = mine;
+                return Deal {
+                    now,
+                    thrown: [0; 2],
+                    used: theirs | mask,
+                    burned: false,
+                };
+            }
+        }
+    }
+
     fn batch(
         &self,
         base: &Table,
@@ -1269,7 +1321,9 @@ impl Sampler {
         };
         let me = self.g.actor(node);
         let mine = combo_index(now) as u32;
-        let mask = combos()[mine as usize].mask;
+        if !self.g.can_hold(me, mine) {
+            return Err(SolveError::HandNotInSolve);
+        }
         let h = self.g.here(node, mine, 0);
         let mut path = Vec::new();
         let mut at = 0;
@@ -1287,14 +1341,7 @@ impl Sampler {
         let (mut wsum, mut wsq) = (0.0, 0.0);
         let mut got = 0;
         while got < samples {
-            let mut d = self.g.deal(&mut rng);
-            let opp = combos()[d.now[1 - me] as usize].mask;
-            if opp & mask != 0 || (matches!(self.g.spec.deals, Deals::List(_)) && d.now[me] != mine)
-            {
-                continue;
-            }
-            d.now[me] = mine;
-            d.used = opp | mask;
+            let mut d = self.g.deal_to(me, mine, &mut rng);
             let mut w = 1.0;
             for &(at, q, c) in &path {
                 if q == me {
@@ -2027,6 +2074,73 @@ mod tests {
         let v = s.action_values(&line, theirs, 1000, 1).unwrap();
         let f = v.iter().find(|x| x.0 == Act::Bet(BetAction::Fold)).unwrap();
         assert_eq!(f.1, -10.0);
+    }
+
+    /// What the other holds does not depend on what the player might have held instead. Here its own range is all but one
+    /// hand, which the nuts clash with; against a range that is half the nuts and half the worst hand, a hand between them is
+    /// worth the mean of what it is worth against each.
+    #[test]
+    fn a_hand_is_valued_against_the_whole_range_of_the_other() {
+        let between = h("5c6d7h8s");
+        let value = |theirs: &[&str]| {
+            let range = |hands: &[(&str, f64)]| {
+                let mut r = vec![0.0; combos().len()];
+                hands.iter().for_each(|(x, w)| r[combo_index(h(x))] = *w);
+                r
+            };
+            let mut spec = SamplerSpec::full_hand(200, 1);
+            (spec.draws, spec.tie_twins) = (0, false);
+            let other: Vec<_> = theirs.iter().map(|x| (*x, 1.0)).collect();
+            let own = [("AsKsQsJs", 50.0), ("5c6d7h8s", 1.0)];
+            let mut ranges = [range(&other), range(&own)];
+            let me = Sampler::new(spec.clone()).unwrap().g.actor(0);
+            if me == 0 {
+                ranges.reverse();
+            }
+            spec.deals = Deals::Ranges(Box::new(ranges));
+            let mut s = Sampler::new(spec).unwrap();
+            let v = s.action_values(&[], between, 20_000, 1).unwrap();
+            v.iter().map(|x| x.1).sum::<f64>()
+        };
+        let (nuts, worst) = (value(&["As2h3d4c"]), value(&["KcKdKhQc"]));
+        let both = value(&["As2h3d4c", "KcKdKhQc"]);
+        assert!(worst > nuts + 5.0, "{worst} {nuts}");
+        assert!(
+            (both - (nuts + worst) / 2.0).abs() < 1.0,
+            "{both} {nuts} {worst}"
+        );
+    }
+
+    /// A row without an average is kept by its regrets, and those below 0 count for nothing.
+    #[test]
+    fn a_kept_strategy_plays_as_the_training_does() {
+        let mut spec = SamplerSpec::full_hand(45, 3);
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: true,
+        };
+        let mut s = Sampler::new(spec).unwrap();
+        s.train(300, 2).unwrap();
+        s.g.tree.grow_all().unwrap();
+        let rows = s.t.rows.keys().filter_map(|&k| Here::of_row(&s.g, k));
+        let was: Vec<_> = rows.map(|(x, _)| (s.policy(&x), x)).collect();
+        let below = s.t.rows.iter().filter(|(k, &o)| {
+            let n = Here::of_row(&s.g, **k).map_or(0, |x| x.1);
+            let row = average(&s.t.data[o as usize..o as usize + 2 * n]);
+            row.iter().any(|x| *x < 0.0) && row.iter().any(|x| *x > 0.0)
+        });
+        assert!(below.count() > 10);
+        let kept = Box::new(s).strategy();
+        for (want, x) in &was {
+            let got = kept.policy(x);
+            for a in 0..x.n {
+                assert!(
+                    (got[a] - want[a]).abs() < 0.02,
+                    "{:?}: {got:?} {want:?}",
+                    x.key
+                );
+            }
+        }
     }
 
     /// A limper folds to a raise, leaving 15 dead chips. One player holds the nuts.

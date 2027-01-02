@@ -21,6 +21,18 @@
     "key": "number",
     "live": "string",
     "name": "string",
+    "other?": {
+      "cards": "string",
+      "dead": "string",
+      "key": "number",
+      "live": "string",
+      "name": "string",
+      "pat": "boolean",
+      "ranks": {
+        "[]": "number"
+      },
+      "size": "number"
+    },
     "pat": "boolean",
     "ranks": {
       "[]": "number"

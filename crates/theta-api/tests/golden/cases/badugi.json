@@ -44,6 +44,26 @@
    }
   },
   {
+   "op": "badugi_draw",
+   "args": {
+    "cards": "As2h3dKc",
+    "discard": "Kc",
+    "seed": 7,
+    "other": "4c5d6s7h",
+    "other_discard": "6s7h"
+   }
+  },
+  {
+   "op": "badugi_draw",
+   "args": {
+    "cards": "As2h3dKc",
+    "discard": "",
+    "seed": 7,
+    "other": "As5d6s7h"
+   },
+   "error": true
+  },
+  {
    "op": "badugi_showdown",
    "args": {
     "hero": "As2h3d4c",
@@ -58,7 +78,24 @@
    },
    "error": true
   },
-  {"op": "badugi_study", "args": {"line": ["raise", "jam"]}, "error": true},
-  {"op": "badugi_study", "args": {"line": ["draw 5"]}, "error": true}
+  {
+   "op": "badugi_study",
+   "args": {
+    "line": [
+     "raise",
+     "jam"
+    ]
+   },
+   "error": true
+  },
+  {
+   "op": "badugi_study",
+   "args": {
+    "line": [
+     "draw 5"
+    ]
+   },
+   "error": true
+  }
  ]
 }

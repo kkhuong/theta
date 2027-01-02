@@ -83,15 +83,15 @@ impl Strategy {
         }
     }
 
-    /// Keep the weights `w` of the actions of `h`, in any scale.
+    /// Keep the weights `w` of the actions of `h`, in any scale. Below 0, as regrets can be, counts as 0.
     pub(super) fn keep(&mut self, h: &Here, w: &[f32]) {
-        let sum: f32 = w.iter().sum();
+        let sum: f32 = w.iter().map(|x| x.max(0.0)).sum();
         let Some((at, n)) = self.place(h).filter(|_| sum > 0.0) else {
             return;
         };
         // Of a draw only the second weight is kept: the other is the rest.
         for (o, x) in self.chances[at..at + n].iter_mut().zip(&w[w.len() - n..]) {
-            *o = (ONE * x / sum).round() as u8;
+            *o = (ONE * x.max(0.0) / sum).round() as u8;
         }
     }
 

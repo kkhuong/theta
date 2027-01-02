@@ -756,7 +756,7 @@ fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize>)> {
     levels.sort_unstable();
     levels.dedup();
     let mut prev = 0;
-    let mut pots = Vec::new();
+    let mut pots: Vec<(u32, Vec<usize>)> = Vec::new();
     for level in levels {
         let slice = level - prev;
         let payers = contrib.iter().filter(|&&c| c >= level).count() as u32;
@@ -764,8 +764,12 @@ fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize>)> {
         let eligible: Vec<usize> = (0..contrib.len())
             .filter(|&s| !folded[s] && contrib[s] >= level)
             .collect();
-        pots.push((amount, eligible));
         prev = level;
+        // Who folded for less than the others makes no pot of its own, or its odd chip would be given out apart.
+        match pots.last_mut() {
+            Some((chips, same)) if *same == eligible => *chips += amount,
+            _ => pots.push((amount, eligible)),
+        }
     }
     pots
 }
@@ -787,6 +791,37 @@ fn deal_fixed(hand: &mut Hand) -> Result<(), RuleError> {
 mod tests {
     use super::*;
     use theta_cards::badugi::parse_hand;
+
+    /// Chips of players who folded for less go into the pot of those who can win it, with one odd chip at most.
+    #[test]
+    fn players_make_side_pots_and_folded_chips_do_not() {
+        let (out, still) = (true, false);
+        assert_eq!(
+            side_pots(&[1, 2, 3, 5, 5], &[out, out, out, still, still]),
+            [(16, vec![3, 4])]
+        );
+        assert_eq!(
+            side_pots(&[5, 10, 10, 3], &[still, still, still, out]),
+            [(18, vec![0, 1, 2]), (10, vec![1, 2])]
+        );
+    }
+
+    /// Three who folded for 5, 13 and 10 and two who tie for the rest: 54 to both and 7 back to who put in more. The pot is
+    /// one, so it is halved without an odd chip.
+    #[test]
+    fn a_tie_is_paid_from_one_pot() {
+        let mut setup = Setup::six_max(1);
+        setup.stacks = vec![1000; 5];
+        let mut h = Hand::start(setup).unwrap();
+        h.button = 0;
+        h.contrib = vec![20, 5, 13, 13, 10];
+        h.folded = vec![false, true, false, true, true];
+        h.hole[0] = parse_hand("As2h3d4c").unwrap();
+        h.hole[2] = parse_hand("Ah2s3c4d").unwrap();
+        h.winners = vec![0; 5];
+        h.showdown();
+        assert_eq!(h.winners, [34, 0, 27, 0, 0]);
+    }
 
     /// Three players after the first draw; the big blind (seat 2) has `short` chips left and raises the small
     /// blind's bet all-in, and the button calls.

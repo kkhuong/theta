@@ -4,6 +4,7 @@
     "bot": "null",
     "bot_kind": "string",
     "bot_status": "string",
+    "bot_training": "boolean",
     "bunching": "string",
     "button": "number",
     "cap": "boolean",
@@ -17,6 +18,11 @@
     "draws_done": {
       "[]": "number"
     },
+    "drew": {
+      "[]": {
+        "[]": []
+      }
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -27,6 +33,7 @@
     "human": "number",
     "last_exploitability": "null",
     "last_iterations": "number",
+    "last_off": "null",
     "last_pot": "number",
     "legal": {
       "[]": []
@@ -48,6 +55,7 @@
     "bot": "null",
     "bot_kind": "string",
     "bot_status": "string",
+    "bot_training": "boolean",
     "bunching": "string",
     "button": "number",
     "cap": "boolean",
@@ -61,6 +69,11 @@
     "draws_done": {
       "[]": "number"
     },
+    "drew": {
+      "[]": {
+        "[]": []
+      }
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -71,6 +84,7 @@
     "human": "number",
     "last_exploitability": "null",
     "last_iterations": "number",
+    "last_off": "null",
     "last_pot": "number",
     "legal": {
       "[]": "string"
@@ -92,6 +106,7 @@
     "bot": "null",
     "bot_kind": "string",
     "bot_status": "string",
+    "bot_training": "boolean",
     "bunching": "string",
     "button": "number",
     "cap": "boolean",
@@ -105,6 +120,11 @@
     "draws_done": {
       "[]": "number"
     },
+    "drew": {
+      "[]": {
+        "[]": []
+      }
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -115,6 +135,7 @@
     "human": "number",
     "last_exploitability": "null",
     "last_iterations": "number",
+    "last_off": "null",
     "last_pot": "number",
     "legal": {
       "[]": "string"
@@ -151,6 +172,8 @@
         "verdict": "string"
       }
     },
+    "judged": "number",
+    "not_judged": "number",
     "total_loss": "number"
   },
   "badugi_play_state": {
@@ -158,6 +181,7 @@
     "bot": "null",
     "bot_kind": "string",
     "bot_status": "string",
+    "bot_training": "boolean",
     "bunching": "string",
     "button": "number",
     "cap": "boolean",
@@ -171,6 +195,11 @@
     "draws_done": {
       "[]": "number"
     },
+    "drew": {
+      "[]": {
+        "[]": []
+      }
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -181,6 +210,7 @@
     "human": "number",
     "last_exploitability": "null",
     "last_iterations": "number",
+    "last_off": "null",
     "last_pot": "number",
     "legal": {
       "[]": "string"
@@ -204,6 +234,7 @@
     "hands": "number",
     "iterations": "number",
     "name": "string",
+    "off": "number",
     "pot": "number",
     "strategy": {
       "[]": {

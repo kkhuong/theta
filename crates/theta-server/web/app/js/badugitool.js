@@ -28,10 +28,13 @@ function paintCards(el, cards, liveMask, thrown, onPick) {
   }));
 }
 
-function drawsText(v, seat) {
-  const done = v.draw_counts[seat].slice(0, v.draws_done[seat]);
-  return done.length ? ` · drew ${done.join(', ')}` : '';
-}
+const drawsText = (v, seat) => (v.drew[seat].length ? ` · drew ${v.drew[seat].join(', ')}` : '');
+/** What a review adds up, and how many decisions that leaves out. */
+const reviewed = (r) => {
+  if (!r.decisions.length) return 'you had no decisions in this hand';
+  const left = r.not_judged ? `${r.not_judged} of your ${r.decisions.length} decisions not judged` : '';
+  return r.judged ? `${r.total_loss.toFixed(1)} chips lost${left ? ` · ${left}` : ' in all'}` : 'none of your decisions could be judged';
+};
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const SOURCE = { exact: 'exact solve', blueprint: 'blueprint, sampled', 'check-down': 'approximate, assumes a check-down', none: 'no solve for this spot' };
@@ -59,9 +62,9 @@ export function badugiTool() {
   let poll = null;
 
   function paintBot(v) {
-    botStatus.textContent = v.bot_status === 'Quick bot.' ? '' : v.bot_status;
+    botStatus.textContent = v.bot_status;
     clearTimeout(poll);
-    if (v.bot_status.startsWith('Training')) {
+    if (v.bot_training) {
       poll = setTimeout(async () => {
         if (!el.isConnected) return;
         try {
@@ -81,7 +84,7 @@ export function badugiTool() {
     try {
       const r = await run('badugi_play_review', { session });
       clear(reviewEl, [
-        h('strong', null, r.decisions.length ? `Review · ${r.total_loss.toFixed(1)} chips lost in all` : 'Review · you had no decisions in this hand'),
+        h('strong', null, `Review · ${reviewed(r)}`),
         ...r.decisions.map((d) => h('div', { class: `bd-rev ${d.verdict.replace(/ /g, '-')}` },
           h('div', null, `${cap(d.draw ? d.street : STREETS[d.street])} · ${d.cards} · ${d.action}: `, h('strong', null, d.verdict),
             d.loss ? ` · ${d.loss.toFixed(1)} chips lost` : ''),
@@ -146,7 +149,7 @@ export function badugiTool() {
     const over = v.phase === 'showdown' || v.phase === 'over';
     const where = v.phase === 'drawing' ? DRAWS[v.street] : STREETS[v.street];
     status.textContent = (over ? `Hand ${v.hand_no} · ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no} · ${where} · pot ${v.pot}`)
-      + (v.last_iterations && v.last_pot ? ` · draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_exploitability / v.last_pot).toFixed(1)}% of the pot` : '');
+      + (v.last_off != null ? ` · draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_off).toFixed(1)}% of the pot` : '');
     logEl.textContent = (v.log || []).join('\n');
     logEl.scrollTop = logEl.scrollHeight;
   }
@@ -186,7 +189,7 @@ export function badugiTool() {
       const r = await run('badugi_solve_last_round', { cards: solveCards.value, iterations: 40, cap: true });
       solveOut.textContent = `${r.cards} (${r.name}): `
         + r.strategy.map((s) => `${s.action} ${(s.freq * 100).toFixed(1)}% of the time`).join(', ')
-        + `. Exploitable for ${(100 * r.exploitability / r.pot).toFixed(2)}% of the pot after ${r.iterations} iterations.`;
+        + `. Exploitable for ${(100 * r.off).toFixed(2)}% of the pot after ${r.iterations} iterations.`;
     } catch (e) {
       solveOut.textContent = '';
       showProblem(solveErr, e);
@@ -235,9 +238,8 @@ export function badugiTool() {
     showRank(r.hands[0], r.hands[1]);
   }
   async function drawRank() {
-    const a = await run('badugi_draw', { cards: rankHero.cards, discard: [...rankHero.discard].join(''), seed: seed + 11 });
-    const b = await run('badugi_draw', { cards: rankVill.cards, discard: [...rankVill.discard].join(''), seed: seed + 17 });
-    showRank(a, b);
+    const r = await run('badugi_draw', { cards: rankHero.cards, discard: [...rankHero.discard].join(''), other: rankVill.cards, other_discard: [...rankVill.discard].join(''), seed: seed + 11 });
+    showRank(r, r.other);
   }
   async function compareRank() {
     const r = await run('badugi_showdown', { hero: rankHero.cards, villain: rankVill.cards });

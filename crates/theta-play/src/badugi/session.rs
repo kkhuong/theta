@@ -532,6 +532,12 @@ impl HuPlay {
         Ok(out)
     }
 
+    fn bot_training(&self) -> bool {
+        self.blue.is_none()
+            && matches!(self.source, Source::Shared)
+            && matches!(shared(START), Shared::Training { .. })
+    }
+
     fn bot_status(&self) -> String {
         if let Some(b) = &self.blue {
             let off = if self.at.is_none() && self.hand.actor().is_some() {
@@ -629,6 +635,7 @@ impl HuPlay {
                 BotKind::Quick
             },
             bot_status: self.bot_status(),
+            bot_training: self.bot_training(),
         }
     }
 }

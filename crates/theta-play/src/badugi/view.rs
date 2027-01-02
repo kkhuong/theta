@@ -51,4 +51,13 @@ pub struct PlayView {
     /// The bot playing this hand.
     pub bot_kind: BotKind,
     pub bot_status: String,
+    /// The bot asked for is still being trained, and another plays.
+    pub bot_training: bool,
+}
+
+impl PlayView {
+    /// How many cards each seat has drawn, draw by draw.
+    pub fn drew(&self) -> [&[u8]; 2] {
+        [0, 1].map(|s| &self.draw_counts[s][..self.draws_done[s]])
+    }
 }

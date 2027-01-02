@@ -128,6 +128,45 @@
       ]
     },
     {
+      "op": "badugi_draw",
+      "json": {
+        "cards": "As2h3dAh",
+        "name": "3-card 3",
+        "size": 3,
+        "pat": false,
+        "key": 244944,
+        "live": "As2h3d",
+        "dead": "Ah",
+        "ranks": [
+          1,
+          2,
+          3
+        ],
+        "other": {
+          "cards": "4c5d6c8s",
+          "name": "3-card 8",
+          "size": 3,
+          "pat": false,
+          "key": 223648,
+          "live": "4c5d8s",
+          "dead": "6c",
+          "ranks": [
+            4,
+            5,
+            8
+          ]
+        }
+      },
+      "text": [
+        "As2h3dAh  3-card 3",
+        "4c5d6c8s  3-card 8"
+      ]
+    },
+    {
+      "op": "badugi_draw",
+      "error": "As is in both hands"
+    },
+    {
       "op": "badugi_showdown",
       "json": {
         "winner": 1,

@@ -243,6 +243,10 @@ impl RangeTrainer {
                     ended = Some(v);
                 }
             }
+            if mass.iter().sum::<f32>() <= 0.0 {
+                // Nobody is there, so nothing is won from anyone, and there is no answer to follow.
+                return ended.unwrap_or_else(|| vec![0f32; k]);
+            }
             let (c, q) = sample(rng, &mass, 0.0);
             // The guessed worth of every answer that goes on, before the sampled one corrects it.
             let mut base = ended.unwrap_or_else(|| vec![0f32; k]);
@@ -912,6 +916,18 @@ mod tests {
     }
 
     /// Where one walk's time goes.
+    /// Against nobody every hand is worth nothing, whatever answer is looked at.
+    #[test]
+    fn an_empty_range_is_worth_nothing() {
+        let tr = RangeTrainer::new(SamplerSpec::whole_ranges(45, 1)).unwrap();
+        let nobody = vec![0f32; tr.buckets.len()];
+        let mut rng = Rng::new(1);
+        for p in [0, 1].repeat(50) {
+            let worth = tr.walk(0, p, &nobody, &mut rng, &mut vec![]);
+            assert!(worth.iter().all(|x| *x == 0.0));
+        }
+    }
+
     #[test]
     #[ignore]
     fn walk_parts() {
