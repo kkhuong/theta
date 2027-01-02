@@ -9,7 +9,7 @@ use theta_api::control::{call_with, Control};
 
 /// Operations whose next answer depends on their last call (a hand that is played on, a list that grows, a spot that is changed): each is told to stop
 /// in a run of its own, after the steps before it and when the case itself is over.
-const GOES_ON: [&str; 14] = [
+const GOES_ON: [&str; 15] = [
     "play_",
     "badugi_play_",
     "model_delete",
@@ -20,6 +20,7 @@ const GOES_ON: [&str; 14] = [
     "library_mark",
     "postflop_lock",
     "postflop_trust",
+    "postflop_solve_on",
     "postflop_play_as_model",
     "postflop_ladder",
     "postflop_load",

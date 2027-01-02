@@ -29,6 +29,12 @@ pub mod blinds;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+// How exact a decision is, and solving on from there.
+pub mod from_here;
+// Other bet sizes at one decision.
+pub mod other_sizes;
+#[cfg(test)]
+mod solved_turn;
 pub(crate) mod faults;
 use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;
@@ -2221,12 +2227,10 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["player"] = json!(name);
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
-            // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
-            node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
+            node.pot_value = spot.worth_of(pot + invested[0] + invested[1]);
             out["pot_value"] = json!(node.pot_value);
-            if let Some(payoffs) = &spot.payoffs {
-                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
-                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+            if spot.payoffs.is_some() {
+                node.pot_swing = spot.pot_swing(p, *invested, pot + invested[0] + invested[1])?;
                 out["pot_swing"] = json!(node.pot_swing);
             }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
@@ -2542,12 +2546,20 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
     Ok(meta)
 }
 
+fn is_multiway_file(path: &str) -> bool {
+    theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY)
+}
+
+fn multiway_file() -> theta_runtime::fault::Fault {
+    said::file_kind("a pot with three or more players", Some("3-way"))
+}
+
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
 fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
-        return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
+    if is_multiway_file(path) {
+        return Err(multiway_file().text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         let own = opening::Own::on(device);
