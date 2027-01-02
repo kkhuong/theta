@@ -300,7 +300,9 @@ fn nobody_is_guarded_against_who_has_not_acted() {
         // IP's decision after one check, in a hand that is solved: nothing is lost by the part that is not guarded.
         let was = can_win(&g);
         let mut checked = parts(&g, "r:0:c");
-        checked.iter_mut().for_each(|part| drop(part.solve(0.01, 3000, 25, &|| false).unwrap()));
+        for part in &mut checked {
+            part.solve(0.01, 3000, 25, &|| false).unwrap();
+        }
         checked.iter().for_each(|part| g.put_back("r:0:c", part).unwrap());
         let now = can_win(&g);
         assert!((0..2).all(|p| now[p] < was[p] + 0.02), "{board}: {was:?} -> {now:?}");
