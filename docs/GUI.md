@@ -510,10 +510,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
   before replacing a file and can also download a copy.
 - **What Theta works on** (`app/js/running.js`): a solve belongs to the server (`GET /api/jobs`), not to the page that began it. While something
-  runs, every page and every tab has "n running" in the top bar; its list has each one, whoever began it (another tab, the command line, an agent): what it solves (the server's `about`), its time,
+  runs, every page and every tab has "n running" in the top bar; its list has each one, whoever began it (another tab, the command line, an agent): what it solves (the server's `about`, pot and stacks in the page's unit), its time,
   how far and how good it is, Show and Stop. A call somebody waits for has Stop alone: its answer goes to them. A page
   that is opened or reloaded follows the solve its tab began (`postflop.job`, `multiway.job`, `preflop.current` in the tab's store; a new tab
   takes the last tab's), with the form, the progress and Stop, and shows the answer. A page that is left stops watching, never the solve.
+  A page's form and the solve it shows are one question, the one the server keeps, or the page says that the form has changed, also while it solves (`stale.js`,
+  `formandsolve.js`): Show fills the form, and asks first where what was typed was never solved; a page with a solve at work opens no file; opened from elsewhere, the
+  file is shown and the solve goes on in the list. A solve the server has no more (it was restarted) is said to be lost.
 - **Back** with a dialog open closes the dialog and stays on the page (`main.js`).
 - **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,
   kinds (preflop, spots, postflop with 3-way, hand histories, other: what the server reads in a `.theta` file, `fs/list`), Open (to the right

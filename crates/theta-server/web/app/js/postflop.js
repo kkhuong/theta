@@ -16,7 +16,8 @@
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 import { APP, SOLVER } from './defaults.js';
 import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
-import { staleWatch } from './stale.js';
+import { CHANGED, staleWatch } from './stale.js';
+import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
@@ -24,7 +25,7 @@ import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, watchJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
 import { argumentsOf, startOver } from './refusals.js';
-import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
+import { asProblem, isOffline, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -131,7 +132,7 @@ export function postflopPage() {
   const accEl = h('div', { class: 'acc-line small', role: 'status', hidden: true });
   // The result on screen against the form (stale.js): marked when the spot was edited after the solve. Logic only
   // (the page root's data-stale and this line); the redesign styles it.
-  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, 'The spot in the form has changed since this solve: the strategy shown is for the old spot. Solve again to match the form.');
+  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, CHANGED);
   const stale = staleWatch('postflop_solve', (v) => { staleEl.hidden = !v; if (el) el.dataset.stale = v ? 'true' : 'false'; });
   const formNow = () => { try { return argsOf(); } catch { return null; } };
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
@@ -361,6 +362,9 @@ export function postflopPage() {
     setBusy(true);
     showIn(f, args);
     pb.set(null, 'Building the tree…');
+    store.set('postflop.form', f);
+    wasAsked('postflop.form');
+    stale.solved(args);
     // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
     // keep the list of who shows what.)
     await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
@@ -371,30 +375,39 @@ export function postflopPage() {
   }
 
   /** A solve the server has already, begun by this page before a reload or by another tab: the form, the progress and Stop of it, and then its answer. */
-  async function followSolve({ id, own = false, nodelocks = null }) {
+  async function followSolve({ id, own = false, asked = null, nodelocks = null }) {
     try {
       const { operation, arguments: args } = await jobs.asked(id);
       // (A server that was restarted counts its jobs anew: another one may have the number.)
       if (operation !== 'postflop_solve') throw new Error('another job');
       if (job) return true;
       // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
-      if (!own) f = spotForm(f, solveSpotFields(args, 1, f.amounts).fields);
-      store.set('postflop.job', { id, own: true, nodelocks });
-      store.set('postflop.form', f);
-      drawForm();
+      if (!own) {
+        const { fields, note } = solveSpotFields(args, 1, f.amounts);
+        f = spotForm(f, fields);
+        store.set('postflop.form', f);
+        wasAsked('postflop.form');
+        drawForm();
+        if (note) toast(`The form was set up in ${note}.`);
+        else asked = formNow(); // (the same question, in the form's words)
+      } else drawForm();
+      asked ??= args;
+      store.set('postflop.job', { id, own: true, asked, nodelocks });
+      stale.solved(asked, formNow());
       const { started } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
       showSetup();
       setBusy(true);
       showIn(f, args);
       pb.set(null, 'Solving…');
       job = watchJob('postflop_solve', id, (report) => progress(report, started ?? Date.now()));
-      solveDone(args, started ?? Date.now(), nodelocks, againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
+      solveDone(asked, started ?? Date.now(), nodelocks, againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
       return true;
-    } catch { store.set('postflop.job', null); return false; }
+    } catch (error) { showProblem(formErr, error, formBody); if (!isOffline(error)) store.set('postflop.job', null); return false; }
   }
 
   /** Waits for the solve `job` and shows it. `nodelocks`: those of the spot before, to put back; `goingOn`: what a second solve for them goes by. */
   async function solveDone(args, started, nodelocks, goingOn) {
+    let goes_on = false; // the server does not answer; it may still solve
     try {
       const result = await job.promise;
       if (left) return;
@@ -403,7 +416,7 @@ export function postflopPage() {
       store.set('postflop.handle', handle);
       holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: f.board });
+      store.set('postflop.solvedSpot', { oop: args.seats?.oop ?? f.oopPos, ip: args.seats?.ip ?? f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: args.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -413,20 +426,22 @@ export function postflopPage() {
       // A range that says something twice, or a weight above 1, is solved as the warning says: told, with whose range it is. (A
       // piece that cannot be read is refused before.)
       if (result.range_warnings?.length) {
-        const isIp = result.range_warnings[0].range === f.ip;
+        const isIp = result.range_warnings[0].range === args.ip_range;
         const warning = new Problem(`${isIp ? 'IP' : 'OOP'}'s range: ${result.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: isIp ? 'ip_range' : 'oop_range', details: result.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
         showProblem(formErr, warning, formBody);
         toast(warning, 'error');
       }
       const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, started, !result.run?.cancelled) : '';
-      toast(kept || stopText(result) || (result.accuracy?.text ? `Solved: ${result.accuracy.text}` : `Solved: ${fmt.num(result.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(result)}`));
+      toast(kept || stopText(result) || (result.accuracy?.text ? `Solved: ${result.accuracy.text}` : `Solved: ${fmt.share(result.exploitability_pct)} of the pot exploitable on average${weakerBeside(result)}`));
       await go('r:0');
       if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...result, range_warnings: null })); }
     } catch (error) {
       showProblem(formErr, error, formBody);
+      goes_on = isOffline(error);
+      if (!handle) stale.clear();
     } finally {
       if (!left) {
-        store.set('postflop.job', null);
+        if (!goes_on) store.set('postflop.job', null);
         job = null;
         setBusy(false);
       }
@@ -504,7 +519,7 @@ export function postflopPage() {
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
     const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
     const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
-    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot on average${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
+    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.share(n.results.exploitability_pct)} of the pot on average${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
 
@@ -631,7 +646,7 @@ export function postflopPage() {
     const elapsed = (Date.now() - started) / 1000;
     const est = p.estimate;
     let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
+    if (p.exploitability_pct != null) t = `${fmt.share(p.exploitability_pct)} exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
     t += `, ${fmt.time(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmt.time(est.est_seconds)}`;
@@ -1584,7 +1599,9 @@ export function postflopPage() {
     // (The last solve's note is with the results shown: gone where a nodelock or Re-solve got to the accuracy.)
     return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note, last_iterate_note: r?.last_iterate_note });
   }
+  /** Resolves to whether the page keeps what it has now: the file, or the solve it could not replace. */
   async function openTree(path, kind) {
+    if (job) { toast(WAIT); return true; }
     setStatus(`Opening ${path}…`);
     try {
       let study = false;
@@ -1595,7 +1612,8 @@ export function postflopPage() {
         study = await dialog({ title: 'This file does not fit in memory', body: [h('p', null, e.plain), h('p', null, 'Its strategies fit. Opened to study, it cannot be solved further; the file stays as it is.')], buttons: [['Cancel', null], ['Open to study', true, 'primary']] });
         return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
       });
-      if (!r) return;
+      if (!r) return false;
+      letSolveGo('postflop.job');
       // A file is shown in its own chips, one at 0.5 / 1 in big blinds. (It came in the unit on screen until now.)
       const came = arrived(r.spot);
       showIn({ amounts: (r.spot?.big_blind ?? 1) === 1 ? 'bb' : 'chips' }, r.spot);
@@ -1631,6 +1649,7 @@ export function postflopPage() {
         startOver(formBody);
         f = spotForm(f, { ...fields, ...targetFields(r.target) });
         store.set('postflop.form', f);
+        wasAsked('postflop.form');
         drawForm();
         // The players' seats where the file says them; and the form as the file fills it is the solved spot, to say when it is edited.
         if (!f.posGuess) store.set('postflop.solvedSpot', { ...spot, oop: f.oopPos, ip: f.ipPos });
@@ -1642,7 +1661,8 @@ export function postflopPage() {
       if (simOn) showSims('r:0');
       // (The Sims screen keeps them under "Solved with".)
       for (const note of fileSays(r)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
-    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+      return true;
+    } catch (e) { toast(e, 'error'); return false; } finally { setStatus(); }
   }
 
   /** The open spot read from the server again, at `p`: the page opened again, or its amounts wanted in the other unit. */
@@ -1829,8 +1849,12 @@ export function postflopPage() {
   const saved = store.get('postflop.handle', null);
   const asked = pendingOpenEntry('postflop');
   const runs = store.get('postflop.job', null);
-  if (asked) openTree(asked.path, asked.as);
-  else if (runs?.id != null) { emptyState(); followSolve(runs).then((found) => { if (!found) showSaved(); }); } else showSaved();
+  const goOn = async () => {
+    if (runs?.id != null) { emptyState(); if (await followSolve(runs)) return; }
+    showSaved();
+  };
+  if (asked) openTree(asked.path, asked.as).then((opened) => { if (!opened) goOn(); });
+  else goOn();
   function showSaved() {
     if (!saved) { emptyState(); return; }
     handle = saved;

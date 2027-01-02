@@ -3,10 +3,14 @@
 //
 //   runningButton(open)   the button of the top bar; hidden while nothing runs. open(page): goes to a page, loaded again when it is the one on screen
 import * as solver from './solve.js';
-import { jobs, live } from './api.js';
+import { jobs, live, run } from './api.js';
 import { spotFromArgs } from './files.js';
 import { h, clear, fmt, button, dialog, store, toast } from './ui.js';
 import { endReport } from './reportqueue.js';
+import { unitOf } from './answerunit.js';
+import { unitText } from './amounts.js';
+import { isUnsolved, PREFLOP_FORMS } from './formandsolve.js';
+import { asProblem } from './problem.js';
 
 /** @import { Work } from '#types/server' */
 
@@ -14,12 +18,13 @@ import { endReport } from './reportqueue.js';
 const SOON = 2000;
 const LATER = 10000;
 
-/** What each operation is called, and the page that shows it while it runs (`key`: where a page of jobs keeps the one it follows). @type {Record<string, { name: string, page?: string, key?: string }>} */
+/** What each operation is called, and the page that shows it while it runs (`key`: where a page of jobs keeps the one it follows; `form`: and its form).
+ *  @type {Record<string, { name: string, page?: string, key?: string, form?: string }>} */
 const KINDS = {
   nash: { name: 'Preflop solve', page: 'preflop' },
   load: { name: 'Preflop solve', page: 'preflop' },
-  postflop_solve: { name: 'Postflop solve', page: 'postflop', key: 'postflop.job' },
-  postflop_solve_multiway: { name: 'Multiway solve', page: 'multiway', key: 'multiway.job' },
+  postflop_solve: { name: 'Postflop solve', page: 'postflop', key: 'postflop.job', form: 'postflop.form' },
+  postflop_solve_multiway: { name: 'Multiway solve', page: 'multiway', key: 'multiway.job', form: 'multiway.form' },
   postflop_report: { name: 'Flop report' },
   postflop_resolve: { name: 'Postflop, solved further' },
   postflop_lock: { name: 'Nodelock' },
@@ -40,6 +45,18 @@ const pageOf = (work) => { const { page, key } = KINDS[work.operation] ?? {}; re
 /** @param {Work} work */
 const stop = (work) => (work.kind === 'report' ? endReport(Number(work.id)) : work.kind === 'live' ? live.cancel(String(work.id)) : jobs.cancel(Number(work.id)));
 
+/** "Kh7d2c9s, BB and BTN, pot 10bb, 60bb behind", in the unit of the page that shows it. @param {Work} work */
+export function aboutOf({ operation, about, amounts }) {
+  if (!amounts) return about ?? '';
+  const { form } = KINDS[operation] ?? {};
+  // (Without its big blind nobody knows what its chips are.)
+  const { per, suffix } = amounts.big_blind ? unitOf(amounts, form ? unitText(store.get(form, null)) : undefined) : { per: 1, suffix: '' };
+  const amount = (/** @type {number} */ chips) => fmt.amount(Math.round((chips / per) * 100) / 100);
+  const { pot, least_behind: least, most_behind: most } = amounts;
+  const behind = least == null || most == null ? '' : `${least === most ? '' : `${amount(least)} to `}${amount(most)}${suffix} behind`;
+  return [about, `pot ${amount(pot)}${suffix}`, behind].filter(Boolean).join(', ');
+}
+
 /** How far it is and how good so far: "stopping · 1:20 · 340 iterations · 0.42% of the pot". (A postflop solve ends by its accuracy: how much of its most iterations
  *  are done says nothing.) @param {Work} work */
 export function standing(work) {
@@ -49,30 +66,55 @@ export function standing(work) {
   return [
     work.stopping ? 'stopping' : work.state === 'waiting' ? 'waiting' : '',
     work.started ? fmt.time((Date.now() - work.started) / 1000) : '',
-    progress.iterations != null ? `${fmt.num(progress.iterations, 0)} iterations` : share_done != null ? `${Math.round(share_done * 100)}%` : '',
-    gain_pct_of_pot != null ? `${fmt.num(gain_pct_of_pot, 2)}% of the pot` : '',
+    progress.iterations != null ? fmt.count(progress.iterations, 'iteration') : share_done != null ? `${Math.round(share_done * 100)}%` : '',
+    gain_pct_of_pot != null ? `${fmt.share(gain_pct_of_pot)} of the pot` : '',
     progress.ci != null ? `CI ${fmt.num(progress.ci, 2)}` : '',
   ].filter(Boolean).join(' · ');
 }
 
-/** Has its page follow it. @param {Work} work */
+/** What stands on its page goes: asked first where nothing else has it. @param {string} form @returns {Promise<boolean>} */
+async function mayReplace(form) {
+  const lost = isUnsolved(form) ? 'The spot you typed there is not solved, and goes.' : form.startsWith('preflop.') && solver.unsaved() ? 'The hand on that page is not saved, and goes.' : '';
+  return !lost || !!await dialog({ title: 'Show this solve instead?', body: h('p', null, lost), buttons: [['Cancel', false], ['Show', true, 'primary']] });
+}
+
+/** Has its page follow it, and fill its form from the question the server keeps; false: the person did not want it. @param {Work} work @returns {Promise<boolean>} */
 async function follow(work) {
-  const { key } = KINDS[work.operation];
-  if (!key) {
+  const { key, form } = KINDS[work.operation];
+  if (!key || !form) {
     const session = String(work.id);
-    if (solver.shownSession() === session) return;
-    const { arguments: args } = await live.asked(session);
-    const from = typeof args.path === 'string' ? args.path : null;
-    solver.showSession(session, from ? { engine: 'monte_carlo', open: from, name: work.about, args: {} } : { ...spotFromArgs(args, 'Preflop solve', null), work: args.work ?? null });
-    return;
+    if (solver.shownSession() === session) return true;
+    const { arguments: asked } = await live.asked(session);
+    const from = typeof asked.path === 'string' ? asked.path : null;
+    const { work: work_file = null, ...args } = from ? (await run('hand_config', { path: from })).nash : asked;
+    const spot = { ...spotFromArgs(args, (from && work.about) || 'Preflop solve', null), work: work_file };
+    if (!await mayReplace(PREFLOP_FORMS[spot.kind])) return false;
+    solver.showSession(session, from ? { ...spot, engine: 'monte_carlo', open: from } : spot);
+    return true;
   }
   const id = Number(work.id);
   if (work.operation === 'postflop_solve_multiway' && !(await jobs.asked(id)).arguments.save) throw new Error('This solve writes no file, so it cannot be shown here.');
-  if (store.get(key, /** @type {{ id?: number } | null} */ (null))?.id !== id) store.set(key, { id });
+  if (followedNow(key) === id) return true;
+  if (!await mayReplace(form)) return false;
+  store.set(key, { id });
+  return true;
 }
+/** The job a page of this tab follows, or will when it is opened. @param {string} key */
+const followedNow = (key) => store.get(key, /** @type {{ id?: number } | null} */ (null))?.id;
+/** @returns {{ key: string, id: number }[]} */
+const allFollowed = () => Object.values(KINDS).flatMap(({ key }) => { const id = key && followedNow(key); return key && id ? [{ key, id }] : []; });
 
-/** What runs or waits now, the newest first. @returns {Promise<Work[]>} */
-const atWork = async () => (await jobs.list()).filter((work) => work.state === 'waiting' || work.state === 'running');
+/** What runs or waits now, the newest first. A solve of this tab that the server has no more is said to be lost. @returns {Promise<Work[]>} */
+async function atWork() {
+  const followed = allFollowed();
+  const all = await jobs.list();
+  for (const { key, id } of followed) {
+    if (all.some((work) => work.kind === 'job' && work.id === id) || followedNow(key) !== id) continue;
+    store.set(key, null);
+    await jobs.asked(id).catch((why) => toast(why, 'error'));
+  }
+  return all.filter((work) => work.state === 'waiting' || work.state === 'running');
+}
 
 /** @param {(page: string) => unknown} open */
 export function runningButton(open) {
@@ -80,35 +122,46 @@ export function runningButton(open) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   let began = 0;
-  /** @type {((now: Work[]) => void) | null} */
+  /** @type {((now: Work[] | null, why?: unknown) => void) | null} */
   let drawList = null;
   async function look() {
     clearTimeout(timer);
-    const now = await atWork().catch(() => []); // (A server that does not answer is said by the page that asks it something.)
+    /** @type {Work[] | null} */
+    let now = null;
+    try {
+      now = await atWork();
+      opener.hidden = !now.length;
+      clear(opener, h('i', { class: 'bar-running-dot', 'aria-hidden': 'true' }), `${now.length} running`);
+      drawList?.(now);
+    } catch (why) { drawList?.(null, why); } // (What ran goes on perhaps: the button stays as it was.)
     clearTimeout(timer);
-    opener.hidden = !now.length;
-    clear(opener, h('i', { class: 'bar-running-dot', 'aria-hidden': 'true' }), `${now.length} running`);
-    drawList?.(now);
-    timer = setTimeout(look, now.length || Date.now() < began + LATER ? SOON : LATER);
+    timer = setTimeout(look, now?.length || !opener.hidden || Date.now() < began + LATER ? SOON : LATER);
   }
   /** @param {() => unknown} act */
   const trying = (act) => async () => { try { await act(); } catch (error) { toast(error, 'error'); } };
   function list() {
     const rows = h('ul', { class: 'run-list' }, h('li', { class: 'muted' }, 'Loading…'));
+    let drawn = ''; // the lines that are there, without how far each is: they stay under the finger that presses one
+    /** @param {Work[]} now */
+    const linesOf = (now) => JSON.stringify(now.map(({ progress: _progress, ...line }) => line));
     /** @param {Work} work */
     const row = (work) => {
       const page = pageOf(work);
       const show = async () => {
-        await follow(work);
+        if (!await follow(work)) return;
         rows.closest('dialog')?.querySelector(/** @type {'button'} */ ('header button'))?.click();
         open(/** @type {string} */ (page));
       };
       return h('li', null,
-        h('span', { class: 'run-t' }, h('b', null, nameOf(work)), work.about ? h('span', null, work.about) : null, h('span', { class: 'small muted' }, standing(work))),
+        h('span', { class: 'run-t' }, h('b', null, nameOf(work)), aboutOf(work) ? h('span', null, aboutOf(work)) : null, h('span', { class: 'small muted run-standing' }, standing(work))),
         page ? button('Show', trying(show), { kind: 'sm' }) : null,
         button(work.state === 'waiting' ? 'Remove' : 'Stop', trying(async () => { await stop(work); await look(); }), { kind: 'sm', disabled: work.stopping }));
     };
-    drawList = (now) => clear(rows, now.length ? now.map(row) : h('li', { class: 'muted' }, 'Nothing is running.'));
+    drawList = (now, why) => {
+      if (now?.length && linesOf(now) === drawn) { rows.querySelectorAll('.run-standing').forEach((line, at) => { line.textContent = standing(now[at]); }); return; }
+      drawn = now ? linesOf(now) : '';
+      clear(rows, now?.length ? now.map(row) : h('li', { class: 'muted' }, now ? 'Nothing is running.' : asProblem(why).message));
+    };
     look();
     dialog({ title: 'Running', body: [rows], width: 560 }).then(() => { drawList = null; });
   }

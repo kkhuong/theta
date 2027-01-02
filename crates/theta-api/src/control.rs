@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use theta_runtime::fault::Told;
 use theta_runtime::registry::{self, Limits, Registry};
-use theta_runtime::running::{about, newest_first, since_1970, Id, Kind, Question, State, Work};
+use theta_runtime::running::{about, amounts, newest_first, since_1970, Id, Kind, Question, State, Work};
 
 /// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
 /// theta-runtime since refactor phase 4, so that the services (theta-study, theta-play) see it without the API.
@@ -137,10 +137,10 @@ fn jobs() -> &'static Jobs {
     })
 }
 
-/// Puts a job on the list, under its number.
+/// Puts a job on the list, under its number: never one that a server before this one gave.
 fn enter(job: Job) -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = theta_runtime::run_id::number(NEXT.fetch_add(1, Ordering::Relaxed));
     jobs().insert(id, job, 0);
     id
 }
@@ -211,7 +211,7 @@ pub fn running() -> usize {
 pub fn list() -> Value {
     let job = |(id, job): (u64, Job)| Work {
         kind: Kind::Job, id: Id::Number(id), state: job.state(), stopping: job.is_stopping(), started: Some(since_1970(job.started)),
-        caller_waits: job.waited, about: about(&job.arguments), progress: job.progress.lock().unwrap().clone(), operation: job.operation,
+        caller_waits: job.waited, about: about(&job.arguments), amounts: amounts(&job.arguments), progress: job.progress.lock().unwrap().clone(), operation: job.operation,
     };
     let mut all: Vec<Work> = all().into_iter().map(job).chain(crate::live::works()).chain(theta_study::report_queue::works()).collect();
     newest_first(&mut all);

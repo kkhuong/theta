@@ -104,7 +104,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a setting of the thread for the length of one call: `theta-runtime/src/scoped.rs: for_now`
 - what a spot is built from, 2 players or more: `theta-study/src/spots/resolved.rs: Inputs`; who sits where in a call of 3 and more, and their order: `theta-api/src/postflop/multiway/order.rs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
 - what an argument may be (kind, range, words, null, `~/`): `theta-api/src/door.rs: enter`, from the schema; ranges and units by a field's name: `theta-api/src/door/numbers.rs: NUMBERS`
-- what works in this program: `theta-runtime/src/running.rs: Work, State`; the list: `theta-api/src/control.rs: list`
+- what works in this program: `theta-runtime/src/running.rs: Work, State`; the list: `theta-api/src/control.rs: list`; numbers and names no other run of a server gives: `theta-runtime/src/run_id.rs: end, number`
 - progress and Cancel: `theta-runtime/src/control.rs: under, current, cancelled, Pace`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
 - threads and memory of a solve: `theta-runtime/src/resources.rs: threads, threads_for, resolve_threads`; which device: `theta-runtime/src/device.rs: decide`; words and numbers put on a card through CubeCL: `theta-runtime/src/cubecl_device.rs: of_words, of_floats`
 - how large the next part of a long job is, by how long the last one took: `theta-runtime/src/part_size.rs: next_size`; a GPU step cut into commands: `theta-postflop/src/gpu_commands.rs: CommandSize, in_commands`

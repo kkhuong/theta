@@ -675,11 +675,17 @@ function remember() {
   try { sessionStorage.setItem('theta.preflop.begun', JSON.stringify([...begun].slice(-20))); } catch { /* storage refused */ }
 }
 
-/** Shows a session of the server that another tab began, or that no page shows any more. `spot`: what it solves. @param {string} session @param {object} spot */
+/** Shows a session of the server that another tab began, or that no page shows any more. `spot`: what it solves; the page's form takes it over (`filled`).
+ *  @param {string} session @param {object} spot */
 export function showSession(session, spot) {
   current = null;
-  store.set(KEY, { spot, session, ci: null, cancelled: false });
+  store.set(KEY, { spot, session, ci: null, cancelled: false, fills_form: true });
 }
+
+/** What `restore` will show: its spot, and whether the form has to be filled from it. @returns {{ spot: any, fills_form?: boolean } | null} (any: solve()'s spot) */
+export const toRestore = () => (current ? null : store.get(KEY, null));
+/** The form has it. */
+export const formFilled = () => store.set(KEY, { ...store.get(KEY, {}), fills_form: undefined });
 
 /**
  * After a reload: the calculation that was on screen, from the server's live session if it still

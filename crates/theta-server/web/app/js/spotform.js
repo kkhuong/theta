@@ -656,7 +656,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     get qForm() { return qForm; },
     current: () => (kind === 'cash' ? cForm : kind === 'quick' ? qForm : tForm),
     labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? seatLabels(qForm.players) : formLabels(tForm)),
-    openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e, 'error')); },
+    openSpot: (k, f) => openSpot(k, f).catch((e) => { toast(e, 'error'); }),
     // The redesign's tournament setup (simstourney.js) edits the quick form too.
     save: () => saveForms(),
     places, alsoIn: (el) => { places.push(el); },

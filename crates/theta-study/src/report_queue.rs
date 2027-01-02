@@ -442,7 +442,7 @@ pub fn works() -> Vec<Work> {
     // (A file that cannot be read is said by `list`; here are then the reports of this program.)
     let _ = look(&mut queued);
     let work = |id: u64, label: &str, state: State, started: Option<f64>| Work {
-        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), about: Some(label.into()), state, stopping: false, started: started.map(|seconds| (seconds * 1e3) as u64), caller_waits: false, progress: None,
+        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), about: Some(label.into()), amounts: None, state, stopping: false, started: started.map(|seconds| (seconds * 1e3) as u64), caller_waits: false, progress: None,
     };
     let running = queued.running.iter().map(|report| Work { stopping: report.cancel.load(Ordering::Relaxed), progress: Some(report.seen()), ..work(report.of.id, &report.of.label, State::Running, Some(report.started)) });
     let waiting = queued.waiting().map(|report| work(report.id, &report.label, State::Waiting, None));

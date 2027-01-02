@@ -129,6 +129,10 @@ export const fmt = {
     if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
     return `${Math.round(p)}%`;
   },
+  /** A share that is given in percent, two decimals: "0.42%"; "under 0.01%" for a small one that is not 0. @type {(pct: Num) => string} */
+  share: (pct) => (pct != null && pct > 0 && pct < 0.005 ? 'under 0.01%' : `${fmt.num(pct, 2)}%`),
+  /** "1 iteration", "2,500 iterations". @type {(count: Num, one: string) => string} */
+  count: (count, one) => `${fmt.num(count, 0)} ${one}${count === 1 ? '' : 's'}`,
   /** Seconds as 45 s, 3:05, 3 h 13 min. @type {(s: Num) => string} */
   time: (s) => {
     if (s == null || !Number.isFinite(s)) return '–';
@@ -560,7 +564,7 @@ function followed(op, begin, onProgress) {
 // ---------- storage ----------
 
 /** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
-const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current)|asked\.forms)$/;
 /** A new tab takes all of the last one's at once, and is on its own from then on: what it lacks is missing, whatever another tab keeps meanwhile. */
 const ownTab = (() => {
   try {

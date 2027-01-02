@@ -648,6 +648,7 @@ pub(crate) fn works() -> Vec<Work> {
         Work {
             kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
             about: shared.asked.get().and_then(|q| running::about(&q.arguments)),
+            amounts: None,
             state: match status.state {
                 State::Building | State::Running => running::State::Running,
                 State::Idle => running::State::Idle,

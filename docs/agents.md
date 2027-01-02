@@ -111,7 +111,7 @@ What to know about the tools:
 | `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `about` (what it works on in a few words, or null), `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
+| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `about` (what it works on in a few words, or null), `amounts` (`pot`, `least_behind`, `most_behind`, `big_blind` of a postflop spot, in its chips, or null), `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
 | `GET /api/jobs/<n>/arguments`, `GET /api/live/<id>/arguments` | `{"operation", "arguments"}`: what it was asked |
 | `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
@@ -129,8 +129,8 @@ A long solve as a job:
 ```sh
 curl -s http://127.0.0.1:8787/api/jobs/nash -d '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50, "ante": 0,
   "engine":"monte_carlo","iterations":5000000,"save":"spot.hrcz","nodes":{"depth":0}}'
-# {"job":1}
-curl -s http://127.0.0.1:8787/api/jobs/1     # poll: progress.fraction, progress.time_left_ms, ..
+# {"job":1274893011001}       (no other run of the server gives this number)
+curl -s http://127.0.0.1:8787/api/jobs/1274893011001     # poll: progress.fraction, progress.time_left_ms, ..
 ```
 
 The server has no authentication and reads and writes the files of the user who started it. It

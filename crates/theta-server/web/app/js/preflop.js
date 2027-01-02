@@ -49,7 +49,8 @@ import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
 import { createTree } from './pftree.js';
 import { streetBoard, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
-import { staleWatch } from './stale.js';
+import { CHANGED, staleWatch } from './stale.js';
+import { PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
 import { preflopSims } from './simspre.js';
 import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
@@ -101,7 +102,7 @@ export function preflopPage() {
   }
   // The result on screen against the form (stale.js): marked when the spot was edited after the solve (2026-12-17
   // audit: the Cash form beside the Final table's grid). Logic only (the page root's data-stale and this line).
-  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, 'The spot in the form has changed since this solve: the ranges shown are for the old spot. Solve again to match the form.');
+  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, CHANGED);
   const stale = staleWatch('nash', (v) => { staleEl.hidden = !v; if (el) el.dataset.stale = v ? 'true' : 'false'; });
   /** A spot's nash arguments as solved: its args (models included) and its engine. */
   const spotKey = (sp) => (sp && !sp.open ? { ...sp.args, engine: sp.engine } : null);
@@ -155,6 +156,7 @@ export function preflopPage() {
       path = null;
       resetHand();
       toSims = redesign();
+      wasAsked(PREFLOP_FORMS[form.kind]);
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
     } catch (e) {
@@ -1123,7 +1125,7 @@ export function preflopPage() {
   // ---------- files ----------
   async function saveSolved() {
     const run = solver.current;
-    if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? 'Wait for the solve to finish (or stop it).' : 'Solve or open a hand first.'); return; }
+    if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? WAIT : 'Solve or open a hand first.'); return; }
     const spot = run.spot;
     const exact = spot.engine !== 'monte_carlo';
     await saveTo({ kind: exact ? 'preflop_exact' : 'preflop', name: `hands/${(spot.name || 'hand').replaceAll('/', ' ')}`, title: 'Save the solved hand' }, async (target) => {
@@ -1147,7 +1149,7 @@ export function preflopPage() {
     try { await routeOpen(p, 'preflop', openHand); } catch (e) { toast(e, 'error'); }
   }
   async function openHand(p) {
-    if (solver.busy()) { toast('Wait for the solve to finish (or stop it).'); return; }
+    if (solver.busy()) { toast(WAIT); return; }
     if (!(await keepUnsaved())) return;
     path = null;
     resetHand();
@@ -1260,10 +1262,17 @@ export function preflopPage() {
       return;
     }
     toSims = redesign() && want !== 'setup';
-    if (await solver.restore().catch(() => false)) {
-      stale.solved(spotKey(solver.current?.spot), await formSpotArgs());
-      return;
+    // The form and the solve it shows are one question, or the page says that they are two: also while the solve runs.
+    const kept = solver.toRestore();
+    if (kept?.fills_form) {
+      const { kind, args, name } = kept.spot;
+      await form.openSpot(kind, { nash: args, name });
+      solver.formFilled();
+      wasAsked(PREFLOP_FORMS[kind]);
     }
+    if (kept) stale.solved(spotKey(kept.spot), await formSpotArgs());
+    if (await solver.restore().catch(() => false)) return;
+    stale.clear();
     toSims = false;
     emptyState();
     if (redesign() && want !== 'setup' && form.kind === 'quick') showSetup();

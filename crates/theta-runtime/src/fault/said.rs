@@ -472,6 +472,14 @@ pub fn hand_gone() -> Fault {
     )
 }
 
+pub fn job_gone() -> Fault {
+    say(
+        Code::Gone,
+        "This solve is lost: Theta was restarted, or its answer was not asked for in time.",
+        "Solve it again.",
+    )
+}
+
 pub fn match_gone() -> Fault {
     say(
         Code::Gone,
