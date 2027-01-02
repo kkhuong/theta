@@ -245,8 +245,8 @@ pub struct DefaultStops {
 
 impl DefaultStops {
     /// Of the call's arguments, in either mode.
-    pub fn of(args: &Value) -> Result<DefaultStops, String> {
-        DefaultStops::deserialize(args).map_err(|e| format!("how far Default solves: {e}"))
+    pub fn of(args: &Value) -> Result<DefaultStops, Error> {
+        DefaultStops::deserialize(args).map_err(|e| err!("how far Default solves: {e}"))
     }
 
     /// Whether Default would solve on from where a postflop solve stopped. It has the call's limit of iterations as Fast has, and Fast's time limit only
@@ -594,7 +594,7 @@ mod tests {
         let run = json!(Run { iterations: 40, converged: true, target_exploitability_pct: 0.5, accuracy_of: Rule::Average, ..Run::default() });
         let tell = |run: Value| {
             let (mut answer, mut text) = (json!({"exploitability_pct": 0.4, "run": run}), String::new());
-            describe("postflop_solve", Mode::Default, Source::Asked, &mut answer, &mut text).map(|()| answer)
+            describe("postflop_solve", Mode::Default, Source::Asked, &DefaultStops::default(), &mut answer, &mut text).map(|()| answer)
         };
         let good = tell(run.clone()).unwrap();
         assert_eq!((&good["accuracy"]["reached"], &good["accuracy"]["stopped_by"]), (&json!(true), &json!("target")));
@@ -633,7 +633,7 @@ mod tests {
         let unknown = || json!(theta_runtime::quality::Quality::not_measured("nobody did"));
         let run = |gains: Value| {
             let mut out = json!({"exploitability": gains, "iterations": 100, "quality": unknown()});
-            describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
+            describe("nash", Mode::Fast, Source::Asked, &DefaultStops::default(), &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
         };
         assert_eq!(run(json!([0.5, 2.0])), Ok(json!(2.0)));
         for bad in [json!([null, null]), json!([null, 0.5]), json!([0.5, f64::NAN])] {
@@ -641,7 +641,7 @@ mod tests {
         }
         // Monte Carlo has no exploitability: still a result.
         let mut out = json!({"iterations": 100, "quality": unknown()});
-        describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).unwrap();
+        describe("nash", Mode::Fast, Source::Asked, &DefaultStops::default(), &mut out, &mut String::new()).unwrap();
         assert_eq!(out["accuracy"]["max_exploitability"], Value::Null);
     }
 }
