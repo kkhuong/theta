@@ -1,0 +1,97 @@
+{
+  "name": "postflop_play_as_model",
+  "description": "Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the hands that lose least by it fold first, bets scaled to the model's number on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then solve again. The model is one entry in postflop_locks (model) and is the read of postflop_trust. off removes it.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot from postflop_solve or postflop_load (theta's kernel)."
+      },
+      "model": {
+        "type": [
+          "string",
+          "object"
+        ],
+        "description": "A model name (model_list) or a profile."
+      },
+      "player": {
+        "type": "string",
+        "enum": [
+          "oop",
+          "ip"
+        ],
+        "description": "Who plays as the model."
+      },
+      "aggressor": {
+        "type": "string",
+        "enum": [
+          "oop",
+          "ip",
+          "none"
+        ],
+        "default": "none",
+        "description": "Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab."
+      },
+      "streets": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "flop",
+            "turn",
+            "river"
+          ]
+        },
+        "description": "Only these streets (default: all)."
+      },
+      "off": {
+        "type": "boolean",
+        "default": false,
+        "description": "Remove the model's locks (the player's own node locks stay)."
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "description": "0: lock only, solve later (postflop_resolve). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river.",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder."
+      },
+      "fit": {
+        "type": "string",
+        "enum": [
+          "folds",
+          "ev",
+          "scale"
+        ],
+        "default": "folds",
+        "description": "How the model's numbers are put on the solved strategy. folds: the folds go to the hands that lose least by folding, each combo by its own EVs against the other range (blockers count; where two EVs are closer than the solve's own accuracy, the hands it folds more often itself first), then raises are scaled within what goes on, and bets by one factor for every hand. ev: bets and raises by smallest EV loss too; not the default, as an action the solve never takes has no settled EV. scale: every hand by one factor, folds too (the only way until 2026-12-28). With all, a hand nothing in the other range beats never folds on the river."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

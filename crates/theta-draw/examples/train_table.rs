@@ -81,10 +81,11 @@ fn save(trainer: &TableTrainer, out: &Path) -> Result<(), StoreError> {
     trainer.save(&state)?;
     trainer.strategy().save(&out.join("strategy.bin"))?;
     let about = format!(
-        "{{\"passes\":{},\"views\":{},\"hand_groups\":{},\"made_by\":\"train_table\",\"description\":{}}}\n",
+        "{{\"passes\":{},\"views\":{},\"hand_groups\":{},\"made_by\":\"train_table\",\"average_now\":\"{}\",\"description\":{}}}\n",
         trainer.passes(),
         trainer.views(),
         trainer.hand_groups(),
+        trainer.averaged_now(),
         trainer.spec().describe()
     );
     theta_runtime::files::write_whole(&out.join("game.json"), about).map_err(io)

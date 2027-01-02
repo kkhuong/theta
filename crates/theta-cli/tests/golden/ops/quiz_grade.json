@@ -1,0 +1,56 @@
+{
+  "name": "quiz_grade",
+  "description": "The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "strategy",
+      "evs",
+      "action"
+    ],
+    "properties": {
+      "strategy": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "description": "How often the solve takes each action with the hand."
+      },
+      "evs": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "description": "What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit."
+      },
+      "action": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "The action chosen: its index."
+      },
+      "pot_swing": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "description": "What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Without it nothing is close."
+      },
+      "fixed": {
+        "type": "boolean",
+        "default": false,
+        "description": "The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

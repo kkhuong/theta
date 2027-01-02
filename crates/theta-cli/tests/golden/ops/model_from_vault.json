@@ -1,0 +1,90 @@
+{
+  "name": "model_from_vault",
+  "description": "Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "db": {
+        "type": "string",
+        "description": "VAULT's database (default: VAULT_DB, else ~/Library/Application Support/Hand Vault/hand-vault.db)."
+      },
+      "player": {
+        "type": "string",
+        "description": "One player's name as the site writes it. Leave out for the population."
+      },
+      "include_hero": {
+        "type": "boolean",
+        "default": false,
+        "description": "Population: count the hero too."
+      },
+      "site": {
+        "type": "string",
+        "description": "acr, gg, ... (the hand's site)."
+      },
+      "format": {
+        "type": "string",
+        "description": "mtt or cash."
+      },
+      "tour_type": {
+        "type": "string",
+        "description": "NORMAL, SAT, PKO, MBPKO ... (VAULT's tournament type)."
+      },
+      "min_players": {
+        "type": "integer",
+        "description": "Players dealt, at least.",
+        "minimum": 0
+      },
+      "max_players": {
+        "type": "integer",
+        "description": "Players dealt, at most.",
+        "minimum": 0
+      },
+      "min_bb": {
+        "type": "number",
+        "description": "The player's stack at the start of the hand, at least this many big blinds.",
+        "minimum": 0
+      },
+      "max_bb": {
+        "type": "number",
+        "description": "... at most this many.",
+        "minimum": 0
+      },
+      "since": {
+        "type": "string",
+        "description": "Hands played on or after this date (YYYY-MM-DD)."
+      },
+      "until": {
+        "type": "string",
+        "description": "Hands played before this date."
+      },
+      "min_n": {
+        "type": "integer",
+        "default": 20,
+        "description": "Leave out a number seen fewer times (equilibrium instead); raise-correction cells too.",
+        "minimum": 0
+      },
+      "corrections": {
+        "type": "boolean",
+        "default": true,
+        "description": "Count raise corrections (profile version 2): for each spot facing a raise, the shares by the raiser's position, the raise faced as % of the effective stack and the effective stack, and by hand group where the player's cards are always known (the hero's own hands)."
+      },
+      "save": {
+        "type": "string",
+        "description": "Save the profile as a model of this name."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false
+      },
+      "description": {
+        "type": "string"
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

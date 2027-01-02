@@ -147,7 +147,7 @@ c_goldens() {
     echo "${1#^} changed, $2 not touched: $3"
   }
   warn '^crates/theta-api/src' crates/theta-api/tests/golden 'API goldens (cases/expected, formats.json) may need GOLDEN_UPDATE=1'
-  warn '^crates/theta-api/src' crates/theta-cli/tests/golden 'CLI goldens ops_json / help_* may need GOLDEN_UPDATE=1'
+  warn '^crates/theta-api/src' crates/theta-cli/tests/golden 'CLI goldens ops/ and help_* may need GOLDEN_UPDATE=1'
   warn '^crates/theta-api/src' docs/operations.md 'regenerate with theta ops --markdown'
   warn '^crates/theta-cli/src' crates/theta-cli/tests/golden 'help_* / call_* goldens may be affected'
   warn '^crates/theta-\(pio\|postflop\)/src' crates/theta-pio/tests/golden 'Pio goldens (THETA_GOLDEN_RECORD=1) may be affected'

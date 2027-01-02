@@ -1,0 +1,18 @@
+{
+  "name": "postflop_close",
+  "description": "Free an open postflop spot (or \"all\"); \"\" lists the open ones.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "The spot to close and free, \"all\" for every one, or \"\" to only list the open spots."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

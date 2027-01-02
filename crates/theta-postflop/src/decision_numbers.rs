@@ -13,9 +13,9 @@
 //! Without the predictions a loaded solve went on as if its last iteration had predicted nothing.
 
 use crate::arena::Row;
-use crate::kernel::Aux;
+use crate::kernel::Remembered;
 use crate::multiway::tree as many;
-use crate::solver::positive_shares;
+use crate::solver::{positive_shares, rnr::FreeRows};
 use crate::tree as two;
 use std::borrow::Cow;
 use theta_runtime::err;
@@ -399,6 +399,36 @@ impl<'a> Decision<'a> {
             held_hands: None,
         }
     }
+
+    /// With what a rule that predicts remembers; not beside strategies alone, which nobody solves on.
+    fn with(self, remembered: Option<&'a Remembered>) -> Decision<'a> {
+        let alone = matches!(self.numbers, Numbers::Strategy(_));
+        match remembered.filter(|kept| !alone && !kept.prediction.is_empty()) {
+            Some(kept) => Decision {
+                predictions: kept.prediction[..].into(),
+                steps: kept.misses_and_moves[..].into(),
+                ..self
+            },
+            None => self,
+        }
+    }
+
+    /// What a rule that predicts remembers of it, taken out.
+    pub(crate) fn take_remembered(&mut self) -> Option<Remembered> {
+        let (prediction, steps) = (std::mem::take(&mut self.predictions), std::mem::take(&mut self.steps));
+        (!prediction.is_empty()).then(|| Remembered {
+            prediction: prediction.into_owned(),
+            misses_and_moves: steps.into_owned(),
+        })
+    }
+
+    /// The rows of the free player, taken out. (Of his average alone: no regrets to go on from.)
+    pub(crate) fn take_free(&mut self) -> Option<FreeRows> {
+        self.free.take().map(|(regrets, sums)| FreeRows {
+            regrets: if regrets.is_empty() { vec![0.0; sums.len()] } else { regrets.into_owned() },
+            sums: sums.into_owned(),
+        })
+    }
 }
 
 // ---------------------------------------------------------------- the tree of two players
@@ -414,11 +444,11 @@ pub(crate) fn hands_of_two(node: &two::ActionNode) -> usize {
 }
 
 impl<'a> Decision<'a> {
-    /// `aux`: what the predictive variants keep here; `free`: the free player's regrets and sums.
+    /// With what is kept of it beside the tree: what a rule that predicts remembers, and the rows of the free player of a trusted read.
     pub(crate) fn of_two(
         node: &'a two::ActionNode,
-        aux: Option<&'a Aux>,
-        free: Free<&'a [f32]>,
+        remembered: Option<&'a Remembered>,
+        free: Option<&'a FreeRows>,
         precision: Precision,
     ) -> Decision<'a> {
         let (actions, hands) = (node.actions.len(), hands_of_two(node));
@@ -469,25 +499,23 @@ impl<'a> Decision<'a> {
                 Numbers::of_rows(regrets, &node.strat_sum)
             }
         };
-        let aux = aux.filter(|_| !small);
         let lock = node
             .strategy_lock()
             .map(|lock| (&lock.strategy[..], &lock.mask[..]));
         Decision {
             node_locked: node.locked,
-            predictions: aux.map_or(Cow::default(), |x| x.pred[..].into()),
-            steps: aux.map_or(Cow::default(), |x| x.acc[..].into()),
-            free: free.map(|(regrets, sums)| match small {
-                true => (Cow::default(), positive_shares(sums, actions, hands).into()),
-                false => (regrets.into(), sums.into()),
+            free: free.map(|rows| match small {
+                true => (Cow::default(), positive_shares(&rows.sums, actions, hands).into()),
+                false => (rows.regrets[..].into(), rows.sums[..].into()),
             }),
             held_hands: node.frozen().map(|mask| mask[..].into()),
             ..Decision::of(node.player, [actions, hands], numbers, lock)
         }
+        .with(remembered)
     }
 
-    /// Into a node's own rows (its arenas), so a loaded game keeps the built layout. What is no row of the node's (`predictions`, `steps`, `free`) is the
-    /// caller's.
+    /// Into a node's own rows (its arenas), so a loaded game keeps the built layout. What is kept beside the tree the caller takes out first
+    /// (`take_remembered`, `take_free`).
     pub(crate) fn into_two(
         self,
         node: &mut two::ActionNode,
@@ -588,7 +616,12 @@ pub(crate) fn hands_of_many(node: &many::ActionNode) -> usize {
 }
 
 impl<'a> Decision<'a> {
-    pub(crate) fn of_many(node: &'a many::ActionNode, precision: Precision) -> Decision<'a> {
+    /// With what a rule that predicts remembers of it.
+    pub(crate) fn of_many(
+        node: &'a many::ActionNode,
+        remembered: Option<&'a Remembered>,
+        precision: Precision,
+    ) -> Decision<'a> {
         let (actions, hands) = (node.actions.len(), hands_of_many(node));
         let small = precision == Precision::Strategy16;
         // (Low-memory mode, `Game::set_last_iterate`, keeps no strategy sums.)
@@ -617,19 +650,14 @@ impl<'a> Decision<'a> {
         } else {
             Numbers::of_rows(&node.regrets, &node.strat_sum)
         };
-        let kept = |row: &'a [f32]| if small { Cow::default() } else { row.into() };
         let lock = node
             .lock
             .as_ref()
             .map(|lock| (&lock.strategy[..], &lock.mask[..]));
-        Decision {
-            predictions: kept(&node.pred),
-            steps: kept(&node.acc),
-            ..Decision::of(node.player, [actions, hands], numbers, lock)
-        }
+        Decision::of(node.player, [actions, hands], numbers, lock).with(remembered)
     }
 
-    /// Into a node of the tree, `line` its line. `hands`: of who acts there. `last_iterate`: the game keeps no strategy sums, and takes none.
+    /// Into a node of the tree, `line` its line (without what is remembered, `take_remembered`). `hands`: of who acts there. `last_iterate`: the game keeps no strategy sums, and takes none.
     pub(crate) fn into_many(
         self,
         node: &mut many::ActionNode,
@@ -682,12 +710,6 @@ impl<'a> Decision<'a> {
             if let Some(rows) = node.packed.as_mut() {
                 rows.strat = Row::new();
             }
-        }
-        if !self.predictions.is_empty() {
-            node.pred = self.predictions.into_owned();
-        }
-        if !self.steps.is_empty() {
-            node.acc = self.steps.into_owned();
         }
         node.lock = None;
         if let Some(lock) = self.lock {

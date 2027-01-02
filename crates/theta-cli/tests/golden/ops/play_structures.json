@@ -1,0 +1,10 @@
+{
+  "name": "play_structures",
+  "description": "Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text 100/200(200) and the stack in big blinds).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {},
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

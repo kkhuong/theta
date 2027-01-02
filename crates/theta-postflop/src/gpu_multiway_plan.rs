@@ -302,24 +302,7 @@ pub fn unsupported(game: &Game) -> Option<String> {
     if game.ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
         return Some("a player without hands".into());
     }
-    let mut why = None;
-    fn walk(n: &Node, why: &mut Option<String>) {
-        if why.is_some() {
-            return;
-        }
-        match n {
-            Node::Action(a) => {
-                if !a.pred.is_empty() || !a.acc.is_empty() {
-                    *why = Some("predictive CFR state runs on the CPU".into());
-                }
-                a.children.iter().for_each(|c| walk(c, why));
-            }
-            Node::Chance(c) => c.children.iter().for_each(|c| walk(c, why)),
-            Node::Terminal(_) => {}
-        }
-    }
-    walk(&game.root, &mut why);
-    why
+    game.remembered.is_some().then(|| "predictive CFR state runs on the CPU".into())
 }
 
 /// The traverser's payoff by the classes of opponents j, k (the players other than `trav`, in order) relative to its

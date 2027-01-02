@@ -34,6 +34,8 @@ pub enum JudgedBy {
     /// A solve of an earlier round that takes the rest as checked down.
     CheckDown,
     Blueprint,
+    /// The table's trained strategy, played out many times.
+    Table,
     Nothing,
 }
 
@@ -43,6 +45,7 @@ impl JudgedBy {
             JudgedBy::ExactRound => "exact",
             JudgedBy::CheckDown => "check-down",
             JudgedBy::Blueprint => "blueprint",
+            JudgedBy::Table => "table",
             JudgedBy::Nothing => "none",
         }
     }
@@ -88,6 +91,26 @@ pub struct Reviewed {
     /// Sampling error of the values; 0 for exact ones.
     pub error: f64,
     pub verdict: Verdict,
+    /// The strategy never comes here with this hand, so what it makes of it is rough.
+    pub rough: bool,
+}
+
+impl Reviewed {
+    /// The decision `act` with `hole`, before anybody judged it.
+    pub(super) fn not_yet(street: Street, hole: [Card; 4], act: Act) -> Self {
+        Reviewed {
+            street,
+            draw: matches!(act, Act::Draw(_)),
+            cards: hand_text(hole),
+            action: act_word(hole, act),
+            source: JudgedBy::Nothing,
+            options: vec![],
+            loss: None,
+            error: 0.0,
+            verdict: Verdict::NotJudged,
+            rough: false,
+        }
+    }
 }
 
 pub(super) fn act_word(hole: [Card; 4], a: Act) -> String {
@@ -106,17 +129,7 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
         .zip(combos())
         .map(|(&x, c)| if c.mask & t.dead == 0 { x as f64 } else { 0.0 })
         .collect();
-    let mut r = Reviewed {
-        street: t.street,
-        draw: matches!(t.act, Act::Draw(_)),
-        cards: hand_text(t.hole),
-        action: act_word(t.hole, t.act),
-        source: JudgedBy::Nothing,
-        options: vec![],
-        loss: None,
-        error: 0.0,
-        verdict: Verdict::NotJudged,
-    };
+    let mut r = Reviewed::not_yet(t.street, t.hole, t.act);
     let judged = match &t.judge {
         Judge::None => None,
         Judge::Round(g, line) => (|| {
@@ -155,9 +168,15 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     r.source = source;
     r.error = err;
     r.options = options;
+    judge(&mut r);
+    r
+}
+
+/// What the action taken loses against the best of the options, and what to call that.
+pub(super) fn judge(r: &mut Reviewed) {
     let Some(mine) = r.options.iter().find(|o| o.0 == r.action) else {
         r.verdict = Verdict::OutsideChoices;
-        return r;
+        return;
     };
     let best = r
         .options
@@ -167,7 +186,7 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     let loss = best - mine.2;
     r.loss = Some(loss);
     // By value alone: where a strategy was hardly trained, how often it takes an action says nothing.
-    r.verdict = if loss <= (2.0 * err).max(0.5) {
+    r.verdict = if loss <= (2.0 * r.error).max(0.5) {
         r.loss = Some(0.0);
         Verdict::Good
     } else if loss < 5.0 {
@@ -175,5 +194,4 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     } else {
         Verdict::Mistake
     };
-    r
 }

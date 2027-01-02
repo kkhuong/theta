@@ -1,6 +1,8 @@
 //! The hand by the rules of no-limit hold'em, written without the engine: a path of actions replayed chip by chip,
 //! every action checked for legality, and the pots shared out for a showdown. Amounts in hundredths of a chip.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Straddle};
 
 #[derive(Clone, Debug)]
@@ -105,22 +107,22 @@ impl Hand {
         open && self.front[p] + self.behind[p] > self.top() && self.reach(p) > self.top() && others > 0
     }
 
-    pub fn play(&mut self, a: &Action, big_blind: i64) -> Result<(), String> {
+    pub fn play(&mut self, a: &Action, big_blind: i64) -> Result<(), Error> {
         let p = a.player as usize;
         if self.folded[p] {
-            return Err(format!("{a}: seat {p} folded before"));
+            return Err(err!("{a}: seat {p} folded before"));
         }
         let (top, total) = (self.top(), self.front[p] + self.behind[p]);
         match a.kind {
             ActionKind::Fold => {
                 if self.behind[p] == 0 {
-                    return Err(format!("seat {p} is all-in and folds"));
+                    return Err(err!("seat {p} is all-in and folds"));
                 }
                 self.folded[p] = true;
             }
             ActionKind::Check => {
                 if self.front[p] < top {
-                    return Err(format!("seat {p} checks facing {top} with {}", self.front[p]));
+                    return Err(err!("seat {p} checks facing {top} with {}", self.front[p]));
                 }
                 self.acted[p] = true;
             }
@@ -128,7 +130,7 @@ impl Hand {
                 // A free check of a player with no chips is written as a call of nothing.
                 let due = if self.front[p] >= top { 0 } else { (self.price(big_blind) - self.front[p]).min(self.behind[p]) };
                 if a.amount != due {
-                    return Err(format!("seat {p} calls {} and owes {due}", a.amount));
+                    return Err(err!("seat {p} calls {} and owes {due}", a.amount));
                 }
                 self.behind[p] -= due;
                 self.front[p] += due;
@@ -136,17 +138,17 @@ impl Hand {
             }
             ActionKind::Raise => {
                 if !self.may_raise(p) {
-                    return Err(format!("seat {p} may not raise ({self:?})"));
+                    return Err(err!("seat {p} may not raise ({self:?})"));
                 }
                 if a.amount <= top || a.amount > total {
-                    return Err(format!("seat {p} raises to {} with {total} over {top}", a.amount));
+                    return Err(err!("seat {p} raises to {} with {total} over {top}", a.amount));
                 }
                 let whole = a.amount == total || a.amount >= self.reach(p);
                 if a.amount < self.level + self.step && !whole {
-                    return Err(format!("seat {p} raises to {}, the least is {}", a.amount, self.level + self.step));
+                    return Err(err!("seat {p} raises to {}, the least is {}", a.amount, self.level + self.step));
                 }
                 if a.amount > self.reach(p) && a.amount != total {
-                    return Err(format!("seat {p} raises to {}, nobody can put in more than {}", a.amount, self.reach(p)));
+                    return Err(err!("seat {p} raises to {}, nobody can put in more than {}", a.amount, self.reach(p)));
                 }
                 self.raised = true;
                 self.behind[p] -= a.amount - self.front[p];

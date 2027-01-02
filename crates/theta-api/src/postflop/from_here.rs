@@ -45,5 +45,5 @@ pub(crate) fn operations() -> Vec<Operation> {
 }
 
 pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, Error>> {
-    RUN.iter().find(|(n, _)| *n == name).map(|(_, run)| run(args).map(Output::from))
+    RUN.iter().find(|(known, _)| *known == name).map(|(_, run)| run(args).map(Output::from))
 }

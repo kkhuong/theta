@@ -1,0 +1,49 @@
+{
+  "name": "postflop_other_sizes",
+  "description": "Try other bet or raise sizes at one decision of a solved 2-way postflop spot without solving the hand again: the part from there on is solved twice to the same accuracy, with the sizes of the tree and with the new ones beside them. Per menu both players' EV and each action's frequency and EV, and what the new sizes are worth to the player who acts. The ranges that come there are those of the hand without the new sizes, so it is a good guess of a hand that has them, not its answer. The spot is not changed. A river takes well under a second, a turn seconds, a flop as long as the hand. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line",
+      "sizes"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot solved by postflop_solve (or loaded)."
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision, as postflop_node's line (\"\" = the first decision)."
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file, as postflop_node's."
+      },
+      "sizes": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minItems": 1,
+        "maxItems": 8,
+        "description": "The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets."
+      },
+      "accuracy": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Solve both until neither player's mistake from here on is above this % of the pot here.",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 2000,
+        "description": "Most iterations of each."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

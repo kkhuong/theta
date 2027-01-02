@@ -1,0 +1,35 @@
+{
+  "name": "postflop_solve_on",
+  "description": "Solve a turn or river of a solved 2-way postflop spot on from one decision, far more exactly than the whole hand and in about a second, and put the play into it: the rest of the hand stays as it was. Each player's play is solved against one who may also come with other hands, so that nobody can win more against the whole hand than before; that is measured, and where it is not so nothing is changed. Answers how exact the decision and the whole hand were before and are now. A file saved afterwards has it. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle",
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot solved by postflop_solve (or loaded)."
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision, as postflop_node's line (\"\" = the first decision)."
+      },
+      "accuracy": {
+        "type": "number",
+        "default": 0.1,
+        "description": "Solve until neither player's mistake from here on is above this % of the pot here.",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 2000,
+        "description": "Most iterations."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -6,19 +6,19 @@
 //! the same reduced tree (the isomorphism follows from the board and ranges), and the shape of
 //! every decision is checked on load.
 
+use crate::by_decision::ByDecision;
 use crate::decision_numbers::{hands_of_many as hands_of, Decision};
 use crate::file_words::{self, Answer, Caller, Layout, Method, Nobody, Trusted, Words};
 use crate::method::{KeptIn, SolvedBy};
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{ActionNode, Node};
 use crate::other_game::{same_tree, OtherGame};
-use crate::save::{GameAsBuilt, DecisionAsBuilt, RakeInWords, GameInWords};
+use crate::save::{DecisionAsBuilt, GameAsBuilt, GameInWords, RakeInWords, Said};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
 use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
-use theta_runtime::stored;
-use theta_runtime::stored::numbers::{self, Tables};
+use theta_runtime::stored::numbers;
 
 pub use crate::save::{Index, Options, Precision};
 
@@ -51,6 +51,7 @@ fn for_each_decision(node: &mut Node, visit: &mut impl FnMut(&mut ActionNode) ->
 
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut writer: W, options: Options) -> Result<(), Error> {
+    game.broke_down.check()?;
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let groups = numbers::groups(list.iter().map(|(_, decision)| 8 * decision.regrets.len().max(decision.packed.as_ref().map_or(0, |rows| rows.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
@@ -73,15 +74,10 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut writer: W, optio
         },
         suit_twins: file_words::Twins::Equal, layout: layout(game, options.precision), fingerprint: crate::save::with_the_list(&fingerprint(game, &list), &caller.inputs),
     };
-    let mut meta = json!(words);
-    meta["game"] = crate::save::in_words(&game_in_words(game), &caller);
-    meta["settings"] = Caller::taken_out(settings.clone());
-    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
-    let mut tables = Tables::new(stored::header::begin(&mut writer, &summary)?);
-    tables.write(&mut writer, &groups, options.level, |index, out| Decision::of_many(list[index].1, options.precision).write(out), |index| Some(&list[index].0))?;
-    let directory = tables.directory(&meta, &[])?;
-    stored::header::end(&mut writer, stored::header::POSTFLOP, &summary, tables.offset, &directory, &game.notes.remarks)
+    let said = Said { words, game: game_in_words(game), settings: settings.clone(), caller };
+    said.write(&mut writer, &game.notes, (&list, &groups), options, |node, out| {
+        Decision::of_many(node, ByDecision::of(game.remembered.as_ref(), node.id).as_deref(), options.precision).write(out);
+    })
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -165,11 +161,12 @@ pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index,
     }
     let last_iterate = game.last_iterate;
     let hands_at = game.ctx.hands.clone();
+    let (decisions, mut remembered) = (paths.len(), None);
     let mut paths = paths.into_iter();
     let (mut read, mut chunk) = (vec![].into_iter(), 0);
     for_each_decision(&mut game.root, &mut |node| {
         let path = paths.next().ok_or("more decisions than the file")?;
-        let decision = loop {
+        let mut decision = loop {
             match read.next() {
                 Some(decision) => break decision,
                 None if chunk < index.chunks() => {
@@ -191,9 +188,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index,
                 hands
             ));
         }
+        ByDecision::put(&mut remembered, decisions, node.id, decision.take_remembered());
         decision.into_many(node, &path, &hands_at[node.player], last_iterate)?;
         Ok(())
     })?;
+    game.remembered = remembered;
     game.iterations = index.iteration();
     game.drawn = index.words.drawn()?;
     game.checks = index.words.checks.clone();
@@ -204,13 +203,14 @@ pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index,
 
 /// [`install`] from a file.
 pub fn install_file(game: &mut Game, path: &str) -> Result<Index, Error> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?);
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?);
     install(game, &mut file).context(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use theta_runtime::stored;
 
     /// `install` refuses a file that does not say its suit twins played alike (written before 2026-12-24).
     #[test]

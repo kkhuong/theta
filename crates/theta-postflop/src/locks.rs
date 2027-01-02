@@ -1,6 +1,5 @@
 //! Making a nodelock, and what nodelocks a game holds (for the choice of the device and the GPU kernels).
 
-use crate::kernel::Aux;
 use crate::solver::average;
 use crate::lock_error::LockError;
 use crate::tree::{Node, NodeLock};
@@ -87,58 +86,41 @@ pub fn lock_list_bytes(game: &Game) -> u64 {
 /// Whether there is such a lock.
 pub fn play_the_average(game: &mut Game) -> bool {
     let mut found = false;
-    // (The predictions' tree has a decision's or a deal's children where a solve has been, else none.)
-    fn walk_all(kids: &mut [Node], aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
-        let mut aux = aux.filter(|x| x.kids.len() == kids.len());
-        for (i, c) in kids.iter_mut().enumerate() {
-            walk(c, aux.as_deref_mut().map(|x| &mut x.kids[i]), hands, found);
-        }
-    }
-    fn walk(n: &mut Node, mut aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
-        match n {
-            Node::Action(a) => {
-                // The node itself, so its rows borrow as separate fields.
-                let a = &mut **a;
-                let (n, n_act) = (hands[a.player], a.children.len());
-                let held: Vec<usize> = a.plays_its_rows().map(|held| (0..n).filter(|&h| held(h)).collect()).unwrap_or_default();
-                *found |= a.locked || a.frozen().is_some();
-                if !held.is_empty() {
-                    let avg = average(&a.sums(), n_act, n);
-                    // As large as the row's largest: 16 bits keep it as well as the others.
-                    let write = |regrets: &mut [f32]| {
-                        let top = regrets.iter().fold(0.0f32, |m, &x| m.max(x));
-                        let top = if top > 0.0 && top.is_finite() { top } else { 1.0 };
-                        for &h in &held {
-                            let sum: f32 = (0..n_act).map(|k| regrets[k * n + h].max(0.0)).sum();
-                            if (0..n_act).any(|k| sum <= 0.0 || (regrets[k * n + h].max(0.0) / sum - avg[k * n + h]).abs() > 1e-6) {
-                                (0..n_act).for_each(|k| regrets[k * n + h] = top * avg[k * n + h]);
-                            }
-                        }
-                    };
-                    // (A last iterate has no other average than its regrets' match.)
-                    match a.packed.as_deref_mut() {
-                        Some(p) if !p.is_fp8() || p.has_sums8() => {
-                            let mut r = vec![0.0; n_act * n];
-                            p.load_regrets(&mut r);
-                            write(&mut r);
-                            p.store_regrets(&r, n);
-                        }
-                        None if !a.strat_sum.is_empty() && a.regrets.len() == n_act * n => write(&mut a.regrets),
-                        _ => {}
-                    }
-                    if let Some(x) = aux.as_deref_mut().filter(|x| x.pred.len() == n_act * n) {
-                        held.iter().for_each(|&h| (0..n_act).for_each(|k| x.pred[k * n + h] = 0.0));
+    let hands = [0, 1].map(|p| game.t.hands[p].len());
+    let remembered = game.kernel.remembered.as_ref();
+    crate::tree::each_built_decision(&mut game.root, &mut |a| {
+        let (n, n_act) = (hands[a.player], a.children.len());
+        let held: Vec<usize> = a.plays_its_rows().map(|held| (0..n).filter(|&h| held(h)).collect()).unwrap_or_default();
+        found |= a.locked || a.frozen().is_some();
+        if !held.is_empty() {
+            let avg = average(&a.sums(), n_act, n);
+            // As large as the row's largest: 16 bits keep it as well as the others.
+            let write = |regrets: &mut [f32]| {
+                let top = regrets.iter().fold(0.0f32, |m, &x| m.max(x));
+                let top = if top > 0.0 && top.is_finite() { top } else { 1.0 };
+                for &h in &held {
+                    let sum: f32 = (0..n_act).map(|k| regrets[k * n + h].max(0.0)).sum();
+                    if (0..n_act).any(|k| sum <= 0.0 || (regrets[k * n + h].max(0.0) / sum - avg[k * n + h]).abs() > 1e-6) {
+                        (0..n_act).for_each(|k| regrets[k * n + h] = top * avg[k * n + h]);
                     }
                 }
-                walk_all(&mut a.children, aux, hands, found);
+            };
+            // (A last iterate has no other average than its regrets' match.)
+            match a.packed.as_deref_mut() {
+                Some(p) if !p.is_fp8() || p.has_sums8() => {
+                    let mut r = vec![0.0; n_act * n];
+                    p.load_regrets(&mut r);
+                    write(&mut r);
+                    p.store_regrets(&r, n);
+                }
+                None if !a.strat_sum.is_empty() && a.regrets.len() == n_act * n => write(&mut a.regrets),
+                _ => {}
             }
-            Node::Chance(c) => walk_all(c.built_children_mut(), aux, hands, found),
-            _ => {}
+            let mut kept = remembered.map(|all| all.slot(a.id));
+            if let Some(kept) = kept.as_mut().and_then(|slot| slot.as_deref_mut()).filter(|kept| kept.prediction.len() == n_act * n) {
+                held.iter().for_each(|&h| (0..n_act).for_each(|k| kept.prediction[k * n + h] = 0.0));
+            }
         }
-    }
-    let hands = [0, 1].map(|p| game.t.hands[p].len());
-    let mut aux = game.take_predictions();
-    walk(&mut game.root, aux.as_mut(), hands, &mut found);
-    game.set_predictions(aux);
+    });
     found
 }

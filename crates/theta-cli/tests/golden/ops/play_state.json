@@ -1,0 +1,19 @@
+{
+  "name": "play_state",
+  "description": "Play vs theta: the table and session stats of a session, without acting.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "session": {
+        "type": "string",
+        "description": "Session id from play_new."
+      },
+      "state": {
+        "type": "object",
+        "description": "The whole session (stateless use): the state returned by the previous call."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

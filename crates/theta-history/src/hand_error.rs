@@ -3,7 +3,6 @@
 use crate::xml::Stop;
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// Where Java throws an exception, and where a hand lacks what it cannot do without.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,9 +10,7 @@ pub enum HandError {
     /// Something looked for is not there.
     CutOff,
     NoHandStart,
-    /// The one thing of a hand that is not there, by its name.
-    No(&'static str),
-    /// As `No`, where a number, an amount or cards are read.
+    /// By its name: "button", "amount".
     Missing(&'static str),
     NoGameElement,
     BlindsNotRecognized,
@@ -63,7 +60,6 @@ impl fmt::Display for HandError {
                 f.write_str("the hand is cut off, or a line of it is missing or unlike the others")
             }
             NoHandStart => f.write_str("Hand Start not recognized."),
-            No(what) => write!(f, "no {what}"),
             Missing(what) => write!(f, "{what} missing"),
             NoGameElement => f.write_str("no <game> element"),
             BlindsNotRecognized => f.write_str("blinds not recognized"),
@@ -73,7 +69,7 @@ impl fmt::Display for HandError {
             }
             Skipped(why) => write!(f, "unexpected hand, skipped: {why}"),
             Date(text) => write!(f, "date \"{text}\""),
-            DateWithoutTime => f.write_str("date"),
+            DateWithoutTime => f.write_str("the date has no time"),
             NumberTooLarge(digits) => write!(f, "number too large: {digits}"),
             NoNumber(text) => write!(f, "Unparseable number: \"{text}\""),
             InputString(text) => write!(f, "For input string: \"{text}\""),
@@ -98,17 +94,20 @@ impl fmt::Display for HandError {
             ShortData => f.write_str("short data"),
             ShortRoundId => f.write_str("short round id"),
             Xml(stop) => match &**stop {
-                Stop::Malformed(why) => write!(f, "Malformed({why:?})"),
-                Stop::Thrown(why) => write!(f, "Thrown({:?})", why.to_string()),
+                Stop::Malformed(why) => write!(f, "its XML is damaged: {why}"),
+                Stop::Thrown(why) => why.fmt(f),
             },
         }
     }
 }
 
-impl std::error::Error for HandError {}
-
-impl Case for HandError {
-    fn fault(&self) -> Option<Fault> {
-        None
+impl std::error::Error for HandError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            HandError::Skipped(why) => Some(&**why),
+            _ => None,
+        }
     }
 }
+
+impl Case for HandError {}

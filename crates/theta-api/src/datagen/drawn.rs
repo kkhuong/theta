@@ -1,6 +1,8 @@
 //! A drawn spot: what every draw hands over before a recipe's solve settings go in. It is said in the words of a call by
 //! [`super::call`]; what a record keeps of it is the list that came of that call ([`super::form`]).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::draw::Spot;
 use super::draw_v3::SpotV3;
 use serde::{Deserialize, Serialize};
@@ -49,12 +51,12 @@ pub struct Ante {
 pub const ANTES: [&str; 4] = ["none", "all", "bb", "bb_blind_first"];
 
 impl Ante {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         if !ANTES.contains(&self.kind.as_str()) {
-            return Err(format!("the ante is {:?}: say who pays it ({})", self.kind, ANTES.join(", ")));
+            return Err(err!("the ante is {:?}: say who pays it ({})", self.kind, ANTES.join(", ")));
         }
         if !(self.bb.is_finite() && self.bb >= 0.0) || (self.kind == "none") != (self.bb == 0.0) {
-            return Err(format!("an ante of {} bb paid by {:?}: a size with a payer, or 0 and \"none\"", self.bb, self.kind));
+            return Err(err!("an ante of {} bb paid by {:?}: a size with a payer, or 0 and \"none\"", self.bb, self.kind));
         }
         Ok(())
     }
@@ -80,9 +82,9 @@ pub struct Stakes {
 }
 
 impl Stakes {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         self.ante.check()?;
-        if self.bb == 1.0 && self.sb >= 0.0 && self.sb <= self.bb { Ok(()) } else { Err(format!("blinds {} / {}: big blinds, the big one 1", self.sb, self.bb)) }
+        if self.bb == 1.0 && self.sb >= 0.0 && self.sb <= self.bb { Ok(()) } else { Err(err!("blinds {} / {}: big blinds, the big one 1", self.sb, self.bb)) }
     }
 }
 
@@ -165,15 +167,15 @@ pub struct DrawInfo {
 }
 
 /// 1,326 solver weights from stored weights: class169 expands each class to its combos; then the floor.
-pub fn floored(format: &str, w: &[u16], floor: f64) -> Result<Vec<f32>, String> {
+pub fn floored(format: &str, w: &[u16], floor: f64) -> Result<Vec<f32>, Error> {
     let t = theta_preflop::hands::combos();
     let per_combo: Vec<u16> = match (format, w.len()) {
         (CLASS169, 169) => (0..1326).map(|i| w[t.class[i] as usize]).collect(),
         (COMBO1326, 1326) => w.to_vec(),
-        _ => return Err(format!("range_format {format:?} with {} weights", w.len())),
+        _ => return Err(err!("range_format {format:?} with {} weights", w.len())),
     };
     if per_combo.iter().any(|&x| x > 10_000) {
-        return Err("a range weight above 10,000".into());
+        return Err(err!("a range weight above 10,000"));
     }
     Ok(per_combo.iter().map(|&x| ((x as f64 / 10_000.0).max(floor)).min(1.0) as f32).collect())
 }
@@ -247,15 +249,15 @@ impl Drawn {
 
 /// Whether a drawn spot says what it must: who pays the ante and how much, the blinds, the players' chips.
 impl Drawn {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         let t = &self.table;
         t.ante.check()?;
         if !(t.blinds.bb > 0.0 && t.blinds.bb.is_finite() && t.blinds.sb >= 0.0 && t.blinds.sb <= t.blinds.bb) {
-            return Err(format!("blinds {} / {}", t.blinds.sb, t.blinds.bb));
+            return Err(err!("blinds {} / {}", t.blinds.sb, t.blinds.bb));
         }
         let (n, p) = (self.players.len(), &self.payoff);
         if !(2..=MAX_PLAYERS).contains(&n) || t.seats.is_some_and(|s| !(n + self.folded.len()..=MAX_PLAYERS).contains(&(s as usize))) {
-            return Err(format!("table.seats {:?} with {n} in the pot and {} folded", t.seats, self.folded.len()));
+            return Err(err!("table.seats {:?} with {n} in the pot and {} folded", t.seats, self.folded.len()));
         }
         let behind: Vec<f64> = self.players.iter().map(|x| x.1).collect();
         match (&t.stacks_bb, &t.places) {
@@ -263,37 +265,37 @@ impl Drawn {
             (Some(s), Some(at)) => {
                 let same = at.len() == n && at.iter().enumerate().all(|(p, &i)| s.get(i) == Some(&behind[p]) && !at[..p].contains(&i));
                 if !same || s.len() > MAX_PLAYERS || t.seats.is_some_and(|k| k as usize != s.len()) {
-                    return Err("table.stacks_bb and table.places must seat every player with its chips behind".into());
+                    return Err(err!("table.stacks_bb and table.places must seat every player with its chips behind"));
                 }
             }
-            _ => return Err("table.stacks_bb and table.places go together".into()),
+            _ => return Err(err!("table.stacks_bb and table.places go together")),
         }
         if !PAYOFFS.contains(&p.kind.as_str()) || (p.kind == "chip") != (p.ladder.is_none() && p.stacks_bb.is_none() && p.players_left.is_none() && p.model.is_none()) {
-            return Err(format!("payoff {:?}: prizes, stacks and a model are a tournament payoff's, and every tournament payoff has them", p.kind));
+            return Err(err!("payoff {:?}: prizes, stacks and a model are a tournament payoff's, and every tournament payoff has them", p.kind));
         }
         if p.kind != "chip" {
-            let (Some(stacks), Some(ladder)) = (&p.stacks_bb, &p.ladder) else { return Err(format!("a {} payoff needs stacks_bb and a ladder", p.kind)) };
+            let (Some(stacks), Some(ladder)) = (&p.stacks_bb, &p.ladder) else { return Err(err!("a {} payoff needs stacks_bb and a ladder", p.kind)) };
             if stacks.len() < n || stacks[..n] != behind[..] || p.players_left != Some(stacks.len() as u32) {
-                return Err("payoff.stacks_bb must start with the players' chips behind and count players_left stacks".into());
+                return Err(err!("payoff.stacks_bb must start with the players' chips behind and count players_left stacks"));
             }
             if t.seats.is_some_and(|s| s as usize > stacks.len()) {
-                return Err(format!("table.seats {:?} with {} players left: everyone dealt in is still in the tournament", t.seats, stacks.len()));
+                return Err(err!("table.seats {:?} with {} players left: everyone dealt in is still in the tournament", t.seats, stacks.len()));
             }
             if ladder.is_empty() || ladder.iter().any(|x| !(x.is_finite() && *x >= 0.0)) || stacks.iter().any(|x| !(x.is_finite() && *x > 0.0)) {
-                return Err("payoff: prizes at least 0 and stacks above 0".into());
+                return Err(err!("payoff: prizes at least 0 and stacks above 0"));
             }
             if (p.kind == "icm") != p.model.is_none() {
-                return Err(format!("a {} payoff {} a model", p.kind, if p.kind == "icm" { "has not" } else { "needs" }));
+                return Err(err!("a {} payoff {} a model", p.kind, if p.kind == "icm" { "has not" } else { "needs" }));
             }
             if let Some(m) = &p.model {
                 says_all(&p.kind, m)?;
                 let paid = m["payouts"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect::<Vec<_>>());
                 if p.kind != "milestone" && paid.as_ref() != Some(ladder) {
-                    return Err(format!("payoff.ladder says {ladder:?}, payoff.model.payouts {paid:?}"));
+                    return Err(err!("payoff.ladder says {ladder:?}, payoff.model.payouts {paid:?}"));
                 }
             }
             if self.rake.is_some() {
-                return Err("rake goes with chips".into());
+                return Err(err!("rake goes with chips"));
             }
         }
         Ok(())
@@ -301,7 +303,7 @@ impl Drawn {
 }
 
 /// A valuation of the kind its spot is filed under, with nothing left for the program to fill in: a default may change, data may not.
-fn says_all(kind: &str, m: &Value) -> Result<(), String> {
+fn says_all(kind: &str, m: &Value) -> Result<(), Error> {
     let name = m["model"].as_str().unwrap_or("?");
     let bounty = !m["bounty"].is_null();
     let of_the_kind = match kind {
@@ -310,7 +312,7 @@ fn says_all(kind: &str, m: &Value) -> Result<(), String> {
         other => name == other && !bounty,
     };
     if !of_the_kind {
-        return Err(format!("a {kind} payoff whose model is {name}{}", if bounty { " with a bounty" } else { "" }));
+        return Err(err!("a {kind} payoff whose model is {name}{}", if bounty { " with a bounty" } else { "" }));
     }
     let mut needs: Vec<&str> = match name {
         "fgs" => vec!["depth", "depth_3way"],
@@ -325,13 +327,13 @@ fn says_all(kind: &str, m: &Value) -> Result<(), String> {
         needs.push("bounty.factor");
     }
     if let Some(k) = needs.iter().find(|k| k.contains('.') || m[**k].is_null()) {
-        return Err(format!("payoff.model {name} does not say its {k}: data name every setting"));
+        return Err(err!("payoff.model {name} does not say its {k}: data name every setting"));
     }
     if !m["depth_rules"].is_null() {
-        return Err("payoff.model.depth_rules would win over the depth it names: leave it out".into());
+        return Err(err!("payoff.model.depth_rules would win over the depth it names: leave it out"));
     }
     if m["method"] == "auto" {
-        return Err("payoff.model.method auto: name the method (de, hrc)".into());
+        return Err(err!("payoff.model.method auto: name the method (de, hrc)"));
     }
     Ok(())
 }

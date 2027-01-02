@@ -421,7 +421,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let mut earlier = Vec::new();
     if a.earlier_at_theory {
         for p in super::decisions_before(&mut spot, &path)? {
-            if spot.kept.locked.contains(&p) {
+            if spot.kept.nodelocks.has(&p) {
                 continue;
             }
             if let NodeKind::Decision { player: q, .. } = spot.node(&p)? {
@@ -491,18 +491,12 @@ fn run_steps(
     keep: bool, strategy16: bool,
 ) -> Result<(Vec<Row>, bool), String> {
     for (p, rows) in earlier {
-        copy.engine.fast_lock(p, rows, None)?;
-        if !copy.kept.locked.contains(p) {
-            copy.kept.locked.push(p.clone());
-        }
+        super::lock::door::nodelock_unasked(copy, p, rows, None)?;
     }
     let control = theta_runtime::control::current();
     let mut rows = Vec::new();
     for (k, (&pts, plan)) in steps.iter().zip(planned).enumerate() {
-        copy.engine.fast_lock(path, &plan.rows, None)?;
-        if !copy.kept.locked.iter().any(|l| l == path) {
-            copy.kept.locked.push(path.to_string());
-        }
+        super::lock::door::nodelock_unasked(copy, path, &plan.rows, None)?;
         // Progress: the step's solve, with which step it is.
         let inner = control.clone().map(|c| {
             let outer = c.progress.clone();
@@ -527,7 +521,7 @@ fn run_steps(
             copy.aimed(accuracy, max, None, true);
         }
         let r = read(copy, path, replies, street)?;
-        let lines = top_lines(&copy.kept.locked, street, &theory.street, &r.street, labels, top);
+        let lines = top_lines(&copy.kept.nodelocks.locked(), street, &theory.street, &r.street, labels, top);
         let file = if keep {
             let f = step_file(dir, &fmt_points(pts))?;
             save_spot(copy, &f.to_string_lossy(), strategy16).inspect_err(|_| drop(std::fs::remove_file(&f)))?;

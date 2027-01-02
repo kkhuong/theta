@@ -16,6 +16,8 @@
     clippy::multiple_unsafe_ops_per_block
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -74,22 +76,22 @@ unsafe fn view(b: &mut Buffer, len: usize) -> &mut [u32] {
 }
 
 impl MetalBackend {
-    pub fn new() -> Result<MetalBackend, String> {
-        let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device on this machine")?;
-        let queue = dev.newCommandQueue().ok_or("Metal: no command queue")?;
+    pub fn new() -> Result<MetalBackend, Error> {
+        let dev = MTLCreateSystemDefaultDevice().ok_or_else(|| err!("no Metal device on this machine"))?;
+        let queue = dev.newCommandQueue().ok_or_else(|| err!("Metal: no command queue"))?;
         let opts = MTLCompileOptions::new();
         // The two-sums need IEEE rounding in program order.
         #[allow(deprecated)]
         opts.setFastMathEnabled(false);
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(SHADER), Some(&opts))
-            .map_err(|e| format!("Metal shader fgs: {}", e.localizedDescription()))?;
-        let pipeline = |name: &str| -> Result<Pipeline, String> {
+            .map_err(|e| err!("Metal shader fgs: {}", e.localizedDescription()))?;
+        let pipeline = |name: &str| -> Result<Pipeline, Error> {
             let f = lib
                 .newFunctionWithName(&NSString::from_str(name))
-                .ok_or_else(|| format!("Metal: no kernel {name}"))?;
+                .ok_or_else(|| err!("Metal: no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f)
-                .map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+                .map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         let (choose, search) = (pipeline("fgs_choose")?, pipeline("fgs_search")?);
         let (settle, values) = (pipeline("fgs_settle")?, pipeline("fgs_values")?);
@@ -106,21 +108,21 @@ impl MetalBackend {
     }
 
     /// A new shared buffer of `len` words.
-    fn buffer(&self, len: usize) -> Result<Buffer, String> {
+    fn buffer(&self, len: usize) -> Result<Buffer, Error> {
         let bytes = (len * 4).max(16);
         if bytes > self.dev.maxBufferLength() {
-            return Err(format!(
+            return Err(err!(
                 "Metal: a buffer of {bytes} bytes is past this GPU's largest ({})",
                 self.dev.maxBufferLength()
             ));
         }
         self.dev
             .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
-            .ok_or_else(|| "Metal: buffer allocation failed".to_string())
+            .ok_or_else(|| err!("Metal: buffer allocation failed"))
     }
 
     /// A buffer of the words `f(0) .. f(len - 1)`.
-    fn fill(&self, len: usize, f: impl Fn(usize) -> u32 + Sync) -> Result<Buffer, String> {
+    fn fill(&self, len: usize, f: impl Fn(usize) -> u32 + Sync) -> Result<Buffer, Error> {
         use rayon::prelude::*;
         let mut b = self.buffer(len)?;
         // SAFETY: a new buffer of ours that no command uses yet.
@@ -133,12 +135,12 @@ impl MetalBackend {
     }
 
     /// [`Self::fill`] for a buffer a kernel writes: guard words behind it.
-    fn guarded(&self, len: usize, f: impl Fn(usize) -> u32 + Sync) -> Result<Buffer, String> {
+    fn guarded(&self, len: usize, f: impl Fn(usize) -> u32 + Sync) -> Result<Buffer, Error> {
         self.fill(len + GUARD, |i| if i < len { f(i) } else { GUARD_WORD })
     }
 
     /// A buffer of numbers in double-float.
-    fn numbers(&self, len: usize, f: impl Fn(usize) -> f64 + Sync) -> Result<Buffer, String> {
+    fn numbers(&self, len: usize, f: impl Fn(usize) -> f64 + Sync) -> Result<Buffer, Error> {
         self.fill(len * 2, |i| words(f(i / 2), Precision::DoubleFloat)[i % 2])
     }
 }
@@ -236,7 +238,7 @@ impl Backend for MetalBackend {
             // One serial encoder: each dispatch sees what the one before wrote.
             let enc = cb
                 .computeCommandEncoder()
-                .ok_or("Metal: no command encoder")?;
+                .ok_or_else(|| err!("Metal: no command encoder"))?;
             for (b, slot) in [
                 (&ix, 0),
                 (tab, 1),
@@ -267,7 +269,7 @@ impl Backend for MetalBackend {
         let cb = command_buffer(&self.queue)?;
         let enc = cb
             .computeCommandEncoder()
-            .ok_or("Metal: no command encoder")?;
+            .ok_or_else(|| err!("Metal: no command encoder"))?;
         for (b, slot) in [(&ix, 0), (tab, 1), (&eq, 2), (&thr, 3), (&out, 7)] {
             bind(&enc, b, slot);
         }
@@ -298,7 +300,7 @@ impl Backend for MetalBackend {
     fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
         self.done
             .pop_front()
-            .ok_or_else(|| "no FGS batch was started".into())
+            .ok_or_else(|| err!("no FGS batch was started").into())
     }
 
     fn clear(&mut self) {

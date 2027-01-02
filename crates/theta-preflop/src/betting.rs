@@ -10,6 +10,7 @@
 //!
 //! Streets are numbered 0 (preflop) to 3 (river).
 
+use theta_runtime::err;
 use std::fmt;
 
 use theta_runtime::error::Error;
@@ -675,10 +676,10 @@ impl<'a> Position<'a> {
     /// Follows an action recorded elsewhere (a saved tree, a hand history),
     /// dealing the streets in between, and checks that it is what the
     /// player could do here. A raise may be one the other rule for short all-ins allows (HRC's): files made by HRC have them.
-    pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
+    pub fn replay(&self, action: Action) -> Result<Position<'a>, Error> {
         let pos = self.on_street(action.street).map_err(|e| format!("{action} {e}"))?;
         if pos.actor != Some(action.player as usize) || action.street != pos.state.street {
-            return Err(format!("{action} by player {} is out of turn", action.player));
+            return Err(err!("{action} by player {} is out of turn", action.player));
         }
         let next = match action.kind {
             ActionKind::Fold => pos.fold(),
@@ -686,14 +687,14 @@ impl<'a> Position<'a> {
             // A player with no chips left "calls" nothing, even where a check is free.
             ActionKind::Call => pos.call(),
             ActionKind::Raise if pos.may_have_raised() => pos.raise_as_given(action.amount),
-            _ => return Err(format!("{action} is not possible after [{}]", format_path(&pos.actions))),
+            _ => return Err(err!("{action} is not possible after [{}]", format_path(&pos.actions))),
         };
         match next.actions.last() {
             Some(&done) if done == action => Ok(next),
             Some(done) => {
                 // (The same amount may be all a player has or not.)
                 let said = |a: &Action| if a.all_in { format!("{a} all-in") } else { a.to_string() };
-                Err(format!("{} is not legal after [{}]; expected {}", said(&action), format_path(&pos.actions), said(done)))
+                Err(err!("{} is not legal after [{}]; expected {}", said(&action), format_path(&pos.actions), said(done)))
             }
             None => unreachable!(),
         }

@@ -49,6 +49,9 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+use crate::by_decision::ByDecision;
+use crate::street::learn::Memory;
+
 pub use crate::method::CfrVariant;
 
 /// Where the fast kernel splits work across threads: an action node is split across rayon
@@ -288,6 +291,12 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
+impl From<CfrVariant> for KernelOptions {
+    fn from(variant: CfrVariant) -> KernelOptions {
+        KernelOptions { variant, ..Default::default() }
+    }
+}
+
 impl KernelOptions {
     /// What runs of these options, wherever they enter a game or a kernel. Linear averaging runs without pruning (the owner, 2026-12-28), as with it a
     /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"); the scale-invariant variants
@@ -309,14 +318,13 @@ pub struct KernelStats {
     pub terminals: u64,
 }
 
-/// Kernel state kept between iterations: the options, the predictions of the predictive
-/// variants (a tree shaped like the game's, built on first use) and counters.
+/// Kernel state kept between iterations: the options, what the predictive variants remember of every decision (made on first use) and counters.
 #[derive(Default)]
 pub struct Kernel {
     pub opts: KernelOptions,
     /// `Game::set_regret_hold`: from this iteration on, positive regrets are not discounted (None: DCFR as published).
     pub(crate) hold_from: Option<u32>,
-    pub(crate) aux: Option<Aux>,
+    pub(crate) remembered: Option<ByDecision<Remembered>>,
     pub(crate) decisions: std::sync::atomic::AtomicU64,
     pub(crate) pruned: std::sync::atomic::AtomicU64,
     pub(crate) terminals: std::sync::atomic::AtomicU64,
@@ -335,22 +343,37 @@ impl Kernel {
 
     /// Bytes held beyond the game's own storage (predictions).
     pub fn extra_bytes(&self) -> usize {
-        fn go(a: &Aux) -> usize {
-            (a.pred.len() + a.acc.len()) * 4 + a.kids.iter().map(go).sum::<usize>()
-        }
-        self.aux.as_ref().map_or(0, go)
+        Remembered::bytes(self.remembered.as_ref())
     }
 }
 
-/// Per-node state beside the game tree (same shape): the predictions `m` of a decision
-/// (action-major, like `regrets`), and the children.
-#[derive(Default)]
-pub(crate) struct Aux {
-    pub pred: Vec<f32>,
-    /// Adaptive steps (APCFR+): per hand, the sum of `|r_t - r_t-1|^2`, then (second half) the
-    /// sum of `|R_t+1 - R_t|^2`.
-    pub acc: Vec<f32>,
-    pub kids: Vec<Aux>,
+/// What a rule that predicts remembers of a decision between rounds (`street::learn::Memory` says what the rows are).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Remembered {
+    pub prediction: Vec<f32>,
+    /// Empty unless the rule weighs its predictions.
+    pub misses_and_moves: Vec<f32>,
+}
+
+impl Remembered {
+    /// What the rule's memory of a whole tree takes.
+    pub fn bytes(of_tree: Option<&ByDecision<Remembered>>) -> usize {
+        of_tree.map_or(0, |kept| kept.bytes(|decision| 4 * (decision.prediction.len() + decision.misses_and_moves.len())))
+    }
+
+    /// Rows for a decision of `actions` and `hands` where `step` has use for them: of zeros where there are none yet.
+    pub fn fit(&mut self, step: &Step, actions: usize, hands: usize) {
+        if step.predictive && self.prediction.len() != actions * hands {
+            self.prediction = vec![0.0; actions * hands];
+        }
+        if step.adaptive.is_some() && self.misses_and_moves.len() != 2 * hands {
+            self.misses_and_moves = vec![0.0; 2 * hands];
+        }
+    }
+
+    pub fn memory(&mut self) -> Memory<'_> {
+        Memory { prediction: &mut self.prediction, misses_and_moves: Some(&mut self.misses_and_moves[..]).filter(|sums| !sums.is_empty()) }
+    }
 }
 
 #[cfg(test)]
@@ -430,10 +453,9 @@ mod tests {
             assert_eq!((plus.pos.to_bits(), plus.neg, plus.clip), (pos.to_bits(), 0.0, true), "{t}");
             for g in 2..=4u8 {
                 let sums = (0..g).fold(1.0, |x, _| x * (prev / n)) as f32;
-                let taken = |d: crate::solver::Discount| bits([d.pos, d.neg, d.strat]);
-                assert_eq!(taken(crate::solver::Discount::weighted(t, g)), bits([pos, neg, sums]), "{t}");
-                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
-                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
+                let taken = |d: Step| bits([d.pos, d.neg, d.strat]);
+                assert_eq!(taken(Step::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
+                assert_eq!(taken(Step::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
             }
         }
     }

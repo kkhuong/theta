@@ -10,6 +10,8 @@
 //!
 //! This is the port's own: HRC accepts a lock on such a node but fails when it shows it.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::McSolver;
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
@@ -18,14 +20,14 @@ impl McSolver {
     /// The bucket of each of the 1326 combos of the player of decision `node` on `board`
     /// (cumulative card sets per street as [`crate::cards::Board`] has them: `board[0]` empty,
     /// then the flop, with the turn, with the river); `None` for a combo the board blocks.
-    pub fn board_buckets(&self, node: usize, board: &[CardSet]) -> Result<Vec<Option<usize>>, String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
-        let street = d.street;
+    pub fn board_buckets(&self, node: usize, board: &[CardSet]) -> Result<Vec<Option<usize>>, Error> {
+        let decision = self.find_decision(node)?;
+        let street = decision.street;
         if street == 0 {
-            return Err("a decision before the flop has no buckets of a board".into());
+            return Err(err!("a decision before the flop has no buckets of a board"));
         }
         if board.len() <= street {
-            return Err(format!("the decision is on street {street}: give a board of {} cards", street + 2));
+            return Err(err!("the decision is on street {street}: give a board of {} cards", street + 2));
         }
         let mut boards = [0u64; 4];
         for (s, cards) in boards.iter_mut().enumerate().skip(1) {
@@ -33,15 +35,15 @@ impl McSolver {
         }
         let dead = board[street];
         let table = combos();
-        let n = self.setup.players();
-        let count = d.buckets();
+        let players = self.setup.players();
+        let count = decision.buckets();
         (0..NUM_COMBOS)
             .map(|combo| {
                 if table.cards[combo] & dead != 0 {
                     return Ok(None);
                 }
                 // Every player holds the combo: the bucket of one hand does not depend on the others'.
-                let bucket = self.abstraction.of(street, &vec![combo; n], &boards)[d.actor];
+                let bucket = self.abstraction.of(street, &vec![combo; players], &boards)[decision.actor];
                 // A hand outside the range an abstraction was built for has none.
                 Ok((bucket < count).then_some(bucket))
             })
@@ -56,12 +58,12 @@ pub fn frequencies_on_board(buckets: &[Option<usize>], per_combo: &[f64], keep: 
     let mut sum = vec![0.0; keep.len()];
     let mut count = vec![0usize; keep.len()];
     for (combo, bucket) in buckets.iter().enumerate() {
-        if let Some(b) = *bucket {
-            sum[b] += per_combo[combo];
-            count[b] += 1;
+        if let Some(reached) = *bucket {
+            sum[reached] += per_combo[combo];
+            count[reached] += 1;
         }
     }
-    let reached = count.iter().filter(|&&c| c > 0).count();
+    let reached = count.iter().filter(|&&dealt| dealt > 0).count();
     let out = (0..keep.len()).map(|b| if count[b] > 0 { sum[b] / count[b] as f64 } else { keep[b] }).collect();
     (out, reached)
 }

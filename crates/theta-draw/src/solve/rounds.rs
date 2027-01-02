@@ -19,6 +19,8 @@ pub struct SolvedRounds {
     before: Vec<Choice>,
     start: Walk,
     strategy: TableStrategy,
+    /// Whether the rest of the hand is solved, and not draw 1 alone.
+    to_the_end: bool,
     /// What a perfect opponent wins on average by leaving the strategy in these rounds, as a share of the pot. Of draw 1 the
     /// net says so, which is itself wrong by some tenths of a percent ([`super::draw_one`]).
     pub off: f64,
@@ -47,6 +49,7 @@ impl SolvedRounds {
             before: before.to_vec(),
             start,
             strategy,
+            to_the_end: net.is_none(),
             off,
         })
     }
@@ -60,8 +63,10 @@ impl SolvedRounds {
         Ok(walk)
     }
 
-    pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
-        self.strategy.arrive(self.walk(line)?)
+    /// With the `values` of its choices, unless a net says what follows: then nobody can count it here.
+    pub fn line(&self, line: &[Choice], values: bool) -> Result<Line, SolveError> {
+        self.strategy
+            .arrive(self.walk(line)?, values && self.to_the_end)
     }
 }
 
@@ -71,6 +76,8 @@ mod tests {
     use crate::rules::{BetAction, Street};
     use crate::solve::spot::Reached;
     use crate::solve::table::{loss, TableSpec, TableTrainer};
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    use std::sync::Arc;
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
 
@@ -109,7 +116,7 @@ mod tests {
         );
         // A raise, a draw and a bet later the line is told from the deal on.
         line.extend([B(Bet), B(Raise), B(Call), D(1), D(1), B(Bet)]);
-        let told = solved.line(&line).unwrap();
+        let told = solved.line(&line, false).unwrap();
         assert_eq!(told.steps.len(), line.len());
         for (step, &choice) in told.steps.iter().zip(&line) {
             assert_eq!(step.choices[step.took], choice);
@@ -120,12 +127,47 @@ mod tests {
         };
         assert_eq!(spot.choices, [B(Fold), B(Call), B(Raise)]);
         assert!(matches!(
-            solved.line(&line[1..]),
+            solved.line(&line[1..], false),
             Err(SolveError::NoSuchLine)
         ));
     }
 
     /// Draw 1 is solved with a net, draw 2 for the ranges that brings, and both are told from the deal on.
+    #[test]
+    fn a_solve_told_to_stop_leaves_off() {
+        use crate::solve::draw_three::{tests::most_played, DrawThree};
+        use crate::solve::hand_buckets::buckets_with;
+        use crate::solve::net::silent;
+        use theta_runtime::control::{under, Control};
+        let mut spec = TableSpec::whole_hand(2, 400, 1);
+        spec.max_bets = 1;
+        let mut t = TableTrainer::new(spec.clone()).unwrap();
+        t.train(400, 2);
+        let s = t.strategy();
+        let net = silent(buckets_with(&s.labels));
+        let [one, two, three] =
+            [Street::Draw1, Street::Draw2, Street::Draw3].map(|x| most_played(&s, x));
+        // Nobody reaches a target of nothing: each goes on until the first word of how far it is brings the order to stop.
+        let stops = |solve: &dyn Fn() -> Result<(), SolveError>| {
+            let mut control = Control::default();
+            let (stop, heard) = (control.cancel.clone(), Arc::new(AtomicU32::new(0)));
+            let said = heard.clone();
+            control.progress = Some(Arc::new(move |p| {
+                assert!(p["off"].as_f64().unwrap() > 0.0 && p["status"].is_string());
+                said.fetch_add(1, Relaxed);
+                stop.store(true, Relaxed);
+            }));
+            assert!(matches!(under(control, solve), Err(SolveError::Stopped)));
+            assert_eq!(heard.load(Relaxed), 1);
+        };
+        for (line, net) in [(&one[..], Some(&net)), (&two[..], None)] {
+            let start = || s.walk(line).unwrap();
+            stops(&|| SolvedRounds::solve(&spec, line, start(), net, 0.0).map(drop));
+        }
+        let start = || s.walk(&three).unwrap();
+        stops(&|| DrawThree::after(&spec, &three, start(), 0.0).map(drop));
+    }
+
     #[test]
     fn draw_two_goes_on_from_draw_one() {
         use crate::solve::hand_buckets::buckets_with;
@@ -149,10 +191,10 @@ mod tests {
         let two = SolvedRounds::solve(s.spec(), &line, brought, None, 0.1).unwrap();
         assert_eq!(two.start.place.ranges, ranges);
         line.push(B(Check));
-        let told = two.line(&line).unwrap();
+        let told = two.line(&line, false).unwrap();
         assert_eq!(told.steps.len(), line.len());
         // The decisions of draw 1 are told as solved, not as trained.
-        let solved = &one.line(&line[..5]).unwrap().steps[4];
+        let solved = &one.line(&line[..5], false).unwrap().steps[4];
         assert_eq!(told.steps[4].mix, solved.mix);
         assert!(matches!(told.reached, Reached::Decision(_)));
     }

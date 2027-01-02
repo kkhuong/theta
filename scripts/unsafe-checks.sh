@@ -10,7 +10,9 @@
 #   scripts/unsafe-checks.sh --kani           every Kani harness (the light ones; --kani-heavy adds the heavy ones)
 #   scripts/unsafe-checks.sh --kani-harness NAME  these Kani harnesses (repeatable; what each CI job of kani.yml runs)
 #   scripts/unsafe-checks.sh --asan-suite     the whole workspace's tests under AddressSanitizer (but theta-check,
-#                                              which needs the network): the phase-end run
+#                                              which needs the network): the phase-end run. In groups of ASAN_GROUP test files
+#                                              (default 25), whose programs are deleted once they ran: all 373 at once filled a
+#                                              hosted Mac's disk while linking. (The examples, no tests, are not built.)
 #   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy, --kani-jobs N
 #
 # Kani: the harnesses, the code each covers and its CI time are in safety/kani_harnesses.toml (scripts/kani_plan.py).
@@ -73,11 +75,24 @@ miri_run() { RUSTFLAGS="${RUSTFLAGS:-}${CPU_FLAGS:+ $CPU_FLAGS}" CARGO_TARGET_DI
 # C dependencies (zstd, QuickJS, mimalloc) are built without ASan (cc-rs would add -fsanitize=address for the
 # system clang, whose ASan runtime does not match Rust's: undefined ___asan_version_mismatch_check_apple_clang_*):
 # the check is of theta's Rust code.
-asan_run() {
+asan_run() { asan_cargo test "$@"; }
+asan_cargo() { # command, arguments...
+  local command=$1; shift
   local hv; hv=$(echo "$HOST" | tr '-' '_')
   env CARGO_TARGET_DIR="$TARGET/asan" RUSTFLAGS="-Zsanitizer=address --cfg theta_asan${CPU_FLAGS:+ $CPU_FLAGS}" RUSTDOCFLAGS="-Zsanitizer=address" \
     "CFLAGS_$hv=-fno-sanitize=address" "CXXFLAGS_$hv=-fno-sanitize=address" \
-    ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" cargo +nightly test --target "$HOST" "$@"
+    ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" cargo +nightly "$command" --target "$HOST" "$@"
+}
+
+# One group of the suite's test programs under ASan, and what it linked deleted. (Cargo names each as it starts it: "Running tests/x.rs (PATH)".)
+asan_group() { # cargo test's arguments for the group...
+  local log code program
+  log=$(mktemp "${TMPDIR:-/tmp}/asan.XXXXXX")
+  asan_run --color never --profile fast-test --workspace --exclude theta-check --no-fail-fast "$@" -- --test-threads "$CARGO_BUILD_JOBS" 2>&1 | tee "$log"
+  code=$?
+  while IFS= read -r program; do rm -f "$program"; done < <(sed -n 's/^ *Running .* (\(.*\))$/\1/p' "$log")
+  rm -f "$log"
+  return $code
 }
 
 # Kani: the selected harnesses of each crate in one cargo-kani run (one build, KANI_JOBS provers at a time, terse
@@ -143,7 +158,14 @@ if [ $mode = kani ]; then
 fi
 if [ $mode = suite ]; then
   # The fast-test profile (optimised, debug assertions on): unoptimised solver tests under ASan take hours.
-  run "asan suite" asan_run --profile fast-test --workspace --exclude theta-check --no-fail-fast -- --test-threads "$CARGO_BUILD_JOBS"
+  # (The programs first, and kept: tests of one crate start those of another.)
+  run "asan programs" asan_cargo build --profile fast-test --workspace --exclude theta-check --bins
+  groups=$(node scripts/ci-part.mjs --groups "${ASAN_GROUP:-25}") || { echo "FAIL  asan suite: its groups (scripts/ci-part.mjs --groups)"; exit 1; }
+  count=$(wc -l <<< "$groups"); number=0
+  while read -r -a group <&3; do
+    number=$((number + 1))
+    run "asan suite $((number))/$((count))" asan_group "${group[@]}"
+  done 3<<< "$groups"
   printf '%s\n' "${summary[@]}"; exit $rc
 fi
 case $mode in

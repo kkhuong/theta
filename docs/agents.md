@@ -111,7 +111,7 @@ What to know about the tools:
 | `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
+| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `about` (what it works on in a few words, or null), `amounts` (`pot`, `least_behind`, `most_behind`, `big_blind` of a postflop spot, in its chips, or null), `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
 | `GET /api/jobs/<n>/arguments`, `GET /api/live/<id>/arguments` | `{"operation", "arguments"}`: what it was asked |
 | `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
@@ -129,8 +129,8 @@ A long solve as a job:
 ```sh
 curl -s http://127.0.0.1:8787/api/jobs/nash -d '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50, "ante": 0,
   "engine":"monte_carlo","iterations":5000000,"save":"spot.hrcz","nodes":{"depth":0}}'
-# {"job":1}
-curl -s http://127.0.0.1:8787/api/jobs/1     # poll: progress.fraction, progress.time_left_ms, ..
+# {"job":1274893011001}       (no other run of the server gives this number)
+curl -s http://127.0.0.1:8787/api/jobs/1274893011001     # poll: progress.fraction, progress.time_left_ms, ..
 ```
 
 The server has no authentication and reads and writes the files of the user who started it. It
@@ -657,7 +657,8 @@ not depend on the machine.
   the reason; the plain-Rust parts of the same modules run. Tests that only take too long under Miri (a whole
   tree build) are marked the same way. **AddressSanitizer**: `scripts/unsafe-checks.sh --asan-only FILE` per module,
   `--asan-suite` for the whole workspace (nightly, `-Zsanitizer=address`, and `--cfg theta_asan` so the arenas take
-  their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends).
+  their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends), in groups of 25 test files whose
+  programs are deleted once they ran (`scripts/ci-part.mjs --groups`), for a hosted Mac's disk does not hold all at once.
   **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): the harnesses (the `#[kani::proof]` /
   `#[kani::proof_for_contract]` functions of theta-postflop: arena.rs, sweep.rs) are listed in
   `safety/kani_harnesses.toml` with the code each one covers and its CI time; `scripts/kani_plan.py` reads it. All of
@@ -743,7 +744,7 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
 - GPU tests have time limits on lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.
 - Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`
-  (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops_json` / `help_*`
+  (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops/` / `help_*`
   (`GOLDEN_UPDATE=1`).
 - No new `default:` on existing op schema fields (it changes `spot_fingerprint`).
 - App-smoke (`scripts/app-smoke.sh`) for UI changes.

@@ -168,7 +168,7 @@ impl Report {
     /// Reads a report file. Returns the report and the time it was saved.
     pub fn read_file(path: impl AsRef<Path>) -> Result<(Report, u64), Error> {
         let path = path.as_ref();
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).error(format!("{}: {e}", path.display())).caused_by(e))?;
+        let mut file = std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path.display(), why))?;
         let (header, _) = stored::header::Header::read(&mut file).context(path.display())?;
         header.expect(FLAG_REPORT).context(path.display())?;
         let (offset, length) = header.directory;

@@ -121,6 +121,51 @@ fn the_shares_go_with_their_nodelock() {
     call("postflop_close", json!({"handle": "ss-2"}));
 }
 
+/// A bonus on an action is part of the game being solved: a fit "exploit" puts its prices beside it and leaves it there. (It took it off without a word.)
+#[test]
+fn a_fit_leaves_the_bonus_of_the_user() {
+    solve("ss-5");
+    let bets = || {
+        let node = call("postflop_node", json!({"handle": "ss-5", "line": "check"}));
+        f(&node["actions"][1]["frequency"])
+    };
+    let listed = || call("postflop_locks", json!({"handle": "ss-5"}))["incentives"].clone();
+    let without = bets();
+    call(
+        "postflop_incentives",
+        json!({"handle": "ss-5", "line": "check", "incentives": [0, 2]}),
+    );
+    let again = |op: &str, more: Value| {
+        let mut all = json!({"handle": "ss-5", "accuracy": 0.1, "max_iterations": 1000});
+        all.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        call(op, all)
+    };
+    again("postflop_resolve", json!({}));
+    let (bonus, with) = (listed(), bets());
+    assert!(
+        with > without + 0.1,
+        "the bonus does nothing: {without} {with}"
+    );
+    let half = json!({"action": "check", "frequency": 0.5});
+    let fitted = again(
+        "postflop_lock",
+        json!({"line": "check", "frequency": half, "fit": "exploit"}),
+    );
+    assert_eq!(fitted["fit"]["met"], true, "{}", fitted["fit"]);
+    assert_eq!(listed(), bonus);
+    // Without the nodelock the decision goes back to the game with the bonus.
+    again("postflop_lock", json!({"line": "check", "unlock": true}));
+    assert_eq!(listed(), bonus);
+    assert!(
+        (bets() - with).abs() < 0.05,
+        "{with} before, {} after",
+        bets()
+    );
+    call("postflop_close", json!({"handle": "ss-5"}));
+}
+
 /// A nodelock that a UPI command took away leaves nothing behind: the same decision, later held as solved, asked for nothing.
 #[test]
 fn a_nodelock_taken_away_by_upi_leaves_no_share() {

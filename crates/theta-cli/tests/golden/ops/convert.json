@@ -1,0 +1,46 @@
+{
+  "name": "convert",
+  "description": "Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input": {
+        "type": "string",
+        "description": "A saved hand: .hrcz, .hrcv or .theta (told apart by content)."
+      },
+      "output": {
+        "type": "string",
+        "description": "The file to write: .theta (or no extension) for theta's format, .hrcz for HRC's."
+      },
+      "precision": {
+        "type": "string",
+        "enum": [
+          "f32",
+          "strategy16"
+        ],
+        "description": "For .theta: f32 (default) keeps every number of the .hrcz, lossless and solvable further; strategy16 keeps each bucket's average strategy in 16 bits, for viewing (several times smaller; cannot be converted back to .hrcz)."
+      },
+      "level": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 22,
+        "description": "For .theta: zstd level of the node chunks (default 3; higher is smaller and slower to write, as fast to read)."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads for compressing and decompressing chunks; 0 = THETA_THREADS or every core."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    },
+    "required": [
+      "input",
+      "output"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

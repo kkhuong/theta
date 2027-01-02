@@ -1,0 +1,46 @@
+{
+  "name": "postflop_study",
+  "description": "Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot solved by postflop_solve (or loaded)."
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file."
+      },
+      "line": {
+        "type": "string",
+        "description": "The node, as postflop_node takes it (\"\" the root, \"check, bet 33\", or a Pio path)."
+      },
+      "buckets": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "Equity thresholds of the buckets, high to low (default [0.75, 0.5, 0.25]: strong, good, weak, trash)."
+      },
+      "nut_equity": {
+        "type": "number",
+        "default": 0.9,
+        "description": "Equity from which a hand counts as nutted for the nut advantage.",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "curve": {
+        "type": "boolean",
+        "default": true,
+        "description": "Include the equity graph's points (every combo, sorted by equity)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

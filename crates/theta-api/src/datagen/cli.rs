@@ -1,6 +1,8 @@
 //! The `theta datagen` commands: `mixes`, `draw`, `validate`, `worker`, `check-secret`, `resolve-check`, `ci`,
 //! `combo-order`, `pilot-targets`.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::blocks::Blocks;
 use super::hub::{DryRunStore, HubStore, Store};
 use super::mixes;
@@ -13,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 /// `theta datagen mixes`: the built-in mixes and blocks.
-pub fn mixes_cmd() -> Result<Output, String> {
+pub fn mixes_cmd() -> Result<Output, Error> {
     let ms = mixes::builtin();
     let b = Blocks::builtin();
     let list: Vec<Value> = ms.iter().map(|m| json!({"id": m.id(), "name": m.entry.name, "status": m.entry.status, "target_records": m.entry.target_records, "sha256": m.entry.sha256})).collect();
@@ -24,23 +26,23 @@ pub fn mixes_cmd() -> Result<Output, String> {
 }
 
 /// `theta datagen draw --mix M N [--count C]`: the spots, one canonical JSON line each.
-pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, String> {
-    let m = mixes::find(mixes::builtin(), mix).ok_or(format!("mix {mix} is not in mixes.json"))?;
+pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, Error> {
+    let m = mixes::find(mixes::builtin(), mix).ok_or_else(|| err!("mix {mix} is not in mixes.json"))?;
     let spots: Vec<Value> = (n..n + count.max(1))
         .map(|k| match &m.draw {
             mixes::Draw::V1(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V2(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
             mixes::Draw::V3(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
-            _ => super::form::Spot::new(m, k).map(|i| json!({"n": k, "spot": i})),
+            _ => Ok(json!({"n": k, "spot": super::form::Spot::new(m, k)?})),
         })
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<_, Error>>()?;
     let text = spots.iter().map(|s| format!("{s}\n")).collect();
     Ok(Output { json: Value::Array(spots), text })
 }
 
 /// `theta datagen validate FILE...`: every record (.jsonl or .jsonl.zst); counts per
 /// refusal. Err (exit 1) when any line is refused.
-pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String> {
+pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, Error> {
     let (ms, b) = (mixes::builtin(), Blocks::builtin());
     let mut seen: HashSet<(u32, u64)> = HashSet::new();
     let (mut ok, mut failed, mut unconverged) = (0u64, 0u64, 0u64);
@@ -116,7 +118,7 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
         text += &format!("  {e}\n");
     }
     if total_refused > 0 {
-        return Err(text);
+        return Err(Error::new(text));
     }
     Ok(Output { json, text })
 }
@@ -130,16 +132,16 @@ pub enum Target {
 }
 
 /// What this program is built from ([`super::labels::built`]); `given` (--git-sha), when there is one, must be its commit.
-pub fn built_from(given: Option<&str>) -> Result<super::labels::Built, String> {
+pub fn built_from(given: Option<&str>) -> Result<super::labels::Built, Error> {
     let b = super::labels::built()?;
     match given {
-        Some(x) if x != "auto" && x != b.git => Err(format!("--git-sha {x}: this program's checkout is at {}", b.git)),
+        Some(x) if x != "auto" && x != b.git => Err(err!("--git-sha {x}: this program's checkout is at {}", b.git)),
         _ => Ok(b),
     }
 }
 
 /// `theta datagen built`: what a record would say of this program, and the label versions its solver is listed under.
-pub fn built_cmd() -> Result<Output, String> {
+pub fn built_cmd() -> Result<Output, Error> {
     let b = super::labels::built()?;
     let listed: Vec<u32> = super::labels::Labels::builtin().versions.iter().filter(|v| v.solvers.iter().any(|s| s.solver == b.solver)).map(|v| v.version).collect();
     let text = format!(
@@ -159,7 +161,7 @@ pub fn built_cmd() -> Result<Output, String> {
 /// `theta datagen export`: the records of all `files` that pass, as the trainers' lines ([`super::export`]) in the order of
 /// their numbers: how the shards of several workers become one training file. A number met twice is refused; kinds this build
 /// does not know are passed over and counted.
-pub fn export_cmd(files: &[PathBuf], expect: &Expect, out: &std::path::Path) -> Result<Output, String> {
+pub fn export_cmd(files: &[PathBuf], expect: &Expect, out: &std::path::Path) -> Result<Output, Error> {
     let (ms, b) = (mixes::builtin(), Blocks::builtin());
     let mut lines: BTreeMap<(u32, u64), String> = BTreeMap::new();
     let (mut passed_over, mut left_out) = (0u64, 0u64);
@@ -177,27 +179,27 @@ pub fn export_cmd(files: &[PathBuf], expect: &Expect, out: &std::path::Path) -> 
                     left_out += 1;
                     continue;
                 }
-                Err(e) => return Err(format!("{at}: {e}")),
+                Err(e) => return Err(err!("{at}: {e}")),
             };
             if r.outputs.is_none() {
                 left_out += 1;
                 continue;
             }
-            let text = super::export::trainer_line(&r).map_err(|e| format!("{at}: {e}"))?.to_string();
+            let text = super::export::trainer_line(&r).context(&at)?.to_string();
             if lines.insert((r.mix, r.n), text).is_some() {
-                return Err(format!("{at}: mix {} number {} again", r.mix, r.n));
+                return Err(err!("{at}: mix {} number {} again", r.mix, r.n));
             }
         }
     }
-    std::fs::write(out, lines.values().map(|l| format!("{l}\n")).collect::<String>()).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(out, lines.values().map(|l| format!("{l}\n")).collect::<String>()).context(out.display())?;
     let text = format!("{} lines written to {}; {left_out} solves without labels left out, {passed_over} records of unknown kinds passed over\n", lines.len(), out.display());
     Ok(Output { json: json!({"lines": lines.len(), "left_out": left_out, "passed_over": passed_over, "out": out}), text })
 }
 
 /// `theta datagen worker`.
-pub fn worker_cmd(o: &Options, target: Target, device: &str) -> Result<Output, String> {
+pub fn worker_cmd(o: &Options, target: Target, device: &str) -> Result<Output, Error> {
     if device != "cpu" {
-        return Err(format!("--device {device}: {}", super::preflight::GPU_REFUSED));
+        return Err(err!("--device {device}: {}", super::preflight::GPU_REFUSED));
     }
     let dev = flop_device(device)?;
     let store: Box<dyn Store> = match target {
@@ -224,7 +226,7 @@ pub fn worker_cmd(o: &Options, target: Target, device: &str) -> Result<Output, S
 /// write probe that commits nothing); the token is never shown.
 pub fn check_secret_lines(store: &HubStore, write: bool) -> Vec<String> {
     let mut out = Vec::new();
-    let mut say = |r: Result<String, String>, what: &str| out.push(match r {
+    let mut say = |r: Result<String, Error>, what: &str| out.push(match r {
         Ok(s) => format!("PASS {what}: {s}"),
         Err(e) => format!("FAIL {what}: {e}"),
     });
@@ -239,15 +241,15 @@ pub fn check_secret_lines(store: &HubStore, write: bool) -> Vec<String> {
 
 /// The command: token and dataset from the environment (HF_TOKEN, HF_DATASET, HF_ENDPOINT). Err when any line
 /// fails.
-pub fn check_secret_cmd(scratch: PathBuf, write: bool) -> Result<Output, String> {
+pub fn check_secret_cmd(scratch: PathBuf, write: bool) -> Result<Output, Error> {
     let store = match HubStore::from_env(scratch) {
         Ok(s) => s,
-        Err(e) => return Err(format!("FAIL HF_TOKEN / HF_DATASET: {e}\n")),
+        Err(e) => return Err(err!("FAIL HF_TOKEN / HF_DATASET: {e}\n")),
     };
     let lines = check_secret_lines(&store, write);
     let text = lines.join("\n") + "\n";
     if lines.iter().any(|l| l.starts_with("FAIL")) {
-        return Err(text);
+        return Err(Error::new(text));
     }
     Ok(Output { json: json!({"lines": lines}), text })
 }
@@ -255,10 +257,10 @@ pub fn check_secret_cmd(scratch: PathBuf, write: bool) -> Result<Output, String>
 /// `theta datagen resolve-check`: validates the shards not checked before and re-solves `percent` % of their
 /// records on the CPU; writes the cumulative result (counts only) to `out`.
 #[allow(clippy::too_many_arguments)]
-pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf, percent: f64, max_shards: usize, tolerance: f64, git: String, device: &str) -> Result<Output, String> {
+pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf, percent: f64, max_shards: usize, tolerance: f64, git: String, device: &str) -> Result<Output, Error> {
     let pick = resolve_device(device)?;
     if !(0.0..=100.0).contains(&percent) {
-        return Err("--percent: 0-100".into());
+        return Err(err!("--percent: 0-100"));
     }
     let scratch = std::env::temp_dir().join(format!("theta-resolve-check-{}", std::process::id()));
     let store: Box<dyn Store> = match target {
@@ -266,7 +268,7 @@ pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf
         Target::DryRun(root) => Box::new(DryRunStore { root }),
     };
     let prev: Option<super::check::Checked> = match previous {
-        Some(p) if p.exists() => Some(serde_json::from_slice(&std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?).map_err(|e| format!("{}: {e}", p.display()))?),
+        Some(p) if p.exists() => Some(serde_json::from_slice(&std::fs::read(&p).context(p.display())?).context(p.display())?),
         _ => None,
     };
     let o = super::check::CheckOptions { per_10000: (percent * 100.0).round() as u64, max_shards, tolerance, git };
@@ -274,33 +276,33 @@ pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf
     let result = super::check::run(store.as_ref(), mixes::builtin(), Blocks::builtin(), prev, &o, &solve, &scratch.join("shards"));
     std::fs::remove_dir_all(&scratch).ok();
     let result = result?;
-    std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).context(out.display())?;
     let text = format!("{} new shards checked; {} disagreements in all; written to {}\n", result.new_shards, result.disagreements(), out.display());
     Ok(Output { json: json!(result), text })
 }
 
 use theta_postflop::realize::FlopDevice;
 
-fn flop_device(device: &str) -> Result<FlopDevice, String> {
+fn flop_device(device: &str) -> Result<FlopDevice, Error> {
     match device {
         "cpu" => Ok(FlopDevice::Cpu),
         "gpu" => {
-            theta_postflop::realize::flop_gpu_ready().map_err(|e| format!("--device gpu: {e}"))?;
+            theta_postflop::realize::flop_gpu_ready().context("--device gpu")?;
             Ok(FlopDevice::Gpu)
         }
-        d => Err(format!("--device {d}: cpu or gpu")),
+        d => Err(err!("--device {d}: cpu or gpu")),
     }
 }
 
 /// The re-solve device: cpu, gpu, or other (the device that did not make the record; the CPU when no GPU).
-fn resolve_device(device: &str) -> Result<impl Fn(&str) -> FlopDevice, String> {
+fn resolve_device(device: &str) -> Result<impl Fn(&str) -> FlopDevice, Error> {
     let gpu = theta_postflop::realize::flop_gpu_ready().is_ok();
     let mode = match device {
         "cpu" => 0,
         "gpu" if gpu => 1,
-        "gpu" => return Err("--device gpu: no GPU here".into()),
+        "gpu" => return Err(err!("--device gpu: no GPU here")),
         "other" => 2,
-        d => return Err(format!("--device {d}: cpu, gpu or other")),
+        d => return Err(err!("--device {d}: cpu, gpu or other")),
     };
     Ok(move |made_on: &str| match mode {
         0 => FlopDevice::Cpu,
@@ -311,21 +313,21 @@ fn resolve_device(device: &str) -> Result<impl Fn(&str) -> FlopDevice, String> {
 }
 
 /// `theta datagen gpu-check`: exit 1 unless the flop solver can use a GPU here (pods run it at start).
-pub fn gpu_check_cmd() -> Result<Output, String> {
-    theta_postflop::realize::flop_gpu_ready().map_err(|e| format!("FAIL gpu: {e}\n"))?;
+pub fn gpu_check_cmd() -> Result<Output, Error> {
+    theta_postflop::realize::flop_gpu_ready().map_err(|why| err!("FAIL gpu: {why}\n"))?;
     Ok(Output { json: json!({"gpu": "ready"}), text: "PASS gpu: the flop solver can use the GPU\n".into() })
 }
 
 /// `theta datagen preflight`: the gate; Err (exit 1) when any item fails.
-pub fn preflight_cmd() -> Result<Output, String> {
+pub fn preflight_cmd() -> Result<Output, Error> {
     match super::preflight::run() {
         Ok((json, text)) => Ok(Output { json, text }),
-        Err((_, text)) => Err(text),
+        Err((_, text)) => Err(Error::new(text)),
     }
 }
 
 /// `theta datagen combo-order`: the published combo order (datagen/combo_order.txt).
-pub fn combo_order_cmd() -> Result<Output, String> {
+pub fn combo_order_cmd() -> Result<Output, Error> {
     let text = super::arrays::combo_order_text();
     Ok(Output { json: json!({"combo_order": "theta-cards-v1", "count": 1326}), text })
 }
@@ -340,9 +342,9 @@ pub fn ci_mix(mix: Option<u32>) -> Option<u32> {
 /// meets again goes on after the numbers it already uploaded), uploaded through the worker (validator, shard, status); then one
 /// record of another block re-solved on this machine and compared within the error bars. Err only when the
 /// re-solve disagrees or something fails.
-pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, built: super::labels::Built, tolerance_pct: f64) -> Result<Output, String> {
+pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, built: super::labels::Built, tolerance_pct: f64) -> Result<Output, Error> {
     let blocks = Blocks::builtin();
-    let block = blocks.blocks.iter().find(|b| b.kind == "ci").map(|b| b.block).ok_or("blocks.json has no ci block")?;
+    let block = blocks.blocks.iter().find(|b| b.kind == "ci").map(|b| b.block).ok_or_else(|| err!("blocks.json has no ci block"))?;
     let store: Box<dyn Store> = match target {
         Target::Hub => Box::new(HubStore::from_env(work.join(".hub-scratch"))?),
         Target::DryRun(root) => Box::new(DryRunStore { root }),
@@ -376,19 +378,19 @@ pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, 
     }
     report["resolve"] = json!(r);
     if !agree {
-        return Err(text);
+        return Err(Error::new(text));
     }
     Ok(Output { json: report, text })
 }
 
 /// `theta datagen pilot-targets`: the target sweep (pilot step 1), written to `out` as JSON.
-pub fn pilot_targets_cmd(mix: u32, count: u64, targets: Vec<f64>, reference: f64, max_iterations: u32, device: &str, out: PathBuf) -> Result<Output, String> {
+pub fn pilot_targets_cmd(mix: u32, count: u64, targets: Vec<f64>, reference: f64, max_iterations: u32, device: &str, out: PathBuf) -> Result<Output, Error> {
     if targets.is_empty() || targets.iter().chain([&reference]).any(|t| !(t.is_finite() && *t > 0.0)) {
-        return Err("--targets and --reference: positive % of the pot".into());
+        return Err(err!("--targets and --reference: positive % of the pot"));
     }
     let o = super::pilot::PilotOptions { mix, count, targets, reference, max_iterations, device: flop_device(device)? };
     let result = super::pilot::run(&o, &mut |l| eprintln!("pilot: {l}"))?;
-    std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(&out, serde_json::to_string_pretty(&result).unwrap()).context(out.display())?;
     let mut text = format!("{} spots of mix {mix} vs a {reference} % reference; written to {}\n", count, out.display());
     for t in &result.targets {
         text += &format!("  target {:?} %: {:.2} s, {:.0} iterations, drift mean {:.4} % p95 {:.4} % max {:.4} % of the pot\n", t.target_pct, t.mean_seconds, t.mean_iterations, t.drift_pct_mean, t.drift_pct_p95, t.drift_pct_max);

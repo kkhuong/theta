@@ -1,0 +1,98 @@
+{
+  "name": "postflop_ladder",
+  "description": "Exploit ladder on a solved 2-way postflop spot (theta's kernel): \"what if this player over-folds by 5, 10, 20 points?\" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. Per step: the decision as played, both players' EV and change, the other player's replies (frequencies, per hand class), the lines that change most on the street and the step's saved tree. Kept with the spot. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle",
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot from postflop_solve or postflop_load (theta's kernel)."
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision of the player with the leak, as postflop_node's line."
+      },
+      "leak": {
+        "type": "string",
+        "enum": [
+          "overfold",
+          "overcall",
+          "underbluff",
+          "passive"
+        ],
+        "default": "overfold",
+        "description": "overfold: calls become folds, lowest call EV over the fold first (GTO Wizard's overfold ladder). overcall: folds become calls, highest call EV first. underbluff: bets and raises with the least equity become checks (folds facing a bet). passive: bets and raises become checks or calls, the smallest EV gain of the bet first (100 points: never bets or raises here)."
+      },
+      "steps": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "default": [
+          5,
+          10,
+          20
+        ],
+        "description": "Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied)."
+      },
+      "earlier_at_theory": {
+        "type": "boolean",
+        "default": true,
+        "description": "Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it."
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "description": "Iterations per step at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river.",
+        "minimum": 0
+      },
+      "save_to": {
+        "type": "string",
+        "description": "Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>."
+      },
+      "keep_trees": {
+        "type": "boolean",
+        "default": true,
+        "description": "Save each step's solved tree (postflop_load opens it)."
+      },
+      "precision": {
+        "type": "string",
+        "enum": [
+          "f32",
+          "strategy16"
+        ],
+        "default": "strategy16",
+        "description": "The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further)."
+      },
+      "name": {
+        "type": "string",
+        "description": "A name for the ladder. It goes into a file saved from the spot: whoever opens it reads it."
+      },
+      "lines": {
+        "type": "integer",
+        "default": 5,
+        "description": "How many of the lines that change most to list per step.",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

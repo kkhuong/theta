@@ -1,0 +1,27 @@
+{
+  "name": "hand_categories",
+  "description": "Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "board"
+    ],
+    "properties": {
+      "board": {
+        "type": "string",
+        "description": "3 to 5 cards, e.g. \"Kh7d2c\"."
+      },
+      "range": {
+        "type": "string",
+        "description": "A range (HRC or Pio notation, or combos \"AhKh:0.5,...\"): its breakdown by category."
+      },
+      "combos": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also every combo not on the board, in Pio's 1326 order, with its made category and draws."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

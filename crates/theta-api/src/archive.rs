@@ -3,6 +3,7 @@
 //! `theta_library::archive`) of a saved Monte Carlo hand, of a viewer save, and
 //! as `json_export` of `nash` of a hand of the enumerated engine.
 
+use theta_runtime::error::Error;
 use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::betting::HandSetup;
@@ -268,6 +269,9 @@ pub fn options_schema() -> Value {
     })
 }
 
+/// The bucket of every combo on a street of the boards, for a player.
+type BucketsOnBoard<'a> = dyn FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, Error> + 'a;
+
 /// A hand as the export gets it.
 struct Source<'a> {
     tree: &'a dyn ExportTree,
@@ -279,11 +283,11 @@ struct Source<'a> {
     /// The decision a text names.
     decision: &'a dyn Fn(&str) -> Result<usize, String>,
     /// The bucket of every combo on a street of a board, for a player.
-    buckets: &'a mut dyn FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, String>,
+    buckets: &'a mut BucketsOnBoard<'a>,
 }
 
 /// The buckets of a saved hand's own abstraction, read when first needed.
-fn saved_buckets(settings: &Value) -> impl FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, String> + '_ {
+fn saved_buckets(settings: &Value) -> impl FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, Error> + '_ {
     let mut groups = theta_preflop::abstraction::OpenedWhenAsked::new(|| crate::nash::bucket_source(settings));
     move |boards: &[CardSet], street: usize, player: usize| groups.buckets_on(boards, street, player)
 }
@@ -356,7 +360,7 @@ pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings
     let pre_hand = solver.start_equity()?;
     let decision = |text: &str| crate::nash::decision_named(solver, text);
     let mut buckets =
-        |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, String> { Err("a hand of the enumerated engine has no board".into()) };
+        |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, Error> { Err(theta_runtime::err!("a hand of the enumerated engine has no board")) };
     if a.board.is_some() {
         return Err("board: a hand of the enumerated engine has no decisions after the flop".into());
     }

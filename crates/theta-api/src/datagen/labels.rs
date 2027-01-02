@@ -7,6 +7,8 @@
 //! machine and in every repository that holds it (the release mirror a pod fetches has other commits). A change of a comment
 //! changes the id too: a version lists several ids, each added only after a check that its labels are the same, which is named.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use serde::{Deserialize, Serialize};
 
 pub const LABELS_JSON: &str = include_str!("../../../../datagen/label_versions.json");
@@ -45,16 +47,16 @@ pub fn whole_commit(s: &str) -> bool {
 }
 
 impl Labels {
-    pub fn parse(text: &str) -> Result<Labels, String> {
-        let l: Labels = serde_json::from_str(text).map_err(|e| format!("label_versions.json: {e}"))?;
+    pub fn parse(text: &str) -> Result<Labels, Error> {
+        let l: Labels = serde_json::from_str(text).context("label_versions.json")?;
         let mut seen: Vec<&str> = Vec::new();
         for (i, v) in l.versions.iter().enumerate() {
             if v.version != i as u32 + 1 || v.why.trim().is_empty() {
-                return Err(format!("label_versions.json: version {} (they count from 1, each with its reason)", v.version));
+                return Err(err!("label_versions.json: version {} (they count from 1, each with its reason)", v.version));
             }
             for c in &v.solvers {
                 if !whole_commit(&c.commit) || !whole_commit(&c.solver) || c.check.trim().is_empty() || seen.contains(&c.solver.as_str()) {
-                    return Err(format!("label_versions.json: solver {:?} of commit {:?} (40 hex digits each, a solver listed once, with the check it passed)", c.solver, c.commit));
+                    return Err(err!("label_versions.json: solver {:?} of commit {:?} (40 hex digits each, a solver listed once, with the check it passed)", c.solver, c.commit));
                 }
                 seen.push(&c.solver);
             }
@@ -73,21 +75,21 @@ impl Labels {
 
     /// Whether `solver`'s labels are version `version`'s; else why not.
     /// Whether a program makes labels of `version`; else what it makes are trials, and why.
-    pub fn made_by(&self, version: u32, b: &Built) -> Result<(), String> {
-        if b.clean { self.allows(version, &b.solver) } else { Err("the program is not its checkout's commit (uncommitted changes, or built before the last one)".into()) }
+    pub fn made_by(&self, version: u32, b: &Built) -> Result<(), Error> {
+        if b.clean { self.allows(version, &b.solver) } else { Err(err!("the program is not its checkout's commit (uncommitted changes, or built before the last one)")) }
     }
 
-    pub fn allows(&self, version: u32, solver: &str) -> Result<(), String> {
+    pub fn allows(&self, version: u32, solver: &str) -> Result<(), Error> {
         if !whole_commit(solver) {
-            return Err(format!("solver {solver:?}: the id of a clean checkout's solver (40 hex digits; -dirty is refused)"));
+            return Err(err!("solver {solver:?}: the id of a clean checkout's solver (40 hex digits; -dirty is refused)"));
         }
-        let v = self.versions.iter().find(|v| v.version == version).ok_or_else(|| format!("label version {version} is not in label_versions.json"))?;
+        let v = self.versions.iter().find(|v| v.version == version).ok_or_else(|| err!("label version {version} is not in label_versions.json"))?;
         if v.solvers.iter().any(|c| c.solver == solver) {
             return Ok(());
         }
         Err(match self.versions.iter().find(|o| o.solvers.iter().any(|c| c.solver == solver)) {
-            Some(o) => format!("solver {solver} makes labels of version {}, not {version}", o.version),
-            None => format!("solver {solver} is not listed under label version {version} (datagen/label_versions.json)"),
+            Some(o) => err!("solver {solver} makes labels of version {}, not {version}", o.version),
+            None => err!("solver {solver} is not listed under label version {version} (datagen/label_versions.json)"),
         })
     }
 }
@@ -112,7 +114,7 @@ pub struct Built {
 }
 
 /// This program, its commit read from the checkout it was built in.
-pub fn built() -> Result<Built, String> {
+pub fn built() -> Result<Built, Error> {
     let theta = super::source_id::theta_folder(env!("CARGO_MANIFEST_DIR"));
     let (git, unchanged) = commit_of(&theta)?;
     let solver = env!("THETA_SOLVER_ID").to_string();
@@ -131,11 +133,11 @@ pub fn built() -> Result<Built, String> {
 }
 
 /// (the commit of the checkout `dir`, whether no tracked file differs from it).
-pub fn commit_of(dir: &std::path::Path) -> Result<(String, bool), String> {
-    let git = |args: &[&str]| -> Result<String, String> {
-        let o = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().map_err(|e| format!("git: {e}"))?;
+pub fn commit_of(dir: &std::path::Path) -> Result<(String, bool), Error> {
+    let git = |args: &[&str]| -> Result<String, Error> {
+        let o = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().context("git")?;
         if !o.status.success() {
-            return Err(format!("git {}: {} (records name the commit of the checkout their program was built in: run it where that is)", args[0], String::from_utf8_lossy(&o.stderr).trim()));
+            return Err(err!("git {}: {} (records name the commit of the checkout their program was built in: run it where that is)", args[0], String::from_utf8_lossy(&o.stderr).trim()));
         }
         Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
     };
@@ -154,10 +156,10 @@ mod tests {
         let at = "0".repeat(40);
         let l = Labels::parse(&format!(r#"{{"versions":[{{"version":1,"why":"first","solvers":[{{"solver":"{a}","commit":"{at}","build":"","check":"first"}}]}},{{"version":2,"why":"a fix","solvers":[{{"solver":"{b}","commit":"{at}","build":"","check":"first"}}]}}]}}"#)).unwrap();
         assert!(l.allows(1, &a).is_ok() && l.allows(2, &b).is_ok());
-        assert!(l.allows(1, &b).unwrap_err().contains("version 2"));
-        assert!(l.allows(1, &"c".repeat(40)).unwrap_err().contains("not listed"));
+        assert!(l.allows(1, &b).unwrap_err().to_string().contains("version 2"));
+        assert!(l.allows(1, &"c".repeat(40)).unwrap_err().to_string().contains("not listed"));
         for bad in [format!("{a}-dirty"), a[..12].to_string(), a.to_uppercase()] {
-            assert!(l.allows(1, &bad).unwrap_err().contains("40 hex"), "{bad}");
+            assert!(l.allows(1, &bad).unwrap_err().to_string().contains("40 hex"), "{bad}");
         }
         assert!(l.allows(3, &a).is_err());
         assert!(Labels::parse(r#"{"versions":[{"version":2,"why":"x","solvers":[]}]}"#).is_err());

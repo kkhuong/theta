@@ -3,6 +3,8 @@
 //! complete spot (`inputs`, `run`), on the other device when asked, flagging outputs that disagree beyond the two
 //! solves' error bars ([`compare`]). The result (counts only, no values) is what the fleet page shows.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::blocks::Blocks;
 use super::form::Spot;
 use super::hub::Store;
@@ -32,12 +34,12 @@ pub struct Comparison {
     pub agree: bool,
 }
 
-pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) -> Result<Comparison, String> {
+pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) -> Result<Comparison, Error> {
     if old.level != "combo" || new.level != "combo" || old.n != new.n || old.players.len() != new.players.len() {
-        return Err("outputs of different shapes".into());
+        return Err(err!("outputs of different shapes"));
     }
     if old.fingerprint != new.fingerprint {
-        return Err(format!("another game was built from the record's list: fingerprint {} there, {} here", old.fingerprint, new.fingerprint));
+        return Err(err!("another game was built from the record's list: fingerprint {} there, {} here", old.fingerprint, new.fingerprint));
     }
     let v = spot.view()?;
     let order = arrays::unblocked_combos(&arrays::board_cards(&v.board)?);
@@ -45,9 +47,9 @@ pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) ->
     let (mut diff, mut bar) = (0.0f64, 0.0f64);
     let mut agree = true;
     for (p, weights) in w.iter().enumerate().take(old.players.len()) {
-        let get = |o: &Outputs, br: bool| -> Result<Vec<f32>, String> {
+        let get = |o: &Outputs, br: bool| -> Result<Vec<f32>, Error> {
             let pl = &o.players[p];
-            arrays::to_f32s(if br { pl.br.as_deref().ok_or("br missing")? } else { &pl.ev })
+            arrays::to_f32s(if br { pl.br.as_deref().ok_or_else(|| err!("br missing"))? } else { &pl.ev })
         };
         let (e0, e1, b0, b1) = (get(old, false)?, get(new, false)?, get(old, true)?, get(new, true)?);
         let (mut num, mut gap, mut den) = (0.0, 0.0, 0.0);
@@ -69,7 +71,7 @@ pub fn compare(spot: &Spot, old: &Outputs, new: &Outputs, tolerance_pct: f64) ->
 }
 
 /// The re-solver: a record's spot and the device that made it (to solve on the other one).
-pub type ResolveFn<'a> = &'a dyn Fn(&Spot, &str) -> Result<Solved, String>;
+pub type ResolveFn<'a> = &'a dyn Fn(&Spot, &str) -> Result<Solved, Error>;
 
 /// A record solved again and compared ([`resolve_one`]).
 #[derive(Serialize)]
@@ -87,14 +89,14 @@ pub struct Again {
 /// Re-solves one record of the dataset outside block `not_block` (datagen-ci): the `pick`-th shard (mod their
 /// count) of an open or proposed mix, its first record with combo outputs. None when there is none yet.
 #[allow(clippy::too_many_arguments)]
-pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block: u64, pick: u64, tolerance_pct: f64, solve: ResolveFn, scratch: &std::path::Path) -> Result<Option<Again>, String> {
+pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block: u64, pick: u64, tolerance_pct: f64, solve: ResolveFn, scratch: &std::path::Path) -> Result<Option<Again>, Error> {
     let mut shards: Vec<ShardName> = store.list("data")?.iter().filter_map(|f| ShardName::parse(&f.path)).filter(|s| s.block != not_block).collect();
     if shards.is_empty() {
         return Ok(None);
     }
     shards.sort_by_key(|s| s.path());
     let s = &shards[(pick % shards.len() as u64) as usize];
-    std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(scratch)?;
     let local = scratch.join(s.file());
     store.fetch(&s.path(), &local)?;
     let lines = shard::read_lines(&local);
@@ -103,7 +105,7 @@ pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block:
         if record::validate_line(&line, mixes, blocks, &Expect::default()).is_err() {
             continue;
         }
-        let rec: record::Record = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        let rec: record::Record = serde_json::from_str(&line)?;
         let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
         let out = solve(&rec.spot, &rec.device)?;
         let c = compare(&rec.spot, old, &out.outputs, tolerance_for(tolerance_pct, &rec, out.device))?;
@@ -193,13 +195,13 @@ impl Checked {
 }
 
 /// Runs the check over the shards `previous` (the last result) has not seen; returns the new cumulative result.
-pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<Checked>, o: &CheckOptions, solve: ResolveFn, scratch: &std::path::Path) -> Result<Checked, String> {
+pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<Checked>, o: &CheckOptions, solve: ResolveFn, scratch: &std::path::Path) -> Result<Checked, Error> {
     let Checked { mut checked, mixes: mut per_mix, .. } = previous.unwrap_or_default();
     let seen: std::collections::HashSet<String> = checked.iter().cloned().collect();
     let mut todo: Vec<ShardName> = store.list("data")?.iter().filter_map(|f| ShardName::parse(&f.path)).filter(|s| !seen.contains(&s.path())).collect();
     todo.sort_by_key(|s| (s.mix, s.block, s.slot, s.first));
     todo.truncate(o.max_shards);
-    std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(scratch)?;
     for s in &todo {
         let local = scratch.join(s.file());
         store.fetch(&s.path(), &local)?;
@@ -209,7 +211,7 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<C
         let entry = per_mix.entry(s.mix.to_string()).or_default();
         let expect = Expect { mix: Some(s.mix), block: Some(s.block), slot: Some((s.slot, s.of)), ..Default::default() };
         // A shard whose header (kind, tags, numbers) does not match its folder and mix: none of its records count.
-        if let Err(r) = header.map_err(record::Refusal::Schema).and_then(|h| record::check_shard(h.as_ref(), Some(s), mixes, &expect).and_then(|_| lines.as_ref().map_or(Ok(()), |l| record::check_lines(h.as_ref(), l)))) {
+        if let Err(r) = header.map_err(record::because(record::Refusal::Schema)).and_then(|h| record::check_shard(h.as_ref(), Some(s), mixes, &expect).and_then(|_| lines.as_ref().map_or(Ok(()), |l| record::check_lines(h.as_ref(), l)))) {
             entry.refuse(&format!("shard_{}", r.code()));
             eprintln!("{}: {r}", s.path());
             checked.push(s.path());
@@ -242,7 +244,7 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<C
                 continue;
             }
             // Re-solved from the record's own complete spot alone.
-            let rec: record::Record = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            let rec: record::Record = serde_json::from_str(&line)?;
             let Some(old) = rec.outputs.as_ref().filter(|x| x.level == "combo") else { continue };
             match solve(&rec.spot, &rec.device) {
                 Ok(out) => {

@@ -5,6 +5,8 @@
 //                                                            --list: print it
 //   node scripts/ci-part.mjs --self-test MOST [PROFILE]      on every system, in 1 part, 2 parts ... MOST: every test program of the workspace that the
 //                                                            profile can run is in some part, whatever the times file says
+//   node scripts/ci-part.mjs --groups SIZE                   the whole suite for plain `cargo test`, a line of arguments per group of at most SIZE test
+//                                                            files: what scripts/unsafe-checks.sh --asan-suite builds, runs and deletes at a time
 //   node scripts/ci-part.mjs --times SYSTEM LOG...           that system's column of scripts/ci_part_times.tsv, from what nextest printed in its
 //                                                            parts (the logs of their jobs: gh api repos/kkhuong/theta/actions/jobs/ID/logs)
 //
@@ -160,6 +162,13 @@ function args(part) {
   return [...(part.items.some((i) => i.program.unit) ? ['--lib', '--bins'] : []), ...names.flatMap((n) => ['--test', n]), '-E', filter.join(' | ')];
 }
 
+/** The suite in groups for plain `cargo test`, as its arguments: the unit tests, the test files by name (one in two crates runs in both), the doctests. */
+function groups(all, size) {
+  const names = [...new Set(all.filter((p) => !p.unit).map((p) => p.name))].sort();
+  const files = Array.from({ length: Math.ceil(names.length / size) }, (_, i) => names.slice(i * size, (i + 1) * size));
+  return [['--lib', '--bins'], ...files.map((some) => some.flatMap((name) => ['--test', name])), ['--doc']];
+}
+
 /** A fault for each program that no part runs whole: whole, or its named tests and all but those, each once. */
 function lost(all, parts) {
   return all.flatMap((p) => {
@@ -184,6 +193,8 @@ function check(workspace, parts, profile, system) {
 const argv = process.argv.slice(2), [part, parts] = (argv[0] ?? '').split('/').map(Number);
 if (argv[0] === '--times' && SYSTEMS.includes(argv[1]) && argv[2]) {
   record(argv[1], argv.slice(2));
+} else if (argv[0] === '--groups' && Number(argv[1]) >= 1) {
+  for (const group of groups(programs(), Number(argv[1]))) console.log(group.join(' '));
 } else if (argv[0] === '--self-test') {
   const counts = Array.from({ length: Number(argv[1]) }, (_, i) => i + 1), all = programs(), checked = SYSTEMS.flatMap((system) => counts.map((n) => check(all, n, argv[2] ?? SUITE, system))), bad = checked.flatMap((c) => c.bad);
   // What a filter can reach, and what it runs.
@@ -208,6 +219,6 @@ if (argv[0] === '--times' && SYSTEMS.includes(argv[1]) && argv[2]) {
   console.log(`cargo ${run.join(' ')}`);
   if (!list) process.exit(spawnSync('cargo', run, { stdio: 'inherit' }).status ?? 1);
 } else {
-  console.error('usage: node scripts/ci-part.mjs PART/PARTS [PROFILE] [--list] | --self-test MOST [PROFILE] | --times SYSTEM LOG...');
+  console.error('usage: node scripts/ci-part.mjs PART/PARTS [PROFILE] [--list] | --self-test MOST [PROFILE] | --groups SIZE | --times SYSTEM LOG...');
   process.exit(2);
 }

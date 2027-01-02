@@ -23,7 +23,7 @@ fn solve(setup: &HandSetup, three: bool, deals: u64, threads: usize) -> (McSolve
     let mut solver = McSolver::new(setup.clone(), EquityModel::ChipEv { rake: None }, 3, &rules, Sampling::Pruned, Rng::new([7, 1, 3, 5])).expect("tree");
     let settings = Settings { leafnet: true, leafnet3: three, ..Default::default() };
     let mut previous = Tables::new();
-    let stub = |_: &realize::FlopRequest| -> Result<realize::FlopEvs, String> { Err("leaf nets only".into()) };
+    let stub = |_: &realize::FlopRequest| -> Result<realize::FlopEvs, theta_runtime::error::Error> { Err(theta_runtime::err!("leaf nets only")) };
     for round in 1..=2 {
         solver.run_parallel(deals, threads, 11 + round as u64);
         let (table, report, tables) = realize::compute(&solver, &settings, round, None, &previous, &stub, &mut |l| eprintln!("{l}")).expect("tables");
@@ -115,7 +115,7 @@ fn main() {
     three.sort_by(|a, b| b.frequency.total_cmp(&a.frequency));
     three.truncate(ends);
     // The kind means the net run's own 2-way ends give at its three-way ends (what it would use without the net).
-    let stub = |_: &realize::FlopRequest| -> Result<realize::FlopEvs, String> { Err("leaf nets only".into()) };
+    let stub = |_: &realize::FlopRequest| -> Result<realize::FlopEvs, theta_runtime::error::Error> { Err(theta_runtime::err!("leaf nets only")) };
     let kind_settings = Settings { leafnet: true, ..Default::default() };
     let (_, _, kind_tables) = realize::compute(&on, &kind_settings, 3, None, &Tables::new(), &stub, &mut |_| {}).expect("kind means");
     let t = combos();

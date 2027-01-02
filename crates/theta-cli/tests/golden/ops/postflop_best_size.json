@@ -1,0 +1,83 @@
+{
+  "name": "postflop_best_size",
+  "description": "Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. Per flop the best size and the tie band (sizes within the two solves' combined exploitability: the solves cannot separate them); the best-size mix and the EV lost by always using one size. refine adds the sizes halfway to the best size's neighbours. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "spot"
+    ],
+    "properties": {
+      "spot": {
+        "type": "object",
+        "description": "As postflop_report's spot (postflop_solve's arguments without board)."
+      },
+      "flops": {
+        "description": "As postflop_report's flops (default \"quick\" here)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "0 or more."
+      },
+      "sizes": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "Candidate sizes, % of the pot (default 25, 33, 50, 75, 125)."
+      },
+      "player": {
+        "type": "string",
+        "enum": [
+          "oop",
+          "ip"
+        ],
+        "default": "oop",
+        "description": "Whose flop bet: OOP's first bet, or IP's bet after a check."
+      },
+      "refine": {
+        "type": "boolean",
+        "default": false,
+        "description": "Per flop, also solve halfway between the best size and each neighbour."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads; 0: THETA_THREADS, else every core."
+      },
+      "device": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "cpu",
+          "gpu",
+          "both"
+        ],
+        "default": "auto",
+        "description": "Where the flops are solved, as postflop_report's device."
+      },
+      "lead_raise": {
+        "type": "string",
+        "description": "IP's raise against a lead where the tree has all-in only, as postflop_report's lead_raise."
+      },
+      "refresh": {
+        "type": "boolean",
+        "default": false,
+        "description": "Solve every flop again, also where the same report was made before."
+      },
+      "size_menu": {
+        "type": "string",
+        "enum": [
+          "spot",
+          "standard",
+          "gtow"
+        ],
+        "default": "spot",
+        "description": "The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

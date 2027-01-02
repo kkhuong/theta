@@ -2,6 +2,7 @@
 //! mix until every item passes. Items with commits pass when every commit is in this checkout's history; the
 //! rest carry a status set by hand with evidence. Self-checks of this build run too.
 
+use theta_runtime::error::{Context, Error};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -29,8 +30,8 @@ struct Item {
 }
 
 /// One line per item: (id, passed, why).
-pub fn check(text: &str, in_history: &dyn Fn(&str) -> Option<bool>) -> Result<Vec<(String, bool, String)>, String> {
-    let f: File = serde_json::from_str(text).map_err(|e| format!("preflight.json: {e}"))?;
+pub fn check(text: &str, in_history: &dyn Fn(&str) -> Option<bool>) -> Result<Vec<(String, bool, String)>, Error> {
+    let f: File = serde_json::from_str(text).context("preflight.json")?;
     let mut out = Vec::new();
     for it in f.items {
         let (ok, why) = match it.status.as_str() {
@@ -77,7 +78,7 @@ pub fn git_in_history(sha: &str) -> Option<bool> {
 pub fn run() -> Result<(Value, String), (Value, String)> {
     let lines = match check(PREFLIGHT_JSON, &git_in_history) {
         Ok(l) => l,
-        Err(e) => return Err((json!({"error": e}), e)),
+        Err(why) => return Err((json!({"error": why.to_string()}), why.to_string())),
     };
     let text: String = lines.iter().map(|(id, ok, why)| format!("{} {id}: {why}\n", if *ok { "PASS" } else { "FAIL" })).collect();
     let all = lines.iter().all(|l| l.1);

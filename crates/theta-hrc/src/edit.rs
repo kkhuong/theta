@@ -9,7 +9,6 @@
 use serde_json::{json, Value};
 use std::fmt;
 use theta_runtime::error::{Case, Error};
-use theta_runtime::fault::Fault;
 use theta_save::inputs::Inputs;
 use theta_save::{Body, DecisionData, Save};
 
@@ -162,11 +161,7 @@ impl fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
-impl Case for EditError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for EditError {}
 
 /// The abstraction entries of the settings for flop, turn and river: `(buckets, id)`.
 pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {

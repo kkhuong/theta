@@ -37,6 +37,8 @@
 /// Three-way showdowns: measured, not derived.
 pub mod three_way;
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use crate::hands::{class_of_cards, class_weight, combos, NUM_CLASSES};
 use std::sync::OnceLock;
 
@@ -110,21 +112,21 @@ pub fn encode_board_table(values: &[f32]) -> Vec<u8> {
 }
 
 /// Reads a board table file.
-pub fn decode_board_table(bytes: &[u8]) -> Result<Vec<f32>, String> {
+pub fn decode_board_table(bytes: &[u8]) -> Result<Vec<f32>, Error> {
     if bytes.len() < 24 || &bytes[..8] != MAGIC {
-        return Err("not a theta bunching board table (THBUNCH2)".into());
+        return Err(err!("not a theta bunching board table (THBUNCH2)"));
     }
     let word = |i: usize| u32::from_le_bytes(bytes[8 + 4 * i..12 + 4 * i].try_into().unwrap());
     if word(0) != VERSION || word(1) as usize != PAIRS || word(2) as usize != BINS || word(3) != 3 {
-        return Err(format!("bunching board table: unexpected header {} {} {} {}", word(0), word(1), word(2), word(3)));
+        return Err(err!("bunching board table: unexpected header {} {} {} {}", word(0), word(1), word(2), word(3)));
     }
-    let raw = zstd::decode_all(&bytes[24..]).map_err(|e| format!("bunching board table: {e}"))?;
+    let raw = zstd::decode_all(&bytes[24..]).context("bunching board table")?;
     if raw.len() != PAIRS * BINS * 3 * 4 {
-        return Err(format!("bunching board table: {} bytes of values, expected {}", raw.len(), PAIRS * BINS * 3 * 4));
+        return Err(err!("bunching board table: {} bytes of values, expected {}", raw.len(), PAIRS * BINS * 3 * 4));
     }
     let values: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
     if values.iter().any(|v| !v.is_finite()) {
-        return Err("bunching board table: a value is not finite".into());
+        return Err(err!("bunching board table: a value is not finite"));
     }
     Ok(values)
 }
@@ -138,8 +140,8 @@ pub struct BoardTable {
 
 impl BoardTable {
     /// The table built into the program.
-    pub fn get() -> Result<&'static BoardTable, String> {
-        static T: OnceLock<Result<BoardTable, String>> = OnceLock::new();
+    pub fn get() -> Result<&'static BoardTable, Error> {
+        static T: OnceLock<Result<BoardTable, Error>> = OnceLock::new();
         T.get_or_init(|| decode_board_table(BOARD_DATA).map(|values| BoardTable { values })).as_ref().map_err(Clone::clone)
     }
 

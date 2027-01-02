@@ -337,7 +337,7 @@ fn a_player_with_no_hands_left_has_no_figures() {
         .iter()
         .map(|k| vec![f64::from(u8::from(k.starts_with('b'))); NUM_COMBOS])
         .collect();
-    sp.engine.fast_lock("r:0", &rows, None).unwrap();
+    lock::door::nodelock_unasked(&mut sp, "r:0", &rows, None).unwrap();
     let d = decisions_json(&mut sp, &BTreeMap::new(), 1.0).unwrap();
     let freq = |i: usize, k: usize| d[i]["actions"][k]["frequency"].as_f64();
     assert_eq!((freq(0, 0), freq(0, 1)), (Some(0.0), Some(1.0)), "{d:?}");

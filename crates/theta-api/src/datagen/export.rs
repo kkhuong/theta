@@ -6,6 +6,8 @@
 //!
 //! The trainers read these lines and no others: each has the number of its form and says what it was made for (`made_for`).
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::arrays;
 use super::form::{Spot, View};
 use super::record::Record;
@@ -30,8 +32,8 @@ pub struct Labels {
     pub weight: Vec<Vec<f64>>,
 }
 
-pub fn class_labels(r: &Record) -> Result<Labels, String> {
-    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
+pub fn class_labels(r: &Record) -> Result<Labels, Error> {
+    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or_else(|| err!("a failed solve has no labels"))?);
     let (t, order, w) = (combos(), arrays::unblocked_combos(&arrays::board_cards(&v.board)?), &v.weights);
     let zero = || vec![vec![0.0; NUM_CLASSES]; v.weights.len()];
     let mut l = Labels { delta: zero(), checkdown: zero(), weight: zero() };
@@ -53,22 +55,22 @@ pub fn class_labels(r: &Record) -> Result<Labels, String> {
 
 /// The tournament net's features of a 2-way spot under any prizes, from the payoffs alone: a player's prize value when out of
 /// position ends the hand with a stack and in position with the rest of the two players' chips.
-pub fn tour_features(s: &Spot, v: &View) -> Result<[[f64; 4]; 2], String> {
+pub fn tour_features(s: &Spot, v: &View) -> Result<[[f64; 4]; 2], Error> {
     let b = [v.behind[0], v.behind[1]];
     if v.payoff == "icm" {
         return Ok(tournament_features_icm(v.pot, b, &v.others, &v.payouts));
     }
     if s.inputs.0.players() != 2 {
-        return Err("the tournament net's features are of two players".into());
+        return Err(err!("the tournament net's features are of two players"));
     }
-    let pays = s.inputs.0.paid()?.ok_or("chips have no prize value")?;
+    let pays = s.inputs.0.paid()?.ok_or_else(|| err!("chips have no prize value"))?;
     let total = b[0] + b[1] + v.pot;
     Ok(tournament_features(v.pot, b, |p, x| pays.final_stacks([x.max(0.0), (total - x).max(0.0)], false, true).map_or(f64::NAN, |w| w[p])))
 }
 
 /// One record as a trainer's line.
-pub fn trainer_line(r: &Record) -> Result<Value, String> {
-    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or("a failed solve has no labels")?);
+pub fn trainer_line(r: &Record) -> Result<Value, Error> {
+    let (v, o) = (r.spot.view()?, r.outputs.as_ref().ok_or_else(|| err!("a failed solve has no labels"))?);
     let (l, ranges, run, b) = (class_labels(r)?, class_ranges(&v, r.spot.beside.floor), &r.spot.run, &r.spot.beside);
     let s = &o.solved_with;
     let list = r.spot.inputs.json();
@@ -111,8 +113,8 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
 
 /// What a label was made for, in one object: a data file and a net trained on it say this of themselves. The payoff's method is the
 /// one the solve used (`method`) and why (`method_chosen`), as in a saved game.
-pub fn made_for(r: &Record, v: &View) -> Result<MadeFor, String> {
-    let paid: Paid = theta_runtime::words::part(&r.spot.inputs.json()["payoffs"]["model"]).map_err(|e| format!("inputs.payoffs.model: {e}"))?;
+pub fn made_for(r: &Record, v: &View) -> Result<MadeFor, Error> {
+    let paid: Paid = theta_runtime::words::part(&r.spot.inputs.json()["payoffs"]["model"]).context("inputs.payoffs.model")?;
     let Model { name: model, method, method_chosen } = paid.unwrap_or_default();
     Ok(MadeFor {
         poker_game: theta_runtime::poker::GAME.into(), betting: theta_runtime::poker::BETTING.into(),

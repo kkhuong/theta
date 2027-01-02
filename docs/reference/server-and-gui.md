@@ -83,7 +83,7 @@ An error without a `code` has its text only. In the code, whoever makes an error
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 
-**What runs.** `GET /api/jobs` lists it, newest first: `{"jobs": [{"kind", "id", "operation", "state", "stopping", "started", "caller_waits", "progress"}]}`.
+**What runs.** `GET /api/jobs` lists it, newest first: `{"jobs": [{"kind", "id", "operation", "state", "stopping", "started", "caller_waits", "progress", "about", "amounts"}]}`.
 `kind`: `job` (a job, or an operation somebody waits for the answer of: `caller_waits`), `live` (a hand kept in memory) or `report` (a flop
 report of the queue). `state`: `waiting`, `running`, `idle` (a live hand that calculates nothing now), `done` or `failed`; `started`: ms since 1970,
 null while it waits. What it was asked, so that a page that was loaded again can show it: `GET /api/jobs/<id>/arguments`, `GET

@@ -15,8 +15,9 @@
 use std::sync::atomic::AtomicU64;
 
 use super::problem::{attach_below, same_tree, LeftOut};
-use super::{fast, Discount, Frame, Game, PathNode};
+use super::{fast, Frame, Game, PathNode};
 use crate::cards::{parse_card, Card};
+use crate::kernel::{CfrVariant, Step};
 use crate::run::{self, Grid, Limits, Solve};
 use crate::settle::{Settle, SettleConfig};
 use crate::tree::{path_tokens, ActionNode, Inside, NoNode, Node, Packed, TreeConfig};
@@ -38,7 +39,7 @@ pub enum Entrance {
 pub const GUARD_WEIGHT: f32 = 1.0;
 
 /// A cut-out's averages weigh iteration `t` by `t^4`, as a solve that starts on the turn (`CfrVariant::automatic`).
-const AVERAGING: u8 = 4;
+const VARIANT: CfrVariant = CfrVariant::DcfrG4;
 
 /// The other player's choice at a guarded entrance, hand by hand: come, or stay with what the hand was worth.
 struct Guard {
@@ -71,15 +72,15 @@ impl Guard {
     }
 
     /// His choice learns from `values`, what each hand is worth when it comes.
-    fn learn(&mut self, values: &[f32], discount: Discount) {
-        self.counted = self.counted * discount.strat + 1.0;
+    fn learn(&mut self, values: &[f32], step: &Step) {
+        self.counted = self.counted * step.strat + 1.0;
         for (hand, &comes) in values.iter().enumerate() {
             let share = self.comes(hand);
-            self.came[hand] = self.came[hand] * discount.strat + share;
+            self.came[hand] = self.came[hand] * step.strat + share;
             let mean = share * comes + (1.0 - share) * self.stays[hand];
             for (regrets, value) in self.regrets.iter_mut().zip([comes, self.stays[hand]]) {
                 let regret = regrets[hand];
-                regrets[hand] = regret * if regret > 0.0 { discount.pos } else { discount.neg } + (value - mean);
+                regrets[hand] = regret * if regret > 0.0 { step.pos } else { step.neg } + (value - mean);
             }
         }
     }
@@ -254,7 +255,8 @@ impl Game {
         game.payoff = self.payoff.clone();
         game.t.bunching = self.t.bunching.clone();
         game.verify_twins()?;
-        game.averaging = AVERAGING;
+        game.kernel.opts.variant = VARIANT;
+        game.averaging = VARIANT.averaging().expect("averages that weigh by a power of t");
         let frame = entry.perm.clone().map(|perm| Frame { cards: entry.map, perm });
         attach_below(&mut game.root, entry.node, &self.t, frame.as_ref())?;
         let solved_for = match entrance {
@@ -377,16 +379,17 @@ impl CutOut {
     /// One iteration: DCFR, OOP then IP, as `Game::iterate`.
     pub fn iterate(&mut self) {
         self.game.iteration += 1;
-        let discount = Discount::weighted(self.game.iteration, AVERAGING);
+        let (t, step) = (self.game.iteration, VARIANT.step(self.game.iteration));
         for player in 0..2 {
             let other = self.range(1 - player, Guard::comes);
             let mut out = vec![0.0f32; self.held[player].len()];
             let game = &mut self.game;
             let kind = fast::PayKind::of(game.payoff.as_deref(), super::Rake { fraction: game.rake_fraction, cap: game.rake_cap }, game.rake_folds);
             let pay = fast::Pay::new(kind, &game.cfg.board);
-            fast::walk(&game.t, &mut game.root, player, &self.held[player], &other, discount, pay, &mut out);
+            fast::variants::walk_unpruned(&game.t, &mut game.root, &game.kernel, t, player, &self.held[player], &other, pay, &mut out);
+            game.broke_down.look(t, &out, &self.held[player]);
             if let Some(guard) = self.guard.as_mut().filter(|guard| guard.player != player) {
-                guard.learn(&out, discount);
+                guard.learn(&out, &step);
             }
         }
         self.game.tie_suit_twins();
@@ -448,6 +451,7 @@ impl Solve for Solving<'_> {
     }
     /// The larger gain (the payoffs' units).
     fn measure(&mut self) -> Result<f64, Error> {
+        self.part.game.broke_down.check()?;
         theta_runtime::gains::worst_gain(&self.part.gains())
     }
     fn cancelled(&self) -> bool {

@@ -70,4 +70,10 @@ export default async function (t) {
   const mark = t.toasts.length;
   await solve();
   check('the nodelock is in the new solve too, and it is said', await lines() === 'r:0:c' && t.toasts.slice(mark).some((x) => /Solved with your 1 nodelock/.test(x)), `${await lines()} ${t.toasts.slice(mark).join(' | ')}`);
+  // The all-in is another number at another stack, and the same action.
+  const stack = $$('.field, label').find((field) => /^(Effective )?[Ss]tack/.test(text(field)) && field.querySelector('input')).querySelector('input');
+  input(stack, '30');
+  const deeper = t.toasts.length;
+  await solve();
+  check('and at another stack', await lines() === 'r:0:c' && t.toasts.slice(deeper).some((said) => /Solved with your 1 nodelock/.test(said)), t.toasts.slice(deeper).join(' | '));
 }

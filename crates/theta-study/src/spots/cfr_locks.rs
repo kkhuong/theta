@@ -34,7 +34,7 @@ pub(super) fn written(spot: &Spot) -> Result<Option<Value>, String> {
 pub(super) fn put_back(spot: &mut Spot, settings: &Value) -> Result<Option<String>, String> {
     spot.file_notes.extend(settings[super::resolve::LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("not in this .cfr: {w}")));
     let named = settings[KEY].as_object();
-    let older: Vec<(String, Value)> = spot.kept.locked.iter().filter(|p| named.is_none_or(|n| !n.contains_key(*p))).map(|p| (p.clone(), json!("all"))).collect();
+    let older: Vec<(String, Value)> = spot.kept.nodelocks.locked().iter().filter(|p| named.is_none_or(|n| !n.contains_key(*p))).map(|p| (p.clone(), json!("all"))).collect();
     for (path, hands) in named.into_iter().flatten().map(|(p, h)| (p.clone(), h.clone())).chain(older.iter().cloned()) {
         let mask = match hands.as_array() {
             None => None,
@@ -48,7 +48,7 @@ pub(super) fn put_back(spot: &mut Spot, settings: &Value) -> Result<Option<Strin
             }
         };
         let rows = spot.strategy(&path)?;
-        spot.engine.fast_lock(&path, &rows, mask.as_deref())?;
+        super::lock::door::nodelock_unasked(spot, &path, &rows, mask.as_deref())?;
     }
     Ok((!older.is_empty()).then(|| {
         format!("this .cfr names the nodelocked decisions ({}) but not which hands: every hand of them is nodelocked now. If only some were, unlock and nodelock them again", older.iter().map(|x| x.0.as_str()).collect::<Vec<_>>().join(", "))

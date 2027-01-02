@@ -4,6 +4,7 @@
 //! The showdown's own numbers ([`End::table`], its weights and totals) stay the plain tables', on the CPU and on the GPU; the shift is added where they
 //! are read, and [`End::hand_evs_cross`] and [`End::ev`] are the only readers: EVs, totals, best responses and exploitability are all of the same game.
 
+use theta_runtime::error::Error;
 use super::folded::on_threads;
 use super::*;
 use crate::bunching::three_way::{measure, Shift, NOISE};
@@ -73,7 +74,7 @@ impl EndShift {
     }
 
     /// The ranges it was measured with, onto a tape or from it ([`super::state`]): the shift is made from them again.
-    pub(super) fn state(&mut self, t: &mut dyn state::Tape) -> Result<(), String> {
+    pub(super) fn state(&mut self, t: &mut dyn state::Tape) -> Result<(), Error> {
         // Whether it was measured, and 2 more when a strategy was set since.
         let mut there = u64::from(!self.ranges.is_empty()) + 2 * u64::from(self.edited);
         let mut at = self.at as u64;
@@ -83,7 +84,7 @@ impl EndShift {
         ensure!(there <= 3 && at <= u64::from(u32::MAX) && self.noise >= 0.0, "the numbers of the solve are damaged (three-way ranges)");
         (self.edited, self.at) = (there & 2 == 2, at as usize);
         self.ranges.resize((there & 1) as usize * (self.folders.len() + 3), vec![0.0; N]);
-        self.ranges.iter_mut().try_for_each(|r| Ok(t.floats(r)?))
+        self.ranges.iter_mut().try_for_each(|r| t.floats(r))
     }
 }
 

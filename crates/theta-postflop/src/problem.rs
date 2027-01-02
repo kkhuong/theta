@@ -45,7 +45,7 @@ impl Game {
             // How the tree is held, not what it is.
             reduced: _, stamp: _, parked: _,
             // What the walks found, not the problem.
-            apart: _,
+            apart: _, broke_down: _,
             // What its files say of it.
             notes: _,
             strategies_of: _,

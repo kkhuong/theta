@@ -27,7 +27,7 @@ pub(crate) mod rnr;
 #[path = "node_values.rs"]
 mod node_values;
 pub use rnr::TrustReadout;
-pub use theta_runtime::gains::{Gains, Rule, Target};
+pub use theta_runtime::gains::{BrokeDown, Gains, Rule, Target};
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
@@ -91,7 +91,7 @@ pub struct Game {
     stamp: u64,
     /// Options and state of the fast kernel (`set_cfr_variant`, `set_pruning`; default DCFR, no
     /// pruning: `iterate` is the plain kernel).
-    kernel: crate::kernel::Kernel,
+    pub(crate) kernel: crate::kernel::Kernel,
     /// Low-memory mode (`KernelOptions::last_iterate`, variants.rs): the strategy sums are freed.
     last_iterate: bool,
     /// Low-memory mode, regrets parked in the sums (`park_last_iterate`).
@@ -110,6 +110,8 @@ pub struct Game {
     restarts: u32,
     /// The averaging weight's exponent the strategy sums were built with (`averaging.rs`).
     averaging: u8,
+    /// Whether a round gave a hand a value that is not a number.
+    pub(crate) broke_down: BrokeDown,
     /// Left-out cards the measuring walks valued on their own so far (`left_out_walks`).
     apart: AtomicU64,
     /// Tests: `tie_suit_twins` does nothing, as if a writer of strategies had forgotten it.
@@ -376,6 +378,7 @@ impl Game {
             restart_pending: false,
             restarts: 0,
             averaging: averaging::DEFAULT,
+            broke_down: BrokeDown::default(),
             apart: AtomicU64::new(0),
             #[cfg(test)]
             untied: false,
@@ -410,12 +413,11 @@ impl Game {
 
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
     /// own nodes and rows, as an unshared compact build has them; the river's node metadata again, about 1.45 GB on
-    /// the GTO Wizard-exact Ks7d2c flop) and number the decisions again (depth-first). For what needs the nodes
+    /// the GTO Wizard-exact Ks7d2c flop); the decisions keep their numbers. For what needs the nodes
     /// themselves: UPI commands, locks, the GPU's flattening, isomorphic expansion. A no-op without shared rivers.
     /// The numbers are the same; only memory changes.
     pub fn unshare_rivers(&mut self) {
         if build_shared(&mut self.root) {
-            crate::tree::number_decisions(&mut self.root);
             relayout_fp8(&mut self.root);
             self.stamp = next_stamp();
         }
@@ -451,7 +453,6 @@ impl Game {
         if mirrored {
             self.unshare_rivers();
         } else if changed {
-            crate::tree::number_decisions(&mut self.root);
             self.stamp = next_stamp();
         }
         Ok(())
@@ -461,17 +462,9 @@ impl Game {
     fn unshare_from(&mut self, path: &str) -> Result<(), Error> {
         self.unshare_along(path)?;
         if build_shared(crate::tree::find_mut(&mut self.root, path)?) {
-            crate::tree::number_decisions(&mut self.root);
             self.stamp = next_stamp();
         }
         Ok(())
-    }
-
-    /// Advance `iteration` and return its DCFR discounts, the averages weighted by `t^averaging`.
-    fn next_discount(&mut self, averaging: u8) -> Discount {
-        self.iteration += 1;
-        self.averaging = averaging;
-        Discount::held(self.iteration, averaging, self.kernel.hold_from)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -482,13 +475,9 @@ impl Game {
         if self.trust.is_some() {
             return self.iterate_rnr();
         }
-        if self.kernel.opts != crate::kernel::KernelOptions::default() {
-            let mut k = std::mem::take(&mut self.kernel);
-            self.iterate_with(&mut k);
-            self.kernel = k;
-            return;
-        }
-        self.iterate_dcfr(averaging::DEFAULT);
+        let mut kernel = std::mem::take(&mut self.kernel);
+        self.iterate_with(&mut kernel);
+        self.kernel = kernel;
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
@@ -559,7 +548,8 @@ impl Game {
         }
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
-        self.kernel.aux = None;
+        self.kernel.remembered = None;
+        self.broke_down = BrokeDown::default();
         self.strategies_of = None;
         self.iteration = 0;
         self.checks = Default::default();
@@ -568,38 +558,12 @@ impl Game {
         Ok(())
     }
 
-    /// The plain DCFR iteration (`KernelOptions::default()`, or its averaging weight `t^averaging`).
-    pub(crate) fn iterate_dcfr(&mut self, averaging: u8) {
-        let d = self.next_discount(averaging);
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let table = self.payoff.clone();
-        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
-        let pay = fast::Pay::new(kind, &self.cfg.board);
-        for trav in 0..2 {
-            let mut out = vec![0.0f32; self.t.hands[trav].len()];
-            fast::walk(
-                &self.t,
-                &mut self.root,
-                trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
-                d,
-                pay,
-                &mut out,
-            );
-        }
-        self.tie_suit_twins();
-    }
-
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
     /// reference the fast kernel is checked against (tests and the `reference` feature).
     #[cfg(any(test, feature = "reference"))]
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
-        let d = self.next_discount(self.wanted_averaging());
+        let d = self.next_step();
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -732,7 +696,7 @@ impl Game {
         let n = self.t.hands[player].len();
         let mut out = vec![0f32; n];
         let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
-        fast::br_install::install(&self.t, &mut root, player, &self.t.weights[1 - player], self.pay(), &mut out);
+        fast::river::walk_to_answer(&self.t, &mut root, player, self.pay(), &mut out);
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).
@@ -743,7 +707,7 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
-        if self.only_fast() {
+        if self.only_fast() || self.broke_down.check().is_err() {
             return self.exploitability_fast();
         }
         let br = self.f64_per_pair(Mode::BestResponse);
@@ -887,7 +851,7 @@ impl Game {
             (br[0] + br[1] - if sums_to_pot { self.cfg.pot } else { ev[0] + ev[1] }) / 2.0
         };
         let units = |v: &[f64]| v.iter().enumerate().map(|(p, &x)| self.in_payoff_units(p, x)).collect();
-        Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before }
+        self.broke_down.of(Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before })
     }
 
     /// The average gain ([`Self::gains`]) and each player's best-response value. Chip EV: `exploitability` to about 1e-6 of the pot.
@@ -1234,10 +1198,7 @@ impl Game {
                 _ => 0,
             }
         }
-        fn predicted(x: &crate::kernel::Aux) -> usize {
-            size_of::<crate::kernel::Aux>() + 4 * (x.pred.len() + x.acc.len()) + x.kids.iter().map(predicted).sum::<usize>()
-        }
-        self.storage_bytes() + nodes(&self.root) + self.predictions().map_or(0, predicted) + self.trust_bytes()
+        self.storage_bytes() + nodes(&self.root) + self.kernel.extra_bytes() + self.trust_bytes()
     }
 
     /// Bytes of regrets and strategy sums actually held: 8 per entry in f32, 4 compressed.
@@ -1290,6 +1251,21 @@ impl Game {
             None => vec![true; n],
         };
         let lock = crate::locks::nodelock(path, strategy.to_vec(), mask, n_act)?;
+        self.put_lock(path, lock)
+    }
+
+    /// Puts a nodelock back that the decision at `path` had (`tree::ActionNode::strategy_lock`), to the bit: [`Self::lock_strategy`] would make its
+    /// rows add up to 1 once more, which moves some by their last bit.
+    pub fn put_lock_back(&mut self, path: &str, lock: crate::tree::NodeLock) -> Result<(), Error> {
+        let (player, n_act) = self.can_lock(path)?;
+        let hands = self.t.hands[player].len();
+        if lock.mask.len() != hands || lock.strategy.len() != n_act * hands {
+            return Err(LockError::Values { path: path.into(), values: lock.strategy.len(), actions: n_act, hands }.into());
+        }
+        self.put_lock(path, lock)
+    }
+
+    fn put_lock(&mut self, path: &str, lock: crate::tree::NodeLock) -> Result<(), Error> {
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
@@ -1300,11 +1276,10 @@ impl Game {
             return Err(NoNode::NotADecision { path: path.into() }.into());
         };
         // Without sums (the last iterate, not parked) the regrets are what the readers show.
+        let hands = lock.mask.len();
         let row = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
-        for h in (0..n).filter(|&h| lock.mask[h]) {
-            for i in 0..n_act {
-                row[i * n + h] = lock.strategy[i * n + h];
-            }
+        for place in (0..lock.strategy.len()).filter(|place| lock.mask[place % hands]) {
+            row[place] = lock.strategy[place];
         }
         a.set_strategy_lock(Some(lock));
         if self.iteration > 0 {
@@ -1410,7 +1385,7 @@ impl Game {
         walk(&mut self.root, hero);
         self.restart_averaging(0);
         self.clear_trust_sums();
-        self.kernel.aux = None;
+        self.kernel.remembered = None;
         self.restart_pending = false;
         if parked {
             self.park_last_iterate();
@@ -1860,7 +1835,7 @@ fn has_mirrors(n: &Node) -> bool {
 
 /// One traverser's walk of a subtree with the CPU kernel at a given iteration: the CPU half of the GPU split
 /// (`crate::gpu_split`), whose units are walked here while the GPU walks the others over the same rows. DCFR with sums
-/// (`fast::walk`, the discounts of that iteration) or the last-iterate mode (`variants::walk_last_iterate`: the game's
+/// (the numbers of that iteration) or the last-iterate mode (``li`: the game's
 /// kernel options, no pruning), exactly as `iterate` walks that subtree; terminals pay as the game's (chips with
 /// rake or its payoff table).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1869,9 +1844,7 @@ pub(crate) struct UnitWalker {
     payoff: Option<std::sync::Arc<crate::payoff::TerminalTable>>,
     rake: Rake,
     rake_folds: bool,
-    /// `Some`: the last-iterate mode's kernel (its options).
-    li: Option<crate::kernel::Kernel>,
-    averaging: u8,
+    kernel: crate::kernel::Kernel,
 }
 
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1883,8 +1856,7 @@ impl UnitWalker {
             payoff: game.payoff.clone(),
             rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
             rake_folds: game.rake_folds,
-            li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
-            averaging: game.wanted_averaging(),
+            kernel: crate::kernel::Kernel::new(if li { game.kernel_options() } else { game.averaged_rule().into() }),
         }
     }
 
@@ -1894,18 +1866,8 @@ impl UnitWalker {
     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: &mut [f32]) {
         let kind = fast::PayKind::of(self.payoff.as_deref(), self.rake, self.rake_folds);
         let pay = fast::Pay::new(kind, board);
-        match &self.li {
-            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
-            Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
-        }
+        fast::variants::walk_unpruned(tables, node, &self.kernel, t, trav, rt, ro, pay, out)
     }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Discount {
-    pub(crate) pos: f32,
-    pub(crate) neg: f32,
-    pub(crate) strat: f32,
 }
 
 
@@ -1972,7 +1934,7 @@ fn cfr(
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
-    d: Discount,
+    d: crate::kernel::Step,
     rake: Rake,
     par: bool,
 ) -> Vec<f64> {

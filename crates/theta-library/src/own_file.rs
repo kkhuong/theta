@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::path::Path;
 use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
+use theta_runtime::fault::said;
 
 /// Has `edit` change the library at `path` (an empty one where there is no file) and writes it when `edit` says that it changed. Nobody else changes the
 /// file meanwhile ([`theta_runtime::files::change`]). Returns the library as it is now, and what `edit` gave.
@@ -21,6 +22,12 @@ pub fn change<F: Folder, R>(path: &Path, edit: impl FnOnce(&mut F) -> Result<(bo
 /// The library at `path` as it is now, to look at: nobody waits for that.
 pub fn read<F: Folder>(path: &Path) -> Result<F, Error> {
     library(path, theta_runtime::files::held(path)?.as_deref())
+}
+
+/// The library in a file a person named, HRC's own included. A file that is not there is an error: only [`change`] begins one.
+pub fn named<F: Folder>(path: &Path) -> Result<F, Error> {
+    let text = std::fs::read_to_string(path).map_err(|why| said::unopened(path.display(), why))?;
+    F::parse(&text).context(path.display())
 }
 
 /// The library a file holds; an empty one where there is no file.

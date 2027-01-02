@@ -1,0 +1,24 @@
+{
+  "name": "badugi_play_draw",
+  "description": "Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "session": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Session id from badugi_play_new."
+      },
+      "discard": {
+        "type": "string",
+        "description": "Cards to throw, e.g. \"KcQh\". Empty stands pat."
+      }
+    },
+    "required": [
+      "session",
+      "discard"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -596,10 +596,21 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : { ...sp.args, engine: 'enumerated' };
   }
 
-  const memoryArgs = async () => (kind === 'quick' ? { ...(await argumentsOf(places, () => quickSpot(qForm))).args, engine: 'enumerated' } : fullArgs(kind));
+  const look = () => argumentsOf(places, () => null);
+  const memoryArgs = async () => {
+    look();
+    const args = kind === 'quick' ? { ...(await quickSpot(qForm, look)).args, engine: 'enumerated' } : await fullArgs(kind);
+    look(); // (A text may have been refused while the server was asked.)
+    return args;
+  };
 
-  const spot = async () => argumentsOf(places, spotNow);
-  async function spotNow() {
+  /** `as_it_stands`: for what the page looks up by itself, which ends when a text is refused meanwhile. A press solves what the form said then. */
+  const spot = async ({ as_it_stands = false } = {}) => {
+    const now = await argumentsOf(places, () => spotNow(as_it_stands ? look : undefined));
+    if (as_it_stands) look();
+    return now;
+  };
+  async function spotNow(look_again) {
     let s;
     if (kind === 'cash') {
       const { form, args } = await cashNow();
@@ -611,7 +622,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         seats: seatLabels(form.players), bb: Number(form.bb), increment: form.increment, model: 'chip',
       };
     } else if (kind === 'quick') {
-      s = await quickSpot(qForm);
+      s = await quickSpot(qForm, look_again);
     } else {
       s = await spotOf(tForm);
     }
@@ -630,15 +641,15 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return `${a.stacks.length}-handed, ${stacks} bb${ante}${extras ? `, ${extras}` : ''}, ${model}${a.equity?.rake ? ', raked' : ''}, ${tree}${spot.engine === 'monte_carlo' ? ' (Monte Carlo)' : ' (exact)'}`;
   }
 
-  async function openSpot(k, f) {
-    kind = k;
-    let form = f;
-    if (f?.nash && k !== 'quick') form = await formFromArgs(k, f.nash, f.name || '');
-    if (k === 'quick') qForm = { ...defaultQuick(), ...(f?.nash ? { ...formFromSpotFile(f.nash), name: f.name || '' } : form) };
-    else if (k === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
+  async function openSpot(to_kind, given) {
+    kind = to_kind;
+    let form = given;
+    if (given?.nash && to_kind !== 'quick') form = await formFromArgs(to_kind, given.nash, given.name || '');
+    if (to_kind === 'quick') qForm = { ...defaultQuick(), ...(given?.nash ? { ...formFromSpotFile(given.nash), name: given.name || '' } : form) };
+    else if (to_kind === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
     else tForm = { ...defaultForm(), ...keptForm(form), bet: { ...defaultBet(), ...(form.bet || {}) } };
     saveForms();
-    kindSeg.setValue(k);
+    kindSeg.setValue(to_kind);
     drawForm();
   }
 
@@ -656,7 +667,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     get qForm() { return qForm; },
     current: () => (kind === 'cash' ? cForm : kind === 'quick' ? qForm : tForm),
     labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? seatLabels(qForm.players) : formLabels(tForm)),
-    openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e, 'error')); },
+    openSpot: (k, f) => openSpot(k, f).catch((e) => { toast(e, 'error'); }),
     // The redesign's tournament setup (simstourney.js) edits the quick form too.
     save: () => saveForms(),
     places, alsoIn: (el) => { places.push(el); },

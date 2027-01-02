@@ -7,6 +7,8 @@
 //! {...}, "folded": [{"seat": "SB", "range": "72o,..."}], "payoff": {...}, "rake": null}`: a drawn spot's fields ([`super::drawn`]), with ranges as
 //! text; the blinds, the ante and who pays it are among them. No names, hand numbers or dates: the reader refuses any other field.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::arrays;
 use super::drawn::{DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326};
 use serde::{Deserialize, Serialize};
@@ -59,12 +61,12 @@ struct FoldedText {
     range: String,
 }
 
-fn weights(text: &str) -> Result<Vec<u16>, String> {
+fn weights(text: &str) -> Result<Vec<u16>, Error> {
     Ok(theta_postflop::range::Range::parse(text)?.0.iter().map(|&w| (w as f64 * 10_000.0).round() as u16).collect())
 }
 
 /// Class weights of a folded range: the mean of a class's combos (what is folded does not depend on suits).
-fn classes(text: &str) -> Result<Vec<u16>, String> {
+fn classes(text: &str) -> Result<Vec<u16>, Error> {
     let w = weights(text)?;
     let t = theta_preflop::hands::combos();
     Ok(t.class_combos.iter().map(|c| (c.iter().map(|&k| w[k as usize] as u64).sum::<u64>() / c.len() as u64) as u16).collect())
@@ -74,7 +76,7 @@ fn classes(text: &str) -> Result<Vec<u16>, String> {
 /// numbers, ranges as weights per hand (hands the board blocks left out), a field that is null as one left out, folded players in
 /// any order; the board's cards in any order (all are dealt when the spot starts); suits swapped throughout are the same; names of
 /// seats and the number of seats are labels. The order of the players counts. Two players in chips play for the smaller stack.
-fn situation(d: &Drawn) -> Result<String, String> {
+fn situation(d: &Drawn) -> Result<String, Error> {
     use serde_json::{json, Value};
     fn plain(v: Value) -> Value {
         match v {
@@ -123,7 +125,7 @@ fn situation(d: &Drawn) -> Result<String, String> {
     }
     let mut folded: Vec<&str> = d.folded.iter().map(|f| f.range.as_str()).collect();
     folded.sort_unstable();
-    let mut table = serde_json::to_value(&d.table).map_err(|e| e.to_string())?;
+    let mut table = serde_json::to_value(&d.table)?;
     let t = table.as_object_mut().expect("a table");
     t.remove("seats");
     if chips {
@@ -134,9 +136,9 @@ fn situation(d: &Drawn) -> Result<String, String> {
 }
 
 impl ListDraw {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         if self.version != "list-v1" || self.count == 0 || self.count > BLOCK_SIZE || self.block > u32::MAX as u64 || self.file_sha256.len() != 64 || !["public", "private"].contains(&self.visibility.as_str()) {
-            return Err("list-v1: file_sha256 (64 hex digits), count from 1 to a block's size, the block that holds them, visibility public or private".into());
+            return Err(err!("list-v1: file_sha256 (64 hex digits), count from 1 to a block's size, the block that holds them, visibility public or private"));
         }
         Ok(())
     }
@@ -147,35 +149,35 @@ impl ListDraw {
     }
 
     /// The file's spots, read once.
-    pub fn spots(&self) -> Result<Arc<Vec<Situation>>, String> {
+    pub fn spots(&self) -> Result<Arc<Vec<Situation>>, Error> {
         static READ: Mutex<Option<HashMap<String, Arc<Vec<Situation>>>>> = Mutex::new(None);
         let mut read = READ.lock().unwrap();
         let read = read.get_or_insert_with(HashMap::new);
         if let Some(s) = read.get(&self.file_sha256) {
             return Ok(s.clone());
         }
-        let dir = theta_runtime::environment::DATAGEN_LISTS.get().ok_or("the list of spots is not here (THETA_DATAGEN_LISTS names its folder)")?;
+        let dir = theta_runtime::environment::DATAGEN_LISTS.get().ok_or_else(|| err!("the list of spots is not here (THETA_DATAGEN_LISTS names its folder)"))?;
         let path = dir.join(format!("{}.jsonl", self.file_sha256));
-        let bytes = std::fs::read(&path).map_err(|e| format!("the list of spots {}: {e}", path.display()))?;
+        let bytes = std::fs::read(&path).context(path.display()).map_err(|why| why.reworded(|why| format!("the list of spots {why}")))?;
         if super::mixes::sha256_hex(&bytes) != self.file_sha256 {
-            return Err(format!("{}: not the file the recipe pins", path.display()));
+            return Err(err!("{}: not the file the recipe pins", path.display()));
         }
-        let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = String::from_utf8(bytes).map_err(Error::from_cause).context(path.display())?;
         let list = text
             .lines()
             .enumerate()
-            .map(|(i, l)| serde_json::from_str(l).map_err(|e| format!("{} line {}: {e}", path.display(), i + 1)))
-            .collect::<Result<Vec<Situation>, String>>()?;
+            .map(|(at, line)| serde_json::from_str(line).context(format_args!("{} line {}", path.display(), at + 1)))
+            .collect::<Result<Vec<Situation>, Error>>()?;
         if list.len() as u64 != self.count {
-            return Err(format!("{}: {} spots, the recipe says {}", path.display(), list.len(), self.count));
+            return Err(err!("{}: {} spots, the recipe says {}", path.display(), list.len(), self.count));
         }
         // Every line is a spot (a bad one is found now, not after days), and none is there twice: a copy could be trained on
         // and tested on.
         let mut seen: HashMap<String, usize> = HashMap::new();
         for (i, s) in list.iter().enumerate() {
-            let same = self.of(s, i as u64).and_then(|d| d.check().and_then(|_| situation(&d))).map_err(|e| format!("{} line {}: {e}", path.display(), i + 1))?;
+            let same = self.of(s, i as u64).and_then(|d| d.check().and_then(|_| situation(&d))).context(format_args!("{} line {}", path.display(), i + 1))?;
             if let Some(first) = seen.insert(same, i + 1) {
-                return Err(format!("{}: line {} is the situation of line {first} again", path.display(), i + 1));
+                return Err(err!("{}: line {} is the situation of line {first} again", path.display(), i + 1));
             }
         }
         let list = Arc::new(list);
@@ -183,22 +185,22 @@ impl ListDraw {
         Ok(list)
     }
 
-    pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
-        let line = self.index(n).ok_or_else(|| format!("number {n} is not of this list: {} spots in block {}", self.count, self.block))?;
+    pub fn drawn(&self, n: u64) -> Result<Drawn, Error> {
+        let line = self.index(n).ok_or_else(|| err!("number {n} is not of this list: {} spots in block {}", self.count, self.block))?;
         let spots = self.spots()?;
         self.of(&spots[line as usize], line)
     }
 
     /// A line as a drawn spot.
-    fn of(&self, s: &Situation, line: u64) -> Result<Drawn, String> {
+    fn of(&self, s: &Situation, line: u64) -> Result<Drawn, Error> {
         Ok(Drawn {
             board: s.board.clone(),
             canonical_board: None,
             suit_perm: None,
-            players: s.players.iter().map(|p| Ok((p.seat.clone(), p.behind_bb, weights(&p.range)?))).collect::<Result<_, String>>()?,
+            players: s.players.iter().map(|p| Ok((p.seat.clone(), p.behind_bb, weights(&p.range)?))).collect::<Result<_, Error>>()?,
             pot_bb: s.pot_bb,
             table: s.table.clone(),
-            folded: s.folded.iter().map(|f| Ok(Folded { seat: f.seat.clone(), range: arrays::u16s(&classes(&f.range)?) })).collect::<Result<_, String>>()?,
+            folded: s.folded.iter().map(|f| Ok(Folded { seat: f.seat.clone(), range: arrays::u16s(&classes(&f.range)?) })).collect::<Result<_, Error>>()?,
             range_format: COMBO1326.into(),
             payoff: s.payoff.clone(),
             rake: s.rake.clone(),

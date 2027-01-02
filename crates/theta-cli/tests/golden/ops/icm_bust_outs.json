@@ -1,0 +1,62 @@
+{
+  "name": "icm_bust_outs",
+  "description": "What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to the others at his table in proportion to their stacks.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "stacks",
+      "payouts",
+      "player"
+    ],
+    "properties": {
+      "stacks": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "description": "Stacks in chips (at most 20)."
+      },
+      "payouts": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "Prizes from first place down.",
+        "x-prizes": true,
+        "minItems": 1
+      },
+      "player": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Who folds while somebody else goes out: a place in stacks, from 0."
+      },
+      "chips_to": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "biggest",
+              "player",
+              "others"
+            ]
+          },
+          {
+            "type": "integer",
+            "minimum": 0
+          }
+        ],
+        "default": "biggest",
+        "description": "Who gets the chips of the one who goes out. \"biggest\": the biggest stack beside him that is not player's (the first of equals). \"player\": player himself. \"others\": everybody who sits with the one who goes out but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out."
+      },
+      "at_table": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others. The chips stay at the table of the one who goes out: with nobody there but player, \"biggest\" and \"others\" give them to player. Default: all at one table."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

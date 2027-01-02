@@ -23,6 +23,21 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// The chance that two random hands share no card: what a chip is worth, roughly, when one more range is dealt in.
 const APART: f32 = 0.7187;
 
+/// Pass `t` counts `t` to this power in the average strategy, before each draw and after the last (and `t` in the regrets).
+/// What a training learns does not depend on it. The README says what was measured.
+pub(super) const AVERAGE: Powers = [1, 1, 1, 1];
+pub(super) type Powers = [u8; 4];
+
+/// The power for a view with so many draws left.
+fn power(of: Powers, left: u8) -> i32 {
+    i32::from(of[3usize.saturating_sub(left.into())])
+}
+
+/// What `passes` passes weigh together, each `t` to this power.
+fn weight_of_all(passes: u64, power: i32) -> f64 {
+    (passes as f64).powi(power + 1) / f64::from(power + 1)
+}
+
 /// A running estimate and how often it was corrected. Kept in two bytes a number: any guess leaves the mean right,
 /// and there are as many of them as of everything else together.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -160,7 +175,7 @@ impl Ranges {
 }
 
 /// What is known of every view, in parts that threads can write side by side.
-pub(super) struct Rows(Vec<HashMap<View, Row>>);
+pub(super) struct Rows(pub(super) Vec<HashMap<View, Row>>);
 
 const PARTS: usize = 64;
 
@@ -642,7 +657,7 @@ impl TableTrainer {
                     &mut Rng::new(seeds[x]),
                     &mut out,
                 );
-                // Later passes know more, so they count more.
+                // Later passes know more, so they count more: in the average more still ([`AVERAGE`]).
                 ((this.iters + j as u64 + 1) as f32, out)
             };
             let got = numbered(seeds.len(), threads, walk);
@@ -669,6 +684,44 @@ impl TableTrainer {
         }
     }
 
+    /// How much pass `t` counts in the average, in a word: `t1`, or a power for each round where they are not the same.
+    pub fn averaged_now(&self) -> String {
+        let mut powers = AVERAGE.to_vec();
+        powers.dedup();
+        powers.iter().map(|power| format!("t{power}")).collect()
+    }
+
+    /// Takes sums that were averaged by `powers` as if they had been by [`AVERAGE`]: each view's as heavy as so many passes now
+    /// are, so that later ones join them in their right part. Which of the earlier ones counted more stays as it was.
+    /// A view no heavier than that is left alone: it was last met before the training went over to `powers`.
+    pub(super) fn averaged_by(&mut self, powers: Powers) {
+        let others = self.start.n() as f64 - 1.0;
+        for map in &mut self.rows.0 {
+            for (view, row) in map.iter_mut() {
+                let (from, to) = (power(powers, view.left), power(AVERAGE, view.left));
+                let most = others * weight_of_all(self.iters, to);
+                if from > to && row.sums.iter().sum::<f64>() > most {
+                    let by = weight_of_all(self.iters, to) / weight_of_all(self.iters, from);
+                    row.sums.iter_mut().for_each(|sum| *sum *= by);
+                }
+            }
+        }
+    }
+
+    /// By what power the sums were averaged, when their file does not say: 1 or 4, as no others ever were. The first
+    /// decision of a hand is met in every pass by each of the others, with the whole range.
+    pub(super) fn power_of_sums(&self) -> u8 {
+        let first = View::of(&self.start, &self.spec).and_then(|view| self.rows.get(&view));
+        let all: f64 = first.map_or(0.0, |row| row.sums.iter().sum());
+        let passes = all / (self.start.n() as f64 - 1.0);
+        let apart = |power: i32| (passes / weight_of_all(self.iters, power)).ln().abs();
+        if all > 0.0 && apart(4) < apart(1) {
+            4
+        } else {
+            1
+        }
+    }
+
     /// The average strategy so far.
     pub fn strategy(&self) -> TableStrategy {
         let played = self.rows.iter().filter(|r| !r.1.sums.is_empty());
@@ -678,17 +731,19 @@ impl TableTrainer {
 }
 
 pub(super) fn add(rows: &mut HashMap<View, Row>, u: Update, w: f32) {
+    let left = u.view.left;
     let row = rows.entry(u.view).or_default();
     let to = match u.to {
         To::Guess(p) => return row.guess[p].learn(&u.add),
         To::Regrets => &mut row.regrets,
         To::Sums => {
             row.sums.resize(u.add.len(), 0.0);
+            let w = f64::from(w).powi(power(AVERAGE, left));
             return row
                 .sums
                 .iter_mut()
                 .zip(&u.add)
-                .for_each(|(x, y)| *x += f64::from(w * y));
+                .for_each(|(x, y)| *x += w * f64::from(*y));
         }
     };
     to.resize(u.add.len(), 0.0);

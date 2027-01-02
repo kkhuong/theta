@@ -1,0 +1,38 @@
+{
+  "name": "badugi_draw",
+  "description": "Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same deck: no card is in both hands, and nobody draws a card either held.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "cards": {
+        "type": "string",
+        "description": "Four cards, e.g. \"As2h3dKc\"."
+      },
+      "discard": {
+        "type": "string",
+        "description": "Cards to throw, e.g. \"Kc\". Empty stands pat."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Shuffle seed for the remaining deck.",
+        "minimum": 0
+      },
+      "other": {
+        "type": "string",
+        "description": "A second hand, whose cards are not in the deck. The answer has it as other."
+      },
+      "other_discard": {
+        "type": "string",
+        "default": "",
+        "description": "Cards the second hand throws."
+      }
+    },
+    "required": [
+      "cards",
+      "discard",
+      "seed"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

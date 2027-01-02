@@ -3,7 +3,6 @@
 use super::Address;
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OrganizeError {
@@ -76,8 +75,4 @@ impl fmt::Display for OrganizeError {
 
 impl std::error::Error for OrganizeError {}
 
-impl Case for OrganizeError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for OrganizeError {}

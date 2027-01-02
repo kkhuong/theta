@@ -53,9 +53,11 @@ theta-draw/src/hands/draw_value.rs | Badugi deals and sampling
 theta-draw/src/solve/hand_buckets.rs | Badugi deals and sampling
 theta-draw/src/solve/table/file.rs | Badugi deals and sampling
 theta-draw/src/solve/table/trainer.rs | Badugi deals and sampling
+theta-draw/src/solve/table/tried.rs | Badugi deals and sampling
 theta-draw/src/solve/ranges.rs | Badugi deals and sampling
 theta-draw/src/solve/checkpoint.rs | Badugi deals and sampling
 theta-play/src/badugi/session.rs | Badugi deals and sampling
+theta-play/src/badugi/table.rs | Badugi deals and sampling
 theta-draw/src/solve/referee.rs | checks and tests
 theta-draw/src/solve/pairs.rs | Badugi deals and sampling
 theta-runtime/src/split_mix.rs | the shared generator itself

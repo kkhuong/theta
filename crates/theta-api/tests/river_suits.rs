@@ -59,7 +59,7 @@ fn files_keep_the_river_rule_they_were_solved_with() {
     as_hrc_reads["subtree"].as_object_mut().unwrap().remove(RIVER_SUITS_KEY);
     let config = theta_hrc::settings::abstraction_config(&as_hrc_reads).unwrap().unwrap();
     let error = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global()).err().unwrap();
-    assert!(error.contains("Unexpected number of buckets"), "{error}");
+    assert!(error.to_string().contains("Unexpected number of buckets"), "{error}");
 
     // A board where the rules do not differ in bucket counts: no mark, HRC can open it.
     let plain = dir.file("plain.hrcz");
