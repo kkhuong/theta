@@ -112,7 +112,7 @@ mod tests {
                 run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 3000, None, None).unwrap();
             }
             if trust {
-                exploit::call("postflop_trust", &json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 3000})).unwrap().unwrap();
+                exploit::trust(&json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 3000})).unwrap();
             }
             let was = results_json(&get(&h).unwrap().lock().unwrap());
             for kind in ["theta", "cfr"] {

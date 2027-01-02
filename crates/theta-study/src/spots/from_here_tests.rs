@@ -87,12 +87,8 @@ fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
         );
 
         // The whole hand is solved on from it as ever.
-        exploit::call(
-            "postflop_resolve",
-            &json!({"handle": h, "accuracy": 1.5, "max_iterations": 2000}),
-        )
-        .unwrap()
-        .unwrap();
+        exploit::resolve_op(&json!({"handle": h, "accuracy": 1.5, "max_iterations": 2000}))
+            .unwrap();
         assert!(
             get(&h).unwrap().lock().unwrap().exploitability_pct() < 1.5,
             "{name}"
@@ -130,12 +126,7 @@ fn an_exact_decision_of_a_loose_hand_says_whose_hands_come() {
         json!(says),
         "exact already"
     );
-    exploit::call(
-        "postflop_resolve",
-        &json!({"handle": h, "accuracy": 0.5, "max_iterations": 3000}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::resolve_op(&json!({"handle": h, "accuracy": 0.5, "max_iterations": 3000})).unwrap();
     assert!(at()["ranges_text"].is_null(), "{}", at());
     spots().remove(&h);
 }
@@ -204,12 +195,8 @@ fn what_is_not_solved_on_says_why() {
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0}))
         .unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("solve again"));
-    exploit::call(
-        "postflop_trust",
-        &json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::trust(&json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20}))
+        .unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("trusted read"));
     spots().remove(&h);
 }
@@ -530,12 +517,7 @@ fn a_spot_with_a_bonus_is_refused() {
         assert!(e.contains("take the bonus off first"), "{e}");
     }
     crate::spots::incentives(&json!({"handle": h, "line": "check", "clear": true})).unwrap();
-    exploit::call(
-        "postflop_resolve",
-        &json!({"handle": h, "accuracy": 1, "max_iterations": 500}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::resolve_op(&json!({"handle": h, "accuracy": 1, "max_iterations": 500})).unwrap();
     assert!(run(accuracy_at, json!({"handle": h, "line": RIVER})).is_ok());
     spots().remove(&h);
 }

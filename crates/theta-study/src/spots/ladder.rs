@@ -30,14 +30,6 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    Some(match name {
-        "postflop_ladder" => ladder(args),
-        "postflop_ladders" => ladders(args),
-        _ => return None,
-    })
-}
-
 fn yes() -> bool {
     true
 }
@@ -359,7 +351,7 @@ fn step_file(dir: &Path, points: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn ladder(args: &Value) -> Result<Output, String> {
+pub fn ladder(args: &Value) -> Result<Output, String> {
     let a: LadderArgs = crate::parse(args)?;
     let leak = Leak::parse(a.leak.as_deref().unwrap_or("overfold"))?;
     let mut steps = a.steps.clone().unwrap_or_else(|| vec![5.0, 10.0, 20.0]);
@@ -570,7 +562,7 @@ struct LaddersArgs {
     remove: bool,
 }
 
-fn ladders(args: &Value) -> Result<Output, String> {
+pub fn ladders(args: &Value) -> Result<Output, String> {
     let a: LaddersArgs = crate::parse(args)?;
     let shared = get(&a.handle)?;
     let mut spot = shared.lock().unwrap();
