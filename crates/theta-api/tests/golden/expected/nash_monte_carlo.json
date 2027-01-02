@@ -63,6 +63,7 @@
               "moved": {
                 "pp": 8.18389369,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[]"
               },
               "about_equal_ev": 1.65214973,
@@ -123,6 +124,7 @@
               "moved": {
                 "pp": 0.541610315,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[R2.5]"
               },
               "about_equal_ev": 4.02730662,
@@ -183,6 +185,7 @@
               "moved": {
                 "pp": 2.75312829,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.5, R20]"
               },
               "about_equal_ev": 5.78036708,
@@ -296,6 +299,7 @@
           "moved": {
             "pp": 8.18389369,
             "target_pp": 1.5,
+            "still": false,
             "line": "[]"
           },
           "settled": {

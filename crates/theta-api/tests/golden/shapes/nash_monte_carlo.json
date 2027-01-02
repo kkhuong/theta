@@ -105,6 +105,7 @@
           "moved": {
             "line": "string",
             "pp": "number",
+            "still": "boolean",
             "target_pp": "number"
           },
           "not_good": {
@@ -143,6 +144,7 @@
       "moved": {
         "line": "string",
         "pp": "number",
+        "still": "boolean",
         "target_pp": "number"
       },
       "not_good": {

@@ -1096,6 +1096,7 @@
               "moved": {
                 "pp": 8.18389369,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[]"
               },
               "about_equal_ev": 1.65214973,
@@ -1214,6 +1215,7 @@
           "moved": {
             "pp": 8.18389369,
             "target_pp": 1.5,
+            "still": false,
             "line": "[]"
           },
           "settled": {

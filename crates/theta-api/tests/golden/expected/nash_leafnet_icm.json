@@ -63,6 +63,7 @@
               "moved": {
                 "pp": 1.49488896,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[]"
               },
               "about_equal_ev": 3.53276436,
@@ -129,6 +130,7 @@
               "moved": {
                 "pp": 6.04155123,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F]"
               },
               "about_equal_ev": 3.47908001,
@@ -191,6 +193,7 @@
               "moved": {
                 "pp": 1.31228209,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[F, C0.5]"
               },
               "about_equal_ev": 3.04472808,
@@ -267,6 +270,7 @@
               "moved": {
                 "pp": 24.1883906,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3]"
               },
               "about_equal_ev": 20.0055012,
@@ -330,6 +334,7 @@
               "moved": {
                 "pp": 1.40520418,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[F, C0.5, R3, R7.8]"
               },
               "about_equal_ev": 0.474781569,
@@ -388,6 +393,7 @@
               "moved": {
                 "pp": 16.064884,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -446,6 +452,7 @@
               "moved": {
                 "pp": 2.00955866,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -498,6 +505,7 @@
               "moved": {
                 "pp": 1.56180152,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R20]"
               },
               "about_equal_ev": 14.2011549,
@@ -559,6 +567,7 @@
               "moved": {
                 "pp": 0.651062631,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[F, R3.5]"
               },
               "about_equal_ev": 0.474781569,
@@ -611,6 +620,7 @@
               "moved": {
                 "pp": 7.03774718,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, R3.5, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -663,6 +673,7 @@
               "moved": {
                 "pp": 8.0139915,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, R20]"
               },
               "about_equal_ev": 7.1321748,
@@ -725,6 +736,7 @@
               "moved": {
                 "pp": 12.9471391,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3]"
               },
               "about_equal_ev": 11.7428641,
@@ -786,6 +798,7 @@
               "moved": {
                 "pp": 8.23055428,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, F]"
               },
               "about_equal_ev": 3.85625008,
@@ -838,6 +851,7 @@
               "moved": {
                 "pp": 7.23675167,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, F, R15]"
               },
               "about_equal_ev": 0.474781569,
@@ -901,6 +915,7 @@
               "moved": {
                 "pp": 1.9114075,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8]"
               },
               "about_equal_ev": 0.474781569,
@@ -959,6 +974,7 @@
               "moved": {
                 "pp": 16.4598762,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -1017,6 +1033,7 @@
               "moved": {
                 "pp": 3.79027006,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20, F]"
               },
               "about_equal_ev": 49.3938353,
@@ -1075,6 +1092,7 @@
               "moved": {
                 "pp": 3.17980828,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
               "about_equal_ev": 0.474781569,
@@ -1133,6 +1151,7 @@
               "moved": {
                 "pp": 12.1736485,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59]"
               },
               "about_equal_ev": 0.474781569,
@@ -1196,6 +1215,7 @@
               "moved": {
                 "pp": 11.0812734,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, F]"
               },
               "about_equal_ev": 0.474781569,
@@ -1254,6 +1274,7 @@
               "moved": {
                 "pp": 16.2010673,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, F, R15]"
               },
               "about_equal_ev": 22.8760382,
@@ -1312,6 +1333,7 @@
               "moved": {
                 "pp": 16.1394388,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -1370,6 +1392,7 @@
               "moved": {
                 "pp": 7.68204735,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, R20, F]"
               },
               "about_equal_ev": 0.474781569,
@@ -1503,6 +1526,7 @@
               "moved": {
                 "pp": 9.82542714,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -1555,6 +1579,7 @@
               "moved": {
                 "pp": 5.69324992,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20, F]"
               },
               "about_equal_ev": 0.474781569,
@@ -1613,6 +1638,7 @@
               "moved": {
                 "pp": 8.41285692,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20, C19]"
               },
               "about_equal_ev": 0.474781569,
@@ -1670,6 +1696,7 @@
               "moved": {
                 "pp": 8.67975738,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15]"
               },
               "about_equal_ev": 9.43008079,
@@ -1722,6 +1749,7 @@
               "moved": {
                 "pp": 7.82871792,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, F]"
               },
               "about_equal_ev": 6.28067614,
@@ -1785,6 +1813,7 @@
               "moved": {
                 "pp": 17.0434941,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, C14.5]"
               },
               "about_equal_ev": 0.474781569,
@@ -1843,6 +1872,7 @@
               "moved": {
                 "pp": 17.2154585,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, C14.5, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -1901,6 +1931,7 @@
               "moved": {
                 "pp": 7.86462517,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, R20]"
               },
               "about_equal_ev": 0.474781569,
@@ -2026,6 +2057,7 @@
           "moved": {
             "pp": 24.1883906,
             "target_pp": 1.5,
+            "still": false,
             "line": "[F, C0.5, R3]"
           },
           "settled": {
@@ -2394,6 +2426,7 @@
               "moved": {
                 "pp": 5.64270242,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[]"
               },
               "about_equal_ev": 4.19938547,
@@ -2460,6 +2493,7 @@
               "moved": {
                 "pp": 6.82425283,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F]"
               },
               "about_equal_ev": 3.63450903,
@@ -2530,6 +2564,7 @@
               "moved": {
                 "pp": 8.07290406,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5]"
               },
               "about_equal_ev": 3.74909022,
@@ -2600,6 +2635,7 @@
               "moved": {
                 "pp": 10.8810676,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3]"
               },
               "about_equal_ev": 0.492864956,
@@ -2663,6 +2699,7 @@
               "moved": {
                 "pp": 6.89474082,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3, R7.8]"
               },
               "about_equal_ev": 0.492864956,
@@ -2721,6 +2758,7 @@
               "moved": {
                 "pp": 9.12944632,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -2779,6 +2817,7 @@
               "moved": {
                 "pp": 1.34144539,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[F, C0.5, R3, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -2831,6 +2870,7 @@
               "moved": {
                 "pp": 0.762785213,
                 "target_pp": 1.5,
+                "still": true,
                 "line": "[F, C0.5, R20]"
               },
               "about_equal_ev": 13.2050342,
@@ -2888,6 +2928,7 @@
               "moved": {
                 "pp": 7.7690627,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, R3.5]"
               },
               "about_equal_ev": 0.492864956,
@@ -2940,6 +2981,7 @@
               "moved": {
                 "pp": 9.14391249,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, R3.5, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -2992,6 +3034,7 @@
               "moved": {
                 "pp": 5.41046047,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[F, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -3054,6 +3097,7 @@
               "moved": {
                 "pp": 15.5132049,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3]"
               },
               "about_equal_ev": 5.75266533,
@@ -3115,6 +3159,7 @@
               "moved": {
                 "pp": 11.1248454,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, F]"
               },
               "about_equal_ev": 4.02038677,
@@ -3167,6 +3212,7 @@
               "moved": {
                 "pp": 6.92121959,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, F, R15]"
               },
               "about_equal_ev": 0.492864956,
@@ -3230,6 +3276,7 @@
               "moved": {
                 "pp": 5.64156764,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8]"
               },
               "about_equal_ev": 0.492864956,
@@ -3288,6 +3335,7 @@
               "moved": {
                 "pp": 2.78512792,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -3346,6 +3394,7 @@
               "moved": {
                 "pp": 8.1245533,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20, F]"
               },
               "about_equal_ev": 23.7691196,
@@ -3404,6 +3453,7 @@
               "moved": {
                 "pp": 2.63814374,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
               "about_equal_ev": 38.0908432,
@@ -3462,6 +3512,7 @@
               "moved": {
                 "pp": 10.9269979,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59]"
               },
               "about_equal_ev": 0.492864956,
@@ -3525,6 +3576,7 @@
               "moved": {
                 "pp": 6.03288703,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, F]"
               },
               "about_equal_ev": 23.6566025,
@@ -3583,6 +3635,7 @@
               "moved": {
                 "pp": 18.2434281,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, F, R15]"
               },
               "about_equal_ev": 11.470663,
@@ -3641,6 +3694,7 @@
               "moved": {
                 "pp": 7.24154063,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -3699,6 +3753,7 @@
               "moved": {
                 "pp": 8.74925791,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, R20, F]"
               },
               "about_equal_ev": 45.1459323,
@@ -3757,6 +3812,7 @@
               "moved": {
                 "pp": 15.5423158,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R7.59, R20, C12.7]"
               },
               "about_equal_ev": 0.492864956,
@@ -3815,6 +3871,7 @@
               "moved": {
                 "pp": 10.2603408,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -3873,6 +3930,7 @@
               "moved": {
                 "pp": 6.71528967,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20, F]"
               },
               "about_equal_ev": 0.492864956,
@@ -3931,6 +3989,7 @@
               "moved": {
                 "pp": 9.0409528,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R2.3, R20, C19]"
               },
               "about_equal_ev": 0.492864956,
@@ -3988,6 +4047,7 @@
               "moved": {
                 "pp": 6.13025584,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15]"
               },
               "about_equal_ev": 10.412957,
@@ -4040,6 +4100,7 @@
               "moved": {
                 "pp": 6.39339814,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, F]"
               },
               "about_equal_ev": 9.56492985,
@@ -4103,6 +4164,7 @@
               "moved": {
                 "pp": 16.883281,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, C14.5]"
               },
               "about_equal_ev": 0.492864956,
@@ -4161,6 +4223,7 @@
               "moved": {
                 "pp": 11.5155588,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, C14.5, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -4219,6 +4282,7 @@
               "moved": {
                 "pp": 10.2467477,
                 "target_pp": 1.5,
+                "still": false,
                 "line": "[R15, R20]"
               },
               "about_equal_ev": 0.492864956,
@@ -4359,6 +4423,7 @@
           "moved": {
             "pp": 16.883281,
             "target_pp": 1.5,
+            "still": false,
             "line": "[R15, C14.5]"
           },
           "settled": {
