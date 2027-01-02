@@ -39,9 +39,11 @@ function rangePanel(name, initial, onChange) {
   let ok = false;
   let read = ''; // the range as the calculation gets it
   let seq = 0;
+  let answered = false; // the server has read the text that is there now
+  typed.addEventListener('input', () => { answered = false; });
   async function readRangeNow() {
     const mine = ++seq;
-    if (!typed.value.trim()) { ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); onChange(); return; }
+    if (!typed.value.trim()) { answered = true; ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); onChange(); return; }
     try {
       const weights = (await readHands(typed.value)).classes;
       if (mine !== seq) return;
@@ -56,10 +58,11 @@ function rangePanel(name, initial, onChange) {
       info.textContent = error.message;
       info.className = 'small err';
     }
+    answered = true;
     onChange();
   }
   const parse = checkedByServer(typed, 300, readRangeNow);
-  const set = (text) => { typed.value = text; parse(); };
+  const set = (text) => { typed.value = text; answered = false; parse(); };
   const tools = h('div', { class: 'rin-btns' },
     button('Saved…', async () => { const chosen = await pickSavedRange({ title: `${name}: a saved range` }); if (chosen) set(chosen.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
     button('Edit…', async () => {
@@ -73,18 +76,17 @@ function rangePanel(name, initial, onChange) {
     }, { kind: 'sm', title: 'Paint it in the range editor' }),
     button('Clear', () => set(''), { kind: 'ghost sm' }));
   const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, typed), h('div', { class: 'row tl-head' }, info, tools), viewer.el);
-  parse();
-  return { el, text: () => typed.value.trim(), range: () => read, usable: () => ok, set };
+  Promise.resolve().then(parse); // (when the tool has all its panels)
+  return { el, text: () => typed.value.trim(), range: () => read, answered: () => answered, usable: () => ok, set };
 }
 
 export function equityTool() {
   const f = { ...DEFAULTS, ...store.get('tools.equity', {}) };
   const save = () => store.set('tools.equity', { hero: panels[0].text(), villain: panels[1].text(), third: panels[2].text(), three: f.three });
-  let autoTimer = null;
-  const changed = () => { save(); clearTimeout(autoTimer); if (!f.three) autoTimer = setTimeout(calculate, 400); };
+  let calculated = false;
+  // As soon as the ranges are read, by no clock: three ranges by themselves only when the page opens, they take long.
+  const changed = () => { save(); if (!f.three || !calculated) calculate(); };
   const panels = [rangePanel('Hero', f.hero, changed), rangePanel('Villain', f.villain, changed), rangePanel('Third', f.third, changed)];
-  // (An edit takes back the calculation that was to follow the range before.)
-  for (const panel of panels) panel.el.addEventListener('input', () => clearTimeout(autoTimer));
   const threeBox = h('input', { type: 'checkbox', checked: f.three });
   threeBox.addEventListener('change', () => { f.three = threeBox.checked; panels[2].el.hidden = !f.three; pair.classList.toggle('three', f.three); save(); calculate(); });
   panels[2].el.hidden = !f.three;
@@ -108,9 +110,12 @@ export function equityTool() {
 
   let seq = 0;
   async function calculate() {
+    const active = panels.slice(0, f.three ? 3 : 2);
+    // (The answer to the last one of them comes here again.)
+    if (!active.every((panel) => panel.answered())) return;
+    calculated = true;
     const mine = ++seq;
     errEl.hidden = true;
-    const active = panels.slice(0, f.three ? 3 : 2);
     if (!active.every((p) => p.usable())) {
       clear(out, h('p', { class: 'small muted' }, `Enter ${f.three ? 'three' : 'two'} valid, non-empty ranges to see the equity.`));
       last = null; copyBtn.disabled = true;
@@ -164,6 +169,5 @@ export function equityTool() {
   const el = h('div', { class: 'tl-one' },
     h('div', { class: 'row tl-head' }, h('label', { class: 'check' }, threeBox, 'Three players'), calcBtn, copyBtn),
     pair, errEl, out);
-  setTimeout(calculate, 500);
   return { el, run: calculate };
 }
