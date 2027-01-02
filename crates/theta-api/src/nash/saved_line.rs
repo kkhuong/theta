@@ -7,6 +7,8 @@
 //! A range that needs the strategy of a later decision cannot be had; HRC
 //! fails there (a null array) and this returns an error.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::Selector;
 use theta_preflop::betting::{Action, HandSetup};
 use theta_preflop::cards::CardSet;
@@ -40,19 +42,19 @@ pub(crate) fn decisions(save: &Save) -> Vec<SavedDecision> {
 }
 
 /// The decision a selector names: its position among [`decisions`], or its path.
-pub(crate) fn find<'a>(setup: &HandSetup, decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, String> {
-    super::selection::decision_of(selector, setup, decisions.iter().map(|d| (d, &d.path[..])))
+pub(crate) fn find<'a>(setup: &HandSetup, decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, Error> {
+    Ok(super::selection::decision_of(selector, setup, decisions.iter().map(|d| (d, &d.path[..])))?)
 }
 
 /// The decisions from the root to `node`, each with the index of the action taken there.
-pub(crate) fn line_to(save: &Save, node: usize) -> Result<Vec<(usize, usize)>, String> {
+pub(crate) fn line_to(save: &Save, node: usize) -> Result<Vec<(usize, usize)>, Error> {
     let mut line = Vec::new();
     let mut at = node;
     while let Some(parent) = save.nodes[at].parent {
         let Body::Decision { children, .. } = &save.nodes[parent].body else {
-            return Err(format!("node {parent} of the file is no decision"));
+            return Err(err!("node {parent} of the file is no decision"));
         };
-        let action = children.iter().position(|&c| c == Some(at)).ok_or_else(|| format!("node {at} is not below its parent"))?;
+        let action = children.iter().position(|&c| c == Some(at)).ok_or_else(|| err!("node {at} is not below its parent"))?;
         line.push((parent, action));
         at = parent;
     }
@@ -61,12 +63,12 @@ pub(crate) fn line_to(save: &Save, node: usize) -> Result<Vec<(usize, usize)>, S
 }
 
 /// How often each bucket takes `action` at a decision of the file (`SavedDecisionNode.m1551_b`).
-pub(crate) fn action_strategy(save: &Save, decision: usize, action: usize) -> Result<Vec<f64>, String> {
+pub(crate) fn action_strategy(save: &Save, decision: usize, action: usize) -> Result<Vec<f64>, Error> {
     let Body::Decision { children, data, street, .. } = &save.nodes[decision].body else {
-        return Err(format!("node {decision} of the file is no decision"));
+        return Err(err!("node {decision} of the file is no decision"));
     };
     let data = data.as_ref().ok_or_else(|| {
-        format!("the file has no strategies for decisions on street {street}: a viewer save keeps those of its first street only")
+        err!("the file has no strategies for decisions on street {street}: a viewer save keeps those of its first street only")
     })?;
     let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
     let locked: Vec<(usize, Vec<f64>)> = data.locked.iter().map(|(a, f)| (*a, f.iter().map(|&x| f64::from(x)).collect())).collect();
@@ -74,7 +76,7 @@ pub(crate) fn action_strategy(save: &Save, decision: usize, action: usize) -> Re
         .map(|bucket| {
             saved_strategy(data.kind, children.len(), &values, &locked, bucket)
                 .map(|s| s[action])
-                .ok_or_else(|| format!("node {decision} has data of the unsupported type {}", data.kind))
+                .ok_or_else(|| err!("node {decision} has data of the unsupported type {}", data.kind))
         })
         .collect()
 }
@@ -88,13 +90,13 @@ fn decision_of(save: &Save, id: usize) -> (usize, usize) {
 
 /// The weight of each hand class in `player`'s range at `node`
 /// (`TreeNode.m1709_f`): his own preflop strategies along the line.
-pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize) -> Result<Vec<f64>, String> {
+pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize) -> Result<Vec<f64>, Error> {
     let mut range = vec![1.0; NUM_CLASSES];
     for &(parent, action) in line {
         if decision_of(save, parent).1 == player {
             let strategy = action_strategy(save, parent, action)?;
             if strategy.len() != NUM_CLASSES {
-                return Err("a decision before the flop without hand classes".into());
+                return Err(err!("a decision before the flop without hand classes"));
             }
             theta_preflop::reach::play_on(&mut range, &strategy);
         }
@@ -115,7 +117,7 @@ pub(crate) fn reach_combos(
     boards: &[CardSet],
     own: Option<&Subtree>,
     buckets: &mut theta_preflop::mc::BucketsOf,
-) -> Result<Vec<f64>, String> {
+) -> Result<Vec<f64>, Error> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
     Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
 }
@@ -128,9 +130,9 @@ fn reach_combos_as_hrc(
     boards: &[CardSet],
     own: Option<&Subtree>,
     buckets: &mut theta_preflop::mc::BucketsOf,
-) -> Result<Vec<f64>, String> {
+) -> Result<Vec<f64>, Error> {
     let table = combos();
-    let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));
+    let board = |street: usize| boards.get(street).copied().ok_or_else(|| err!("the board has no cards for street {street}"));
     let (street, _) = decision_of(save, node);
     let expand = |classes: &[f64], dead: CardSet| -> Vec<f64> {
         (0..NUM_COMBOS).map(|c| if table.cards[c] & dead == 0 { classes[table.class[c] as usize] } else { 0.0 }).collect()
@@ -138,7 +140,7 @@ fn reach_combos_as_hrc(
     let Some((&(parent, action), above)) = line.split_last() else {
         return match own {
             None if street == 0 => Ok(expand(&vec![1.0; NUM_CLASSES], board(1)?)),
-            None => Err("a calculation that starts after the flop has no ranges".into()),
+            None => Err(err!("a calculation that starts after the flop has no ranges")),
             Some(subtree) => {
                 let range = subtree.ranges[player].clone().unwrap_or_else(|| vec![1.0; NUM_COMBOS]);
                 Ok(mask_range(&range, board(street)?))
@@ -158,7 +160,7 @@ fn reach_combos_as_hrc(
     let dead = board(parent_street)?;
     for (c, r) in range.iter_mut().enumerate() {
         if table.cards[c] & dead == 0 && bucket[c] >= 0 {
-            *r *= strategy.get(bucket[c] as usize).copied().ok_or("the abstraction has more buckets than the node")?;
+            *r *= strategy.get(bucket[c] as usize).copied().ok_or_else(|| err!("the abstraction has more buckets than the node"))?;
         } else {
             *r = 0.0;
         }

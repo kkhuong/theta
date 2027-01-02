@@ -101,12 +101,14 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
 | [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
 | [`badugi_study`](#badugi_study) | One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
-| [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
-| [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
-| [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
-| [`badugi_play_next`](#badugi_play_next) | Heads-up Badugi Play: deal the next hand once this one is over. |
-| [`badugi_play_review`](#badugi_play_review) | Heads-up Badugi Play: review your decisions in the hand just finished. |
-| [`badugi_play_state`](#badugi_play_state) | Heads-up Badugi Play: the current table, without acting. |
+| [`badugi_tables`](#badugi_tables) | The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off). |
+| [`badugi_table_get`](#badugi_table_get) | Fetch one of the files of badugi_tables. |
+| [`badugi_play_new`](#badugi_play_new) | Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. |
+| [`badugi_play_act`](#badugi_play_act) | Badugi Play: fold, check, call, bet or raise. |
+| [`badugi_play_draw`](#badugi_play_draw) | Badugi Play: draw. discard lists the cards to throw, in any order. |
+| [`badugi_play_next`](#badugi_play_next) | Badugi Play: deal the next hand once this one is over. |
+| [`badugi_play_review`](#badugi_play_review) | Badugi Play: review your decisions in the hand just finished. |
+| [`badugi_play_state`](#badugi_play_state) | Badugi Play: the current table, without acting. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -2840,8 +2842,9 @@ Try other bet or raise sizes at one decision of a solved 2-way postflop spot wit
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `handle` | string | yes |  | A spot solved by postflop_solve (or loaded). |
+| `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
 | `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
+| `file` | string |  |  | Instead of handle: a saved .theta file, as postflop_node's. |
 | `sizes` | array of number | yes |  | The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets. |
 | `accuracy` | number |  | `0.1` | Solve both until neither player's mistake from here on is above this % of the pot here. |
 | `max_iterations` | integer |  | `2000` | Most iterations of each. |
@@ -2912,7 +2915,7 @@ Solve heads-up Badugi betting after the third draw with exact vector CFR on all 
 
 ## badugi_study
 
-One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. All else is only read: tables lists the table sizes this computer has, stacks_bb the stacks of this size in big blinds, everyone the same, and stack_bb is the one shown. Above deep_above_bb nobody can be all in, so every stack above it, equal or not, is the same game and has one strategy. seats are the players still in, in the order they act after a draw. history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the net that values what follows (draw2.net beside the tables), so exact can solve the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; at larger tables each folded range is held against each hand by itself.
+One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. All else is only read: tables lists the table sizes this computer has, stacks_bb the stacks of this size in big blinds, everyone the same, and stack_bb is the one shown. Above deep_above_bb nobody can be all in, so every stack above it, equal or not, is the same game and has one strategy. seats are the players still in, in the order they act after a draw. history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 on a line that comes up less than 1 in 100 times where this computer has the net that values what follows (draw2.net beside the tables), so exact can solve the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins), how sure that is (wins_error, one standard error) and how sure its gap to the best choice is (error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; at larger tables each folded range is held against each hand by itself.
 
 `theta --json call badugi_study '{..}'` · `POST /api/badugi_study` · MCP tool `badugi_study`
 
@@ -2921,25 +2924,52 @@ One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four b
 | `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. Heads-up the button acts first before the first draw, the big blind first after it. |
 | `exact` | boolean |  | `false` | Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null. |
 | `exact_target_pct` | number |  | `0.2` | With exact: solve until neither player could win more than this much of the pot by playing otherwise, in percent. Smaller takes longer. |
+| `values` | boolean |  | `false` | Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second. |
+| `hand` | string |  |  | Four cards of the player to act, e.g. "As2h3dKd": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says. |
+| `thrown` | string |  | `""` | With hand: the cards this player threw in earlier draws, e.g. "KdQs", no more than it drew. Nobody else can hold or draw them. Left out: as if they were still about. |
 | `players` | integer |  | `2` | Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats. |
 | `stack_bb` | integer |  |  | Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables. |
 
 
+## badugi_tables
+
+The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off).
+
+`theta --json call badugi_tables '{..}'` · `POST /api/badugi_tables` · MCP tool `badugi_tables`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `online` | boolean |  | `true` | Ask the web for the list. false: only what this computer has. |
+
+
+## badugi_table_get
+
+Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.
+
+`theta --json call badugi_table_get '{..}'` · `POST /api/badugi_table_get` · MCP tool `badugi_table_get`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `table` | string | yes |  | The file's name in badugi_tables, e.g. "3max-10bb.bin". |
+
+
 ## badugi_play_new
 
-Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
+Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
 
 `theta --json call badugi_play_new '{..}'` · `POST /api/badugi_play_new` · MCP tool `badugi_play_new`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `seed` | integer | yes |  | Deal seed. |
-| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+| `bot` | "quick" \| "blueprint" \| "table" |  |  | table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+| `players` | integer |  | `2` | Players at the table, you among them. More than two need a trained file, as badugi_study does. |
+| `stack_bb` | integer |  |  | Stack of each player in big blinds, as in badugi_study. Left out: 20 heads-up, the table's usual one elsewhere. |
 
 
 ## badugi_play_act
 
-Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
+Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
 
 `theta --json call badugi_play_act '{..}'` · `POST /api/badugi_play_act` · MCP tool `badugi_play_act`
 
@@ -2951,7 +2981,7 @@ Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until i
 
 ## badugi_play_draw
 
-Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
+Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
 
 `theta --json call badugi_play_draw '{..}'` · `POST /api/badugi_play_draw` · MCP tool `badugi_play_draw`
 
@@ -2963,7 +2993,7 @@ Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empt
 
 ## badugi_play_next
 
-Heads-up Badugi Play: deal the next hand once this one is over. The button moves.
+Badugi Play: deal the next hand once this one is over. The button moves.
 
 `theta --json call badugi_play_next '{..}'` · `POST /api/badugi_play_next` · MCP tool `badugi_play_next`
 
@@ -2974,7 +3004,7 @@ Heads-up Badugi Play: deal the next hand once this one is over. The button moves
 
 ## badugi_play_review
 
-Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
+Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint and table (played out many times, with the error), check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.
 
 `theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
 
@@ -2985,7 +3015,7 @@ Heads-up Badugi Play: review your decisions in the hand just finished. Each has 
 
 ## badugi_play_state
 
-Heads-up Badugi Play: the current table, without acting.
+Badugi Play: the current table, without acting.
 
 `theta --json call badugi_play_state '{..}'` · `POST /api/badugi_play_state` · MCP tool `badugi_play_state`
 

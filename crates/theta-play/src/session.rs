@@ -1402,7 +1402,7 @@ impl Session {
         if t.street == 0 {
             let b = self.blueprint_for(&t)?;
             pot = b.root.pot() as f64;
-            gain_pct = b.largest_gain.map(|g| 100.0 * g / pot);
+            gain_pct = b.largest_gain.map(|gain| 100.0 * gain / pot);
             let mut probe = t.clone();
             probe.apply(mv)?;
             let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());
@@ -1456,9 +1456,9 @@ impl Session {
                 };
             };
             read(at);
-            let of = |h: &Hand, j: usize| h.solves[j].largest_gain_pct;
+            let of = |hand: &Hand, index: usize| hand.solves[index].largest_gain_pct;
             let hand = self.current.as_ref().unwrap();
-            gain_pct = of(hand, at).zip(of(hand, i)).map(|(a, b)| a.max(b));
+            gain_pct = of(hand, at).zip(of(hand, i)).map(|(one, other)| one.max(other));
             pot = hand.street_root.as_ref().unwrap_or(&t).pot() as f64;
             let s = self.solve(at)?;
             let r = self.review_node(&s, &line, combo, &t)?;

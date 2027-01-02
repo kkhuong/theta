@@ -49,6 +49,9 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+use crate::by_decision::ByDecision;
+use crate::street::learn::Memory;
+
 pub use crate::method::CfrVariant;
 
 /// Where the fast kernel splits work across threads: an action node is split across rayon
@@ -185,7 +188,7 @@ impl CfrVariant {
                 Step { pos: l, neg: l, strat: gamma(1), ..base }
             }
             CfrVariant::CfrPlus => Step { strat: gamma(1), clip: true, ..base },
-            // (Sampled deals are no walk of this kernel: `support.rs` refuses them, as the two rules above it that no test has solved here.)
+            // (Mccfr: full walks would be plain CFR. It samples deals in a walk of its own, `multiway/solver.rs: mccfr`.)
             CfrVariant::Vanilla | CfrVariant::Mccfr => Step { neg: 1.0, ..base },
             CfrVariant::DcfrPlus => Step { pos: alpha(1.5), strat: gamma(4), clip: true, ..base },
             CfrVariant::PcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, ..base },
@@ -288,6 +291,12 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
+impl From<CfrVariant> for KernelOptions {
+    fn from(variant: CfrVariant) -> KernelOptions {
+        KernelOptions { variant, ..Default::default() }
+    }
+}
+
 impl KernelOptions {
     /// What runs of these options, wherever they enter a game or a kernel. Linear averaging runs without pruning (the owner, 2026-12-28), as with it a
     /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"); the scale-invariant variants
@@ -309,14 +318,13 @@ pub struct KernelStats {
     pub terminals: u64,
 }
 
-/// Kernel state kept between iterations: the options, the predictions of the predictive
-/// variants (a tree shaped like the game's, built on first use) and counters.
+/// Kernel state kept between iterations: the options, what the predictive variants remember of every decision (made on first use) and counters.
 #[derive(Default)]
 pub struct Kernel {
     pub opts: KernelOptions,
     /// `Game::set_regret_hold`: from this iteration on, positive regrets are not discounted (None: DCFR as published).
     pub(crate) hold_from: Option<u32>,
-    pub(crate) aux: Option<Aux>,
+    pub(crate) remembered: Option<ByDecision<Remembered>>,
     pub(crate) decisions: std::sync::atomic::AtomicU64,
     pub(crate) pruned: std::sync::atomic::AtomicU64,
     pub(crate) terminals: std::sync::atomic::AtomicU64,
@@ -335,22 +343,37 @@ impl Kernel {
 
     /// Bytes held beyond the game's own storage (predictions).
     pub fn extra_bytes(&self) -> usize {
-        fn go(a: &Aux) -> usize {
-            (a.pred.len() + a.acc.len()) * 4 + a.kids.iter().map(go).sum::<usize>()
-        }
-        self.aux.as_ref().map_or(0, go)
+        Remembered::bytes(self.remembered.as_ref())
     }
 }
 
-/// Per-node state beside the game tree (same shape): the predictions `m` of a decision
-/// (action-major, like `regrets`), and the children.
-#[derive(Default)]
-pub(crate) struct Aux {
-    pub pred: Vec<f32>,
-    /// Adaptive steps (APCFR+): per hand, the sum of `|r_t - r_t-1|^2`, then (second half) the
-    /// sum of `|R_t+1 - R_t|^2`.
-    pub acc: Vec<f32>,
-    pub kids: Vec<Aux>,
+/// What a rule that predicts remembers of a decision between rounds (`street::learn::Memory` says what the rows are).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Remembered {
+    pub prediction: Vec<f32>,
+    /// Empty unless the rule weighs its predictions.
+    pub misses_and_moves: Vec<f32>,
+}
+
+impl Remembered {
+    /// What the rule's memory of a whole tree takes.
+    pub fn bytes(of_tree: Option<&ByDecision<Remembered>>) -> usize {
+        of_tree.map_or(0, |kept| kept.bytes(|decision| 4 * (decision.prediction.len() + decision.misses_and_moves.len())))
+    }
+
+    /// Rows for a decision of `actions` and `hands` where `step` has use for them: of zeros where there are none yet.
+    pub fn fit(&mut self, step: &Step, actions: usize, hands: usize) {
+        if step.predictive && self.prediction.len() != actions * hands {
+            self.prediction = vec![0.0; actions * hands];
+        }
+        if step.adaptive.is_some() && self.misses_and_moves.len() != 2 * hands {
+            self.misses_and_moves = vec![0.0; 2 * hands];
+        }
+    }
+
+    pub fn memory(&mut self) -> Memory<'_> {
+        Memory { prediction: &mut self.prediction, misses_and_moves: Some(&mut self.misses_and_moves[..]).filter(|sums| !sums.is_empty()) }
+    }
 }
 
 #[cfg(test)]
@@ -376,10 +399,50 @@ mod tests {
         }
     }
 
-    /// DCFR's numbers written out, as both CPU walks of two players, its three GPU kernels and theta-play's matrix game each had them until 2027-01-02: the
-    /// table gives these bits, with the averages' weight and as a last iterate.
+    /// Every rule's numbers in rounds 1, 2 and 7, worked out apart from this file from the constants of each rule's paper: kept of a positive regret, of a
+    /// negative one, of the strategy sums, the weight of the regrets beside the prediction and that of the round; then the prediction's step, or its cap.
     #[test]
-    fn dcfr_is_the_one_every_two_player_solver_wrote_out() {
+    fn every_rule_has_the_constants_of_its_paper() {
+        let expected = "
+            dcfr: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.25000 1.00000 1.00000 | 0.93629 0.50000 0.73469 1.00000 1.00000; prediction none
+            dcfr-g3: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.12500 1.00000 1.00000 | 0.93629 0.50000 0.62974 1.00000 1.00000; prediction none
+            dcfr-g4: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.06250 1.00000 1.00000 | 0.93629 0.50000 0.53978 1.00000 1.00000; prediction none
+            dcfr-pf: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.00000 1.00000 1.00000 | 0.93629 0.50000 0.29630 1.00000 1.00000; prediction none
+            linear: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.50000 1.00000 1.00000 | 0.85714 0.85714 0.85714 1.00000 1.00000; prediction none
+            vanilla: 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000; prediction none
+            cfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.50000 1.00000 1.00000 | 1.00000 0.00000 0.85714 1.00000 1.00000; prediction none
+            dcfr+: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.00000 0.06250 1.00000 1.00000 | 0.93629 0.00000 0.53978 1.00000 1.00000; prediction none
+            pcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            pdcfr+: 0.00000 0.00000 0.00000 0.00000 1.00000 | 0.50000 0.00000 0.03125 0.50000 1.00000 | 0.98403 0.00000 0.46266 0.98403 1.00000; prediction 1.00000
+            sapcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 0.33333
+            apcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 5 at most
+            apdcfr+: 1.00000 0.00000 0.00000 0.03992 0.03992 | 1.00000 0.00000 0.17678 0.11250 0.11250 | 1.00000 0.00000 0.68019 0.71435 0.71435; prediction 9 at most
+            sapdcfr+: 0.00000 0.00000 0.00000 0.00000 1.00000 | 0.50000 0.00000 0.03125 0.50000 1.00000 | 0.98403 0.00000 0.46266 0.98403 1.00000; prediction 0.33333
+            iro-prm+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            ireg-prm+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            mccfr: 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000; prediction none
+";
+        let round = |v: CfrVariant, t: u32| {
+            let Step { pos, neg, strat, hat, inst, .. } = v.step(t);
+            [pos, neg, strat, hat, inst].map(|x| format!("{x:.5}")).join(" ")
+        };
+        let prediction = |v: CfrVariant| match v.step(2) {
+            Step { predictive: false, .. } => "none".into(),
+            Step { adaptive: Some(cap), .. } => format!("{cap} at most"),
+            Step { pred, .. } => format!("{pred:.5}"),
+        };
+        let lines = CfrVariant::ALL.map(|v| format!("{}: {}; prediction {}", v.name(), [1, 2, 7].map(|t| round(v, t)).join(" | "), prediction(v)));
+        let of = |lines: &mut dyn Iterator<Item = String>| {
+            let mut lines: Vec<String> = lines.collect();
+            lines.sort();
+            lines
+        };
+        assert_eq!(of(&mut lines.into_iter()), of(&mut expected.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())));
+    }
+
+    /// DCFR's numbers written out: the table gives these bits, and so does what two players take of it, on the CPU and on a GPU.
+    #[test]
+    fn dcfr_is_the_formula_to_the_last_bit() {
         for t in (1..=3000).chain([10_000, 1_000_000]) {
             let (n, prev) = (t as f64, t as f64 - 1.0);
             let pos = if prev > 0.0 { let p = prev * prev.sqrt(); (p / (p + 1.0)) as f32 } else { 0.0 };
@@ -389,7 +452,10 @@ mod tests {
             assert_eq!(bits([dcfr.pos, dcfr.neg, dcfr.strat]), bits([pos, neg, ((prev / n) * (prev / n)) as f32]), "{t}");
             assert_eq!((plus.pos.to_bits(), plus.neg, plus.clip), (pos.to_bits(), 0.0, true), "{t}");
             for g in 2..=4u8 {
-                assert_eq!(averages_factor(t, g).to_bits(), ((0..g).fold(1.0, |x, _| x * (prev / n)) as f32).to_bits(), "{t}");
+                let sums = (0..g).fold(1.0, |x, _| x * (prev / n)) as f32;
+                let taken = |d: Step| bits([d.pos, d.neg, d.strat]);
+                assert_eq!(taken(Step::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
+                assert_eq!(taken(Step::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
             }
         }
     }

@@ -227,8 +227,8 @@ export function stopLabel(r) {
   return null;
 }
 
-/** An action of a postflop answer as the lists draw it. `behind`: the player's stack. @param {RawAction} a @param {Num} behind */
-export const drawnAction = (a, behind) => ({ kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, label: postflopLabel(a, behind) });
+/** An action of a postflop answer as the lists draw it. `behind`: the player's stack. @param {RawAction} action @param {Num} behind */
+export const drawnAction = (action, behind) => ({ kind: action.allin ? 'allin' : action.action, size: action.to ?? action.amount ?? 0, label: postflopLabel(action, behind) });
 
 /**
  * A postflop_node answer (with hands) as the screen draws it.

@@ -15,11 +15,11 @@ use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::{is_one_number, Route, Terminal};
-use super::solver::{chance_factor, chance_sum, learn, terminal_refs, Ctx, Disc, PAR_WORK};
+use super::solver::{chance_factor, chance_sum, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
-use crate::solver::Discount;
-use crate::street::measure::{deal_apart, each_row, repeat, Measured, Worth};
+use crate::street::learn::update;
+use crate::street::measure::{best_actions, deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
 use crate::twins::{self, Own};
@@ -130,17 +130,37 @@ struct Walk<'a> {
 /// A player's walk in a round, for the one loop (`street.rs`).
 struct Round<'a> {
     walk: Walk<'a>,
-    /// What the rule says for the round; None: the walk measures.
-    d: Option<Disc>,
+    rule: Rule<'a>,
+}
+
+/// What a walk does at the player's decisions.
+#[derive(Clone, Copy)]
+enum Rule<'a> {
+    /// A round's update.
+    Learn(Disc<'a>),
+    /// His best answer to what the others play on average is written into his average strategy.
+    Answer,
+    /// Nothing: it measures.
+    Measure,
 }
 
 /// `trav`'s values at `node` into `out`, his regrets and strategy sums updated.
-pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Learn }, d: Some(d) };
+pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc<'_>, board: u64) {
+    change(&Round { walk: Walk { ctx, trav, board, purpose: Purpose::Learn }, rule: Rule::Learn(d) }, node, reach, out)
+}
+
+/// `trav`'s best answer to the others' average strategies, written into his; what it is worth to each of his hands into `out`.
+pub(super) fn walk_to_answer(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
+    let every_hand = vec![1.0; out.len()];
+    let reach: Vec<&[f32]> = (0..ctx.n).map(|p| if p == trav { &every_hand[..] } else { &reach[p][..] }).collect();
+    change(&Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, rule: Rule::Answer }, node, &reach, out)
+}
+
+fn change(round: &Round<'_>, node: &mut Node, reach: &[&[f32]], out: &mut [f32]) {
     match *reach {
-        [a, b] => street::enter(&round, node, [a, b], out),
-        [a, b, c] => street::enter(&round, node, [a, b, c], out),
-        [a, b, c, e] => street::enter(&round, node, [a, b, c, e], out),
+        [a, b] => street::enter(round, node, [a, b], out),
+        [a, b, c] => street::enter(round, node, [a, b, c], out),
+        [a, b, c, e] => street::enter(round, node, [a, b, c, e], out),
         _ => unreachable!("a tree has two to four players"),
     }
 }
@@ -154,8 +174,21 @@ impl Round<'_> {
             ctx.take_out(p, card, &mut r);
             r
         });
-        f(&Round { walk: Walk { board: board | 1 << card, ..self.walk }, d: self.d }, std::array::from_fn(|p| &dealt[p][..]), row);
+        f(&Round { walk: Walk { board: board | 1 << card, ..self.walk }, rule: self.rule }, std::array::from_fn(|p| &dealt[p][..]), row);
         row.chunks_exact_mut(ctx.hands[trav].len()).for_each(|row| ctx.take_out(trav, card, row));
+    }
+}
+
+impl Round<'_> {
+    /// What the walker's hands are worth at `child`, behind `card`.
+    fn measure_behind<const N: usize, const K: usize>(&self, child: &Node, card: u8, reach: street::Reaches<'_, N>, ask: [Worth; K], row: &mut [f32]) {
+        self.behind(card, reach, row, |on, reach, row| {
+            if street::all_come(&reach, self.walk.trav) {
+                on.measure(child, reach, ask, row)
+            } else {
+                row.fill(0.0)
+            }
+        });
     }
 }
 
@@ -185,14 +218,15 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         jobs.push(Job { pay: t.pay, river: t.river, reach: std::array::from_fn(|p| reach.get(p).copied().unwrap_or(0)), out, route });
         true
     }
-    fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-        match self.d.map(|d| d.step).filter(|step| step.predictive) {
-            Some(step) => {
-                strat.copy_from_slice(&a.played_strategy(n, step.hat, step.pred, step.adaptive));
-                street::come_after(base, strat, reach);
-            }
-            None => street::play(a, n, base, unpacked, strat, reach),
+    fn answers(&self) -> bool {
+        matches!(self.rule, Rule::Answer)
+    }
+    fn expects(&self, a: &ActionNode, regrets: &[f32], hands: usize, strat: &mut [f32]) -> bool {
+        let Rule::Learn(rule) = &self.rule else { return false };
+        if rule.step.predictive {
+            rule.match_expected(a, regrets, hands, strat);
         }
+        rule.step.predictive
     }
     /// Every street from three players on: a street's all-ins share their sweeps. Four players go node by node where a decision is worth several threads: in
     /// phases its street's decisions sit on one (a turn 4 % slower on 4 threads, results/one_loop_2027-01-01). Two players have no lanes here, nothing to
@@ -237,7 +271,17 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         } else {
             rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
         }
-        chance_sum(ctx, c, trav, |i| &rows[i * nt..(i + 1) * nt], |_| None, out);
+        // (A left-out card plays the answer just written for its twin.)
+        let own = match self.rule {
+            Rule::Answer if !c.iso.is_empty() => ctx.left_out(c, trav, &reach.map(<[f32]>::to_vec), |child, card, reach| {
+                let mut row = street::Buf::new(nt);
+                let reach: street::Reaches<'_, N> = std::array::from_fn(|p| &reach[p][..]);
+                self.measure_behind(child, card, reach, [Worth::Played], &mut row);
+                row
+            }),
+            _ => Own::NONE,
+        };
+        chance_sum(ctx, c, trav, |i| &rows[i * nt..(i + 1) * nt], |i| own.row(i).map(|r| &r[..]), out);
         let f = chance_factor(ctx, board);
         out.iter_mut().for_each(|o| *o *= f);
     }
@@ -249,17 +293,63 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         self.walk.runouts(&ends, rows, vals, split);
         street::deal_apart(self, open, rows, vals, split);
     }
-    fn update(&self, a: &mut ActionNode, reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
-        let d = self.d.expect("a walk that learns");
-        if d.is_plain() {
-            street::learn(a, Discount { pos: d.step.pos, neg: d.step.neg, strat: d.step.strat }, down, cfv, out);
-            a.tie();
-        } else {
-            // (A rule that predicts has decoded nothing: `plays`.)
-            let (strat, decoded, _) = down;
-            learn(a, strat, decoded.filter(|_| !d.step.predictive), cfv, reach[self.walk.trav], out, d);
-        }
+    fn update(
+        &self,
+        decision: &mut ActionNode,
+        _reach: street::Reaches<'_, N>,
+        down: street::DownRows<'_>,
+        _skipped: street::Skipped,
+        action_values: &mut [f32],
+        hand_values: &mut [f32],
+    ) {
+        let rule = match self.rule {
+            Rule::Learn(rule) => rule,
+            Rule::Answer => return write_answer(decision, action_values, hand_values),
+            Rule::Measure => unreachable!("a measuring walk changes nothing"),
+        };
+        let step = rule.step;
+        let (strategy, unpacked, reach) = down;
+        street::played_value(action_values, strategy, hand_values);
+        // (The first round counts, against a prediction of 0, as with two players and in the
+        // paper: arXiv 2503.12770, eq. 10, where the sums start at round 1, with r^0 = 0.)
+        let mut slot = rule.remembered.filter(|_| step.predictive).map(|all| all.slot(decision.id));
+        let memory = slot.as_mut().map(|slot| {
+            let kept = slot.get_or_insert_default();
+            kept.fit(&step, decision.actions.len(), hand_values.len());
+            kept.memory()
+        });
+        update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
+        decision.tie();
     }
+}
+
+/// At a decision of the player: per hand the action of highest value, written into his strategy sums as a pure row where no lock holds the hand.
+fn write_answer(decision: &mut ActionNode, action_values: &[f32], hand_values: &mut [f32]) {
+    let mut best = best_actions(decision, action_values, hand_values);
+    let (hands, actions) = (hand_values.len(), decision.actions.len());
+    let locked: Vec<bool> = (0..hands).map(|hand| decision.locked(hand)).collect();
+    // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
+    // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
+    let mut lead: Vec<usize> = (0..hands).collect();
+    for &(hand, first) in decision.twins.iter().flat_map(|twins| &twins.pairs) {
+        let (hand, first) = (hand as usize, first as usize);
+        if locked[hand] {
+            continue;
+        }
+        if locked[first] && lead[first] == first {
+            lead[first] = hand;
+            best[first] = best[hand];
+        }
+        best[hand] = best[first];
+        hand_values[hand] = action_values[best[hand] * hands + hand];
+    }
+    decision.update(|_, strat_sum| {
+        for hand in (0..hands).filter(|&hand| !locked[hand] || lead[hand] != hand) {
+            for action in 0..actions {
+                strat_sum[action * hands + hand] = (action == best[hand]) as u8 as f32;
+            }
+        }
+    });
 }
 
 impl<const N: usize> Measured<N> for Round<'_> {
@@ -268,13 +358,7 @@ impl<const N: usize> Measured<N> for Round<'_> {
         let Node::Chance(c) = node else { unreachable!("neither a decision nor an end") };
         let nt = ctx.hands[trav].len();
         let wide = K * nt;
-        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| {
-            if street::all_come(&reach, trav) {
-                on.measure(child, reach, ask, row)
-            } else {
-                row.fill(0.0)
-            }
-        });
+        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.measure_behind(child, card, reach, ask, row);
         let mut rows = street::Buf::new(c.children.len() * wide);
         each_row(&mut rows, wide, &c.children, c.work > PAR_WORK, |i, child, row| one(child, c.cards[i], reach, row));
         let own = if c.iso.is_empty() {
@@ -307,7 +391,7 @@ pub(super) fn worth<const K: usize>(ctx: &Ctx, node: &Node, trav: usize, reach: 
     if (0..reach.len()).any(|p| p != trav && street::no_reach(&reach[p])) {
         return out.fill(0.0);
     }
-    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, d: None };
+    let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, rule: Rule::Measure };
     match reach {
         [a, b] => round.measure(node, [&a[..], b], ask, out),
         [a, b, c] => round.measure(node, [&a[..], b, c], ask, out),
@@ -710,7 +794,7 @@ mod tests {
                     // Both widths on every target, whatever its default.
                     v::WIDEST_NOW.set([4, 8][(t as usize + trav) % 2]);
                     let step = crate::kernel::Step { pos: 0.9, strat: t as f32 / (t as f32 + 1.0), ..crate::method::CfrVariant::Dcfr.step(2) };
-                    let d = Disc { step, sums: true };
+                    let d = Disc { step, sums: true, remembered: None };
                     let n = a.ctx.hands[trav].len();
                     let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
                     let run = |g: &mut Game, out: &mut [f32], phases: bool| {

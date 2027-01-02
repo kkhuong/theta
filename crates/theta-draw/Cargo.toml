@@ -14,6 +14,8 @@ gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
 [dependencies]
 theta-cards = { path = "../theta-cards" }
 theta-runtime = { path = "../theta-runtime" }
+# What a solve says on the way (theta_runtime::control).
+serde_json = "1"
 
 # Pinned as in theta-postflop (never write `cubecl/wgpu` in a feature: a Mac build has no wgpu, scripts/check-mac-gpu.sh).
 [target.'cfg(not(target_os = "macos"))'.dependencies]

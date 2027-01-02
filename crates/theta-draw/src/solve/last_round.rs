@@ -293,9 +293,9 @@ impl LastRound {
             let k = chunk.min(max - done);
             self.iterate(k);
             done += k;
-            let e = self.largest_gain();
-            if done >= max || e <= target * self.pot.max(1e-9) {
-                return e;
+            let gain = self.largest_gain();
+            if done >= max || gain <= target * self.pot.max(1e-9) {
+                return gain;
             }
         }
     }
@@ -350,8 +350,9 @@ impl LastRound {
 
     /// What each player could still win by a best response to the average strategy, in chips.
     fn gains(&self) -> [f64; 2] {
-        [0, 1].map(|p| {
-            self.mean(p, &self.eval(p, Mode::Best)) - self.mean(p, &self.eval(p, Mode::Average))
+        [0, 1].map(|player| {
+            self.mean(player, &self.eval(player, Mode::Best))
+                - self.mean(player, &self.eval(player, Mode::Average))
         })
     }
 
@@ -525,10 +526,18 @@ impl LastRound {
     ) -> Result<Vec<(Action, f64)>, SolveError> {
         let node = self.follow(line)?;
         let hand = self.index(cards)?;
+        let all = self.values_at(node, opp)?;
+        if all.iter().any(|v| v[hand].is_nan()) {
+            return Err(SolveError::RangeEmpty);
+        }
+        let of = all.iter().map(|v| v[hand]);
+        Ok(self.actions(node).iter().copied().zip(of).collect())
+    }
+
+    /// The same for every hand: a row for each action of `node`. Not a number for a hand that `opp` leaves no room for.
+    pub fn values_at(&self, node: usize, opp: &[f64]) -> Result<Vec<Vec<f64>>, SolveError> {
         let Node::Decision {
-            player,
-            actions,
-            children,
+            player, children, ..
         } = &self.nodes[node]
         else {
             return Err(SolveError::NotADecision);
@@ -540,18 +549,7 @@ impl LastRound {
                 want: n,
             });
         }
-        let mine = self.hands.combos[hand].mask;
-        let mass: f64 = self
-            .hands
-            .combos
-            .iter()
-            .zip(opp)
-            .filter(|(c, _)| c.mask & mine == 0)
-            .map(|(_, w)| w)
-            .sum();
-        if mass <= 0.0 {
-            return Err(SolveError::RangeEmpty);
-        }
+        let met = self.hands.kernel.masses(opp);
         let own = vec![1.0; n];
         let step = Step {
             pos: 1.0,
@@ -565,16 +563,13 @@ impl LastRound {
         } else {
             1
         };
-        Ok(actions
-            .iter()
-            .zip(children)
-            .map(|(&a, &c)| {
-                (
-                    a,
-                    self.walk(c, *player, &own, opp, Mode::Average, step, threads)[hand] / mass,
-                )
-            })
-            .collect())
+        let of = |&child: &usize| {
+            let v = self.walk(child, *player, &own, opp, Mode::Average, step, threads);
+            let each = v.into_iter().zip(&met);
+            each.map(|(v, &m)| if m > 1e-12 { v / m } else { f64::NAN })
+                .collect()
+        };
+        Ok(children.iter().map(of).collect())
     }
 
     fn index(&self, cards: [u8; 4]) -> Result<usize, SolveError> {

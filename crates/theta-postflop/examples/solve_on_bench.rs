@@ -6,6 +6,9 @@
 //! With `sizes` first: another bet size for OOP tried at one decision after a deal (the ranges those of the hand without it), against the whole hand solved
 //! with the size at that decision on every card, `-- sizes [spot] [iterations] [every n-th card] [size] [everywhere] [one-size]` (everywhere: the
 //! whole hand has the size at every bet of that street, for both players, as somebody adds it to the sizes; one-size: the tree has one river bet, 66 %, not two): how often the size is bet, and OOP's EV there.
+//!
+//! With `far` first: how far off OOP's EV is by how far the size is from the one bet of the tree, `-- far [spot] [every n-th card] [no-all-in] [here]`: a line for
+//! each size of the tree and each tried, the whole hand with the size at every bet of the river (here: at this one decision alone).
 
 use std::time::Instant;
 use theta_postflop::cards::parse_board;
@@ -42,15 +45,17 @@ const SPOTS: &[Spot] = &[
     Spot { name: "turn-river-low", board: "7s6s2hQd", pot: 100.0, stack: 400.0, ranges: WIDE, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
     Spot { name: "turn-river-tight", board: "Ac8d3hJs", pot: 100.0, stack: 150.0, ranges: TIGHT, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
     Spot { name: "turn-river-paired", board: "TdTs4c6h", pot: 100.0, stack: 300.0, ranges: CALLER, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
+    Spot { name: "turn-river-dry", board: "Kh7d2c9s", pot: 100.0, stack: 300.0, ranges: CALLER, icm: None, lines: &["r:0:c:c"] },
+    Spot { name: "turn-river-ace", board: "Ac8h5d2s", pot: 100.0, stack: 300.0, ranges: CALLER, icm: None, lines: &["r:0:c:c"] },
 ];
 
 /// `river`: the bets of the river, % of the pot.
-fn game(s: &Spot, river: &[f64], runout: RunoutSizes) -> Game {
+fn game(s: &Spot, river: &[f64], runout: RunoutSizes, allin: bool) -> Game {
     let mut cfg = TreeConfig { board: parse_board(s.board).unwrap(), pot: s.pot, eff_stack: s.stack, cap: 3, runout, ..Default::default() };
     for sizes in &mut cfg.sizes {
         for (st, at) in sizes.iter_mut().enumerate().skip(s.board.len() / 2 - 3) {
             let bets = if st < 2 { &[66.0] } else { river };
-            *at = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
+            *at = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], reraise: vec![], donk: None, allin };
         }
     }
     let r = s.ranges.map(|t| Range::parse(t).unwrap());
@@ -94,7 +99,7 @@ fn sizes(only: &str, iterations: u32, every: usize, asked: Option<f64>, everywhe
         let menu = |bets: &[f64]| StreetSizes { bet: bets.to_vec(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
         let base: &[f64] = if street < 2 { &[66.0] } else { river };
         let rule = RunoutRule { street, cards: vec![], line: (!everywhere).then(|| vec!["c".into(), "c".into()]), spr: None, sizes: [true, everywhere].map(|has| has.then(|| menu(&[base, &[size]].concat()))) };
-        let mut hands = [RunoutSizes::default(), RunoutSizes { rules: vec![rule] }].map(|r| game(s, river, r));
+        let mut hands = [RunoutSizes::default(), RunoutSizes { rules: vec![rule] }].map(|r| game(s, river, r, true));
         hands.iter_mut().for_each(|g| (0..iterations).for_each(|_| g.iterate()));
         let [without, with] = &hands;
         let unit = worth(without, s);
@@ -127,6 +132,53 @@ fn sizes(only: &str, iterations: u32, every: usize, asked: Option<f64>, everywhe
     }
 }
 
+/// Solved until no player can win more than 0.05 % of the pot, or for 3000 iterations.
+fn exact(mut g: Game, unit: f64) -> Game {
+    for _ in 0..60 {
+        (0..50).for_each(|_| g.iterate());
+        if g.exploitability_per_player().into_iter().fold(0.0, f64::max) < 0.0005 * unit {
+            break;
+        }
+    }
+    g
+}
+
+fn far(only: &str, every: usize, allin: bool, here: bool) {
+    println!("spot | the tree's bet | tried | times as large or small | EV said less EV in the whole hand, % of the pot: lowest, middle, highest | most said to be won by it, and then in the whole hand");
+    for s in SPOTS.iter().filter(|s| s.board.len() == 8 && s.icm.is_none() && (only == "all" || s.name == only)) {
+        let line = s.lines[0];
+        for tree in [10.0, 25.0, 50.0, 100.0, 250.0] {
+            let without = exact(game(s, &[tree], RunoutSizes::default(), allin), s.pot);
+            for size in [10.0, 25.0, 50.0, 75.0, 125.0, 200.0].into_iter().filter(|x| *x != tree && x * s.pot < 90.0 * s.stack) {
+                let with = if here {
+                    let menu = StreetSizes { bet: vec![tree, size], raise: vec![60.0], reraise: vec![], donk: None, allin };
+                    let rule = RunoutRule { street: 2, cards: vec![], line: Some(vec!["c".into(), "c".into()]), spr: None, sizes: [Some(menu), None] };
+                    game(s, &[tree], RunoutSizes { rules: vec![rule] }, allin)
+                } else {
+                    game(s, &[tree, size], RunoutSizes::default(), allin)
+                };
+                let with = exact(with, s.pot);
+                let mut rows: Vec<[f64; 3]> = vec![];
+                for card in without.children_at(line).unwrap().iter().step_by(every) {
+                    let path = format!("{line}:{card}");
+                    if without.own_path(&path).unwrap() != path {
+                        continue; // (As its twin.)
+                    }
+                    let mut part = without.cut_out(&path, &[size], Entrance::AsTheyCome).unwrap();
+                    part.solve(0.0005 * s.pot, 2000, 25, &|| false).unwrap();
+                    let ev = |g: &Game, path: &str| bet_and_ev(g, path, "c", s.pot).1;
+                    let (was, said, whole) = (ev(&without, &path), ev(&part.game, "r:0"), ev(&with, &path));
+                    rows.push([said - whole, said - was, whole - was]);
+                }
+                rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
+                let most = rows.iter().max_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+                let times = (size / tree).max(tree / size);
+                println!("{} | {tree} | {size} | {times:.2} | {:.2} {:.2} {:.2} | {:.2} {:.2}", s.name, rows[0][0], rows[rows.len() / 2][0], rows[rows.len() - 1][0], most[1], most[2]);
+            }
+        }
+    }
+}
+
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "sizes") {
@@ -135,13 +187,16 @@ fn main() {
         let has = |word: &str| args.iter().any(|a| a == word);
         return sizes(args.first().map_or("all", |s| s.as_str()), number(1, 400) as u32, number(2, 8), args.get(3).map(|x| x.parse().unwrap()), has("everywhere"), if has("one-size") { &[66.0] } else { &RIVER });
     }
+    if args.first().is_some_and(|a| a == "far") {
+        return far(args.get(1).map_or("all", |s| s.as_str()), args.get(2).map_or(4, |x| x.parse().unwrap()), !args.iter().any(|a| a == "no-all-in"), args.iter().any(|a| a == "here"));
+    }
     let only = args.first().map_or("", |s| s.as_str());
     let its: Vec<u32> = args.get(1).map_or(vec![20, 100, 400], |x| vec![x.parse().unwrap()]);
     let every = args.get(2).map_or(1, |x| x.parse::<usize>().unwrap());
     println!("spot | its | line | entrance | whole before oop ip % | whole after oop ip % | here before (mean of cards) | here after | largest more for a hand, % | its, ms a card");
     for s in SPOTS.iter().filter(|s| only.is_empty() || only == "all" || s.name == only) {
         for &n in &its {
-            let mut g = game(s, &RIVER, RunoutSizes::default());
+            let mut g = game(s, &RIVER, RunoutSizes::default(), true);
             (0..n).for_each(|_| g.iterate());
             let unit = worth(&g, s) / 100.0;
             for line in s.lines {

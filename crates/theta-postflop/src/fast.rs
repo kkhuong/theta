@@ -25,7 +25,7 @@ use std::ops::{Deref, DerefMut};
 
 use rayon::prelude::*;
 
-use super::{Discount, Rake, Tables};
+use super::{Rake, Tables};
 use crate::street::played_value;
 
 /// `Game::iterate_with` (CFR variants, pruning: `crate::kernel`).
@@ -36,7 +36,7 @@ pub(super) mod variants;
 pub(super) mod rnr_walk;
 /// The exact best response written into a player's strategy (`Game::install_best_response`).
 #[path = "br_install.rs"]
-pub(super) mod br_install;
+mod br_install;
 /// The values of every hand against many groups of the other player's hands in one walk.
 #[path = "group_walk.rs"]
 pub(super) mod group_walk;
@@ -49,7 +49,7 @@ mod sweep;
 mod lanes;
 /// `walk` over a river subtree in phases, its terminals in lanes.
 #[path = "river.rs"]
-mod river;
+pub(super) mod river;
 #[cfg(test)]
 #[path = "walk_before_tests.rs"]
 mod walk_before_tests;
@@ -264,22 +264,6 @@ fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
     let mut r = Buf::copy_of(r);
     take_out(g, p, c, &mut r);
     r
-}
-
-/// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
-/// and strategy sums on the way. River subtrees go through `river::walk` (the same bits).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk(
-    g: &Tables,
-    node: &mut Node,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    d: Discount,
-    pay: Pay<'_>,
-    out: &mut [f32],
-) {
-    river::walk(g, node, trav, reach_t, reach_o, d, pay, out)
 }
 
 /// Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit): each action's value (the rows of `cfv`)
@@ -969,19 +953,83 @@ mod tests {
     /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
     /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
     /// and a stop rule `exploitability <= target` was met.
+    fn break_first_fold(n: &mut Node) -> bool {
+        match n {
+            Node::Fold { pot, .. } => {
+                *pot = f64::NAN;
+                true
+            }
+            Node::Action(a) => a.children.iter_mut().any(break_first_fold),
+            Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
+            Node::Showdown { .. } => false,
+        }
+    }
+
+    /// A rule that floors regrets at 0 keeps a NaN: as a 0 (what `f32::max` makes of it) a broken payoff would pass for an action nobody wants.
     #[test]
-    fn a_nan_payoff_reaches_the_exploitability() {
-        fn break_first_fold(n: &mut Node) -> bool {
+    fn a_nan_payoff_stays_in_floored_regrets() {
+        fn any_nan(n: &Node) -> bool {
             match n {
-                Node::Fold { pot, .. } => {
-                    *pot = f64::NAN;
-                    true
-                }
-                Node::Action(a) => a.children.iter_mut().any(break_first_fold),
-                Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
-                Node::Showdown { .. } => false,
+                Node::Action(a) => a.regrets.iter().any(|r| r.is_nan()) || a.children.iter().any(any_nan),
+                Node::Chance(c) => c.children().iter().any(any_nan),
+                _ => false,
             }
         }
+        for variant in crate::support::variants(crate::support::Solver::Cpu).filter(|v| v.clips_regrets() && v.si().is_none()) {
+            let mut g = turn_game();
+            g.set_kernel_options(crate::kernel::KernelOptions { variant, ..Default::default() });
+            (0..3).for_each(|_| g.iterate());
+            assert!(!any_nan(&g.root));
+            assert!(break_first_fold(&mut g.root));
+            (0..3).for_each(|_| g.iterate());
+            assert!(any_nan(&g.root), "{}", variant.name());
+        }
+    }
+
+    /// Payoffs that are not numbers for one round and right again after it: the solve says so at every later check and writes no file, by every rule and in
+    /// every storage, as for one that stays. (Its regrets may not show it: a NaN stands as a regret nobody plays by, 16 bits make a 0 of it.) Started again it
+    /// is as good as new. (Pruned: it breaks in the 11th round, one that leaves nothing out. What a round leaves out, as no hand plays it, teaches no regret.)
+    #[test]
+    fn a_round_that_broke_is_never_forgotten() {
+        /// Every fold's pot, in the tree's order.
+        fn pots(node: &mut Node, each: &mut impl FnMut(&mut f64)) {
+            match node {
+                Node::Fold { pot, .. } => each(pot),
+                Node::Action(decision) => decision.children.iter_mut().for_each(|child| pots(child, each)),
+                Node::Chance(deal) => deal.children_mut().iter_mut().for_each(|child| pots(child, each)),
+                Node::Showdown { .. } => {}
+            }
+        }
+        for variant in crate::support::variants(crate::support::Solver::Cpu) {
+            for (compressed, last_iterate, prune) in [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true)] {
+                let what = format!("{}, 16-bit {compressed}, last iterate {last_iterate}, pruned {prune}", variant.name());
+                let mut g = turn_game();
+                g.set_compression(compressed);
+                let prune = prune.then(|| crate::kernel::Pruning { warmup: 1, revisit: 11, ..Default::default() });
+                g.set_kernel_options(crate::kernel::KernelOptions { variant, last_iterate, prune });
+                let held = |g: &Game| [crate::solver::Rule::Worst, crate::solver::Rule::Average].map(|rule| g.gains(rule, false).held());
+                (0..10).for_each(|_| g.iterate());
+                assert!(held(&g).iter().all(Result::is_ok), "{what}: broken before it breaks");
+                let mut right = std::collections::VecDeque::new();
+                pots(&mut g.root, &mut |pot| right.push_back(std::mem::replace(pot, f64::NAN)));
+                g.iterate();
+                pots(&mut g.root, &mut |pot| *pot = right.pop_front().expect("as many folds"));
+                for _ in 0..12 {
+                    g.iterate();
+                }
+                let broke = |error: theta_runtime::error::Error| error.is(theta_runtime::fault::Code::BrokeDown);
+                assert!(held(&g).into_iter().all(|held| held.is_err_and(broke)), "{what}: nobody says so");
+                assert!(crate::two_way::solve(&mut g, Default::default(), 1.0, 20).is_err(), "{what}: a loop goes on");
+                assert!(crate::save::save(&g, "{}", std::io::Cursor::new(vec![]), Default::default()).is_err_and(broke), "{what}: a file of it");
+                g.restart_solve().unwrap();
+                (0..10).for_each(|_| g.iterate());
+                assert!(held(&g).iter().all(Result::is_ok), "{what}: broken when started again");
+            }
+        }
+    }
+
+    #[test]
+    fn a_nan_payoff_reaches_the_exploitability() {
         for compressed in [false, true] {
             for before in [0, 10] {
                 let mut g = turn_game();

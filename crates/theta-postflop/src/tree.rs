@@ -8,7 +8,6 @@
 mod counted;
 use theta_runtime::err;
 use theta_runtime::error::{Case, Error};
-use theta_runtime::fault::Fault;
 use crate::tree_error::TreeError;
 use std::fmt;
 pub(crate) use counted::check as check_amounts;
@@ -220,7 +219,7 @@ pub struct Inside {
 impl TreeConfig {
     /// The cards on the board when the hand began.
     pub fn first_cards(&self) -> usize {
-        self.inside.as_ref().map_or(self.board.len(), |i| i.first_cards)
+        self.inside.as_ref().map_or(self.board.len(), |inside| inside.first_cards)
     }
 }
 
@@ -456,8 +455,8 @@ pub struct ActionNode {
     pub pot: f64,
     pub invested: [f64; 2],
     pub board: Board,
-    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (the
-    /// key of state kept beside the tree: theta-pio's per-decision Pio state).
+    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root, the same with the rivers shared or not (the key of what is
+    /// kept beside the tree: `by_decision.rs`).
     pub id: u32,
     /// Whole-node lock (`lock_node` / `lock_line` / `lock_up_to`). DCFR leaves
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
@@ -1227,7 +1226,8 @@ impl crate::street::Decision for ActionNode {
             regrets: &mut self.regrets,
             sums: &mut self.strat_sum,
             packed: self.packed.as_deref_mut(),
-            held: learn_mask(&self.extra),
+            not_learning: learn_mask(&self.extra),
+            frozen: self.extra.as_deref().filter(|e| e.lock.is_none()).and_then(|e| e.frozen.as_deref()),
         }
     }
 }
@@ -1513,8 +1513,8 @@ impl ChanceNode {
     }
 
     /// Build every card's shared river subtree for good (`crate::rivers`): `children` then holds them as an unshared
-    /// compact build has them (each card's rows in an arena of its own). No-op without shared rivers. The decisions'
-    /// ids are the shape's: `Game::unshare_rivers` numbers the tree again.
+    /// compact build has them (each card's rows in an arena of its own). No-op without shared rivers. The decisions
+    /// keep their numbers.
     pub(crate) fn unshare(&mut self) {
         if let Some(v) = self.instances() {
             self.children = Seq::from(v);
@@ -1534,7 +1534,7 @@ impl ChanceNode {
         let r = self.rivers.as_deref()?;
         Some((0..self.cards.len()).map(|i| {
             let (run, scales) = r.card(i);
-            r.shape.instance(run, scales, self.cards[i])
+            r.shape.instance(run, scales, self.cards[i], r.shape.first_of(i))
         }).collect())
     }
 
@@ -1549,7 +1549,7 @@ impl ChanceNode {
             None => Child::Built(&self.children[i]),
             Some(r) => {
                 let (run, scales) = r.card(i);
-                Child::Shared { shape: &r.shape, run, scales, card: self.cards[i] }
+                Child::Shared { shape: &r.shape, run, scales, card: self.cards[i], first: r.shape.first_of(i) }
             }
         }
     }
@@ -1564,8 +1564,8 @@ impl ChanceNode {
             Some(Rivers { shape, scales, runs }) => {
                 let d = shape.decisions;
                 let shape = &*shape;
-                for ((run, scales), &card) in runs.iter_mut().zip(scales.chunks_mut(d)).zip(cards.iter()) {
-                    out.push((card, ChildMut::Shared { shape, run, scales, card }));
+                for (i, ((run, scales), &card)) in runs.iter_mut().zip(scales.chunks_mut(d)).zip(cards.iter()).enumerate() {
+                    out.push((card, ChildMut::Shared { shape, run, scales, card, first: shape.first_of(i) }));
                 }
             }
         }
@@ -1592,7 +1592,7 @@ impl ChanceNode {
                 let d = shape.decisions;
                 let shape = &*shape;
                 runs.par_iter_mut().zip(scales.par_chunks_mut(d)).zip(cards.par_iter()).zip(extra).enumerate().for_each(|(i, (((run, scales), &card), x))| {
-                    f(i, card, ChildMut::Shared { shape, run, scales, card }, x)
+                    f(i, card, ChildMut::Shared { shape, run, scales, card, first: shape.first_of(i) }, x)
                 })
             }
         }
@@ -1732,25 +1732,25 @@ pub enum Node {
 
 impl Node {
     /// Calls `f` on every decision from here on, each before those after it. A shared river deal shows the cards that are built.
-    pub fn each_decision(&self, f: &mut impl FnMut(&ActionNode)) {
+    pub fn each_decision(&self, visit: &mut impl FnMut(&ActionNode)) {
         match self {
-            Node::Action(a) => {
-                f(a);
-                a.children.iter().for_each(|c| c.each_decision(f));
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter().for_each(|child| child.each_decision(visit));
             }
-            Node::Chance(c) => c.built_children().iter().for_each(|c| c.each_decision(f)),
+            Node::Chance(chance) => chance.built_children().iter().for_each(|child| child.each_decision(visit)),
             _ => {}
         }
     }
 
     /// [`Self::each_decision`], writable.
-    pub fn each_decision_mut(&mut self, f: &mut impl FnMut(&mut ActionNode)) {
+    pub fn each_decision_mut(&mut self, visit: &mut impl FnMut(&mut ActionNode)) {
         match self {
-            Node::Action(a) => {
-                f(a);
-                a.children.iter_mut().for_each(|c| c.each_decision_mut(f));
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter_mut().for_each(|child| child.each_decision_mut(visit));
             }
-            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| c.each_decision_mut(f)),
+            Node::Chance(chance) => chance.built_children_mut().iter_mut().for_each(|child| child.each_decision_mut(visit)),
             _ => {}
         }
     }
@@ -2155,16 +2155,16 @@ impl<'a> Builder<'a> {
             street_line: LINE_ROOT,
             first: false,
         };
-        let path = self.cfg.inside.as_ref().map_or(&[][..], |i| &i.path);
+        let path = self.cfg.inside.as_ref().map_or(&[][..], |inside| &inside.path);
         // (`plays_on`: somebody acts there; else a card comes, or the hand is over.)
         let (mut at, mut plays_on) = (hand, true);
         for tok in path {
             let missing = || err!("the hand's tree has no '{tok}' in {}", path.join(":"));
             if plays_on {
-                let play = self.menu(&at).into_iter().find(|&a| self.token(&at, a) == *tok).filter(|&a| a != Play::Fold).ok_or_else(missing)?;
+                let play = self.menu(&at).into_iter().find(|&play| self.token(&at, play) == *tok).filter(|&play| play != Play::Fold).ok_or_else(missing)?;
                 plays_on = self.play(&mut at, play);
             } else {
-                let card = crate::cards::parse_card(tok).filter(|c| at.board.len() < 5 && !at.board.contains(c)).ok_or_else(missing)?;
+                let card = crate::cards::parse_card(tok).filter(|card| at.board.len() < 5 && !at.board.contains(card)).ok_or_else(missing)?;
                 at = Self::deal(&at, card);
                 plays_on = !Self::all_in(&at);
             }
@@ -2181,11 +2181,11 @@ impl<'a> Builder<'a> {
     }
 
     /// The path token of `a` at `s`, as `child_id` names it: a bet by the player's chips since the hand began.
-    fn token(&self, s: &State, a: Play) -> String {
-        match a {
+    fn token(&self, at: &State, play: Play) -> String {
+        match play {
             Play::Fold => "f".into(),
             Play::Check | Play::Call => "c".into(),
-            Play::Bet(total) => format!("b{}", fmt_chips(self.money.invested(self.invested(s, s.to_act) + total - s.seats[s.to_act].bet))),
+            Play::Bet(total) => format!("b{}", fmt_chips(self.money.invested(self.invested(at, at.to_act) + total - at.seats[at.to_act].bet))),
         }
     }
 
@@ -2442,12 +2442,9 @@ impl<'a> Builder<'a> {
     /// The actions offered at `s` (`crate::betting_rules`), from its menu.
     fn menu(&self, s: &State) -> Vec<Play> {
         let p = s.to_act;
-        let offer = Offer {
-            sizes: self.street_sizes(s, p),
-            more_sizes: self.cfg.inside.as_ref().filter(|_| s.first).map_or(&[][..], |i| &i.more_sizes),
-            last_aggressor: s.last_aggressor_prev,
-            allin_commit: self.cfg.allin_commit[Self::street(&s.board)],
-        };
+        let more = self.cfg.inside.as_ref().filter(|_| s.first).map_or(&[][..], |inside| &inside.more_sizes);
+        let sizes = self.street_sizes(s, p).with_more(more);
+        let offer = Offer { sizes: &sizes, last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
         Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s)).plays(&self.money, &offer)
     }
 
@@ -2504,7 +2501,7 @@ impl<'a> Builder<'a> {
         let root = self.action(first.clone());
         let shape_meta = self.nodes().used() - start;
         let decisions = self.next_id as usize;
-        (self.shape, self.next_id) = (was_shape, was_id);
+        (self.shape, self.next_id) = (was_shape, was_id + (cards.len() * decisions) as u32);
         let mut rows = vec![];
         crate::rivers::rows_of(&root, &mut rows);
         let hands = [self.hands[0].len(), self.hands[1].len()];
@@ -2521,7 +2518,7 @@ impl<'a> Builder<'a> {
             runs.push(Run { words: fp8.row(words), table, live });
         }
         let meta = crate::rivers::instance_meta(shape_meta as u64, decisions as u64) as usize;
-        place.init(Rivers { shape: Shape { root, decisions, hands, meta }, scales, runs: runs.finish() })
+        place.init(Rivers { shape: Shape { root, decisions, first: was_id, hands, meta }, scales, runs: runs.finish() })
     }
 
     fn showdown(&mut self, board: &[Card]) -> Arc<Showdown> {
@@ -2570,21 +2567,28 @@ pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Sho
     Showdown { strength, order, items }
 }
 
-/// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change
-/// of the tree's nodes (`Game::unshare_rivers`). Shared river subtrees keep their shapes' own numbers.
-pub fn number_decisions(root: &mut Node) {
-    fn go(n: &mut Node, next: &mut u32) {
-        match n {
-            Node::Action(a) => {
-                a.id = *next;
-                *next += 1;
-                a.children.iter_mut().for_each(|c| go(c, next));
-            }
-            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| go(c, next)),
-            _ => {}
+/// `change` of every built decision of `node` and below it, parents first. (Shared river subtrees hold none: `ChanceNode::built_children`.)
+pub(crate) fn each_built_decision(node: &mut Node, change: &mut impl FnMut(&mut ActionNode)) {
+    match node {
+        Node::Action(decision) => {
+            change(decision);
+            decision.children.iter_mut().for_each(|child| each_built_decision(child, change));
         }
+        Node::Chance(deal) => deal.built_children_mut().iter_mut().for_each(|child| each_built_decision(child, change)),
+        _ => {}
     }
-    go(root, &mut 0);
+}
+
+/// The decisions of `node` and below it, each card's of a shared river. From the root: one more than the largest number (`ActionNode::id`).
+pub fn decisions(node: &Node) -> usize {
+    match node {
+        Node::Action(decision) => 1 + decision.children.iter().map(decisions).sum::<usize>(),
+        Node::Chance(deal) => match deal.rivers.as_deref() {
+            Some(rivers) => deal.cards.len() * rivers.shape.decisions,
+            None => deal.children.iter().map(decisions).sum(),
+        },
+        _ => 0,
+    }
 }
 
 /// Why a path names no node, or none of the kind asked for. `token`: the step that leads nowhere.
@@ -2624,11 +2628,7 @@ impl fmt::Display for NoNode {
 
 impl std::error::Error for NoNode {}
 
-impl Case for NoNode {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for NoNode {}
 
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
 /// `bN`, and dealt cards. `bN` is the larger of the two chip shorts on the child.

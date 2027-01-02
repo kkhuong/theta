@@ -407,10 +407,10 @@ pub fn decision_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> D
 }
 
 /// Bytes a partly trusted read of `villain` adds (`Game::set_trust`): the free villain's own f32 regrets and sums beside the
-/// game's (8 per entry of his) and a node of his tree per node of the game's. An upper bound, as [`decision_lock_bytes`].
+/// game's (8 per entry of his) and his place at every decision. An upper bound, as [`decision_lock_bytes`].
 pub fn trusted_read_bytes(c: &TreeCount, hands: [usize; 2], villain: usize) -> u64 {
     let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[villain] * hands[villain] as u64;
-    8 * entries + crate::solver::rnr::NODE_BYTES * c.nodes()
+    8 * entries + crate::solver::rnr::DECISION_BYTES * c.action.iter().sum::<u64>()
 }
 
 /// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux

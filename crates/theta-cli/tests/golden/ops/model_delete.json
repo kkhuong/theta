@@ -1,0 +1,21 @@
+{
+  "name": "model_delete",
+  "description": "Player models: delete a saved profile (presets cannot be deleted).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

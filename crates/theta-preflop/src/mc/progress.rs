@@ -21,13 +21,13 @@
 //! it reports a [`Progress`] between chunks of deals and looks at a cancel
 //! flag there. HRC's progress monitors and thread pools are not ported.
 
+use theta_runtime::error::Error;
 use super::memory::java_fixed;
 use super::settled::{Look, MIN_DEALS};
 use super::{Convergence, McSolver};
 use crate::jmath;
 use std::collections::VecDeque;
 use crate::interrupt::{self, Watch};
-use theta_runtime::error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -315,7 +315,7 @@ impl RunControl<'_> {
     }
 
     fn cancelled(&self) -> bool {
-        self.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed))
+        self.cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
 }
 
@@ -331,7 +331,7 @@ pub struct RunReport {
 }
 
 fn clock_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_millis() as i64).max(1)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |since| since.as_millis() as i64).max(1)
 }
 
 /// The clock of a run and what it has found, for its reports.
@@ -361,7 +361,7 @@ impl McSolver {
         until: Until,
         step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
-    ) -> Result<RunReport, String> {
+    ) -> Result<RunReport, Error> {
         if until == Until::Settled && (root != 0 || self.nodes[0].decision().is_none_or(|d| d.street > 0)) {
             return Err("only a whole hand that begins before the flop is dealt until it has settled: give a number of deals".into());
         }
@@ -409,14 +409,14 @@ impl McSolver {
                 run.report(control, At::Dealing);
             }
         }
-        if let Some(c) = &mut convergence {
-            if c.ci.is_nan() {
-                c.update(self);
-                run.time_left.ci = c.ci;
+        if let Some(indicator) = &mut convergence {
+            if indicator.ci.is_nan() {
+                indicator.update(self);
+                run.time_left.ci = indicator.ci;
             }
         }
         run.report(control, if cancelled { At::Stopped } else { At::Done });
-        Ok(RunReport { deals: run.dealt, ci: convergence.map_or(f64::NAN, |c| c.ci), look: run.look, cancelled })
+        Ok(RunReport { deals: run.dealt, ci: convergence.map_or(f64::NAN, |indicator| indicator.ci), look: run.look, cancelled })
     }
 
     /// Looks whether the hand has settled; if not, the run goes on to the next look. False: it was stopped meanwhile.

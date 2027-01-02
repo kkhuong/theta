@@ -1,0 +1,45 @@
+{
+  "name": "postflop_why",
+  "description": "Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). The parts add up to what the target is worth to the hand over the base, each by the hand's best play afterwards. Per hand, per kind of hand (made hand or draw) and by the opponent's kind of hand.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle",
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision, as postflop_node's line."
+      },
+      "base": {
+        "type": "string",
+        "description": "The action to compare with (as in a line: \"fold\", \"check\", \"call\", \"bet 33\", or a token): any action quieter than the target (fold, then check or call, then bets and raises by size). Default: the check or call quieter than the target, else the fold."
+      },
+      "target": {
+        "type": "string",
+        "description": "The action to explain (\"bet 75\", \"allin\", \"call\", a token), louder than the base. Default: the bet or raise the range uses most. A call has no reply: its gain over the fold splits into value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses) and bloat (ahead, still loses), and each hand's kind is a kind of call (closes: true)."
+      },
+      "hands": {
+        "type": "boolean",
+        "default": true,
+        "description": "Every hand of the range with its split."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads; 0: THETA_THREADS, else every core."
+      },
+      "aside": {
+        "type": "boolean",
+        "default": true,
+        "description": "Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

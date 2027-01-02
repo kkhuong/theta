@@ -9,3 +9,6 @@ Raw rows behind [docs/design/solve_on_from_here_2027-01-01.md](../../docs/design
 
 Synthetic spots (in the example's head), no ante, chip EV but for `turn-river-icm` (plain ICM, four players left, payouts 50/30/20). Release build, 4 virtual cores (x86-64, a cloud machine), CPU only; the times are
 of one run each. The first rows of the spots in the design note are from other cards (every 4th to 12th), so single numbers differ a little.
+
+`far_*.txt`: how far off a tried size is by how far it is from the one bet of the tree (`solve_on_bench far all 3`; the other three `far all 4` with `here`, `no-all-in`, `no-all-in here`), 2027-01-02, 4 cores.
+What was made of them: docs/design/solve_on_from_here_2027-01-01.md.

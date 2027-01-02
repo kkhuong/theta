@@ -53,15 +53,15 @@ pub fn put(nodes: &mut [Value], gains: &[f64], pot: f64, iterations: u64) {
         else {
             continue;
         };
-        let mut m = measured(gains, pot, iterations);
+        let mut known = measured(gains, pot, iterations);
         if reached < SELDOM {
             let text = format!("the hand comes here {} of the time, and with three players nobody measures how well such a decision is solved", reached_text(reached));
-            m.not_good.push(NotGood {
+            known.not_good.push(NotGood {
                 line: Some(path),
                 ..NotGood::new(Problem::Unknown, text)
             });
         }
-        let mut quality = Quality::of(m);
+        let mut quality = Quality::of(known);
         quality.text.push_str(OF_THE_HAND);
         node["quality"] = json!(quality);
     }

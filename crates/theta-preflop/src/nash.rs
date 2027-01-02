@@ -22,6 +22,8 @@
 //! reach unscaled, and its weight is taken as "everything not going to the
 //! other children". For a normal node the first child is the fold.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
 use crate::grain::Grain;
 use crate::hands::{class_weight, NUM_CLASSES};
@@ -48,9 +50,14 @@ const BROKEN: f64 = 1e-9;
 /// HRC throws a `RuntimeException` when its bookkeeping stops adding up
 /// (it can, on degenerate trees). The port reports the same conditions as errors.
 macro_rules! ensure {
-    ($cond:expr, $($arg:tt)*) => {
+    ($cond:expr, $text:literal $($arg:tt)*) => {
         if !$cond {
-            return Err(format!($($arg)*));
+            return Err(theta_runtime::err!($text $($arg)*));
+        }
+    };
+    ($cond:expr, $error:expr) => {
+        if !$cond {
+            return Err($error.into());
         }
     };
 }
@@ -129,8 +136,8 @@ pub(crate) fn settle_hand(
     end: &EndState,
     bounty: Option<&Bounty>,
     played: bool,
-    next_value: &mut dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, String>,
-) -> Result<Vec<f64>, String> {
+    next_value: &mut NextHandValues,
+) -> Result<Vec<f64>, Error> {
     let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty, played);
     let survivors = next_value(&next, next_bounty.as_ref())?;
     settle_finish(&mut out, &next, &survivors);
@@ -185,7 +192,7 @@ impl EquityModel {
 
     /// Refuses stacks too far apart for DE-ICM, in plain words, where the hand is valued with it. `who`: a seat's name for a person, and the
     /// argument it came from.
-    pub fn check_stacks(&self, setup: &HandSetup, who: &dyn Fn(usize) -> (String, String)) -> Result<(), String> {
+    pub fn check_stacks(&self, setup: &HandSetup, who: &dyn Fn(usize) -> (String, String)) -> Result<(), Error> {
         let model = self.clone().with_method(setup);
         let EquityModel::MttIcm { other_stacks, method, .. } = &model else { return Ok(()) };
         if !method.is_de() {
@@ -198,12 +205,12 @@ impl EquityModel {
             Some(&seat) => who(seat),
             None => (format!("Player {} at the other tables", at - seats.len() + 1), "equity.other_stacks".into()),
         };
-        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field).into())
+        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field))
     }
 
     /// Equity of each player for the given stacks at the start of a hand.
     /// `grain`: what they are counted in, for the words of a refusal.
-    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, grain: Grain) -> Result<Vec<f64>, String> {
+    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, grain: Grain) -> Result<Vec<f64>, Error> {
         match self {
             EquityModel::ChipEv { .. } => Ok(equity::chip_ev(stacks)),
             EquityModel::Icm { payouts, .. } => Ok(icm_value(payouts, stacks, bounty)),
@@ -223,7 +230,7 @@ impl EquityModel {
                     m if m.is_de() && crate::mtt_de::too_far_apart(&chips, other_stacks) => {
                         let all: Vec<f64> = chips.iter().chain(other_stacks).copied().collect();
                         let (at, together) = crate::mtt_de::too_small(&all, LARGEST).unwrap_or_default();
-                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks").into());
+                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks"));
                     }
                     m if m.is_de() => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
@@ -231,7 +238,7 @@ impl EquityModel {
                 self.add_mtt_bounties(&mut out, stacks, &chips, bounty);
                 Ok(out)
             }
-            EquityModel::Fgs { .. } => Err("FGS equities need a Valuation".into()),
+            EquityModel::Fgs { .. } => Err(err!("FGS equities need a Valuation")),
             EquityModel::Continuation { payouts, table, .. } => Ok(table
                 .0
                 .as_ref()
@@ -241,7 +248,7 @@ impl EquityModel {
     }
 
     /// [`Self::value`] of the continuation model for a next hand that may have a dead small blind; the others value stacks alone.
-    fn next_value(&self, stacks: &[i64], dead_sb: bool, grain: Grain) -> Result<Vec<f64>, String> {
+    fn next_value(&self, stacks: &[i64], dead_sb: bool, grain: Grain) -> Result<Vec<f64>, Error> {
         if let (true, EquityModel::Continuation { table, .. }) = (dead_sb, self) {
             let threads = crate::resources::threads_for(crate::tuning::Workload::Nash);
             if let Some(values) = table.0.as_ref().map(|t| t.value_dead(stacks, threads)).transpose()?.flatten() {
@@ -285,42 +292,48 @@ impl EquityModel {
         }
     }
 
-    fn validate(&self, setup: &HandSetup) -> Result<(), String> {
-        ensure!(setup.splash >= 0, "the splash pot must be 0 or more");
+    fn validate(&self, setup: &HandSetup) -> Result<(), Error> {
+        ensure!(setup.splash >= 0, crate::faults::setting("splash", "the splash pot", "must be 0 or more", "the splash pot must be 0 or more"));
         ensure!(
             setup.splash == 0 || !matches!(self, EquityModel::Continuation { .. }),
             "a splash pot cannot go with the continuation model (its table is built for the chips at the table)"
         );
         if let Some(Bounty::Progressive { bounties, factor }) = self.bounty() {
-            ensure!(bounties.len() == setup.players(), "one bounty per player is required");
-            ensure!((0.0..=1.0).contains(factor), "the progressive factor must be between 0 and 1");
+            ensure!(bounties.len() == setup.players(), crate::faults::setting("equity.bounty.bounties", "the bounties", "must be one for each player", "one bounty per player is required"));
+            ensure!((0.0..=1.0).contains(factor), crate::faults::setting("equity.bounty.factor", "the progressive factor", "must be between 0 and 1", "the progressive factor must be between 0 and 1"));
         }
         if let EquityModel::Icm { payouts, .. }
         | EquityModel::MttIcm { payouts, .. }
         | EquityModel::Fgs { payouts, .. }
         | EquityModel::Continuation { payouts, .. } = self
         {
-            ensure!(!payouts.is_empty(), "at least one prize is required");
+            ensure!(!payouts.is_empty(), theta_runtime::fault::said::payouts("equity.payouts").error("at least one prize is required"));
         }
         if let EquityModel::Milestone { seats, seat_value, target, .. } = self {
             ensure!(*seats >= 1, "a satellite needs at least one seat");
             ensure!(*seat_value > 0.0 && *target > 0.0, "seat value and milestone target must be positive");
         }
         if let EquityModel::MttIcm { other_stacks, .. } = self {
-            ensure!(other_stacks.iter().all(|&s| s > 0.0), "{}", theta_runtime::fault::said::other_stacks("equity.other_stacks").text("stacks at the other tables must be positive"));
+            ensure!(other_stacks.iter().all(|&s| s > 0.0), theta_runtime::fault::said::other_stacks("equity.other_stacks").error("stacks at the other tables must be positive"));
         }
         if let EquityModel::Fgs { depth, depth_3way, next_level, .. } = self {
             // HRC's depth rules give 0 to 20 (0: the end states are valued by ICM directly).
-            ensure!((0..=20).contains(depth), "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth must be between 0 and 20"));
-            ensure!(*depth_3way <= 20, "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth after an all-in of three or more (depth_3way) must be between 0 and 20"));
+            ensure!((0..=20).contains(depth), theta_runtime::fault::said::fgs_depth().error("the FGS depth must be between 0 and 20"));
+            ensure!(*depth_3way <= 20, theta_runtime::fault::said::fgs_depth().error("the FGS depth after an all-in of three or more (depth_3way) must be between 0 and 20"));
             if let Some(level) = next_level {
                 ensure!(level.at_depth >= 1, "the next blind level must start at depth 1 or later");
-                ensure!(level.big_blind > 0 && level.small_blind >= 0 && level.ante >= 0, "blinds must be positive");
+                ensure!(level.big_blind > 0 && level.small_blind >= 0 && level.ante >= 0, crate::faults::blinds(level.big_blind as f64, level.small_blind as f64).error("blinds must be positive"));
             }
         }
         Ok(())
     }
 }
+
+/// What a hand's end is worth to each player.
+type EndValues = Result<Vec<f64>, Error>;
+
+/// What the next hand is worth to each player who is still in.
+type NextHandValues<'a> = dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, Error> + 'a;
 
 /// An equity model applied to one hand.
 #[derive(Clone)]
@@ -331,7 +344,7 @@ pub struct Valuation {
 }
 
 impl Valuation {
-    pub fn new(mut model: EquityModel, setup: &HandSetup) -> Result<Self, String> {
+    pub fn new(mut model: EquityModel, setup: &HandSetup) -> Result<Self, Error> {
         model.validate(setup)?;
         model = model.with_method(setup);
         model.check_stacks(setup, &|seat| (format!("Seat {}", seat + 1), format!("stacks.{seat}")))?;
@@ -368,7 +381,7 @@ impl Valuation {
     }
 
     /// Equity of each player before the hand.
-    pub fn start(&self, setup: &HandSetup) -> Result<Vec<f64>, String> {
+    pub fn start(&self, setup: &HandSetup) -> Result<Vec<f64>, Error> {
         match &self.fgs {
             // HRC reports the value of these stacks one hand on (`lc.a()`), not of the hand being solved.
             Some(fgs) => fgs.value(&setup.stacks, setup.skip_sb, 1, self.model.bounty()),
@@ -379,7 +392,7 @@ impl Valuation {
 
     /// Equity of each player once the hand has ended in `end`: prizes and
     /// bounties won in this hand plus the value of the stacks next hand.
-    pub fn end(&self, setup: &HandSetup, end: &EndState) -> Result<Vec<f64>, String> {
+    pub fn end(&self, setup: &HandSetup, end: &EndState) -> Result<Vec<f64>, Error> {
         let bounty = self.model.bounty();
         let payouts = match &self.model {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, setup.grain),
@@ -403,7 +416,7 @@ impl Valuation {
     /// [`Self::end`] of each of `ends`, the same numbers to the last bit. Under ICM
     /// ([`equity::icm_many`]) and MTT ICM computed by DE-ICM ([`crate::mtt_de::equities_many`]) the
     /// tables are valued side by side; otherwise one after the other.
-    pub fn end_many(&self, setup: &HandSetup, ends: &[EndState]) -> Vec<Result<Vec<f64>, String>> {
+    pub fn end_many(&self, setup: &HandSetup, ends: &[EndState]) -> Vec<Result<Vec<f64>, Error>> {
         if let EquityModel::Icm { payouts, bounty } = &self.model {
             if ends.len() > 1 && !classic_ends() {
                 let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref(), false)).collect();
@@ -490,12 +503,12 @@ impl EndSet {
     }
 
     /// The number of `state` among the different results, adding it if it is new.
-    pub(crate) fn id(&mut self, state: &EndState) -> Result<u32, String> {
+    pub(crate) fn id(&mut self, state: &EndState) -> Result<u32, Error> {
         let key: EndKey = (state.stacks.clone(), state.split, state.busted_by.clone(), state.contestants);
         if let Some(&id) = self.seen.get(&key) {
             return Ok(id);
         }
-        let id = u32::try_from(self.states.len()).map_err(|_| "too many different hand results".to_string())?;
+        let id = u32::try_from(self.states.len()).map_err(|_| err!("too many different hand results"))?;
         self.seen.insert(key, id);
         self.states.push(state.clone());
         Ok(id)
@@ -503,7 +516,7 @@ impl EndSet {
 
     /// The equities of every different result, by number, worked out on [`crate::resources::threads`] threads. A failure
     /// is the one of the lowest number, the first a build valuing as it goes would have met.
-    pub(crate) fn values(self, setup: &HandSetup, valuation: &Valuation) -> Result<Vec<Vec<f64>>, String> {
+    pub(crate) fn values(self, setup: &HandSetup, valuation: &Valuation) -> Result<Vec<Vec<f64>>, Error> {
         use std::sync::atomic::AtomicBool;
         drop(self.seen);
         let states = self.states;
@@ -522,7 +535,7 @@ impl EndSet {
         let halted = AtomicBool::new(false);
         let work = |nested: bool| {
             let _nested = fgs::nested_for_now(nested);
-            let mut done: Vec<(usize, Result<Vec<f64>, String>)> = Vec::new();
+            let mut done: Vec<(usize, Result<Vec<f64>, Error>)> = Vec::new();
             loop {
                 if stopped() {
                     halted.store(true, Ordering::Relaxed);
@@ -537,8 +550,8 @@ impl EndSet {
             }
             done
         };
-        let mut values: Vec<Option<Result<Vec<f64>, String>>> = (0..total).map(|_| None).collect();
-        let parts: Vec<Vec<(usize, Result<Vec<f64>, String>)>> = if threads <= 1 {
+        let mut values: Vec<Option<EndValues>> = (0..total).map(|_| None).collect();
+        let parts: Vec<Vec<(usize, EndValues)>> = if threads <= 1 {
             vec![work(false)]
         } else {
             std::thread::scope(|scope| {
@@ -553,7 +566,7 @@ impl EndSet {
             values[i] = Some(v);
         }
         if halted.load(Ordering::Relaxed) || stopped() {
-            return Err(crate::interrupt::STOPPED.to_string());
+            return Err(crate::interrupt::stop_error());
         }
         values.into_iter().map(|v| v.expect("every result was valued")).collect()
     }
@@ -684,7 +697,7 @@ impl Decision {
 
     /// The node's value from its children's: [`combine_totals`], or their weights added up without a first child that
     /// stands for the rest.
-    fn combine_totals(&self, children: &[WeightedEv]) -> Result<WeightedEv, String> {
+    fn combine_totals(&self, children: &[WeightedEv]) -> Result<WeightedEv, Error> {
         let plain = if self.rest_first {
             combine_totals(children)?
         } else {
@@ -762,7 +775,7 @@ struct Triple {
 
 /// Probability of three classes being dealt together, as
 /// `table[first][second * (second + 1) / 2 + third]` with `third <= second` (`ri`).
-pub(crate) fn three_way_frequency() -> Result<&'static [Vec<f64>], String> {
+pub(crate) fn three_way_frequency() -> Result<&'static [Vec<f64>], Error> {
     static T: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
     let table = preflop3::table()?;
     Ok(T.get_or_init(|| {
@@ -873,7 +886,7 @@ fn triple_changes_reference(
     }
 }
 
-fn add_checked(values: &mut [f64], delta: &[f64]) -> Result<(), String> {
+fn add_checked(values: &mut [f64], delta: &[f64]) -> Result<(), Error> {
     for h in 0..N {
         values[h] += delta[h];
         let v = values[h];
@@ -888,7 +901,7 @@ impl Triple {
     }
 
     /// `rt.a(int, double[])`: immediate update, used at setup.
-    fn update(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn update(&mut self, local: usize, delta: &[f64]) -> Result<(), Error> {
         let (c, d, _) = OTHERS[local];
         add_checked(&mut self.reach[local], delta)?;
         let mut weight_c = std::mem::take(&mut self.weight[c]);
@@ -1057,7 +1070,7 @@ pub(crate) fn children<'a>(
 /// The position after the actions of a node of a given tree, which end the hand on the street `ends_on` where the tree says it ([`crate::mc::TreeNode`]):
 /// the streets nobody acts on are dealt here. (Until 2026-12-29 a hand checked down after the big blind's fold of a free check stayed before the flop when
 /// its file was opened: not raked, where a hand without a flop is not.)
-pub(crate) fn follow<'a>(from: &Position<'a>, node: &crate::mc::TreeNode) -> Result<Position<'a>, String> {
+pub(crate) fn follow<'a>(from: &Position<'a>, node: &crate::mc::TreeNode) -> Result<Position<'a>, Error> {
     let mut pos = from.clone();
     for &action in &node.actions {
         pos = pos.replay(action)?;
@@ -1212,7 +1225,7 @@ impl Algorithm {
     }
 
     /// Change to apply to the node's strategy, `[child][class]`.
-    fn adjust(&mut self, node: &mut Decision) -> Result<Vec<Hands>, String> {
+    fn adjust(&mut self, node: &mut Decision) -> Result<Vec<Hands>, Error> {
         let adjustment = match self {
             Algorithm::FictitiousPlay { step, .. } => fictitious_play(node, *step),
             Algorithm::CfrPlus { iteration, decay, random } => cfr_plus(node, *iteration, *decay, random)?,
@@ -1279,7 +1292,7 @@ fn fictitious_play(node: &mut Decision, step: f64) -> Vec<Hands> {
 }
 
 /// Regret matching on accumulated positive regrets (`rw`).
-fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRandom) -> Result<Vec<Hands>, String> {
+fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRandom) -> Result<Vec<Hands>, Error> {
     const FULL_UPDATES_FROM: u32 = 25;
 
     let n = node.children.len();
@@ -1352,7 +1365,7 @@ fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRa
 }
 
 /// HRC's sanity checks on an adjustment (`rv`).
-fn validate(node: &Decision, adj: &[Hands]) -> Result<(), String> {
+fn validate(node: &Decision, adj: &[Hands]) -> Result<(), Error> {
     let mut sum = vec![0.0; N];
     for i in 0..adj.len() {
         for h in 0..N {
@@ -1528,7 +1541,7 @@ impl End {
     /// The node's weight and those of its outcomes are kept apart, each a running sum of every iteration's changes, so
     /// their roundings drift apart. HRC gives the hand up at 1e-12, which a long CFR+ run on a hand near all-in reaches;
     /// here the weight is then taken from the outcomes again, and only a real difference is an error.
-    fn check_totals(&mut self) -> Result<(), String> {
+    fn check_totals(&mut self) -> Result<(), Error> {
         ensure!((-BROKEN..=1.0 + BROKEN).contains(&self.total), "end node frequency out of range: {}", self.total);
         let sum: f64 = self.outcome_total.iter().sum();
         let apart = (sum - self.total).abs();
@@ -1539,7 +1552,7 @@ impl End {
         Ok(())
     }
 
-    fn add_reach(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn add_reach(&mut self, local: usize, delta: &[f64]) -> Result<(), Error> {
         self.total_changed();
         add_checked(&mut self.reach[local], delta)
     }
@@ -1574,7 +1587,7 @@ impl End {
     }
 
     /// `rm.a(int, double[])`.
-    fn update_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn update_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), Error> {
         if let Some(b) = self.bunch.as_mut().filter(|_| self.triple.is_none()) {
             b.add_plain(local, delta, &self.reach[1 - local]);
         }
@@ -1582,7 +1595,7 @@ impl End {
     }
 
     /// [`Self::update_two_way`] without the plain weights of a bunched showdown.
-    fn add_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn add_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), Error> {
         let other = 1 - local;
         // The bunching effect: the folders' table.
         let bunched = self.bunch.as_ref().map(|b| b.table.clone());
@@ -1620,7 +1633,7 @@ impl End {
 
     /// Recomputes a two-way showdown's tables and totals from its players' reach (after its
     /// bunching table changed; the plain weights do not depend on it).
-    fn rebuild_two_way(&mut self) -> Result<(), String> {
+    fn rebuild_two_way(&mut self) -> Result<(), Error> {
         debug_assert_eq!(self.kind, EndKind::Showdown2);
         let reach0 = std::mem::replace(&mut self.reach[0], vec![0.0; N]);
         let reach1 = std::mem::replace(&mut self.reach[1], vec![0.0; N]);
@@ -1644,7 +1657,7 @@ impl End {
     }
 
     /// `rn.a(int, double[])`: immediate three-way update, used at setup.
-    fn update_three_way(&mut self, local: usize, delta: &[f64], table: &preflop3::Table) -> Result<(), String> {
+    fn update_three_way(&mut self, local: usize, delta: &[f64], table: &preflop3::Table) -> Result<(), Error> {
         let (c, d, order) = OTHERS[local];
         let mut for_c = vec![[0.0f64; 13]; N];
         let mut for_d = vec![[0.0f64; 13]; N];
@@ -1680,7 +1693,7 @@ impl End {
     }
 
     /// `rn.a(rj, int, double[], double[][])`: applies a finished [`Task`].
-    fn apply_task(&mut self, task: &TableTask) -> Result<(), String> {
+    fn apply_task(&mut self, task: &TableTask) -> Result<(), Error> {
         self.total_changed();
         let (c, d, order) = OTHERS[task.local];
         let map = order.map();
@@ -1894,7 +1907,7 @@ fn combine_for_other_player(
     check: Outweigh,
     path: &str,
     tilt: Option<&tilt::Tilt>,
-) -> Result<HandEvs, String> {
+) -> Result<HandEvs, Error> {
     let first = children[0];
     let check = match check {
         Outweigh::Known if children.iter().any(|c| c.kind < first.kind) => Outweigh::Off,
@@ -1952,7 +1965,7 @@ fn sum_totals(children: &[WeightedEv]) -> (f64, f64) {
 }
 
 /// `qY.a(qW[])`.
-fn combine_totals(children: &[WeightedEv]) -> Result<WeightedEv, String> {
+fn combine_totals(children: &[WeightedEv]) -> Result<WeightedEv, Error> {
     let first = children[0];
     let (mut sum, mut weight) = sum_totals(&children[1..]);
     let excess = weight - first.weight;
@@ -1991,7 +2004,7 @@ impl EquityModel {
 impl Solver {
     /// Builds the push/fold tree. `max_active` is the number of players that
     /// may be in a pot; HRC uses 3, the most its end nodes support.
-    pub fn new(setup: HandSetup, model: EquityModel, max_active: usize, algorithm: AlgorithmKind) -> Result<Self, String> {
+    pub fn new(setup: HandSetup, model: EquityModel, max_active: usize, algorithm: AlgorithmKind) -> Result<Self, Error> {
         let check = CheckRules::app(model.has_bounty());
         Self::with_rules(setup, model, max_active, algorithm, &TreeRules::PushFold, check)
     }
@@ -2006,14 +2019,14 @@ impl Solver {
         algorithm: AlgorithmKind,
         rules: &TreeRules,
         check: CheckRules,
-    ) -> Result<Self, String> {
-        ensure!((2..=3).contains(&max_active), "max_active must be 2 or 3");
+    ) -> Result<Self, Error> {
+        ensure!((2..=3).contains(&max_active), crate::faults::setting("max_active", "the number of players in a pot", "must be 2 or 3", "max_active must be 2 or 3"));
         let valuation = Self::checked(&setup, model)?;
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
         {
             let root = settle(Position::new(&setup), &PostflopRules::Off);
-            ensure!(root.actor.is_some(), "{}", theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
+            ensure!(root.actor.is_some(), crate::faults::no_decision());
             // A size setting that is null where a decision needs it: HRC's script throws and so no tree.
             crate::tree::take_error();
             let defer = EndSet::wanted(&valuation);
@@ -2025,7 +2038,7 @@ impl Solver {
             if defer {
                 fill_end_equities(&mut nodes, &setup, &valuation)?;
             }
-            ensure!(nodes.len() <= 200_000, "the tree has more than 200000 nodes; use fewer raise sizes");
+            ensure!(nodes.len() <= 200_000, crate::faults::tree_too_large("200000 nodes", "raise sizes"));
         }
         let needs_three_way = nodes.iter().any(
             |node: &Node| matches!(&node.kind, NodeKind::End(e) if e.kind == EndKind::Showdown3 || e.triple.is_some()),
@@ -2043,10 +2056,10 @@ impl Solver {
     }
 
     /// What the ends of the hand are valued by, of a table the engine can play.
-    fn checked(setup: &HandSetup, model: EquityModel) -> Result<Valuation, String> {
-        ensure!((2..=10).contains(&setup.players()), "{}", theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
-        ensure!(setup.stacks.iter().all(|&s| s > 0), "{}", theta_runtime::fault::said::seat_stacks().text("stacks must be positive"));
-        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, "{}", crate::faults::blinds(setup.big_blind as f64, setup.small_blind as f64).text("blinds must be positive"));
+    fn checked(setup: &HandSetup, model: EquityModel) -> Result<Valuation, Error> {
+        ensure!((2..=10).contains(&setup.players()), crate::faults::players());
+        ensure!(setup.stacks.iter().all(|&s| s > 0), theta_runtime::fault::said::seat_stacks().error("stacks must be positive"));
+        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, crate::faults::blinds(setup.big_blind as f64, setup.small_blind as f64).error("blinds must be positive"));
         Valuation::new(model, setup)
     }
 
@@ -2107,7 +2120,7 @@ impl Solver {
     }
 
     /// Sets the starting reach of every end node (`rC.a(qZ)`).
-    fn initialise(&mut self, index: usize, reach: &[Hands]) -> Result<(), String> {
+    fn initialise(&mut self, index: usize, reach: &[Hands]) -> Result<(), Error> {
         let checked_before = self.checked_before(index);
         let node = &mut self.nodes[index];
         match &mut node.kind {
@@ -2202,7 +2215,7 @@ impl Solver {
     ///
     /// An error means the engine's bookkeeping broke down, which HRC reports
     /// as an exception too; the solver should not be used afterwards.
-    pub fn iterate(&mut self, count: usize) -> Result<(), String> {
+    pub fn iterate(&mut self, count: usize) -> Result<(), Error> {
         let (slots, reach_slots) = (self.ev_slots(), self.reach_slots());
         for _ in 0..count {
             crate::interrupt::check()?;
@@ -2219,7 +2232,7 @@ impl Solver {
 
     /// Bottom-up pass (`qZ.a(boolean[])`): EVs per class for the wanted
     /// players, remembering at each decision node the EVs of its actions.
-    fn compute_evs(&mut self, index: usize, wanted: &[bool]) -> Result<Vec<Option<HandEvs>>, String> {
+    fn compute_evs(&mut self, index: usize, wanted: &[bool]) -> Result<Vec<Option<HandEvs>>, Error> {
         let (actor, children) = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let node = &self.nodes[index];
@@ -2272,7 +2285,7 @@ impl Solver {
 
     /// Top-down pass (`qZ.a(double[][], qX, rc)`): adjusts strategies and
     /// brings the end nodes up to date with the new reach of every player.
-    fn update(&mut self, index: usize, reach: &[Reach]) -> Result<(), String> {
+    fn update(&mut self, index: usize, reach: &[Reach]) -> Result<(), Error> {
         let ruled = match &self.nodes[index].kind {
             NodeKind::Decision(d) => self.rnr_of(d.actor),
             NodeKind::End(_) => None,
@@ -2423,7 +2436,7 @@ impl Solver {
     }
 
     /// Computes and applies the deferred three-way updates (`rd.a()`).
-    fn flush(&mut self) -> Result<(), String> {
+    fn flush(&mut self) -> Result<(), Error> {
         if self.tasks.is_empty() {
             return Ok(());
         }
@@ -2453,7 +2466,7 @@ impl Solver {
     }
 
     /// Per-class EVs of `player` at a node, optionally with `player` best-responding below it.
-    fn hand_evs(&self, index: usize, player: usize, best_response: bool) -> Result<HandEvs, String> {
+    fn hand_evs(&self, index: usize, player: usize, best_response: bool) -> Result<HandEvs, Error> {
         let node = &self.nodes[index];
         let d = match &node.kind {
             NodeKind::End(end) => return Ok(end.hand_evs(player, node.local(player))),
@@ -2495,11 +2508,11 @@ impl Solver {
         Ok(HandEvs { ev, weight: source.weight.clone(), kind: source.kind })
     }
 
-    fn total_ev(&self, index: usize, player: usize) -> Result<WeightedEv, String> {
+    fn total_ev(&self, index: usize, player: usize) -> Result<WeightedEv, Error> {
         match &self.nodes[index].kind {
             NodeKind::End(end) => Ok(end.ev(player)),
             NodeKind::Decision(d) => {
-                let children: Result<Vec<WeightedEv>, String> =
+                let children: Result<Vec<WeightedEv>, Error> =
                     d.children.iter().map(|&c| self.total_ev(c, player)).collect();
                 d.combine_totals(&children?)
             }
@@ -2507,7 +2520,7 @@ impl Solver {
     }
 
     /// EV of `player` if they switched to a best response (`qZ.a(int,int)`).
-    fn best_response_ev(&self, index: usize, player: usize) -> Result<WeightedEv, String> {
+    fn best_response_ev(&self, index: usize, player: usize) -> Result<WeightedEv, Error> {
         match &self.nodes[index].kind {
             NodeKind::End(end) => Ok(end.ev(player)),
             NodeKind::Decision(d) if d.actor == player => {
@@ -2518,7 +2531,7 @@ impl Solver {
                 Ok(WeightedEv { ev: base.ev + gain, weight: base.weight })
             }
             NodeKind::Decision(d) => {
-                let children: Result<Vec<WeightedEv>, String> =
+                let children: Result<Vec<WeightedEv>, Error> =
                     d.children.iter().map(|&c| self.best_response_ev(c, player)).collect();
                 d.combine_totals(&children?)
             }
@@ -2527,7 +2540,7 @@ impl Solver {
 
     /// Value the end states with `model` instead (same tree, same strategies): a warm start for
     /// a solve under new payoffs (the continuation tables' value iteration).
-    pub fn revalue(&mut self, model: EquityModel) -> Result<(), String> {
+    pub fn revalue(&mut self, model: EquityModel) -> Result<(), Error> {
         self.valuation = Valuation::new(model, &self.setup)?;
         fill_end_equities(&mut self.nodes, &self.setup, &self.valuation)
     }
@@ -2539,32 +2552,30 @@ impl Solver {
     }
 
     /// Equity of each player before the hand.
-    pub fn start_equity(&self) -> Result<Vec<f64>, String> {
+    pub fn start_equity(&self) -> Result<Vec<f64>, Error> {
         self.valuation.start(&self.setup)
     }
 
     /// Equity of `player` under the current strategies.
-    pub fn ev(&self, player: usize) -> Result<f64, String> {
+    pub fn ev(&self, player: usize) -> Result<f64, Error> {
         Ok(self.total_ev(0, player)?.ev)
     }
 
     /// How much `player` could gain by deviating; zero at equilibrium.
-    pub fn exploitability(&self, player: usize) -> Result<f64, String> {
+    pub fn exploitability(&self, player: usize) -> Result<f64, Error> {
         Ok(self.best_response_ev(0, player)?.ev - self.ev(player)?)
     }
 
     /// Per-class EV of `player` at the root, and the EV of each class's best response.
-    pub fn hand_evs_at_root(&self, player: usize) -> Result<(Hands, Hands), String> {
+    pub fn hand_evs_at_root(&self, player: usize) -> Result<(Hands, Hands), Error> {
         Ok((self.hand_evs(0, player, false)?.ev, self.hand_evs(0, player, true)?.ev))
     }
 
     /// Per-class EV of `player` at any node under the current strategies
     /// (`qZ.a(int, int)` with the player twice); HRC's range views and
     /// exports show these.
-    pub fn hand_evs_at(&self, node: usize, player: usize) -> Result<Hands, String> {
-        if node >= self.nodes.len() {
-            return Err("no such node".into());
-        }
+    pub fn hand_evs_at(&self, node: usize, player: usize) -> Result<Hands, Error> {
+        self.node_at(node)?;
         Ok(self.hand_evs(node, player, false)?.ev)
     }
 
@@ -2574,13 +2585,11 @@ impl Solver {
     /// The node's other actions make room: what the locked action gains is
     /// taken from the actions with the lowest EV first, and what it gives up
     /// goes to those with the highest EV first.
-    pub fn lock(&mut self, node: usize, action: usize, target: &[f64]) -> Result<(), String> {
+    pub fn lock(&mut self, node: usize, action: usize, target: &[f64]) -> Result<(), Error> {
         ensure!(target.len() == N, "a locked range needs {N} frequencies");
-        ensure!(target.iter().all(|t| (0.0..=1.0).contains(t)), "locked frequencies must be between 0 and 1");
-        let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(format!("node {node} is not a decision")),
-        };
+        ensure!(target.iter().all(|t| (0.0..=1.0).contains(t)), theta_runtime::fault::said::lock_frequency().error("locked frequencies must be between 0 and 1"));
+        let decision = self.find_decision(node)?;
+        let (actor, children) = (decision.actor, decision.children.clone());
         let n = children.len();
         ensure!(action < n, "node {node} has {n} actions");
         let mut evs = Vec::with_capacity(n);
@@ -2654,14 +2663,8 @@ impl Solver {
     }
 
     /// Lets the solver adjust a locked action again.
-    pub fn unlock(&mut self, node: usize, action: usize) -> Result<(), String> {
-        match self.nodes.get_mut(node).map(|n| &mut n.kind) {
-            Some(NodeKind::Decision(d)) if action < d.locked.len() => {
-                d.locked[action] = false;
-                Ok(())
-            }
-            _ => Err(format!("node {node} has no action {action}")),
-        }
+    pub fn unlock(&mut self, node: usize, action: usize) -> Result<(), Error> {
+        self.set_locked(node, action, false)
     }
 
     /// The heap memory of the tree, about: the per-class vectors of every node.
@@ -2737,7 +2740,7 @@ fn end_equity(players: usize, per_outcome: &[Vec<f64>]) -> Vec<Vec<f64>> {
 /// Gives every end of a tree built with `defer` its equities: the different results of all
 /// ends valued once each, on every thread allowed ([`EndSet`]); the same values as valuing each end as
 /// it is built.
-fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuation) -> Result<(), String> {
+fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuation) -> Result<(), Error> {
     let mut set = EndSet::default();
     let mut ids: Vec<Vec<u32>> = Vec::new();
     for node in nodes.iter() {
@@ -2774,8 +2777,8 @@ fn build(
     fold_when_checking: bool,
     source: &Source,
     defer: bool,
-) -> Result<usize, String> {
-    ensure!(nodes.len() <= 200_000, "the tree has more than 200000 nodes; use fewer raise sizes");
+) -> Result<usize, Error> {
+    ensure!(nodes.len() <= 200_000, crate::faults::tree_too_large("200000 nodes", "raise sizes"));
     if nodes.len() % 64 == 0 {
         crate::interrupt::check()?;
     }
@@ -2788,7 +2791,7 @@ fn build(
             let of = &tree[*id].children;
             ensure!(of.is_empty() == pos.actor.is_none(), "the tree does not end where the hand does, after {}", format_path(&path));
             ensure!(pos.actor.is_none() || pos.state.street == 0, "the tree has a decision after the flop");
-            let kids = of.iter().map(|&c| Ok((follow(pos, &tree[c])?, true))).collect::<Result<Vec<_>, String>>()?;
+            let kids = of.iter().map(|&c| Ok((follow(pos, &tree[c])?, true))).collect::<Result<Vec<_>, Error>>()?;
             ensure!(kids.iter().all(|k| k.0.actions.len() > pos.actions.len()), "a node of the tree follows no action");
             (kids, Some(of))
         }
@@ -2814,7 +2817,7 @@ fn build(
             (3, _) => (EndKind::Showdown3, unfolded),
             // HRC has no end node for these either.
             _ => {
-                return Err(format!(
+                return Err(err!(
                     "{}: a hand ending with {} players left after {} put chips in is not supported; the Monte Carlo engine plays it",
                     format_path(&path),
                     unfolded.len(),
@@ -2827,7 +2830,7 @@ fn build(
         let equity = if defer {
             Vec::new()
         } else {
-            let per_outcome = states.iter().map(|s| valuation.end(setup, s)).collect::<Result<Vec<Vec<f64>>, String>>()?;
+            let per_outcome = states.iter().map(|s| valuation.end(setup, s)).collect::<Result<Vec<Vec<f64>>, Error>>()?;
             end_equity(st.players(), &per_outcome)
         };
         let k = states.len();
@@ -2915,7 +2918,7 @@ mod end_words_tests {
             let left = one / 20;
             let end = EndState { stacks: vec![left, 4_000_000 * one - left], split: false, busted_by: vec![None; 2], contestants: 2 };
             let e = v.end(&setup, &end).unwrap_err();
-            assert!(e.contains("has 0.05 chips and the ten largest stacks have 800,000,000 together"), "{one}: {e}");
+            assert!(e.to_string().contains("has 0.05 chips and the ten largest stacks have 800,000,000 together"), "{one}: {e}");
         }
     }
 }

@@ -1,0 +1,18 @@
+{
+  "name": "postflop_report_load",
+  "description": "Parked, as postflop_report_save: refused with code file_parked.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A report file written by postflop_report_save."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

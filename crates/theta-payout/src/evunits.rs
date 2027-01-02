@@ -23,6 +23,9 @@
 //! Example (GTO Wizard's help): a hand worth 5% of the prizes left with 1,000 chips in play has a
 //! CSTE of 50 chips.
 
+use std::fmt;
+use theta_runtime::error::Case;
+
 /// The numbers one node's units divide by. Build it with [`UnitsBasis::new`], which checks them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnitsBasis {
@@ -36,6 +39,38 @@ pub struct UnitsBasis {
     /// The table's $EV at this node (OOP's + IP's prize equity postflop). 0 or less: no TEQ.
     pub table_ev: f64,
 }
+
+/// Why there are no ICM units, each with the number found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UnitsError {
+    ChipsInPlay(f64),
+    PrizesLeft(f64),
+    Pot(f64),
+    TableEv(f64),
+    /// The hand's own $EV.
+    Ev(f64),
+    NoPlayersLeft,
+    Prize(f64),
+}
+
+impl fmt::Display for UnitsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use UnitsError::*;
+        match self {
+            ChipsInPlay(found) => write!(f, "ICM units: chips in play must be above 0, got {found}"),
+            PrizesLeft(found) => write!(f, "ICM units: prizes left must be above 0, got {found}"),
+            Pot(found) => write!(f, "ICM units: the pot must be at least 0, got {found}"),
+            TableEv(found) => write!(f, "ICM units: the table $EV must be a number, got {found}"),
+            Ev(found) => write!(f, "ICM units: $EV must be a number, got {found}"),
+            NoPlayersLeft => f.write_str("ICM units: no players left"),
+            Prize(found) => write!(f, "ICM units: a prize must be at least 0, got {found}"),
+        }
+    }
+}
+
+impl std::error::Error for UnitsError {}
+
+impl Case for UnitsError {}
 
 /// One hand's (or one range's) EV in every ICM unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,18 +88,18 @@ pub struct EvUnits {
 impl UnitsBasis {
     /// Checks the numbers: chips in play and prizes left finite and above 0 (an empty or all-zero
     /// ladder, or no chips, has no CSTE), pot finite and at least 0, table $EV finite.
-    pub fn new(chips_in_play: f64, prizes_left: f64, pot: f64, table_ev: f64) -> Result<UnitsBasis, String> {
+    pub fn new(chips_in_play: f64, prizes_left: f64, pot: f64, table_ev: f64) -> Result<UnitsBasis, UnitsError> {
         if !(chips_in_play.is_finite() && chips_in_play > 0.0) {
-            return Err(format!("ICM units: chips in play must be above 0, got {chips_in_play}"));
+            return Err(UnitsError::ChipsInPlay(chips_in_play));
         }
         if !(prizes_left.is_finite() && prizes_left > 0.0) {
-            return Err(format!("ICM units: prizes left must be above 0, got {prizes_left}"));
+            return Err(UnitsError::PrizesLeft(prizes_left));
         }
         if !(pot.is_finite() && pot >= 0.0) {
-            return Err(format!("ICM units: the pot must be at least 0, got {pot}"));
+            return Err(UnitsError::Pot(pot));
         }
         if !table_ev.is_finite() {
-            return Err(format!("ICM units: the table $EV must be a number, got {table_ev}"));
+            return Err(UnitsError::TableEv(table_ev));
         }
         Ok(UnitsBasis { chips_in_play, prizes_left, pot, table_ev })
     }
@@ -75,9 +110,9 @@ impl UnitsBasis {
     }
 
     /// $EV (against folding) in every unit. A non-finite $EV is refused.
-    pub fn units(&self, usd: f64) -> Result<EvUnits, String> {
+    pub fn units(&self, usd: f64) -> Result<EvUnits, UnitsError> {
         if !usd.is_finite() {
-            return Err(format!("ICM units: $EV must be a number, got {usd}"));
+            return Err(UnitsError::Ev(usd));
         }
         let cste = usd * self.chips_per_dollar();
         Ok(EvUnits {
@@ -92,19 +127,19 @@ impl UnitsBasis {
 /// The shared function: `usd` ($EV against folding), chips in play (stacks + pot), prizes left,
 /// the pot and the table $EV → CSTE, CSTE % of pot and TEQ. Errors as [`UnitsBasis::new`] and
 /// [`UnitsBasis::units`].
-pub fn ev_units(usd: f64, chips_in_play: f64, prizes_left: f64, pot: f64, table_ev: f64) -> Result<EvUnits, String> {
+pub fn ev_units(usd: f64, chips_in_play: f64, prizes_left: f64, pot: f64, table_ev: f64) -> Result<EvUnits, UnitsError> {
     UnitsBasis::new(chips_in_play, prizes_left, pot, table_ev)?.units(usd)
 }
 
 /// Prize money still to be paid with `players_left` players in: the ladder's places 1 to
 /// `players_left` (a ladder shorter than that pays nothing more). Refuses no players, a negative
 /// or non-finite prize; an empty ladder gives 0 (which [`UnitsBasis::new`] then refuses).
-pub fn prizes_left(payouts: &[f64], players_left: usize) -> Result<f64, String> {
+pub fn prizes_left(payouts: &[f64], players_left: usize) -> Result<f64, UnitsError> {
     if players_left == 0 {
-        return Err("ICM units: no players left".into());
+        return Err(UnitsError::NoPlayersLeft);
     }
-    if let Some(p) = payouts.iter().find(|p| !(p.is_finite() && **p >= 0.0)) {
-        return Err(format!("ICM units: a prize must be at least 0, got {p}"));
+    if let Some(&prize) = payouts.iter().find(|prize| !(prize.is_finite() && **prize >= 0.0)) {
+        return Err(UnitsError::Prize(prize));
     }
     Ok(payouts.iter().take(players_left).sum())
 }

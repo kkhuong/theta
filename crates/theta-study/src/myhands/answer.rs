@@ -394,7 +394,7 @@ impl Decision {
     /// How good the solve behind it is.
     pub fn quality(&self) -> Quality {
         match self {
-            Decision::Postflop(p) => p.quality.clone(),
+            Decision::Postflop(judged) => judged.quality.clone(),
             Decision::Preflop(_) => Quality::not_measured(PUSH_OR_FOLD),
         }
     }

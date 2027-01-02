@@ -79,12 +79,12 @@ fn r3(x: f64) -> Value {
 
 /// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
 /// `bunching`: filled with what the solves did about the folded players (the report's line), `narrow` with the flops they warn of.
-fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>, qualities: &mut Vec<(String, Quality)>) -> Result<Vec<(String, f64, f64, f64)>, String> {
-    let player = a.player.as_deref().unwrap_or("oop");
-    let mut spot = a.spot.clone();
+fn run_size(asked: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>, qualities: &mut Vec<(String, Quality)>) -> Result<Vec<(String, f64, f64, f64)>, String> {
+    let player = asked.player.as_deref().unwrap_or("oop");
+    let mut spot = asked.spot.clone();
     let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let pot = own.pot.ok_or("spot: pot")?;
-    crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
+    crate::postflop::apply_size_menu(&mut spot, asked.size_menu.as_deref().unwrap_or("spot"))?;
     let players = crate::spots::bets::two_players_of(&spot)?;
     let named = &players[usize::from(player == "ip")];
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
@@ -96,18 +96,18 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Opti
     flop["bet"] = json!(format!("{size}"));
     flop["raise"] = raise;
     let mut args = json!({"spot": spot, "flops": flops});
-    if let Some(n) = a.limit {
+    if let Some(n) = asked.limit {
         args["limit"] = json!(n);
     }
-    if let Some(t) = a.threads {
+    if let Some(t) = asked.threads {
         args["threads"] = json!(t);
     }
-    for (k, v) in [("device", &a.device), ("lead_raise", &a.lead_raise)] {
+    for (k, v) in [("device", &asked.device), ("lead_raise", &asked.lead_raise)] {
         if let Some(v) = v {
             args[k] = json!(v);
         }
     }
-    if a.refresh {
+    if asked.refresh {
         args["refresh"] = json!(true);
     }
     let outer = control::current();
@@ -165,17 +165,17 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut qualities = vec![];
     let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
     for (i, &s) in sizes.iter().enumerate().take_while(|_| !control::cancelled()) {
-        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow, &mut qualities)? {
+        for (flop, weight, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow, &mut qualities)? {
             match table.iter_mut().find(|r| r.0 == flop) {
                 Some(r) => r.2.push((s, ev, ex)),
-                None => table.push((flop, w, vec![(s, ev, ex)])),
+                None => table.push((flop, weight, vec![(s, ev, ex)])),
             }
         }
     }
     // A flop without one of the sizes (a stop came first) has no best one.
     table.retain(|row| row.2.len() == sizes.len());
     if table.is_empty() && control::cancelled() {
-        return Err(theta_runtime::interrupt::STOPPED.into());
+        return Err(theta_runtime::interrupt::stop_error().into());
     }
     if a.refine {
         for k in (0..table.len()).take_while(|_| !control::cancelled()) {

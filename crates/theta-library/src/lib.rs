@@ -7,12 +7,20 @@ pub mod archive;
 /// Bubble factors: what losing an all-in costs against what winning it gains.
 pub mod bubble;
 pub mod export;
+pub mod fetched;
 pub mod gtow;
 pub mod jfmt;
 pub mod organize;
 pub mod own_file;
+/// What a library file holds, read as Gson reads it.
+pub mod library_file;
 pub mod ranges;
 pub mod sims;
 pub mod spot;
 pub mod structure;
 pub mod units;
+
+theta_runtime::as_text!(
+    archive::JsonError, export::ExportError, gtow::ChartError, library_file::LibraryFileError, organize::OrganizeError, sims::line::LineError,
+    structure::StructureError
+);

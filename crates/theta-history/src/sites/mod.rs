@@ -8,7 +8,8 @@
 
 use super::jdate::ZoneMemory;
 use super::jregex::Pattern;
-use super::jtext::{round, Thrown, CUT_OFF};
+use super::hand_error::HandError;
+use super::jtext::{round, Thrown};
 use super::model::{Event, Hand, PlayerAction, Seat};
 use theta_preflop::betting::ActionKind;
 
@@ -35,11 +36,11 @@ pub struct State {
 }
 
 /// A hand the iterator produced, or why it was rejected (HRC returns `null`).
-pub type Item = Result<Hand, String>;
+pub type Item = Result<Hand, HandError>;
 
 /// An exception that HRC does not catch: the import of the whole file fails.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Abort(pub String);
+pub struct Abort(pub HandError);
 
 /// A parser as the import sees it (`C_mW_`).
 pub(crate) trait Parser: Sync + Send {
@@ -85,7 +86,7 @@ pub(crate) fn put(seats: &mut Seats, index: i64, seat: Seat) -> Thrown<()> {
             *slot = Some(seat);
             Ok(())
         }
-        None => Err(format!("seat index {index} out of bounds")),
+        None => Err(HandError::SeatIndex(index)),
     }
 }
 
@@ -116,7 +117,7 @@ pub(crate) fn from_button(seats: &Seats, button: i64) -> Thrown<Vec<Seat>> {
     let index = seats
         .iter()
         .rposition(|s| s.as_ref().is_some_and(|s| s.seat as i64 == button));
-    let index = index.ok_or("No BU found.")?;
+    let index = index.ok_or(HandError::NoButton)?;
     let players = seats.iter().flatten().count();
     Ok(rotate(seats, index, button_slot(players)))
 }
@@ -128,7 +129,7 @@ pub(crate) fn after_big_blind(seats: &Seats, big_blind: Option<&str>) -> Thrown<
     let mut index: i64 = -1;
     for (i, seat) in seats.iter().enumerate() {
         if let Some(seat) = seat {
-            let name = big_blind.ok_or("no big blind was posted")?;
+            let name = big_blind.ok_or(HandError::NoBigBlind)?;
             if seat.name == name {
                 index = i as i64;
                 break;
@@ -154,7 +155,7 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
         let mut j = len + dealer - 1;
         while j >= dealer - 1 {
             // Java's remainder is negative for a negative seat: outside the array.
-            let k = usize::try_from(j % len).map_err(|_| "no dealer")?;
+            let k = usize::try_from(j % len).map_err(|_| HandError::Missing("dealer"))?;
             if seats[k].is_some() {
                 index = Some(k as i64);
                 break;
@@ -162,7 +163,7 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
             j -= 1;
         }
     }
-    let index = index.ok_or("no dealer")?;
+    let index = index.ok_or(HandError::Missing("dealer"))?;
     let players = seats.iter().flatten().count();
     let slot = if players == 2 {
         0
@@ -180,11 +181,11 @@ pub(crate) fn renumber(hand: &mut Hand) -> Thrown<()> {
         *usize::try_from(seat.seat)
             .ok()
             .and_then(|s| position.get_mut(s))
-            .ok_or("seat out of bounds")? = i;
+            .ok_or(HandError::SeatOutside)? = i;
     }
     for event in hand.events.iter_mut() {
         if let Event::Action(a) = event {
-            a.player = *position.get(a.player).ok_or("player out of bounds")?;
+            a.player = *position.get(a.player).ok_or(HandError::PlayerOutside)?;
         }
     }
     Ok(())
@@ -220,7 +221,7 @@ pub(crate) fn find(seats: &[Seat], name: &str) -> Thrown<usize> {
     seats
         .iter()
         .position(|s| s.name == name)
-        .ok_or_else(|| format!("Player '{name}'not found."))
+        .ok_or_else(|| HandError::NotSeated(name.into()))
 }
 
 /// The player of an action line. A line that looks like an action of somebody not at the table
@@ -238,7 +239,7 @@ pub(crate) fn action_at(
     all_in: bool,
 ) -> Thrown<Event> {
     if amount > 140_737_488_355_328 {
-        return Err("amount too large".into());
+        return Err(HandError::AmountTooLarge);
     }
     Ok(Event::Action(PlayerAction {
         street,
@@ -263,7 +264,7 @@ pub(crate) fn index_of(text: &str, needle: &str) -> i64 {
 /// `text.substring(begin, end)` with Java's bounds check: what was looked for is not in the hand.
 pub(crate) fn substring(text: &str, begin: i64, end: i64) -> Thrown<&str> {
     if begin < 0 || end > text.len() as i64 || begin > end {
-        return Err(CUT_OFF.into());
+        return Err(HandError::CutOff);
     }
     Ok(&text[begin as usize..end as usize])
 }

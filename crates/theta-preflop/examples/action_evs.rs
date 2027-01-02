@@ -9,6 +9,8 @@
 //! the EVs learnt anew; `noise` compares two such measures. Errors in big blinds, weighted by how often a hand gets
 //! there, over the actions the hand takes 1 % of the time or more. Env ROUND_DEALS, FINAL_DEALS, TRUTH_DEALS.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use theta_preflop::betting::{AnteType, HandSetup};
@@ -29,7 +31,7 @@ fn solve(stacks: &[i64], seed: u64, apart: bool, round_deals: u64, final_deals: 
     s.set_runouts(8);
     let settings = Settings { leafnet: true, ..Default::default() };
     let mut tables = Tables::new();
-    let none = |_: &FlopRequest| -> Result<FlopEvs, String> { Err("the leaf net solves no flop".into()) };
+    let none = |_: &FlopRequest| -> Result<FlopEvs, Error> { Err(err!("the leaf net solves no flop")) };
     for round in 1..=2 {
         s.run(round_deals);
         let (table, _, t) = compute(&s, &settings, round, None, &tables, &none, &mut |_| {}).unwrap();

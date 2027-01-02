@@ -2,6 +2,8 @@
 //! tree ([`McSolver::gpu_plan`], with the refusals), snapshots the regrets of a batch, and applies the kernel's log with
 //! the engine's own [`Store::update`] ([`McSolver::run_gpu`]).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 use crate::mc_gpu::{self as g, Backend, BatchOut, Launch, Plan, Snapshot};
 use rayon::prelude::*;
@@ -62,9 +64,11 @@ fn given(d: &Decision) -> bool {
     d.is_locked() || d.store.target.is_some()
 }
 
+const OUTSIDE: &str = "this hand is outside the kernel";
+
 /// A refusal of [`McSolver::gpu_refusal`] or [`Plan::check`], as the answers say it.
-fn outside(why: String) -> String {
-    format!("this hand is outside the kernel: {why}")
+fn outside(why: impl std::fmt::Display) -> String {
+    format!("{OUTSIDE}: {why}")
 }
 
 /// The GPU's side of a [`Stretch`]: its random numbers, and the deals the hand has seen (a batch is a 32nd of them).
@@ -172,7 +176,7 @@ impl McSolver {
     /// chosen GPU that cannot start (no device, a plan past the kernel's limits) is one more refusal and is decided
     /// again: the CPU with the reason, an error only under gpu_only. Kept on [`Self::run_device`] for the answer's `run`
     /// block, which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
-    pub fn choose_device(&mut self, requested: theta_runtime::device::Wanted, call: Option<String>) -> Result<(), String> {
+    pub fn choose_device(&mut self, requested: theta_runtime::device::Wanted, call: Option<String>) -> Result<(), Error> {
         self.choose_device_with_locks(requested, call, false)
     }
 
@@ -183,7 +187,7 @@ impl McSolver {
         requested: theta_runtime::device::Wanted,
         call: Option<String>,
         locks: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         self.forget_device();
         let mut class = self.gpu_class();
         if locks {
@@ -197,7 +201,7 @@ impl McSolver {
                     let path = self.gpu.as_mut().expect("started");
                     path.unlocked_only = d.auto && !class.extras.iter().any(|e| e == LOCKED);
                 }
-                Err(why) => d = g::decide(requested, &class, Some(why))?,
+                Err(why) => d = g::decide(requested, &class, Some(why.to_string()))?,
             }
         }
         let run = theta_runtime::device::RunDevice::of(&d);
@@ -250,9 +254,9 @@ impl McSolver {
     /// (`gpu_only`): a GPU failure is then an error; otherwise the run goes on on the CPU from the failed batch
     /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (what [`Self::gpu_refusal`] says), no
     /// device, no kernel in this build.
-    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
+    pub fn use_gpu(&mut self, strict: bool) -> Result<(), Error> {
         self.start_gpu(strict).map_err(|why| {
-            theta_runtime::fault::said::gpu().text(format!(
+            theta_runtime::fault::said::gpu().error(format!(
                 "{}gpu: {why}",
                 theta_runtime::device::DEVICE_REFUSED
             ))
@@ -260,11 +264,11 @@ impl McSolver {
     }
 
     /// [`Self::use_gpu`] with the bare reason as the error.
-    fn start_gpu(&mut self, strict: bool) -> Result<(), String> {
+    fn start_gpu(&mut self, strict: bool) -> Result<(), Error> {
         if let Some(why) = g::refusal() {
-            return Err(why);
+            return Err(Error::new(why));
         }
-        let plan = std::sync::Arc::new(self.gpu_plan().map_err(outside)?);
+        let plan = std::sync::Arc::new(self.gpu_plan().map_err(|why| why.context(OUTSIDE))?);
         g::ready()?;
         self.gpu = Some(Box::new(GpuPath {
             plan,
@@ -286,12 +290,12 @@ impl McSolver {
     /// The next deals run on the CPU although the GPU was chosen, because of `why` (the caller runs them, or
     /// [`Self::sample_deals`] does): an error under gpu_only, else kept for the answer ([`GpuPath::refused`]). Nothing
     /// without a GPU in use.
-    pub fn leave_gpu(&mut self, why: String) -> Result<(), String> {
+    pub fn leave_gpu(&mut self, why: String) -> Result<(), Error> {
         let Some(path) = self.gpu.as_mut().filter(|g| g.failure.is_none()) else {
             return Ok(());
         };
         if path.strict {
-            return Err(theta_runtime::fault::said::gpu().text(format!(
+            return Err(theta_runtime::fault::said::gpu().error(format!(
                 "{}gpu_only: {why}",
                 theta_runtime::device::DEVICE_REFUSED
             )));
@@ -303,7 +307,7 @@ impl McSolver {
     /// The plan of the next deals, `None`: they run on the CPU. Between two samplings anything may have changed the hand
     /// (a nodelock, a frequency target, an added branch, a pruned action, other runouts), so the refusals and the plan are
     /// worked out again every time; the plan in use stays (with its upload) while its tables are the same.
-    fn plan_of_next_deals(&mut self) -> Result<Option<std::sync::Arc<Plan>>, String> {
+    fn plan_of_next_deals(&mut self) -> Result<Option<std::sync::Arc<Plan>>, Error> {
         let Some(old) = self
             .gpu
             .as_ref()
@@ -345,13 +349,13 @@ impl McSolver {
         deals: u64,
         threads: Option<usize>,
         seed: u64,
-    ) -> Result<(), String> {
-        Ok(self.deal_part(&mut Stretch::new(deals, threads, seed), deals).map(drop)?)
+    ) -> Result<(), Error> {
+        self.deal_part(&mut Stretch::new(deals, threads, seed), deals).map(drop)
     }
 
     /// The next deals of `stretch`, as [`Self::sample_deals`]: `at_least` of them, or what is left of it, and on the GPU to the end of
     /// a batch (its size is the run's, not the part's). How many were dealt.
-    pub fn deal_part(&mut self, stretch: &mut Stretch, at_least: u64) -> Result<u64, theta_runtime::error::Error> {
+    pub fn deal_part(&mut self, stretch: &mut Stretch, at_least: u64) -> Result<u64, Error> {
         let before = stretch.left();
         let wanted = at_least.min(before);
         if wanted == 0 {
@@ -371,9 +375,9 @@ impl McSolver {
             path.device = name;
             if let Err(e) = result {
                 if path.strict {
-                    return Err(e.into());
+                    return Err(e);
                 }
-                path.failure = Some(e);
+                path.failure = Some(e.to_string());
             }
         }
         let dealt = before - stretch.left();
@@ -384,9 +388,9 @@ impl McSolver {
     }
 
     /// The kernel's plan for this tree, checked ([`Plan::check`]); errors name what the GPU refuses.
-    pub fn gpu_plan(&self) -> Result<Plan, String> {
+    pub fn gpu_plan(&self) -> Result<Plan, Error> {
         if let Some(why) = self.gpu_refusal() {
-            return Err(why);
+            return Err(Error::new(why));
         }
         let seats = self.setup.players();
         let table = combos();
@@ -585,7 +589,7 @@ impl McSolver {
         plan: &Plan,
         deals: u64,
         seed: u64,
-    ) -> Result<GpuRun, String> {
+    ) -> Result<GpuRun, Error> {
         let (run, result) = self.run_gpu_partial(backend, plan, deals, seed);
         result.map(|()| run)
     }
@@ -597,7 +601,7 @@ impl McSolver {
         plan: &Plan,
         deals: u64,
         seed: u64,
-    ) -> (GpuRun, Result<(), String>) {
+    ) -> (GpuRun, Result<(), Error>) {
         self.run_gpu_part(backend, plan, &mut Stretch::new(deals, None, seed), deals)
     }
 
@@ -621,7 +625,7 @@ impl McSolver {
         plan: &Plan,
         stretch: &mut Stretch,
         at_least: u64,
-    ) -> (GpuRun, Result<(), String>) {
+    ) -> (GpuRun, Result<(), Error>) {
         let mut keys = stretch.gpu.take().unwrap_or_else(|| self.gpu_keys(stretch.seed()));
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
         self.remember_the_start();
@@ -664,7 +668,7 @@ impl McSolver {
                     continue;
                 }
                 if out.fault != 0 {
-                    result = Err(format!(
+                    result = Err(err!(
                         "the preflop Monte Carlo kernel faulted (flags {:#x}: 1 stack, 2 dealing, 4 log)",
                         out.fault
                     ));

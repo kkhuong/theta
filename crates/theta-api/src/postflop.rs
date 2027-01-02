@@ -143,7 +143,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
 fn text_of(answer: &Value) -> String {
     let quality = theta_runtime::quality::Quality::said_by(answer);
     let mut rest = answer.clone();
-    rest.as_object_mut().map(|m| m.shift_remove("quality"));
+    rest.as_object_mut().map(|fields| fields.shift_remove("quality"));
     let mut text = serde_json::to_string_pretty(&rest).unwrap_or_default();
     if let Some(quality) = quality {
         quality.say(&mut text);

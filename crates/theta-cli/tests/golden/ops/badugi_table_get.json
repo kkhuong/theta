@@ -1,0 +1,18 @@
+{
+  "name": "badugi_table_get",
+  "description": "Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "table": {
+        "type": "string",
+        "description": "The file's name in badugi_tables, e.g. \"3max-10bb.bin\"."
+      }
+    },
+    "required": [
+      "table"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

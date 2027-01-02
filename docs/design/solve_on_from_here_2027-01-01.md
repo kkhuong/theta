@@ -35,6 +35,10 @@ way and stays safe.
 What is built (`Entrance::Guarded`): each player's play is solved on its own. The other player comes with the range he has, and beside it may bring any
 hand he was dealt, up to the weight `GUARD_WEIGHT`, or keep what that hand was worth to him at best. Two solves, one for each player.
 
+**Only who has acted is guarded against** (`Game::safe_parts`): a player who has not acted before the decision cannot choose what he comes with. So at the first decision of the spot both
+players' play is solved at once, as the ranges come, and gets as exact as asked; after one check OOP's play needs no guard, IP's does. Guarded for nothing, the first decision of a turn stayed at 0.21 %
+where 0.1 % was asked, and no second call helped (a review found it; `nobody_is_guarded_against_who_has_not_acted`).
+
 **Measured** with `cargo run --release -p theta-postflop --example solve_on_bench`. Every n-th card behind one line was solved on and put back, all
 at once, so that an effect on the whole hand shows. "Whole" is what OOP and IP can each still win, % of the starting pot. "More" is the most any one hand
 can win more by coming there than before, % of the pot there. 4 cores, CPU, ranges of 20 to 50 % of hands, target 0.05 % of the pot there.
@@ -58,12 +62,12 @@ more exact than that; the operation leaves such a decision alone.) Badly solved 
 or, where a line is rare, 0.9 % there, because closing the rest would let another hand win more. The screen shows that number and says why.
 
 **And it is checked every time.** In a game with payouts the gadget is no proof (the sum of the two players' prizes is not fixed), and every solve stops somewhere.
-So `postflop_solve_on` measures the whole hand before and after. Where either player can win more against it than before, or the decision is no more exact, the
-old numbers go back and the answer says so. The measure is each player's best response against the whole hand, not his gain: a gain also moves with what he
-has.
+So `postflop_solve_on` measures the whole hand before and after. Where the hand is less exact than before, by the average
+or by the weaker side that a solve shows, or the decision is no more exact, the old numbers go back and the answer says so. Until 2027-01-02 each player's best response was judged by itself: then a hand that
+gained 0.031 on one side and lost 0.005 on the other was refused, with a decision that would have gone from 9.4 to 1.9 %, and the answer said it "would not have been better".
 
 The operation itself on the spot of the last row, all 48 rivers behind "bet 66, call" one after another, each on top of the last (chips; the mean of both
-players' gains, % of the pot):
+players' gains, % of the pot; counted with the check as it was until 2027-01-02):
 
 | The hand | accuracy asked | put in / went back / exact already | whole hand |
 |---|---|---|---|
@@ -71,9 +75,7 @@ players' gains, % of the pot):
 | 300 iterations | 0.0005 | 36 / 2 / 10 | 0.0111 to 0.0068 |
 | 20 iterations | 0.1 | 37 / 9 / 2 | 3.32 to 2.16 |
 
-With rake and ICM as well, no call let a best response rise by more than 0.0009 % of the pot; 0.001 % counts as rounding. Two limits: that allowance is per
-call, and with payouts the shown number of the whole hand can rise a little though the check passes, as both players' own EVs can fall together (seen once: 0.0291 to
-0.0298 over 48 rivers, asked to 0.05 %).
+0.001 % of the pot counts as rounding, per call.
 
 ## Other sizes at a decision (B)
 
@@ -114,6 +116,27 @@ combos. Every answer and the dialog say so, with these numbers, and give no verd
 **A way to come closer (proposed, not built):** solve the whole hand with the size added, started from the answer there is (`theta_postflop::warm`) and stopped when the decision is exact enough. The ranges then move
 too. What it would save against a solve from nothing is not measured.
 
+A reader counted once more, as the app asks (the decision by its path): over 12 rivers the answer said "better" 11 times, and in 10 of them a hand solved with the size was worth less. So after
+the first decision nothing under a measured limit is called better or worse (`too_close_to_tell`), and whether a decision is the first is asked of its path, never of how the call named it.
+Under payouts that limit is of what the pot is worth to the player who acts (`theta-study/src/equity.rs: pot_swing`, as the quiz holds a loss); how exact a solve is stays in % of what it is
+worth to the two on average, as every accuracy.
+
+**The limit** was 3 % of the pot until a reader tried 75 % in trees whose only bet is 10 %: "better" by 3.2 %, and worse in the whole hand. Measured with `solve_on_bench far`: nine turns, after
+two checks, trees with one river bet of 10, 25, 50, 100 or 250 % and another size of 10 to 200 % tried, every third river (every fourth without the all-in), all hands exact to 0.05 %; against the whole
+hand with the size at every river bet of both players. The largest difference of OOP's EV, % of the pot, by how many times larger or smaller the size is than the nearest of the tree (the
+all-in counts as one), ordinary ranges (eight of the turns):
+
+| Times larger or smaller | The tree has the all-in | It has not | The limits (`RANGES_OFF`) |
+|---|---|---|---|
+| up to 1.9 | 2.8 | 6.1 | 3 / 7 |
+| up to 2.9 | 5.9 | 13.3 | 6 / 14 |
+| more | 7.9 | 25.9 | 8 / 26 |
+
+With the all-in there, 3 % for all called a size better in 7 of the 196 pairs at the river where it seemed to win most, and in 4 of them it lost in the whole hand; with these limits in none, but none is called better
+either: after the first decision a size has to win a lot before this can say so. Two things make the difference. With the size at this one decision alone (`here`) it is up to 4.6 % with the all-in and 18 %
+without: the other ranges. The rest is that the other player has the size too, which a part solved on its own does not give him. Ranges of a few hands (the ninth turn) were off by up to 17 % with
+the all-in and 90 % without, so there no limit holds; the note says so. Raises were not measured and go by the same limits.
+
 At the first decision of a spot there is no difference, and a test holds the two together there.
 
 ## What a number promises
@@ -122,7 +145,16 @@ At the first decision of a spot there is no difference, and a test holds the two
   which stands beside it after solving on.
 - Where the betting comes less than 0.1 % of the time, the decision has the mark and the words of the rare spots before the flop: `not_solved_yet` while
   more than 1 % of the pot there can be won, then `rare_line`: solved, for ranges that hardly ever come.
-- Solving on does not make the ranges better. They are those of the hand as it was solved.
+- Solving on does not make the ranges better. They are those of the hand as it was solved. A reader measured it over 20 rivers, before and after solving on, against the exact hand:
+
+  | The whole hand exact to | EV off, % of the pot | Frequencies off, points |
+  |---|---|---|
+  | 14.9 % | 7.0 to 6.7 | 31 to 17 |
+  | 4.8 % | 6.2 to 6.5 | 13 to 10 |
+  | 2.2 % | 3.0 to 3.1 | 10 to 7 |
+  | 0.37 % | 0.59 to 0.59 | 1.9 to 1.7 |
+
+  The play gets better, the EVs do not. So above 1 % for the whole hand every answer that calls a decision solved says whose hands come there (`ranges_text`).
 
 ## In a file
 

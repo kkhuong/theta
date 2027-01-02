@@ -197,7 +197,7 @@ draws and is not in `theta-api/tests/seeds_sources.txt`.
 | made-up inputs | the stacks that were made are what the hand holds | nothing needed |
 | training data | their own files name the seed (docs of datagen) | no saved spot |
 | names and keys | `id` | random on purpose |
-| Badugi deals and sampling | a training (`state.bin`) keeps its passes and the generator's state; the chance that two hands share no card is fitted from a fixed seed; a strategy, the cached blueprint (`<cache>/badugi/`) included, and Play sessions keep nothing | a training: to the bit, as if it had never stopped; a strategy is only read, and one of another game or grouping of hands is refused |
+| Badugi deals and sampling | a training (`state.bin`) keeps its passes and the generator's state; the chance that two hands share no card is fitted from a fixed seed; a strategy, the cached blueprint (`<cache>/badugi/`) included, and Play sessions keep nothing; the EVs of one hand (`badugi_study` with `hand`, Play's review) are played out from a fixed seed, in Play the session's, so that the same question has the same answer | a training: to the bit, as if it had never stopped; a strategy is only read, and one of another game or grouping of hands is refused |
 | the shared generator itself | nothing | SplitMix64 (`theta-runtime/src/split_mix.rs`): whoever draws from it is in a row of its own |
 | checks and tests | nothing | nothing |
 

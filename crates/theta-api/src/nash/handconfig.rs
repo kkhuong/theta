@@ -799,10 +799,10 @@ fn read_settings(path: &str) -> Result<Value, String> {
         return serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"));
     }
     // A .hrcz's settings.json, or a .theta file's settings.
-    theta_hrc::files::settings_of_file(path).map_err(|e| match e {
+    Ok(theta_hrc::files::settings_of_file(path).map_err(|e| match e {
         NoSettings::File(e) => e,
-        NoSettings::Entry(e) => format!("{path}: {e}"),
-    })
+        NoSettings::Entry(e) => e.context(path),
+    })?)
 }
 
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.

@@ -26,12 +26,53 @@
 //! Offsets are byte offsets into the UTF-8 text (Java's are UTF-16 units);
 //! they are only ever fed back into the same matcher or used to slice the text.
 
+use std::fmt;
+
 use regex::Regex;
 
 /// `Pattern.MULTILINE`.
 pub const MULTILINE: u32 = 8;
 /// `Pattern.DOTALL`.
 pub const DOTALL: u32 = 32;
+
+/// What a pattern has that the translation does not cover. All patterns are constants of this crate: only who writes one meets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PatternError {
+    Flags(u32),
+    DanglingBackslash,
+    ShortHex,
+    BadHex,
+    Escape(char),
+    UnclosedClass,
+    NestedClasses,
+    ClassIntersection,
+    Range(char, char),
+    Group,
+    PossessiveQuantifier,
+    UnclosedRepetition,
+    Repetition,
+}
+
+impl fmt::Display for PatternError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use PatternError::*;
+        match self {
+            Flags(flags) => write!(f, "flags {flags} are not supported"),
+            DanglingBackslash => f.write_str("dangling backslash"),
+            ShortHex => f.write_str("short \\x"),
+            BadHex => f.write_str("bad \\x"),
+            Escape(letter) => write!(f, "escape \\{letter} is not supported"),
+            UnclosedClass => f.write_str("unclosed character class"),
+            NestedClasses => f.write_str("nested character classes are not supported"),
+            ClassIntersection => f.write_str("class intersections are not supported"),
+            Range(low, high) => write!(f, "illegal range {low}-{high}"),
+            Group => f.write_str("only (?: groups are supported"),
+            PossessiveQuantifier => f.write_str("possessive quantifiers are not supported"),
+            UnclosedRepetition => f.write_str("unclosed {"),
+            Repetition => f.write_str("bad repetition"),
+        }
+    }
+}
 
 /// A compiled Java pattern.
 pub struct Pattern {
@@ -92,8 +133,8 @@ fn hex(c: char) -> String {
 
 /// One element of a character class: text to put between the brackets, and
 /// the character if it is a single one (so it can start or end a range).
-fn class_escape(chars: &[char], i: &mut usize) -> Result<(String, Option<char>), String> {
-    let c = *chars.get(*i).ok_or("dangling backslash")?;
+fn class_escape(chars: &[char], i: &mut usize) -> Result<(String, Option<char>), PatternError> {
+    let c = *chars.get(*i).ok_or(PatternError::DanglingBackslash)?;
     *i += 1;
     Ok(match c {
         'd' => ("0-9".into(), None),
@@ -105,23 +146,23 @@ fn class_escape(chars: &[char], i: &mut usize) -> Result<(String, Option<char>),
         'r' => (hex('\r'), Some('\r')),
         'f' => (hex('\x0C'), Some('\x0C')),
         'x' => {
-            let digits: String = chars.get(*i..*i + 2).ok_or("short \\x")?.iter().collect();
+            let digits: String = chars.get(*i..*i + 2).ok_or(PatternError::ShortHex)?.iter().collect();
             *i += 2;
-            let v = u32::from_str_radix(&digits, 16).map_err(|_| "bad \\x")?;
-            let ch = char::from_u32(v).ok_or("bad \\x")?;
+            let v = u32::from_str_radix(&digits, 16).map_err(|_| PatternError::BadHex)?;
+            let ch = char::from_u32(v).ok_or(PatternError::BadHex)?;
             (hex(ch), Some(ch))
         }
-        c if c.is_ascii_alphanumeric() => return Err(format!("escape \\{c} is not supported")),
+        c if c.is_ascii_alphanumeric() => return Err(PatternError::Escape(c)),
         c => (hex(c), Some(c)),
     })
 }
 
-fn translate(java: &str, flags: u32) -> Result<String, String> {
+fn translate(java: &str, flags: u32) -> Result<String, PatternError> {
     let chars: Vec<char> = java.chars().collect();
     let multiline = flags & MULTILINE != 0;
     let dotall = flags & DOTALL != 0;
     if flags & !(MULTILINE | DOTALL) != 0 {
-        return Err(format!("flags {flags} are not supported"));
+        return Err(PatternError::Flags(flags));
     }
     let mut out = String::new();
     let mut i = 0;
@@ -167,13 +208,13 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
                 // (text, the character if it is a single one, whether it is an unescaped `-`)
                 let mut items: Vec<(String, Option<char>, bool)> = Vec::new();
                 loop {
-                    let c = *chars.get(i).ok_or("unclosed character class")?;
+                    let c = *chars.get(i).ok_or(PatternError::UnclosedClass)?;
                     i += 1;
                     match c {
                         ']' if !items.is_empty() => break,
-                        '[' => return Err("nested character classes are not supported".into()),
+                        '[' => return Err(PatternError::NestedClasses),
                         '&' if chars.get(i) == Some(&'&') => {
-                            return Err("class intersections are not supported".into())
+                            return Err(PatternError::ClassIntersection)
                         }
                         '\\' => {
                             let (text, single) = class_escape(&chars, &mut i)?;
@@ -188,7 +229,7 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
                     if k + 2 < items.len() && items[k + 1].2 {
                         if let (Some(lo), Some(hi)) = (items[k].1, items[k + 2].1) {
                             if lo > hi {
-                                return Err(format!("illegal range {lo}-{hi}"));
+                                return Err(PatternError::Range(lo, hi));
                             }
                             out.push_str(&format!("{}-{}", hex(lo), hex(hi)));
                             k += 3;
@@ -204,7 +245,7 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
                 out.push('(');
                 if chars.get(i) == Some(&'?') {
                     if chars.get(i + 1) != Some(&':') {
-                        return Err("only (?: groups are supported".into());
+                        return Err(PatternError::Group);
                     }
                     out.push_str("?:");
                     i += 2;
@@ -217,7 +258,7 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
             }
             '+' => {
                 if after_quantifier {
-                    return Err("possessive quantifiers are not supported".into());
+                    return Err(PatternError::PossessiveQuantifier);
                 }
                 out.push(c);
                 quantifier = true;
@@ -225,10 +266,10 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
             '{' => {
                 out.push('{');
                 loop {
-                    let c = *chars.get(i).ok_or("unclosed {")?;
+                    let c = *chars.get(i).ok_or(PatternError::UnclosedRepetition)?;
                     i += 1;
                     if !(c.is_ascii_digit() || c == ',' || c == '}') {
-                        return Err("bad repetition".into());
+                        return Err(PatternError::Repetition);
                     }
                     out.push(c);
                     if c == '}' {

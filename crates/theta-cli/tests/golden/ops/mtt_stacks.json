@@ -1,0 +1,86 @@
+{
+  "name": "mtt_stacks",
+  "description": "The wizard page \"MTT Stacks\" for MTT ICM: HRC's \"Generate MTT Stacks\" (the stacks of the players at the other tables from the total chips or chip average, the number of remaining players and the shape of a log-normal distribution), the page's summary of other tables, active table and total, and its warning when the average stack or bounty of the tournament is far from the active table's. The stacks go into equity.other_stacks of nash.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "stacks"
+    ],
+    "properties": {
+      "stacks": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "description": "The stacks of the active table, in chips."
+      },
+      "big_blind": {
+        "type": "number",
+        "description": "For the summary's \"Avg. Blinds\".",
+        "minimum": 0
+      },
+      "other_stacks": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "description": "Stacks at the other tables that are already there (edited or pasted): nothing is generated, only the summary and the warning for them are returned."
+      },
+      "structure_chips": {
+        "type": "number",
+        "description": "The chips of the tournament structure, if it has them: the dialog then opens with them as Total Chips.",
+        "exclusiveMinimum": 0
+      },
+      "total_chips": {
+        "type": "number",
+        "description": "\"Total Chips\": all chips in the tournament. Entering it sets Remaining Players to total / the active table's average (at least one more than the table).",
+        "exclusiveMinimum": 0
+      },
+      "average": {
+        "type": "number",
+        "description": "\"Chip Avg.\": the average stack of all players. Instead of total_chips.",
+        "exclusiveMinimum": 0
+      },
+      "players": {
+        "type": "integer",
+        "description": "\"Remaining Players\", the active table included; more than the table has. Default: twice the table, or what total_chips implies.",
+        "minimum": 0
+      },
+      "shape": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2,
+        "description": "\"Shape\" of the log-normal distribution; higher values spread the stacks more, 0 gives everybody the average. Left out: \"Auto Shape\", estimated from the chip average and the active table's stacks."
+      },
+      "randomize": {
+        "type": "boolean",
+        "default": false,
+        "description": "\"Randomize\": a random sample of the distribution instead of its evenly spaced quantiles."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "For randomize (HRC seeds from the clock).",
+        "minimum": 0
+      },
+      "bounties": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "description": "Progressive knockout: the bounties of the active table's players."
+      },
+      "other_bounty": {
+        "type": "number",
+        "description": "... and the average bounty at the other tables (default: the active table's average).",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

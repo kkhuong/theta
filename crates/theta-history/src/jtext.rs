@@ -6,8 +6,10 @@
 //! A Java exception becomes an `Err`; the caller rejects the hand, as HRC's
 //! `C_mS_.m1890_a` does by turning every exception into its parse error.
 
+use crate::hand_error::HandError;
+
 /// Result of a step that throws in Java.
-pub type Thrown<T> = Result<T, String>;
+pub type Thrown<T> = Result<T, HandError>;
 
 /// `Math.round(double)`: the closest `long`, ties towards positive infinity.
 pub fn round(x: f64) -> i64 {
@@ -25,9 +27,6 @@ pub fn to_hundredths(chips: f64) -> i64 {
     round(chips * 100.0)
 }
 
-/// What is said of a hand in which something looked for is not there.
-pub const CUT_OFF: &str = "the hand is cut off, or a line of it is missing or unlike the others";
-
 /// `String.length()`.
 pub fn utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
@@ -43,13 +42,13 @@ pub fn utf16_prefix(s: &str, n: usize) -> Thrown<&str> {
         }
         units += c.len_utf16();
         if units > n {
-            return Err("substring splits a character".into());
+            return Err(HandError::SplitCharacter);
         }
     }
     if units == n {
         Ok(s)
     } else {
-        Err(CUT_OFF.into())
+        Err(HandError::CutOff)
     }
 }
 
@@ -126,7 +125,7 @@ pub fn strip(s: &str) -> &str {
 /// "$0.25", "1.500,50"). Everything but digits, `,` and `.` is ignored; a
 /// separator followed by exactly one or two digits is a decimal point.
 pub fn amount(text: Option<&str>) -> Thrown<f64> {
-    let text = text.ok_or("amount missing")?;
+    let text = text.ok_or(HandError::Missing("amount"))?;
     let kept: Vec<char> = text
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
@@ -150,7 +149,7 @@ pub fn amount(text: Option<&str>) -> Thrown<f64> {
     // Long.parseLong
     let value: i64 = digits
         .parse()
-        .map_err(|_| format!("number too large: {digits}"))?;
+        .map_err(|_| HandError::NumberTooLarge(digits.clone()))?;
     Ok(value as f64 / divisor)
 }
 
@@ -158,7 +157,7 @@ pub fn amount(text: Option<&str>) -> Thrown<f64> {
 /// parts are added up). HRC's cleanup of the text is a `String.replace` with a
 /// regular expression as its literal, so it does nothing; the same here.
 pub fn buy_in(text: Option<&str>) -> Thrown<[f64; 2]> {
-    let text = text.ok_or("buy-in missing")?;
+    let text = text.ok_or(HandError::Missing("buy-in"))?;
     let parts: Vec<&str> = text.split(['+', '-']).filter(|p| !p.is_empty()).collect();
     Ok(match parts.len() {
         1 => [amount(Some(parts[0]))?, 0.0],
@@ -192,7 +191,7 @@ pub fn blinds(parts: &[&str]) -> Thrown<Option<[f64; 3]>> {
 /// for "#,##0.00"): digits with `,` ignored and at most one `.`, up to the
 /// first other character. No digit at all is a `ParseException`.
 pub fn decimal(text: Option<&str>) -> Thrown<f64> {
-    let text = text.ok_or("number missing")?;
+    let text = text.ok_or(HandError::Missing("number"))?;
     let (negative, body) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text),
@@ -214,20 +213,20 @@ pub fn decimal(text: Option<&str>) -> Thrown<f64> {
         }
     }
     if !seen_digit {
-        return Err(format!("Unparseable number: \"{text}\""));
+        return Err(HandError::NoNumber(text.into()));
     }
     let value: f64 = number
         .parse()
-        .map_err(|_| format!("Unparseable number: \"{text}\""))?;
+        .map_err(|_| HandError::NoNumber(text.into()))?;
     Ok(if negative { -value } else { value })
 }
 
 /// `Double.parseDouble` for the decimal notation the parsers can hand it
 /// (digits, one point, optional sign and exponent, surrounding whitespace).
 pub fn parse_double(text: Option<&str>) -> Thrown<f64> {
-    let text = text.ok_or("number missing")?;
+    let text = text.ok_or(HandError::Missing("number"))?;
     let t = trim(text);
-    let bad = || format!("For input string: \"{text}\"");
+    let bad = || HandError::InputString(text.into());
     let mut rest = t.strip_prefix(['+', '-']).unwrap_or(t);
     if let Some(r) = rest.strip_suffix(['f', 'F', 'd', 'D']) {
         rest = r;
@@ -258,7 +257,7 @@ pub fn parse_double(text: Option<&str>) -> Thrown<f64> {
 
 /// `Integer.parseInt`.
 pub fn parse_int(text: Option<&str>) -> Thrown<i32> {
-    let text = text.ok_or("number missing")?;
+    let text = text.ok_or(HandError::Missing("number"))?;
     // Java accepts a leading '+' or '-' and nothing else but digits.
     if text.is_empty()
         || !text
@@ -267,10 +266,10 @@ pub fn parse_int(text: Option<&str>) -> Thrown<i32> {
             .chars()
             .all(|c| c.is_ascii_digit())
     {
-        return Err(format!("For input string: \"{text}\""));
+        return Err(HandError::InputString(text.into()));
     }
     text.parse()
-        .map_err(|_| format!("For input string: \"{text}\""))
+        .map_err(|_| HandError::InputString(text.into()))
 }
 
 /// `C_mU_.m1895_a`: rank of a card as the first bit of its four (-64 if unknown).
@@ -310,7 +309,7 @@ fn card_pairs(text: &str) -> Thrown<Vec<(char, char)>> {
         .collect();
     // The loop counter is a Java byte: it wraps after 126 and substring throws.
     if !kept.len().is_multiple_of(2) || kept.len() > 126 {
-        return Err(format!("not a list of cards: \"{text}\""));
+        return Err(HandError::NotCards(text.into()));
     }
     Ok(kept.chunks(2).map(|p| (p[0], p[1])).collect())
 }
@@ -321,7 +320,7 @@ fn card_pairs(text: &str) -> Thrown<Vec<(char, char)>> {
 /// ([`theta_preflop::cards::CardSet`]) shifted left by one. Unknown ranks or suits
 /// are not an error in HRC and set some other bit; the same bits here.
 pub fn cards(text: Option<&str>) -> Thrown<u64> {
-    let text = text.ok_or("cards missing")?;
+    let text = text.ok_or(HandError::Missing("cards"))?;
     Ok(card_pairs(text)?
         .into_iter()
         .fold(0, |set, (r, s)| set | bit(rank_bits(r) + suit_bits(s))))
@@ -329,7 +328,7 @@ pub fn cards(text: Option<&str>) -> Thrown<u64> {
 
 /// `C_nr.m2058_a`: the same with the suit written first ("H7 DA").
 pub fn cards_suit_first(text: Option<&str>) -> Thrown<u64> {
-    let text = text.ok_or("cards missing")?;
+    let text = text.ok_or(HandError::Missing("cards"))?;
     Ok(card_pairs(text)?
         .into_iter()
         .fold(0, |set, (s, r)| set | bit(suit_bits(s) + rank_bits(r))))

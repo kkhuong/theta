@@ -186,10 +186,10 @@ fn unexpected_ipoker_xml_hand_is_skipped() {
     let result = import(&sample("ipoker_abort.xml"));
     assert_eq!(result.hands.len(), 1);
     assert_eq!(result.hands[0].id.as_deref(), Some("7654322001"));
-    let rejected: Vec<&Option<String>> = result.chunks.iter().flat_map(|c| &c.rejected).collect();
+    let rejected: Vec<&Option<history::HandError>> = result.chunks.iter().flat_map(|c| &c.rejected).collect();
     assert_eq!(rejected.len(), 2);
     assert!(
-        rejected[1].as_deref().unwrap().contains("unknown player"),
+        rejected[1].as_ref().unwrap().to_string().contains("unknown player"),
         "{rejected:?}"
     );
 }

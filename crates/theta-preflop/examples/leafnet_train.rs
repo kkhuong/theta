@@ -17,6 +17,8 @@
 //! least-squares fit on the same inputs. Adam, minibatches of 512, each net from its own seed. LEAFNET_SEED=K (0)
 //! gives the ensemble other seeds (K x NETS on), to tell what a change of the data does from what the seeds do.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use rayon::prelude::*;
 use std::io::BufRead;
 use theta_preflop::hands::NUM_CLASSES;
@@ -139,13 +141,13 @@ fn above_target(lines: &[&serde_json::Value]) -> serde_json::Value {
 
 /// The net the data trains and its inputs: the tournament net with `tour` (LEAFNET_TOUR=1), else the ICM net when any
 /// line has tournament payouts, else the chip net. Returns (icm, inputs).
-fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), String> {
+fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), Error> {
     let icm = lines.iter().any(|l| l.get("icm").is_some() || l.get("tour").is_some());
     // The ICM net's inputs are ICM features: an FGS line (`tour`) has none, and training it with features 0 would teach
     // its FGS values as those of a chip game.
     if !tour {
         if let Some(l) = lines.iter().find(|l| l.get("tour").is_some()) {
-            return Err(format!("spot {} has FGS payoffs (`tour`): train the tournament net (LEAFNET_TOUR=1) or leave the FGS files out", l["n"]));
+            return Err(err!("spot {} has FGS payoffs (`tour`): train the tournament net (LEAFNET_TOUR=1) or leave the FGS files out", l["n"]));
         }
     }
     Ok((icm, if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS }))

@@ -18,6 +18,8 @@ pub enum PlayError {
     NotACard(String),
     NotHeld(String),
     NamedTwice(String),
+    /// More than the strategy the bots play knows of.
+    TooManyCards(u8),
     /// The bot's tree and the table do not agree on who acts: a fault of ours.
     OutOfStep,
 }
@@ -36,6 +38,10 @@ impl fmt::Display for PlayError {
             NotACard(s) => write!(f, "could not parse card {s}"),
             NotHeld(s) => write!(f, "{s} is not in your hand"),
             NamedTwice(s) => write!(f, "{s} is named twice"),
+            TooManyCards(most) => write!(
+                f,
+                "at most {most} cards a draw at this table: the strategy the bots play knows no more"
+            ),
             OutOfStep => f.write_str("the bot lost track of the hand; start a new session"),
         }
     }

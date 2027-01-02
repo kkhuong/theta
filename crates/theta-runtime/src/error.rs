@@ -56,7 +56,9 @@ type Cause = Arc<dyn std::error::Error + Send + Sync>;
 /// ([`Error::case`]): context, printing and the answer's fields are written once, here.
 pub trait Case: std::error::Error + Any + Send + Sync {
     /// What it means to a person; None: its text is all there is.
-    fn fault(&self) -> Option<Fault>;
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
 }
 type Place = &'static Location<'static>;
 

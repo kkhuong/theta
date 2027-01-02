@@ -50,7 +50,7 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -61,7 +61,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -82,7 +82,7 @@
             "reached_text": "84.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -93,7 +93,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -124,7 +124,7 @@
             "reached_text": "4.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -135,7 +135,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -166,7 +166,7 @@
             "reached_text": "4.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -177,7 +177,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -203,7 +203,7 @@
             "reached_text": "0.4%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -214,7 +214,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -245,7 +245,7 @@
             "reached_text": "12.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -256,7 +256,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -282,7 +282,7 @@
             "reached_text": "2.3%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -293,7 +293,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against nit are off is not measured"
+                  "text": "how far the EVs against the player model of SB are off is not measured"
                 }
               ]
             }
@@ -438,7 +438,7 @@
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+          "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
           "gain": {
             "of": "hand",
             "pct": 0.0,
@@ -449,13 +449,13 @@
           "not_good": [
             {
               "what": "model",
-              "text": "how far the EVs against nit are off is not measured"
+              "text": "how far the EVs against the player model of SB are off is not measured"
             }
           ]
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against nit are off is not measured",
+        "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
         "SB    start    20.0000  ev    19.7305  (-0.2695)  exploitable by 0.000000",
         "BB    start    20.0000  ev    20.2695  (+0.2695)  exploitable by 0.000000",
         "",
@@ -539,7 +539,7 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -550,7 +550,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -591,7 +591,7 @@
             },
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: a player could still win 0% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy; how far the EVs against inline are off is not measured",
+              "text": "quality: not converged: a player could still win 0% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -607,7 +607,7 @@
                 },
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -638,7 +638,7 @@
             "reached_text": "2.7%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -649,7 +649,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -680,7 +680,7 @@
             "reached_text": "0.9%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -691,7 +691,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -717,7 +717,7 @@
             "reached_text": "0.9%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -728,7 +728,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -759,7 +759,7 @@
             "reached_text": "97.3%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -770,7 +770,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -796,7 +796,7 @@
             "reached_text": "9.7%",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+              "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
@@ -807,7 +807,7 @@
               "not_good": [
                 {
                   "what": "model",
-                  "text": "how far the EVs against inline are off is not measured"
+                  "text": "how far the EVs against the player model of BB are off is not measured"
                 }
               ]
             }
@@ -937,7 +937,7 @@
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+          "text": "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
           "gain": {
             "of": "hand",
             "pct": 0.0,
@@ -948,13 +948,13 @@
           "not_good": [
             {
               "what": "model",
-              "text": "how far the EVs against inline are off is not measured"
+              "text": "how far the EVs against the player model of BB are off is not measured"
             }
           ]
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+        "quality: not measured: a player could still win 0% of the pot by playing otherwise; how far the EVs against the player model of BB are off is not measured",
         "SB    start    20.0000  ev    21.0196  (+1.0196)  exploitable by 0.000000",
         "BB    start    20.0000  ev    18.9804  (-1.0196)  exploitable by 0.000000",
         "",
@@ -1081,7 +1081,7 @@
               "reached_text": "100.0%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1092,7 +1092,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1133,7 +1133,7 @@
               },
               "quality": {
                 "verdict": "not_converged",
-                "text": "quality: not converged: a player could still win 0.12% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy; how far the EVs against inline are off is not measured",
+                "text": "quality: not converged: a player could still win 0.12% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1149,7 +1149,7 @@
                   },
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1180,7 +1180,7 @@
               "reached_text": "83.9%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1191,7 +1191,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1222,7 +1222,7 @@
               "reached_text": "27.8%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1233,7 +1233,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1259,7 +1259,7 @@
               "reached_text": "2.8%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1270,7 +1270,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1301,7 +1301,7 @@
               "reached_text": "16.1%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1312,7 +1312,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1338,7 +1338,7 @@
               "reached_text": "2.2%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+                "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.118570656,
@@ -1349,7 +1349,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against inline are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1470,7 +1470,7 @@
           },
           "quality": {
             "verdict": "not_measured",
-            "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+            "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
             "gain": {
               "of": "hand",
               "pct": 0.118570656,
@@ -1481,7 +1481,7 @@
             "not_good": [
               {
                 "what": "model",
-                "text": "how far the EVs against inline are off is not measured"
+                "text": "how far the EVs against the player model of SB are off is not measured"
               }
             ]
           }
@@ -1490,7 +1490,7 @@
         "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+          "text": "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
           "gain": {
             "of": "hand",
             "pct": 0.118570656,
@@ -1501,13 +1501,13 @@
           "not_good": [
             {
               "what": "model",
-              "text": "how far the EVs against inline are off is not measured"
+              "text": "how far the EVs against the player model of SB are off is not measured"
             }
           ]
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against inline are off is not measured",
+        "quality: not measured: a player could still win 0.12% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
         "preflop trust the read: BB exploits the models",
         "  trust  vs read  vs mix  vs adapting  worst case",
         "   100%  20.3879  20.3879      17.0546     17.0546",
@@ -1586,7 +1586,7 @@
               "reached_text": "100.0%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1597,7 +1597,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1618,7 +1618,7 @@
               "reached_text": "31.5%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1629,7 +1629,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1660,7 +1660,7 @@
               "reached_text": "39.2%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1671,7 +1671,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1702,7 +1702,7 @@
               "reached_text": "12.4%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1713,7 +1713,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1739,7 +1739,7 @@
               "reached_text": "1.4%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1750,7 +1750,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1781,7 +1781,7 @@
               "reached_text": "29.3%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1792,7 +1792,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1818,7 +1818,7 @@
               "reached_text": "4.9%",
               "quality": {
                 "verdict": "not_measured",
-                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+                "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
                 "gain": {
                   "of": "hand",
                   "pct": 0.000142710355,
@@ -1829,7 +1829,7 @@
                 "not_good": [
                   {
                     "what": "model",
-                    "text": "how far the EVs against maniac are off is not measured"
+                    "text": "how far the EVs against the player model of SB are off is not measured"
                   }
                 ]
               }
@@ -1984,7 +1984,7 @@
           },
           "quality": {
             "verdict": "not_measured",
-            "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+            "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
             "gain": {
               "of": "hand",
               "pct": 0.000142710355,
@@ -1995,7 +1995,7 @@
             "not_good": [
               {
                 "what": "model",
-                "text": "how far the EVs against maniac are off is not measured"
+                "text": "how far the EVs against the player model of SB are off is not measured"
               }
             ]
           }
@@ -2004,7 +2004,7 @@
         "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+          "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
           "gain": {
             "of": "hand",
             "pct": 0.000142710355,
@@ -2015,13 +2015,13 @@
           "not_good": [
             {
               "what": "model",
-              "text": "how far the EVs against maniac are off is not measured"
+              "text": "how far the EVs against the player model of SB are off is not measured"
             }
           ]
         }
       },
       "text": [
-        "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against maniac are off is not measured",
+        "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of SB are off is not measured",
         "preflop trust the read: BB exploits the models",
         "  trust  vs read  vs mix  vs adapting  worst case",
         "    70%  19.8618  19.7614      19.5272     19.5272"

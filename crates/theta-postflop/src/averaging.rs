@@ -9,25 +9,20 @@
 //! (other options mid-solve, a file saved under another weight, the GPU) starts the averages again first, as a
 //! nodelock change does: the regrets stay, the clock goes to 10. Two weights never share one average.
 
-use super::{Discount, Game};
-use crate::kernel::{averages_factor, CfrVariant};
+use super::Game;
+use crate::kernel::{averages_factor, CfrVariant, Step};
 
 /// The weight's exponent of the default DCFR.
 pub(crate) const DEFAULT: u8 = 2;
 
-impl Discount {
-    /// DCFR's discounts of iteration `t` (1-based) with averaging weights `t^g`.
-    pub(crate) fn weighted(t: u32, g: u8) -> Discount {
-        let s = CfrVariant::Dcfr.step(t);
-        Discount { pos: s.pos, neg: s.neg, strat: averages_factor(t, g) }
-    }
-
-    /// As a GPU of two players takes them: DCFR, or DCFR+ where the answer is the last iterate (its negative regrets go, and there are no sums).
+impl Step {
+    /// As a GPU of two players takes them, for averages weighted by `t^g`: DCFR, or DCFR+ where the answer is the last iterate (its negative regrets go, and
+    /// there are no sums).
     // (Only a build with a GPU asks.)
     #[allow(dead_code)]
-    pub(crate) fn on_gpu(t: u32, g: u8, last_iterate: bool) -> Discount {
-        let d = Discount::weighted(t, g);
-        if last_iterate { Discount { neg: CfrVariant::DcfrPlus.step(t).neg, ..d } } else { d }
+    pub(crate) fn on_gpu(t: u32, g: u8, last_iterate: bool) -> Step {
+        let rule = if last_iterate { CfrVariant::DcfrPlus } else { CfrVariant::Dcfr };
+        Step { strat: averages_factor(t, g), ..rule.step(t) }
     }
 }
 
@@ -36,6 +31,18 @@ impl Game {
     /// that ignore the variant use).
     pub(super) fn wanted_averaging(&self) -> u8 {
         self.kernel.opts.variant.averaging().unwrap_or(DEFAULT)
+    }
+
+    /// The rule of the DCFR family that the game's own options ask for (the plain one where they name a rule outside it), for the walks that know no other.
+    pub(crate) fn averaged_rule(&self) -> CfrVariant {
+        Some(self.kernel.opts.variant).filter(|rule| rule.averaging().is_some()).unwrap_or_default()
+    }
+
+    /// The next iteration by that rule: its number is counted, and the numbers of its update given.
+    pub(super) fn next_step(&mut self) -> Step {
+        self.iteration += 1;
+        self.averaging = self.wanted_averaging();
+        self.averaged_rule().step(self.iteration).held(self.kernel.hold_from, self.iteration)
     }
 
     /// Before an iteration, or a run of them, with `v`: sums built under another weight start again (module docs).
@@ -165,7 +172,7 @@ mod tests {
         for v in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
             let g = v.averaging().unwrap();
             for t in (1..5000).chain([10_000, 100_000, 1_000_000]) {
-                let (d, s) = (Discount::weighted(t, g), v.step(t));
+                let (d, s) = (Step::on_gpu(t, g, false), v.step(t));
                 assert_eq!([d.pos, d.neg, d.strat].map(f32::to_bits), [s.pos, s.neg, s.strat].map(f32::to_bits), "{} {t}", v.name());
                 // Still a discount: the factor has not rounded to 1.
                 assert!((0.0..1.0).contains(&d.strat));

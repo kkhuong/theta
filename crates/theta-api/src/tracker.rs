@@ -3,6 +3,8 @@
 //! would send for a filter and, given the rows that query returns, the
 //! hands. `crates/theta-tracker` runs the query against PostgreSQL.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::Output;
 use theta_history::tracker::{self, Filter, Hem2Row, Pt4Row};
 use serde::Deserialize;
@@ -87,11 +89,11 @@ pub fn schema() -> Value {
 }
 
 /// `yyyy-mm-dd` as milliseconds since 1970 (midnight UTC).
-fn day(text: &str, name: &str) -> Result<i64, String> {
+fn day(text: &str, name: &str) -> Result<i64, Error> {
     let parts: Vec<i64> = text.split('-').map(|p| p.parse().map_err(|_| ())).collect::<Result<_, _>>().unwrap_or_default();
-    let [y, m, d] = parts[..] else { return Err(format!("{name}: \"{text}\" is not yyyy-mm-dd")) };
+    let [y, m, d] = parts[..] else { return Err(err!("{name}: \"{text}\" is not yyyy-mm-dd")) };
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return Err(format!("{name}: \"{text}\" is not a date"));
+        return Err(err!("{name}: \"{text}\" is not a date"));
     }
     // Days from civil date (proleptic Gregorian).
     let y = if m <= 2 { y - 1 } else { y };
@@ -102,20 +104,20 @@ fn day(text: &str, name: &str) -> Result<i64, String> {
     Ok((era * 146_097 + doe - 719_468) * 86_400_000)
 }
 
-fn field<'a>(row: &'a Value, name: &str) -> Result<&'a Value, String> {
-    row.get(name).ok_or_else(|| format!("rows: a row has no \"{name}\""))
+fn field<'a>(row: &'a Value, name: &str) -> Result<&'a Value, Error> {
+    row.get(name).ok_or_else(|| err!("rows: a row has no \"{name}\""))
 }
 
-fn text(row: &Value, name: &str) -> Result<String, String> {
-    field(row, name)?.as_str().map(str::to_string).ok_or_else(|| format!("rows: \"{name}\" must be text"))
+fn text(row: &Value, name: &str) -> Result<String, Error> {
+    field(row, name)?.as_str().map(str::to_string).ok_or_else(|| err!("rows: \"{name}\" must be text"))
 }
 
-fn int(row: &Value, name: &str) -> Result<i64, String> {
-    field(row, name)?.as_i64().ok_or_else(|| format!("rows: \"{name}\" must be an integer"))
+fn int(row: &Value, name: &str) -> Result<i64, Error> {
+    field(row, name)?.as_i64().ok_or_else(|| err!("rows: \"{name}\" must be an integer"))
 }
 
-fn number(row: &Value, name: &str) -> Result<f64, String> {
-    field(row, name)?.as_f64().ok_or_else(|| format!("rows: \"{name}\" must be a number"))
+fn number(row: &Value, name: &str) -> Result<f64, Error> {
+    field(row, name)?.as_f64().ok_or_else(|| err!("rows: \"{name}\" must be a number"))
 }
 
 pub fn run(a: Args) -> Result<Output, String> {
@@ -124,7 +126,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     });
     let range = match &a.range {
         None => None,
-        Some(text) => Some(theta_preflop::range::parse_range(text).ok_or("range: not a valid range")?),
+        Some(text) => Some(theta_preflop::range::parse_range(text).ok_or_else(|| err!("range: not a valid range"))?),
     };
     let filter = Filter {
         since: a.since.as_deref().map(|s| day(s, "since")).transpose()?,
@@ -151,7 +153,7 @@ pub fn run(a: Args) -> Result<Output, String> {
                     let rows = rows
                         .iter()
                         .map(|r| Ok(Hem2Row { handhistory: text(r, "handhistory")?, pokersite_id: int(r, "pokersite_id")? as i32 }))
-                        .collect::<Result<Vec<_>, String>>()?;
+                        .collect::<Result<Vec<_>, Error>>()?;
                     Some(tracker::convert_hem2(&rows, offset))
                 }
             };
@@ -176,13 +178,13 @@ pub fn run(a: Args) -> Result<Output, String> {
                                 tourneysize: int(r, "tourneysize")? as i32,
                             })
                         })
-                        .collect::<Result<Vec<_>, String>>()?;
+                        .collect::<Result<Vec<_>, Error>>()?;
                     Some(tracker::convert_pt4(&rows, offset))
                 }
             };
             (tracker::pt4_query(&filter, now), converted)
         }
-        other => return Err(format!("tracker: \"{other}\" is neither \"hem2\" nor \"pt4\"")),
+        other => return Err(err!("tracker: \"{other}\" is neither \"hem2\" nor \"pt4\"").into()),
     };
     let mut result = json!({"sql": sql});
     let mut lines = vec![sql];

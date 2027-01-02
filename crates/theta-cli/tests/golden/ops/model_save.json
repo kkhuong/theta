@@ -1,0 +1,30 @@
+{
+  "name": "model_save",
+  "description": "Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured|estimated, n}. A bare number is estimated. A preset's name cannot be used; copy it (model_copy) to edit.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name",
+      "profile"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "profile": {
+        "type": "object"
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replace a saved profile of that name (edit)."
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

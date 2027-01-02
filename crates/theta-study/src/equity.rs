@@ -3,6 +3,7 @@
 //! `EquityModel`. Moved here from theta-api's `nash` in refactor phase 6, so that the postflop sessions take the same
 //! argument without theta-api.
 
+use theta_preflop::evunits::UnitsError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_runtime::warnings::Warning;
@@ -422,7 +423,7 @@ pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
 /// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still
 /// in, without the bounties. `at_table`: the chips of the table's `players`, in the stacks and in the pot. `None`: a model without a plain
 /// ladder (chip EV, a satellite with a target stack).
-pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, players: usize) -> Option<Result<(f64, f64), String>> {
+pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, players: usize) -> Option<Result<(f64, f64), UnitsError>> {
     let (payouts, elsewhere): (&[f64], &[f64]) = match model {
         EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
         EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),

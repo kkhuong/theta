@@ -143,8 +143,6 @@ fn largest<T: Money>(seats: &[Seat<T>]) -> T {
 /// What a player has to choose from on a street, beside what the rules allow.
 pub struct Offer<'a> {
     pub sizes: &'a StreetSizes,
-    /// Bets (raises, where there is a bet) offered beside those, as they are written there.
-    pub more_sizes: &'a [f64],
     /// Who bet or raised last on the street before (None: nobody, or the tree starts on this street).
     pub last_aggressor: Option<usize>,
     /// A bet or raise that puts in at least this share of the chips behind (of those an opponent still in can call) is all-in; 0: off.
@@ -258,8 +256,6 @@ impl<'a, T: Money> Turn<'a, T> {
         let open = self.faced <= self.me.bet;
         // (Raise level: the street's opening bet and every raise so far.)
         let percents = if open { menu.bet_sizes(self.leads_into(offer.last_aggressor)) } else { menu.raise_sizes(self.wagers.count) };
-        let more = [percents, offer.more_sizes].concat();
-        let percents = if offer.more_sizes.is_empty() { percents } else { &more };
         let mut out = Vec::with_capacity(percents.len() + 3);
         out.extend_from_slice(if open { &[Play::Check] } else { &[Play::Fold, Play::Call] });
         if self.may_raise() {
@@ -293,7 +289,7 @@ pub fn plays_differ<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2]
 }
 
 fn differ_from<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], seats: &[Seat<T>], p: usize, wagers: Wagers<T>, pot: T, menu: &impl Fn(usize) -> &'m StreetSizes) -> bool {
-    let offer = Offer { sizes: menu(p), more_sizes: &[], last_aggressor: None, allin_commit: 0.0 };
+    let offer = Offer { sizes: menu(p), last_aggressor: None, allin_commit: 0.0 };
     let [ours, theirs] = limits.map(|l| Turn::new(seats, p, wagers, l, pot).plays(chips, &offer));
     if ours.len() != theirs.len() || ours.iter().any(|x| !theirs.contains(x)) {
         return true;
@@ -436,7 +432,7 @@ mod tests {
         // An all-in for less: 30 more, the full raise is still 50.
         assert_eq!(street(&[500, 80, 500], &[Bet(50), Bet(80)]).1.last, 50);
         let menu = StreetSizes { bet: vec![50.0], raise: vec![100.0], ..Default::default() };
-        let offer = Offer { sizes: &menu, more_sizes: &[], last_aggressor: None, allin_commit: 0.0 };
+        let offer = Offer { sizes: &menu, last_aggressor: None, allin_commit: 0.0 };
         assert_eq!(turn(&[500; 2], &NO_LIMIT, &[Bet(50)], |t| t.plays(&Whole, &offer)), [Fold, Call, Bet(250)]);
         assert_eq!(turn(&[500; 2], &NO_LIMIT, &[], |t| t.plays(&Whole, &offer)), [Check, Bet(50)]);
         // 250 is half of what is behind: all-in from half on.
@@ -448,7 +444,7 @@ mod tests {
     fn a_donk_bet_is_one_before_the_last_aggressor_has_acted() {
         let menu = StreetSizes { bet: vec![50.0], donk: Some(vec![20.0]), ..Default::default() };
         let first_bet = |stacks: [i64; 3], plays: &[Play<i64>], last_aggressor: Option<usize>| {
-            turn(&stacks, &NO_LIMIT, plays, |t| t.plays(&Whole, &Offer { sizes: &menu, more_sizes: &[], last_aggressor, allin_commit: 0.0 })[1])
+            turn(&stacks, &NO_LIMIT, plays, |t| t.plays(&Whole, &Offer { sizes: &menu, last_aggressor, allin_commit: 0.0 })[1])
         };
         let (donk, bet, deep) = (Bet(20), Bet(50), [500; 3]);
         assert_eq!([first_bet(deep, &[], Some(2)), first_bet(deep, &[Check], Some(2)), first_bet(deep, &[Check, Check], Some(2))], [donk, donk, bet]);

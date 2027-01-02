@@ -1,0 +1,42 @@
+{
+  "name": "library_spot",
+  "description": "One spot of the Sims Library: its chart (each action's share of the 169 hands, most aggressive first), every setting, the same spot from the other sources, and how to re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game with the line's earlier decisions locked to the pack's ranges.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "library": {
+        "type": "string",
+        "description": "theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only."
+      },
+      "reference": {
+        "type": "array",
+        "description": "Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "id": {
+        "type": "string",
+        "description": "The spot's id, as library_spots lists it."
+      },
+      "line": {
+        "type": "string",
+        "description": "A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, \"F-F-R2\"): node is null when the pack has no decision there (the hand ended or the line left the pack); table is the state of the hand after the line, in big blinds, as detail \"table\" of nash has it."
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

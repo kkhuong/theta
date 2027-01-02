@@ -11,17 +11,40 @@
 //! HRC's rule format and rule choice, moved here from theta-api in refactor phase 6; theta-api's `fgs_depth`
 //! operation and `nash`'s `depth_rules` use them.
 
+use std::fmt;
+use theta_runtime::error::Case;
+
 /// `plugin_customization.ini`: `fgs.depthrules.rules`, with `fgs.depthrules.enablerules=true`,
 /// `fgs.depth=1` and `fgs.ignore3watdepth=1`.
 pub const DEFAULT_RULES: &str = "2,4,3;5,7,2;2,10,1";
 
-/// `FutureGameSimPrefPage.a(String)`: one rule, in either spelling.
-pub fn parse_rule(text: &str) -> Result<[i32; 3], String> {
-    let bad = || format!("\"{text}\" is not a depth rule (\"min players,max players,depth\")");
-    if text.is_empty() {
-        return Err("an empty depth rule".into());
+/// Why a text is no depth rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DepthRuleError {
+    Empty,
+    Unread(String),
+}
+
+impl fmt::Display for DepthRuleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DepthRuleError::Empty => f.write_str("an empty depth rule"),
+            DepthRuleError::Unread(text) => write!(f, "\"{text}\" is not a depth rule (\"min players,max players,depth\")"),
+        }
     }
-    let last_word = |part: &str| -> Result<i32, String> {
+}
+
+impl std::error::Error for DepthRuleError {}
+
+impl Case for DepthRuleError {}
+
+/// `FutureGameSimPrefPage.a(String)`: one rule, in either spelling.
+pub fn parse_rule(text: &str) -> Result<[i32; 3], DepthRuleError> {
+    let bad = || DepthRuleError::Unread(text.into());
+    if text.is_empty() {
+        return Err(DepthRuleError::Empty);
+    }
+    let last_word = |part: &str| -> Result<i32, DepthRuleError> {
         let from = part.rfind(' ').map_or(0, |i| i + 1);
         part[from..].trim().parse::<i32>().map_err(|_| bad())
     };
@@ -55,7 +78,7 @@ pub fn rule_text(rule: [i32; 3]) -> String {
 }
 
 /// The rules of a list as HRC stores it (`;` between rules).
-pub fn parse_rules(text: &str) -> Result<Vec<[i32; 3]>, String> {
+pub fn parse_rules(text: &str) -> Result<Vec<[i32; 3]>, DepthRuleError> {
     if text.is_empty() {
         return Ok(Vec::new());
     }
@@ -80,7 +103,7 @@ pub fn depth_for(rules: &[[i32; 3]], players: usize) -> (i32, Option<usize>) {
 }
 
 /// The rules an FGS model asks for with `depth_rules` (`"auto"` or `"default"`: HRC's own).
-pub fn rules_of(text: &str) -> Result<Vec<[i32; 3]>, String> {
+pub fn rules_of(text: &str) -> Result<Vec<[i32; 3]>, DepthRuleError> {
     parse_rules(if text == "auto" || text == "default" {
         DEFAULT_RULES
     } else {

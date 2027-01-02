@@ -12,17 +12,22 @@
 //! Safe code only.
 
 use std::cell::Cell;
-use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, RwLockWriteGuard};
 
-use super::variants::{self, update_k};
+use super::br_install::write_best;
+use super::variants;
 use super::{
     add_incentives, fold_call, opponent_swap, sum_of_cards, take_out, Measure, fold_into, lanes, no_reach,
-    played_value, showdown_into, Buf, chance_sum, dealt, fold_call_rows, fold_terminal, iso_reps, from_twins, walked_cards, showdown_terminal, Own, Discount, Pay, Tables,
+    played_value, showdown_into, Buf, chance_sum, dealt, fold_call_rows, fold_terminal, iso_reps, from_twins, walked_cards, showdown_terminal, Own, Pay, Tables,
 };
 use crate::simd::v;
 use crate::cards::Card;
+use crate::by_decision::Slot;
+use crate::kernel::{Pruning, Remembered};
+use crate::street::learn::{match_expected, unknown_values, update, Pruned, Skipped};
 use crate::street::measure::{Measured, Worth};
-use crate::street::{self, learn, DownRows, Pair, Reaches};
+use crate::street::{self, DownRows, Pair, Reaches};
 use crate::tree::{ActionNode, Node, Showdown};
 use crate::twins::left_out;
 
@@ -109,10 +114,10 @@ fn cleared() -> Box<Scratch> {
 /// The update a walk makes at the traverser's decisions.
 #[derive(Clone, Copy)]
 enum Rule<'a> {
-    /// `fast::walk`'s DCFR.
-    Dcfr(Discount),
-    /// `variants::walk_k`'s step (without predictions or pruning).
-    Step(variants::Ctx<'a>),
+    /// A round's update.
+    Learn(variants::Ctx<'a>),
+    /// His best answer is written into his strategy (`br_install.rs`).
+    Answer,
     /// None: a measuring walk. Counts the left-out cards it walks on their own.
     None(&'a std::sync::atomic::AtomicU64),
 }
@@ -125,24 +130,10 @@ struct Ctx<'a> {
     pay: Pay<'a>,
 }
 
-/// `fast::walk` through the one loop (`street.rs`).
+/// Values of `trav` at `node` into `out` (one for each of his hands), his regrets and strategy sums updated on the way, by any rule (`kernel::CfrVariant`),
+/// pruned or not: the one loop (`street.rs`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn walk(
-    g: &Tables,
-    node: &mut Node,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    d: Discount,
-    pay: Pay<'_>,
-    out: &mut [f32],
-) {
-    street::enter(&Ctx { g, trav, rule: Rule::Dcfr(d), pay }, node, seats(trav, reach_t, reach_o), out)
-}
-
-/// `variants::walk_k` for a step without predictions or pruning.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk_k(
+pub(in crate::solver) fn walk(
     g: &Tables,
     node: &mut Node,
     trav: usize,
@@ -152,18 +143,125 @@ pub(super) fn walk_k(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    street::enter(&Ctx { g, trav, rule: Rule::Step(ctx), pay }, node, seats(trav, reach_t, reach_o), out)
+    // (The tests' reference.)
+    #[cfg(test)]
+    if OFF.get() {
+        return super::walk_before_tests::walk_k_nodes(g, node, trav, reach_t, reach_o, ctx, pay, out);
+    }
+    street::enter(&Ctx { g, trav, rule: Rule::Learn(ctx), pay }, node, seats(trav, reach_t, reach_o), out)
+}
+
+/// The best answer of `trav` to what the opponent plays on average, written into his decisions; what it is worth to each of his hands into `out`.
+pub(in crate::solver) fn walk_to_answer(g: &Tables, node: &mut Node, trav: usize, pay: Pay<'_>, out: &mut [f32]) {
+    let every_hand = vec![1.0; out.len()];
+    street::enter(&Ctx { g, trav, rule: Rule::Answer, pay }, node, seats(trav, &every_hand, &g.weights[1 - trav]), out)
+}
+
+/// The values of `node`, if it is an end, into `out`; whether it is.
+#[inline(always)]
+pub(super) fn value_end(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, out: &mut [f32]) -> bool {
+    match node {
+        Node::Fold { folder, pot, invested } => fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out),
+        Node::Showdown { pot, invested, table } => showdown_terminal(g, table, trav, reach_o, pay.showdown(trav, *pot, *invested), pay.board, out),
+        _ => return false,
+    }
+    true
+}
+
+/// A deal of a walk that changes what is below: every card dealt, each walked by `below(card, its tree, the reaches, its values)`, and their sum.
+#[inline(always)]
+pub(super) fn cards_walked(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach: Reaches<'_, 2>,
+    out: &mut [f32],
+    below: impl Fn(Card, &mut Node, Reaches<'_, 2>, &mut [f32]) + Sync + Send,
+) {
+    let Node::Chance(ch) = node else { unreachable!("neither a decision nor an end") };
+    let ch = &mut **ch;
+    let n = out.len();
+    let mut cfv = Buf::new(ch.cards.len() * n);
+    let reps = iso_reps(g, &ch.board, &ch.cards);
+    // Shared river subtrees (compact storage) are walked as instances (`crate::rivers`); one the walk would not enter (no
+    // opponent reach, not our decision) is not built.
+    ch.par_children_mut(cfv.chunks_mut(n).collect(), |i, c, child, row| {
+        if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+            return;
+        }
+        let dealt = [0, 1].map(|p| dealt(g, p, c, reach[p]));
+        if child.first_player() != Some(trav) && no_reach(&dealt[1 - trav]) && no_reach(&dealt[trav]) {
+            row.fill(0.0);
+        } else {
+            child.with(|child| below(c, child, [&dealt[0], &dealt[1]], row));
+        }
+        take_out(g, trav, c, row);
+    });
+    let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
+    for (o, s) in out.iter_mut().zip(&sum) {
+        *o = (s * ch.weight) as f32;
+    }
+}
+
+/// A deal of a walk that measures: every card dealt, each measured by `below(card, its tree, the opponent's reach, its values)`, and their sum. A card the
+/// tree leaves out whose twin does not stand for it is measured on its own (`twins::left_out`; they are counted in `apart`). `reach_o` has a block of
+/// hands for each kind of opponent in the seat.
+#[inline(always)]
+pub(super) fn cards_measured_by(
+    g: &Tables,
+    node: &Node,
+    trav: usize,
+    reach_o: &[f32],
+    apart: &std::sync::atomic::AtomicU64,
+    out: &mut [f32],
+    below: impl Fn(Card, &Node, &[f32], &mut [f32]) + Sync + Send,
+) {
+    let Node::Chance(ch) = node else { unreachable!("a measuring walk at a card") };
+    let wide = out.len();
+    let mut cfv = Buf::new(ch.cards.len() * wide);
+    let reps = iso_reps(g, &ch.board, &ch.cards);
+    // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
+    let one = |c: Card, child: crate::rivers::Child<'_>, reach_o: &[f32], row: &mut [f32]| {
+        let ro = dealt(g, 1 - trav, c, reach_o);
+        if no_reach(&ro) {
+            row.fill(0.0);
+        } else {
+            child.with(|child| below(c, child, &ro, row));
+        }
+        take_out(g, trav, c, row);
+    };
+    walked_cards(ch, &reps, &mut cfv, wide, |c, child, row| one(c, child, reach_o, row));
+    let kinds: Vec<&[f32]> = reach_o.chunks_exact(g.hands[1 - trav].len()).collect();
+    let own = left_out(&kinds, |_, k| opponent_swap(g, trav, k), from_twins(ch, &reps), apart, |m, swapped| {
+        let mut row = Buf::new(wide);
+        one(ch.cards[m.rep], ch.child(m.rep), &swapped.concat(), &mut row);
+        row
+    });
+    sum_of_cards(g, trav, ch, &reps, &cfv, &own, |_| true, out);
 }
 
 /// The two reaches by seat.
-fn seats<'r>(trav: usize, reach_t: &'r [f32], reach_o: &'r [f32]) -> [&'r [f32]; 2] {
+pub(super) fn seats<'r>(trav: usize, reach_t: &'r [f32], reach_o: &'r [f32]) -> [&'r [f32]; 2] {
     if trav == 0 { [reach_t, reach_o] } else { [reach_o, reach_t] }
 }
 
 impl Ctx<'_> {
-    /// `fold_call`; `walk_k` values a fold and a showdown apart (other last bits).
-    fn pair(&self, children: &[Node]) -> Pair {
-        (!matches!(self.rule, Rule::Step(_))).then(|| fold_call(self.g, children, self.trav)).flatten()
+    /// The pruning rule, if this iteration prunes.
+    fn prunes(&self) -> Option<Pruning> {
+        match &self.rule {
+            Rule::Learn(on) => on.prune,
+            _ => None,
+        }
+    }
+
+    /// Counts the ends valued, where pruning is configured (`kernel::KernelStats`).
+    #[inline]
+    fn count_ends(&self, ends: usize) {
+        if let Rule::Learn(on) = &self.rule {
+            if on.k.opts.prune.is_some() {
+                on.k.terminals.fetch_add(ends as u64, Relaxed);
+            }
+        }
     }
 }
 
@@ -195,8 +293,10 @@ impl street::Game<2> for Ctx<'_> {
         }
         true
     }
+    /// (A pruning iteration leaves actions out one decision at a time.)
+    #[inline(always)]
     fn in_phases(&self, node: &Node) -> bool {
-        in_phases(self.g, node)
+        in_phases(self.g, node) && self.prunes().is_none()
     }
     fn splits(&self, a: &ActionNode) -> bool {
         a.board.len() < crate::kernel::split_below() && a.children.len() > 1
@@ -206,72 +306,117 @@ impl street::Game<2> for Ctx<'_> {
     }
     #[inline(always)]
     fn value_now(&self, node: &Node, reach: Reaches<'_, 2>, out: &mut [f32]) -> bool {
-        let &Ctx { g, trav, pay, .. } = self;
-        let theirs = reach[1 - trav];
-        match node {
-            Node::Fold { folder, pot, invested } => fold_terminal(g, trav, theirs, pay.fold(trav, *folder, *pot, *invested), pay.board, out),
-            Node::Showdown { pot, invested, table } => showdown_terminal(g, table, trav, theirs, pay.showdown(trav, *pot, *invested), pay.board, out),
-            _ => return false,
+        let end = value_end(self.g, node, self.trav, reach[1 - self.trav], self.pay, out);
+        if end {
+            self.count_ends(1);
         }
-        true
+        end
     }
     fn cards(&self, node: &mut Node, reach: Reaches<'_, 2>, out: &mut [f32]) {
-        let &Ctx { g, trav, rule, pay } = self;
-        let Node::Chance(ch) = node else { unreachable!("neither a decision nor an end") };
-        let ch = &mut **ch;
-        let n = out.len();
-        let mut cfv = Buf::new(ch.cards.len() * n);
-        let reps = iso_reps(g, &ch.board, &ch.cards);
-        // Shared river subtrees (compact storage) are walked as instances (`crate::rivers`); one the walk would not enter (no
-        // opponent reach, not our decision) is not built.
-        ch.par_children_mut(cfv.chunks_mut(n).collect(), |i, c, child, row| {
-            if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                return;
-            }
-            let dealt = [0, 1].map(|p| dealt(g, p, c, reach[p]));
-            if child.first_player() != Some(trav) && no_reach(&dealt[1 - trav]) && no_reach(&dealt[trav]) {
-                row.fill(0.0);
-            } else {
-                let on = Ctx { g, trav, rule, pay: pay.deal(c) };
-                child.with(|child| street::enter(&on, child, [&dealt[0], &dealt[1]], row));
-            }
-            take_out(g, trav, c, row);
+        cards_walked(self.g, node, self.trav, reach, out, |card, child, reach, row| {
+            street::enter(&Ctx { pay: self.pay.deal(card), ..*self }, child, reach, row)
         });
-        let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
-        for (o, s) in out.iter_mut().zip(&sum) {
-            *o = (s * ch.weight) as f32;
-        }
     }
     #[inline]
     fn together_now(&self, children: &[Node], reach: Reaches<'_, 2>, cfv: &mut [f32], wide: usize) -> Pair {
-        let pair = self.pair(children)?;
+        let pair = fold_call(self.g, children, self.trav)?;
+        self.count_ends(1);
         fold_call_rows(self.g, children, pair, self.trav, reach[1 - self.trav], self.pay, cfv, wide);
         Some(pair)
     }
     #[inline]
     fn together(&self, children: &[Node], reach: [usize; 2], cfv: usize, wide: usize, jobs: &mut Jobs) -> Pair {
-        let pair = self.pair(children)?;
+        let pair = fold_call(self.g, children, self.trav)?;
         show_pair(jobs, children, pair, self.trav, self.pay, reach[1 - self.trav], cfv, wide);
         Some(pair)
     }
     fn value(&self, jobs: &mut Jobs, rows: &[f32], vals: &mut [f32], _split: bool) {
+        self.count_ends(jobs.shows.len() + jobs.folds.len());
         terminals(self.g, self.trav, jobs, rows, vals);
     }
-    fn update(&self, a: &mut ActionNode, reach: Reaches<'_, 2>, down: DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
-        let &Ctx { g, trav, rule, pay } = self;
-        add_incentives(g, a, trav, reach[1 - trav], pay.board, cfv);
-        match rule {
-            Rule::Dcfr(d) => learn(a, d, down, cfv, out),
-            Rule::Step(k) => {
-                let (strat, unpacked, reach) = down;
-                played_value(cfv, strat, out);
-                if !a.locked {
-                    update_k(a, out.len(), k, (unpacked, reach), cfv, out, None, None);
-                }
-            }
-            Rule::None(_) => unreachable!("a measuring walk learns nothing"),
+    fn answers(&self) -> bool {
+        matches!(self.rule, Rule::Answer)
+    }
+    fn expects(&self, a: &ActionNode, regrets: &[f32], hands: usize, strat: &mut [f32]) -> bool {
+        let Rule::Learn(on) = &self.rule else { return false };
+        let Some(mut kept) = remembered(on, a) else { return false };
+        let kept = kept.get_or_insert_default();
+        kept.fit(&on.step, a.children.len(), hands);
+        match_expected(regrets, (&kept.prediction, Some(&kept.misses_and_moves).filter(|sums| !sums.is_empty()).map(|sums| &sums[..])), &on.step, hands, strat);
+        true
+    }
+    #[inline(always)]
+    fn skips(&self, a: &ActionNode, base: &[f32], strat: &[f32], unpacked: Option<&[f32]>) -> Skipped {
+        match &self.rule {
+            Rule::Learn(on) => on.prune.map_or(Skipped::default(), |rule| skips(on, rule, a, base, strat, unpacked)),
+            _ => Skipped::default(),
         }
     }
+    fn update(
+        &self,
+        decision: &mut ActionNode,
+        reach: Reaches<'_, 2>,
+        down: DownRows<'_>,
+        skipped: Skipped,
+        action_values: &mut [f32],
+        hand_values: &mut [f32],
+    ) {
+        let &Ctx { g, trav, rule, pay } = self;
+        if let Rule::Answer = rule {
+            return write_best(decision, action_values, hand_values);
+        }
+        add_incentives(g, decision, trav, reach[1 - trav], pay.board, action_values);
+        match rule {
+            Rule::Learn(on) => update_by_rule(&on, decision, down, skipped, action_values, hand_values),
+            Rule::Answer | Rule::None(_) => unreachable!("neither learns"),
+        }
+    }
+}
+
+/// Where a rule that predicts keeps what it remembers of `decision`.
+fn remembered<'k>(on: &variants::Ctx<'k>, decision: &ActionNode) -> Option<RwLockWriteGuard<'k, Slot<Remembered>>> {
+    on.step.predictive.then(|| on.k.remembered.as_ref().expect("`iterate_with` made the places").slot(decision.id))
+}
+
+/// A decision of the walker after its children, by any rule.
+pub(super) fn update_by_rule(on: &variants::Ctx<'_>, decision: &mut ActionNode, down: DownRows<'_>, skipped: Skipped, action_values: &mut [f32], hand_values: &mut [f32]) {
+    let (strategy, unpacked, reach) = down;
+    let unknown = on.prune.map(|_| unknown_values(strategy, skipped, action_values, hand_values.len()));
+    played_value(action_values, strategy, hand_values);
+    let pruned = unknown.as_ref().map(|(hands, entries)| Pruned { skipped_actions: skipped, unknown_hands: hands.as_deref(), unknown_entries: entries });
+    if let Some(hands) = pruned.and_then(|pruned| pruned.unknown_hands) {
+        hand_values.iter_mut().zip(hands).filter(|(_, &unknown)| unknown).for_each(|(value, _)| *value = f32::NAN);
+    }
+    let mut kept = remembered(on, decision);
+    let memory = kept.as_mut().and_then(|kept| kept.as_deref_mut()).map(Remembered::memory);
+    update(decision, (&on.step, on.keeps_sums()), (unpacked, reach), action_values, hand_values, memory, pruned);
+}
+
+/// Our actions that no hand plays and that are far enough below each hand's best regret. Never at a locked decision.
+fn skips(on: &variants::Ctx<'_>, rule: Pruning, decision: &ActionNode, base: &[f32], strat: &[f32], unpacked: Option<&[f32]>) -> Skipped {
+    let Pruning { threshold, unreached, .. } = rule;
+    if decision.locked || decision.strategy_lock().is_some() || decision.frozen().is_some() {
+        return Skipped::default();
+    }
+    let hands = base.len();
+    let regrets = unpacked.unwrap_or(&decision.regrets);
+    let mut best = Buf::copy_of(&regrets[..hands]);
+    for row in regrets[hands..].chunks_exact(hands) {
+        for (best, &regret) in best.iter_mut().zip(row) {
+            *best = best.max(regret);
+        }
+    }
+    let skip = |(strat, regrets): (&[f32], &[f32])| {
+        (0..hands).all(|hand| (unreached && base[hand] == 0.0) || (strat[hand] == 0.0 && regrets[hand] <= -threshold * best[hand]))
+    };
+    let mut skipped = Skipped::of(strat.chunks_exact(hands).zip(regrets.chunks_exact(hands)).map(skip));
+    // (A decision no hand of ours reaches: something is walked all the same.)
+    if skipped.count() == decision.children.len() {
+        skipped = Skipped::default();
+    }
+    on.k.decisions.fetch_add(1, Relaxed);
+    on.k.pruned.fetch_add(skipped.count() as u64, Relaxed);
+    skipped
 }
 
 /// Queue a showdown. The river's one table is kept for `terminals` (the builder makes one per board).
@@ -443,38 +588,18 @@ impl Measure<'_> {
 
 impl Measured<2> for Ctx<'_> {
     fn cards_measured<const K: usize>(&self, node: &Node, reach: Reaches<'_, 2>, ask: [Worth; K], out: &mut [f32]) {
-        let &Ctx { g, trav, rule, pay } = self;
-        let (Node::Chance(ch), Rule::None(apart)) = (node, rule) else { unreachable!("a measuring walk at a card") };
-        let n = g.hands[trav].len();
-        let wide = K * n;
-        let mut cfv = Buf::new(ch.cards.len() * wide);
-        let reps = iso_reps(g, &ch.board, &ch.cards);
-        // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
-        let one = |c: Card, child: crate::rivers::Child<'_>, reach_o: &[f32], row: &mut [f32]| {
-            let ro = dealt(g, 1 - trav, c, reach_o);
-            if no_reach(&ro) {
-                row.fill(0.0);
-            } else {
-                let on = Ctx { g, trav, rule, pay: pay.deal(c) };
-                child.with(|child| on.measure(child, seats(trav, &g.weights[trav], &ro), ask, row));
-            }
-            take_out(g, trav, c, row);
-        };
-        let reach_o = reach[1 - trav];
-        walked_cards(ch, &reps, &mut cfv, wide, |c, child, row| one(c, child, reach_o, row));
-        let own = left_out(&[reach_o], |_, k| opponent_swap(g, trav, k), from_twins(ch, &reps), apart, |m, r| {
-            let mut row = Buf::new(wide);
-            one(ch.cards[m.rep], ch.child(m.rep), &r[0], &mut row);
-            row
+        let Rule::None(apart) = self.rule else { unreachable!("a measuring walk") };
+        cards_measured_by(self.g, node, self.trav, reach[1 - self.trav], apart, out, |card, child, reach_o, row| {
+            let on = Ctx { pay: self.pay.deal(card), ..*self };
+            on.measure(child, seats(self.trav, &self.g.weights[self.trav], reach_o), ask, row)
         });
-        sum_of_cards(g, trav, ch, &reps, &cfv, &own, |_| true, out);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::super::Game;
-    use super::super::{variants::walk_k_nodes, walk_before_tests::{br_nodes, walk_nodes}};
+    use super::super::walk_before_tests::{br_nodes, walk_k_nodes, walk_nodes};
     use super::*;
     use crate::cards::parse_board;
     use crate::kernel::{set_phases, CfrVariant, Kernel, KernelOptions, PHASE_ROWS};
@@ -523,7 +648,7 @@ mod tests {
     }
 
     /// The phases against the node-by-node walks, both players, iteration by iteration: node values, every stored
-    /// regret and sum, best-response and average values. DCFR and `walk_k` (DCFR+), both storages, a rake, a utility, a range
+    /// regret and sum, best-response and average values. DCFR and another rule (DCFR+), both storages, a rake, a utility, a range
     /// locked to never bet (so subtrees go unreached), boards with ties (a board that plays).
     #[test]
     fn river_phases_give_the_recursive_bits() {
@@ -573,7 +698,7 @@ mod tests {
                     // Both widths on every target, whatever its default.
                     v::WIDEST_NOW.set([4, 8][t as usize % 2]);
                     for trav in 0..2 {
-                        let d = Discount::weighted(t, crate::solver::averaging::DEFAULT);
+                        let d = CfrVariant::Dcfr.step(t);
                         let n = a.t.hands[trav].len();
                         let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
                         let run = |g: &mut Game, out: &mut [f32], phases: bool| {
@@ -592,15 +717,12 @@ mod tests {
                             let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
                             let k = variants::Ctx::unpruned(&kernel, t);
                             match (variant.is_some(), phases) {
-                                (false, true) => walk(&g.t, &mut g.root, trav, rt, ro, d, pay, out),
+                                (_, true) => walk(&g.t, &mut g.root, trav, rt, ro, k, pay, out),
                                 (false, false) => node_by_node(|| {
                                     walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out)
                                 }),
-                                (true, true) => {
-                                    walk_k(&g.t, &mut g.root, trav, rt, ro, k, pay, out)
-                                }
                                 (true, false) => node_by_node(|| {
-                                    walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out)
+                                    walk_k_nodes(&g.t, &mut g.root, trav, rt, ro, k, pay, out)
                                 }),
                             }
                             let mut more = vec![];
@@ -668,7 +790,7 @@ mod tests {
                     .any(|c| matches!(c, Node::Action(_)) && street::fits(c))
         );
         let n = a.t.hands[0].len();
-        let d = Discount::weighted(1, crate::solver::averaging::DEFAULT);
+        let d = CfrVariant::Dcfr.step(1);
         for trav in [0, 1, 0, 1] {
             let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
             let run = |g: &mut Game, out: &mut [f32]| {
@@ -683,8 +805,11 @@ mod tests {
                     &g.cfg.board,
                 );
                 let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
-                let learn = if is_node_by_node() { walk_nodes } else { walk };
-                learn(&g.t, &mut g.root, trav, rt, ro, d, pay, out);
+                if is_node_by_node() {
+                    walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out);
+                } else {
+                    walk(&g.t, &mut g.root, trav, rt, ro, variants::Ctx::unpruned(&Kernel::default(), 1), pay, out);
+                }
                 let mut br = vec![3.0f32; n];
                 (if is_node_by_node() { br_nodes } else { br_walk })(&g.t, &g.root, trav, ro, pay, super::super::Measure { avg: false, apart: &Default::default() }, &mut br);
                 bits(&br)

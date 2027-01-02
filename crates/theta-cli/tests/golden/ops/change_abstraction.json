@@ -1,0 +1,44 @@
+{
+  "name": "change_abstraction",
+  "description": "HRC's \"Change Postflop Abstraction\" for a saved Monte Carlo hand (.hrcz): other bucket counts for flop, turn or river. The nodes of every street whose abstraction changes are reset; the rest of the hand keeps what it learned. Without abstraction it lists the hand's abstractions and the available bucket counts.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A complete save (.hrcz) of a whole hand solved with postflop betting."
+      },
+      "abstraction": {
+        "type": [
+          "string",
+          "integer",
+          "array"
+        ],
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minimum": 1,
+        "description": "The new bucket counts, as nash's abstraction: \"512\", \"1024,256,256\" (flop, turn, river) or \"default\". Left out: only the hand's current abstractions and the available ones are listed."
+      },
+      "save": {
+        "type": "string",
+        "description": "Where to write the changed hand. Default: over the file itself."
+      },
+      "check": {
+        "type": "boolean",
+        "default": false,
+        "description": "Only report what would be reset."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

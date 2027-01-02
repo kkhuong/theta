@@ -1,0 +1,18 @@
+{
+  "name": "structures",
+  "description": "List tournament structures: the ones HRC ships (\"builtin\": sit and go, multi-table and bounty payouts) or those of a structure library file. Each comes with its prizes from first place down, ready for the payouts of the nash and icm operations.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "library": {
+        "type": "string",
+        "description": "\"builtin\" for the structures HRC ships, or the path of a structure library file (HRC's structuredata/custom.json)."
+      }
+    },
+    "required": [
+      "library"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -83,11 +83,11 @@ export async function exportGrid(ctx) {
   const actSel = actionSelect(d.acts, action);
   const actField = field('Action (HTML and CSV)', actSel);
   const out = outputTarget('grid.png');
-  const show = (v) => {
-    format = v;
-    hint.textContent = fmts.find((f) => f[0] === v)[2];
-    actField.hidden = v === 'png';
-    out.setName(`${fileSafe(name.value)}.${v}`);
+  const show = (chosen) => {
+    format = chosen;
+    hint.textContent = fmts.find((row) => row[0] === chosen)[2];
+    actField.hidden = chosen === 'png';
+    out.setName(`${fileSafe(name.value)}.${chosen}`);
   };
   const fmtSeg = segmented(fmts, format, show, { label: 'Format' });
   show(format);

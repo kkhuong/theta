@@ -17,6 +17,8 @@
     clippy::multiple_unsafe_ops_per_block
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -54,22 +56,22 @@ struct Params {
 const _: () = assert!(size_of::<Params>() == 9 * 4);
 
 /// Whether this machine has a Metal device.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Error> {
     MTLCreateSystemDefaultDevice()
         .map(|_| ())
-        .ok_or_else(|| "no Metal device on this machine".to_string())
+        .ok_or_else(|| err!("no Metal device on this machine"))
 }
 
 /// A new shared buffer of `bytes` (at least 16).
-fn new_buffer(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, String> {
+fn new_buffer(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, Error> {
     if bytes > dev.maxBufferLength() {
-        return Err(format!(
+        return Err(err!(
             "Metal: a buffer of {bytes} bytes is past this GPU's largest ({})",
             dev.maxBufferLength()
         ));
     }
     dev.newBufferWithLength_options(bytes.max(16), MTLResourceOptions::StorageModeShared)
-        .ok_or_else(|| "Metal: buffer allocation failed".to_string())
+        .ok_or_else(|| err!("Metal: buffer allocation failed"))
 }
 
 /// The first `len` `T`s of a shared buffer, writable.
@@ -90,7 +92,7 @@ unsafe fn view<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
 }
 
 /// A buffer holding `words` (u32 or f32 bits).
-fn upload(dev: &ProtocolObject<dyn MTLDevice>, words: &[u32]) -> Result<Buffer, String> {
+fn upload(dev: &ProtocolObject<dyn MTLDevice>, words: &[u32]) -> Result<Buffer, Error> {
     let mut b = new_buffer(dev, words.len() * 4)?;
     // SAFETY: a new buffer of ours, used by no command yet; the length is checked by `view`.
     unsafe { view::<u32>(&mut b, words.len()) }.copy_from_slice(words);
@@ -98,7 +100,7 @@ fn upload(dev: &ProtocolObject<dyn MTLDevice>, words: &[u32]) -> Result<Buffer, 
 }
 
 /// A buffer of `words` words the kernel writes, with the guard words behind them.
-fn guarded(dev: &ProtocolObject<dyn MTLDevice>, words: usize) -> Result<Buffer, String> {
+fn guarded(dev: &ProtocolObject<dyn MTLDevice>, words: usize) -> Result<Buffer, Error> {
     let mut b = new_buffer(dev, (words + GUARD) * 4)?;
     // SAFETY: a new buffer of ours, used by no command yet; the length is checked by `view`.
     let all = unsafe { view::<u32>(&mut b, words + GUARD) };
@@ -107,7 +109,7 @@ fn guarded(dev: &ProtocolObject<dyn MTLDevice>, words: usize) -> Result<Buffer, 
 }
 
 /// The first `n` of the `words` words of a [`guarded`] buffer, once the command that wrote it is over; an error if it wrote past them.
-fn read_guarded(b: &mut Buffer, words: usize, n: usize, what: &str) -> Result<Vec<u32>, String> {
+fn read_guarded(b: &mut Buffer, words: usize, n: usize, what: &str) -> Result<Vec<u32>, Error> {
     // SAFETY: called after the command that wrote `b` was waited for and succeeded; our own buffer, length checked.
     let all = unsafe { view::<u32>(b, words + GUARD) };
     guard_holds(&all[words..], what)?;
@@ -135,9 +137,9 @@ pub struct MetalBackend {
 }
 
 impl MetalBackend {
-    pub fn new() -> Result<MetalBackend, String> {
-        let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device on this machine")?;
-        let queue = dev.newCommandQueue().ok_or("Metal: no command queue")?;
+    pub fn new() -> Result<MetalBackend, Error> {
+        let dev = MTLCreateSystemDefaultDevice().ok_or_else(|| err!("no Metal device on this machine"))?;
+        let queue = dev.newCommandQueue().ok_or_else(|| err!("Metal: no command queue"))?;
         Ok(MetalBackend {
             dev,
             queue,
@@ -148,7 +150,7 @@ impl MetalBackend {
     fn pipeline(
         &self,
         plan: &Plan,
-    ) -> Result<Retained<ProtocolObject<dyn MTLComputePipelineState>>, String> {
+    ) -> Result<Retained<ProtocolObject<dyn MTLComputePipelineState>>, Error> {
         let opts = MTLCompileOptions::new();
         // No reassociation, no fused multiply-add on the paths that decide: the twin's bits.
         #[allow(deprecated)]
@@ -160,13 +162,13 @@ impl MetalBackend {
         let lib = self
             .dev
             .newLibraryWithSource_options_error(&NSString::from_str(&source), Some(&opts))
-            .map_err(|e| format!("Metal shader mcwalk: {}", e.localizedDescription()))?;
+            .map_err(|e| err!("Metal shader mcwalk: {}", e.localizedDescription()))?;
         let f = lib
             .newFunctionWithName(&NSString::from_str("mcwalk"))
-            .ok_or("Metal: no kernel mcwalk")?;
+            .ok_or_else(|| err!("Metal: no kernel mcwalk"))?;
         self.dev
             .newComputePipelineStateWithFunction_error(&f)
-            .map_err(|e| format!("Metal pipeline mcwalk: {}", e.localizedDescription()))
+            .map_err(|e| err!("Metal pipeline mcwalk: {}", e.localizedDescription()))
     }
 }
 
@@ -182,7 +184,7 @@ impl Backend for MetalBackend {
         format!("Metal: {}", self.dev.name())
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         let proven = bounds::Proven::of(plan)?;
         let d = &*self.dev;
         self.tables = None;
@@ -201,7 +203,7 @@ impl Backend for MetalBackend {
         Ok(())
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         if self.tables.as_ref().is_none_or(|t| !t.proven.is_of(plan)) {
             self.prepare(plan)?;
         }
@@ -258,7 +260,7 @@ impl Backend for MetalBackend {
         let cb = command_buffer(&self.queue)?;
         let enc = cb
             .computeCommandEncoder()
-            .ok_or("Metal: no command encoder")?;
+            .ok_or_else(|| err!("Metal: no command encoder"))?;
         enc.setComputePipelineState(&t.pipe);
         let bufs: [&Buffer; 12] = [
             &t.nodes, &t.kids, &t.ends, &t.eq, &t.combos, &t.evtab, &t.hashoff, &regrets, &pexp,

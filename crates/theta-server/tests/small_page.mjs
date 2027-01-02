@@ -1,7 +1,7 @@
 // A small page for the tests of forms in node, which has none: elements that hold their children, attributes and listeners.
 export class Node {
   constructor(tag) { Object.assign(this, { tag, dataset: {}, style: { setProperty() {} }, attrs: {}, kids: [], on: {}, className: '' }); }
-  classList = { add() {}, remove() {}, toggle() {} };
+  classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
   append(...xs) { this.kids.push(...xs); }
   replaceChildren(...xs) { this.kids = xs; }
   setAttribute(k, v) { this.attrs[k] = String(v); }

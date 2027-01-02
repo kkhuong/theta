@@ -1,0 +1,42 @@
+{
+  "name": "ev_graph",
+  "description": "HRC's Quick Graph of a range: the hands in order of EV, each with the share of all hands up to it (x), its EV (y) and the cumulative EV of the hands so far, from the per-hand EVs of an action (nash or load with detail [\"evs\"]). hrc_shows is false where HRC's own view stays empty (no value above zero).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "ev"
+    ],
+    "properties": {
+      "ev": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "minItems": 169,
+        "maxItems": 169,
+        "description": "The EV of each hand class, as an action's \"ev\" of nash or load with detail [\"evs\"] (null: none)."
+      },
+      "reach": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minItems": 169,
+        "maxItems": 169,
+        "description": "The decision's \"reach\" (detail [\"reach\"]): the cumulative EV then weights each hand by its share of the reach, as HRC does for a decision; without it by its share of all hands."
+      },
+      "factor": {
+        "type": "number",
+        "default": 1,
+        "description": "The factor of the display unit the EVs are in (\"unit.factor\" of the result they come from); 1 without display.",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

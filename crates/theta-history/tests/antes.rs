@@ -50,7 +50,7 @@ fn setup_of(text: &str) -> Result<HandSetup, String> {
             .chunks
             .iter()
             .flat_map(|c| c.rejected.iter().flatten())
-            .cloned()
+            .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("; ")),
     }

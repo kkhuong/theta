@@ -4,6 +4,10 @@
 //! and `lO` (formatters). A [`Range`] holds one frequency in `0..=1` per hand
 //! class; a combo range holds one weight per hole-card combo.
 
+use std::fmt;
+use theta_runtime::error::Case;
+use theta_runtime::fault::{said, Fault};
+
 use crate::cards::{cards_to_string, rank_index, RANK_CHARS};
 use crate::hands::{
     class_index, class_name, class_weight, combos, is_pair, is_suited, NUM_CLASSES, NUM_COMBOS,
@@ -143,12 +147,43 @@ pub fn parse_range(input: &str) -> Option<Range> {
     Some(range)
 }
 
-/// [`parse_range`] for a solve: a text with a part it cannot read is refused with that part, not read without it.
-pub fn parse_whole(input: &str) -> Result<Range, String> {
-    if let Some(part) = crate::range_warn::unread(input) {
-        return Err(theta_runtime::fault::said::range_part(&part).text(format!("\"{part}\" in the range \"{input}\" is not a hand or a range")));
+/// Why a text is no range for a solve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RangeError {
+    /// A part of it is neither a hand nor a range.
+    Part { part: String, range: String },
+    Unread(String),
+    /// The number behind the colon in a part.
+    Weight { weight: String, part: String },
+}
+
+impl fmt::Display for RangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RangeError::Part { part, range } => write!(f, "\"{part}\" in the range \"{range}\" is not a hand or a range"),
+            RangeError::Unread(range) => write!(f, "\"{range}\" is not a valid range"),
+            RangeError::Weight { weight, part } => write!(f, "the weight \"{weight}\" in \"{part}\" is not a number"),
+        }
     }
-    parse_range(input).ok_or_else(|| format!("\"{input}\" is not a valid range"))
+}
+
+impl std::error::Error for RangeError {}
+
+impl Case for RangeError {
+    fn fault(&self) -> Option<Fault> {
+        match self {
+            RangeError::Part { part, .. } => Some(said::range_part(part)),
+            RangeError::Unread(_) | RangeError::Weight { .. } => None,
+        }
+    }
+}
+
+/// [`parse_range`] for a solve: a text with a part it cannot read is refused with that part, not read without it.
+pub fn parse_whole(input: &str) -> Result<Range, RangeError> {
+    if let Some(part) = crate::range_warn::unread(input) {
+        return Err(RangeError::Part { part, range: input.into() });
+    }
+    parse_range(input).ok_or_else(|| RangeError::Unread(input.into()))
 }
 
 /// A text that is just a percentage (`"100%"`, `" 12.5 %"`), as a share of hands (1 for 100%).
@@ -477,7 +512,7 @@ fn java_weight(text: &str) -> Option<f64> {
 ///
 /// A weight that is not a number is an error: HRC's parser throws there
 /// (`NumberFormatException`) and the calculation cannot be created or loaded.
-pub fn parse_combo_range_checked(input: &str) -> Result<Option<Vec<f64>>, String> {
+pub fn parse_combo_range_checked(input: &str) -> Result<Option<Vec<f64>>, RangeError> {
     if input.is_empty() {
         return Ok(None);
     }
@@ -494,7 +529,7 @@ pub fn parse_combo_range_checked(input: &str) -> Result<Option<Vec<f64>>, String
     for part in &parts[..used] {
         if let Some(pos) = part.rfind(':') {
             let text = &part[pos + 1..];
-            let w = java_weight(text).ok_or_else(|| format!("the weight \"{text}\" in \"{part}\" is not a number"))?;
+            let w = java_weight(text).ok_or_else(|| RangeError::Weight { weight: text.into(), part: (*part).into() })?;
             if let Some(i) = lookup(&part[..pos]) {
                 out[i] += w;
             }

@@ -5,9 +5,48 @@
 //! `AA`, `TT+`, `TT-77`, `AKs`, `AKo`, `AK`, `ATs+`, `A5s-A2s`, `KQo+` (up to below the top
 //! card), `AhKh` (one combo). Later terms overwrite earlier ones.
 
+use std::fmt;
+use theta_runtime::error::Case;
+
 use crate::cards::{
     all_combos, combo_index, parse_card, rank, rank_from_char, suit, Card, NUM_COMBOS, RANKS,
 };
+
+/// Why a text is no range of combos: the part of it that cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ComboRangeError {
+    /// One of 1326 numbers is no share.
+    WeightsOutside,
+    /// The number behind the colon cannot be read.
+    Weight(String),
+    WeightOutside(String),
+    Hand(String),
+    /// One combo of the same card twice.
+    CardTwice(String),
+    /// A span from a suited hand to an offsuit one.
+    MixedKinds(String),
+    /// A span between hands without a common card.
+    Span(String),
+}
+
+impl fmt::Display for ComboRangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use ComboRangeError::*;
+        match self {
+            WeightsOutside => f.write_str("weights must be in [0, 1]"),
+            Weight(part) => write!(f, "bad weight in '{part}'"),
+            WeightOutside(part) => write!(f, "weight out of [0, 1] in '{part}'"),
+            Hand(part) => write!(f, "bad hand '{part}'"),
+            CardTwice(part) => write!(f, "bad combo '{part}'"),
+            MixedKinds(part) => write!(f, "mixed kinds in '{part}'"),
+            Span(part) => write!(f, "bad span '{part}'"),
+        }
+    }
+}
+
+impl std::error::Error for ComboRangeError {}
+
+impl Case for ComboRangeError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComboRange(pub Vec<f32>);
@@ -26,7 +65,7 @@ enum Kind {
 }
 
 impl ComboRange {
-    pub fn parse(text: &str) -> Result<ComboRange, String> {
+    pub fn parse(text: &str) -> Result<ComboRange, ComboRangeError> {
         let nums: Vec<&str> = text
             .split(|c: char| c.is_whitespace() || c == ',')
             .filter(|s| !s.is_empty())
@@ -34,7 +73,7 @@ impl ComboRange {
         if nums.len() == NUM_COMBOS && nums.iter().all(|s| s.parse::<f32>().is_ok()) {
             let w: Vec<f32> = nums.iter().map(|s| s.parse::<f32>().unwrap()).collect();
             if w.iter().any(|x| !(0.0..=1.0).contains(x)) {
-                return Err("weights must be in [0, 1]".into());
+                return Err(ComboRangeError::WeightsOutside);
             }
             return Ok(ComboRange(w));
         }
@@ -45,12 +84,12 @@ impl ComboRange {
                     b.trim(),
                     w.trim()
                         .parse::<f32>()
-                        .map_err(|_| format!("bad weight in '{term}'"))?,
+                        .map_err(|_| ComboRangeError::Weight(term.into()))?,
                 ),
                 None => (term, 1.0),
             };
             if !(0.0..=1.0).contains(&w) {
-                return Err(format!("weight out of [0, 1] in '{term}'"));
+                return Err(ComboRangeError::WeightOutside(term.into()));
             }
             for i in expand(body)? {
                 r.0[i] = w;
@@ -109,9 +148,9 @@ fn class_combos(hi: u8, lo: u8, kind: Kind) -> Vec<usize> {
 }
 
 /// Parse `AK`, `AKs`, `AKo`, `TT` into (hi, lo, kind).
-fn class(s: &str) -> Result<(u8, u8, Kind), String> {
+fn class(s: &str) -> Result<(u8, u8, Kind), ComboRangeError> {
     let c: Vec<char> = s.chars().collect();
-    let bad = || format!("bad hand '{s}'");
+    let bad = || ComboRangeError::Hand(s.into());
     if c.len() < 2 || c.len() > 3 {
         return Err(bad());
     }
@@ -129,12 +168,12 @@ fn class(s: &str) -> Result<(u8, u8, Kind), String> {
     Ok((a.max(b), a.min(b), kind))
 }
 
-fn expand(t: &str) -> Result<Vec<usize>, String> {
+fn expand(t: &str) -> Result<Vec<usize>, ComboRangeError> {
     // A single combo such as AhKh.
     if t.len() == 4 {
         if let (Some(a), Some(b)) = (parse_card(&t[0..2]), parse_card(&t[2..4])) {
             if a == b {
-                return Err(format!("bad combo '{t}'"));
+                return Err(ComboRangeError::CardTwice(t.into()));
             }
             return Ok(vec![combo_index(a, b)]);
         }
@@ -157,7 +196,7 @@ fn expand(t: &str) -> Result<Vec<usize>, String> {
         let (h1, l1, k1) = class(a)?;
         let (h2, l2, k2) = class(b)?;
         if k1 != k2 {
-            return Err(format!("mixed kinds in '{t}'"));
+            return Err(ComboRangeError::MixedKinds(t.into()));
         }
         if h1 == l1 && h2 == l2 {
             for r in h1.min(h2)..=h1.max(h2) {
@@ -168,7 +207,7 @@ fn expand(t: &str) -> Result<Vec<usize>, String> {
                 out.extend(class_combos(h1, r, k1));
             }
         } else {
-            return Err(format!("bad span '{t}'"));
+            return Err(ComboRangeError::Span(t.into()));
         }
         return Ok(out);
     }

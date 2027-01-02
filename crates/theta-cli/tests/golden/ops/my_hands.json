@@ -1,0 +1,91 @@
+{
+  "name": "my_hands",
+  "description": "Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and 2-way postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). Returns every graded decision, the mistakes worst first with their bb cost, leaks by street, spot, line, hand class and position, the hero's stats beside the solve's on the same decisions, the loss by day and each hand's replay data. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Hand histories (any site import_hands reads). Give this or path."
+      },
+      "path": {
+        "type": "string"
+      },
+      "payouts": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "Prizes from first place down: preflop push/fold decisions are graded with ICM (loss in prize units, loss_bb in big blinds at what the hand's blinds and antes are worth in prizes, prizes_per_bb). Default chip EV.",
+        "x-prizes": true,
+        "minItems": 1
+      },
+      "max_push_bb": {
+        "type": "number",
+        "default": 15,
+        "description": "Grade preflop push/call decisions up to this effective stack (bb).",
+        "minimum": 0
+      },
+      "postflop": {
+        "type": "boolean",
+        "default": true,
+        "description": "Solve 2-way flops and grade the hero's postflop decisions."
+      },
+      "max_postflop": {
+        "type": "integer",
+        "default": 12,
+        "description": "At most this many postflop spots are solved (the most recent hands first).",
+        "minimum": 0
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "default": "largest gain",
+        "description": "What the accuracy is held against in a 2-way pot (two players left in the hand, however many were dealt in). \"largest gain\": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). \"mean gain\": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain."
+      },
+      "accuracy": {
+        "type": "number",
+        "default": 1.5,
+        "description": "Postflop solves: % of the pot.",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "default": 200,
+        "description": "Postflop solves: iterations at most (the time budget).",
+        "minimum": 0
+      },
+      "ranges": {
+        "type": "object",
+        "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads; 0: THETA_THREADS, else every core."
+      },
+      "bunching": {
+        "type": "string",
+        "enum": [
+          "none"
+        ],
+        "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (the blinds' aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. Seats that folded to a 3-bet folded nearly everything and are left out. postflop_bunching counts both."
+      },
+      "why": {
+        "type": "boolean",
+        "default": true,
+        "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, denial, draw = called by better) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."
+      },
+      "postflop_icm": {
+        "type": "boolean",
+        "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

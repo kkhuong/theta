@@ -17,8 +17,10 @@
 //! A nodelock of the call where the player could also raise keeps the EVs of the solve, and their fault: no way tried was better in every
 //! respect (results/lock_folds_2027-01-01, "Open").
 
-use super::action::{Action, Kind};
-use super::{Spot, NUM_COMBOS};
+use super::action::{Action, Kind, Taken};
+use super::lock::Asked;
+use super::from_here::FIRST;
+use super::{NodeKind, Spot, NUM_COMBOS};
 use theta_runtime::error::Error;
 
 /// How often the other player is taken to bet at least, a share of the time (0.01: 1 % of the time).
@@ -83,12 +85,12 @@ impl CallValue {
 /// that are only held as the solve had them, nor those a nodelock of other hands left so. Of a file's nodelock nobody knows which it named: all.
 fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
     let before = path.rsplit_once(':').map_or(path, |(before, _)| before);
-    if spot.kept.held.iter().any(|held| held == before) {
+    if spot.kept.nodelocks.holds(before) {
         return Ok(vec![false; NUM_COMBOS]);
     }
     let locked = spot.engine.lock_at(before)?;
-    let listed = spot.kept.locked.iter().any(|locked| locked == before);
-    if let Some(named) = spot.nodelocks.named.get(before).filter(|_| listed) {
+    let listed = spot.kept.nodelocks.has(before);
+    if let Some(named) = spot.kept.nodelocks.named(before) {
         return Ok(named.clone());
     }
     if let Some((_, hands)) = locked {
@@ -103,17 +105,34 @@ fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
 /// Whether the bet faced at `path` is hardly ever made and was nodelocked in a file, which does not say which hands that nodelock named: all of
 /// them are then taken as set, and who folds can be another than before the spot was saved.
 pub(super) fn nodelocked_by_a_file(spot: &mut Spot, path: &str) -> Result<bool, Error> {
-    let Some((before, bet)) = path.rsplit_once(':') else {
+    let Some((before, _)) = path.rsplit_once(':') else {
         return Ok(false);
     };
-    let is = |list: &[String]| list.iter().any(|at| at == before);
-    if !is(&spot.kept.locked) || is(&spot.kept.held) || spot.nodelocks.named.contains_key(before) {
+    if spot.kept.nodelocks.at(before).is_none_or(|nodelock| nodelock.asked != Asked::Unknown) {
         return Ok(false);
     }
+    Ok(how_often_bet(spot, path)?.is_some_and(hardly_made))
+}
+
+/// How often the other player makes the bet or raise faced at `path`, a share of the time. None: no bet is faced there.
+pub(super) fn how_often_bet(spot: &mut Spot, path: &str) -> Result<Option<f64>, Error> {
+    if path == FIRST {
+        return Ok(None);
+    }
+    let Some((before, bet)) = path.rsplit_once(':') else {
+        return Ok(None);
+    };
+    let NodeKind::Decision { .. } = spot.node(before)? else {
+        return Ok(None);
+    };
     let actions = super::read_node(spot, before, vec![], false)?.actions;
-    let made = actions
-        .iter()
-        .find(|taken| taken.action.token == bet)
-        .and_then(|taken| taken.frequency);
-    Ok(made.is_some_and(|made| made < BETS_AT_LEAST as f64))
+    let is_it = |taken: &&Taken| {
+        taken.action.token == bet && matches!(taken.action.action, Kind::Bet | Kind::Raise)
+    };
+    Ok(actions.iter().find(is_it).and_then(|taken| taken.frequency))
+}
+
+/// A bet made this often is hardly ever made ([`BETS_AT_LEAST`]).
+pub(super) fn hardly_made(often: f64) -> bool {
+    often < f64::from(BETS_AT_LEAST)
 }

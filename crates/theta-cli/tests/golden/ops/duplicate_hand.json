@@ -1,0 +1,27 @@
+{
+  "name": "duplicate_hand",
+  "description": "HRC's \"Duplicate Hand\" for a hand in a file: a copy named \"Copy of ..\" with the same settings, tree, node data, locks and equities.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The hand's file (.hrcz or .hrcv)."
+      },
+      "to": {
+        "type": "string",
+        "description": "The copy's file. Default: \"Copy of <file name>\" next to the original, HRC's name for the duplicate."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replace an existing file."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -1,5 +1,5 @@
 {
- "about": "postflop_lock (strategy, frequency fit, unlock), postflop_locks, postflop_resolve",
+ "about": "postflop_lock (strategy, frequency fit, unlock; a frequency after which another range arrives), postflop_locks, postflop_resolve",
  "steps": [
   {
    "op": "postflop_solve",
@@ -88,6 +88,33 @@
    "op": "postflop_locks",
    "args": {
     "handle": "g-lock"
+   }
+  },
+  {
+   "op": "postflop_lock",
+   "args": {
+    "handle": "g-lock",
+    "unlock_all": true,
+    "max_iterations": 0
+   }
+  },
+  {
+   "op": "postflop_lock",
+   "args": {
+    "handle": "g-lock",
+    "line": "check, bet 10",
+    "frequency": {
+     "action": "fold",
+     "frequency": 0.9
+    },
+    "max_iterations": 400
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-lock",
+    "line": "check, bet 10"
    }
   },
   {

@@ -26,6 +26,9 @@
 //! the strategy reported for a node is the weighted average of the
 //! strategies played there.
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use crate::betting::{end_state, format_path, Action, ActionKind, HandSetup, Position};
 use crate::eval::evaluate;
 use crate::hands::{combos, NUM_CLASSES};
@@ -44,7 +47,10 @@ pub mod bunching {
     use super::{McSolver, Rng};
     use crate::betting::Action;
     use crate::hands::NUM_CLASSES;
+    use crate::node_error::NodeError;
     use theta_cards::bunching::panel;
+    use theta_runtime::err;
+    use theta_runtime::error::Error;
     pub use theta_cards::bunching::panel::{baseline_density, baseline_remaining};
 
     /// One action of the line with its counters.
@@ -69,22 +75,22 @@ pub mod bunching {
 
     /// The line that leads to `node` (`BunchingPanel`'s constructor). The
     /// node must be below a decision before the flop, as in HRC's dialog.
-    pub fn new(solver: &McSolver, node: usize) -> Result<Bunching, String> {
+    pub fn new(solver: &McSolver, node: usize) -> Result<Bunching, Error> {
         if node >= solver.nodes.len() {
-            return Err(format!("there is no node {node}"));
+            return Err(NodeError::NoNode(node).into());
         }
         let line = solver.line_to(node);
         let Some(&(parent, _)) = line.last() else {
-            return Err("select a node below the root: the panel shows the line of actions that leads to it".into());
+            return Err(err!("select a node below the root: the panel shows the line of actions that leads to it"));
         };
         if solver.nodes[parent].decision().expect("a parent is a decision").street != 0 {
-            return Err("bunching is shown for an action of a decision before the flop".into());
+            return Err(err!("bunching is shown for an action of a decision before the flop"));
         }
         let mut steps = Vec::with_capacity(line.len());
         for (i, &(decision, action)) in line.iter().enumerate() {
             let d = solver.nodes[decision].decision().expect("a parent is a decision");
             if d.buckets() != NUM_CLASSES {
-                return Err("a preflop decision without hand classes".into());
+                return Err(err!("a preflop decision without hand classes"));
             }
             let child = line.get(i + 1).map_or(node, |&(next, _)| next);
             steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
@@ -194,7 +200,7 @@ impl Buckets for ClassBuckets {
 }
 
 /// The bucket of every combo on a street of a board, for a player (`(street, player)`; -1: none), as the calculation's abstraction has it.
-pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, String> + 'a;
+pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, Error> + 'a;
 
 /// What a count mixed into a seed counts ([`McSolver::run_seed`], [`McSolver::branch_seed`]): equal counts of two kinds give two seeds.
 #[derive(Clone, Copy)]
@@ -1037,12 +1043,12 @@ impl Decision {
     /// Fixes how often each bucket takes `action` (`my.a(int, double[])`):
     /// frequencies are clipped to 0..1, and where the locked actions of a
     /// bucket then add up to more than 1 the earlier locks are scaled down.
-    pub fn lock(&mut self, action: usize, frequencies: &[f64]) -> Result<(), String> {
+    pub fn lock(&mut self, action: usize, frequencies: &[f64]) -> Result<(), Error> {
         if action >= self.children.len() {
-            return Err(format!("the node has no action {action}"));
+            return Err(NodeError::NoAction(action).into());
         }
         if frequencies.len() != self.buckets() {
-            return Err(format!("{} frequencies for {} buckets", frequencies.len(), self.buckets()));
+            return Err(err!("{} frequencies for {} buckets", frequencies.len(), self.buckets()));
         }
         // A node without strategy sums per bucket (after the flop of a whole hand) is locked
         // too: HRC accepts it and fails only when it shows the node; here [`Self::average`]
@@ -1067,12 +1073,12 @@ impl Decision {
     }
 
     /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`). Hands without a strategy have none to lock: they stay open.
-    pub fn lock_current(&mut self, action: usize) -> Result<(), String> {
+    pub fn lock_current(&mut self, action: usize) -> Result<(), Error> {
         if self.locks.get(action).is_some_and(Option::is_some) {
             return Ok(());
         }
         if action >= self.children.len() {
-            return Err(format!("the node has no action {action}"));
+            return Err(NodeError::NoAction(action).into());
         }
         let now: Vec<f64> = (0..self.buckets()).map(|b| self.shown(b)[action]).collect();
         self.drop_targets();
@@ -1092,10 +1098,10 @@ impl Decision {
     /// its strategy until new deals come in, others are cleared. Actions
     /// locked to ranges and a frequency lock exclude each other: setting
     /// one removes the other.
-    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64]) -> Result<(), String> {
+    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64]) -> Result<(), Error> {
         let n = self.children.len();
         if wanted.len() != n || edge.len() != n {
-            return Err(format!("the node has {n} actions"));
+            return Err(NodeError::Actions(n).into());
         }
         // HRC builds the new store from the node's plain one: locked ranges are gone.
         self.locks.iter_mut().for_each(|lock| *lock = None);
@@ -1314,13 +1320,13 @@ impl Decision {
     /// Replaces what the node has learned by saved [`Self::values`] of the
     /// layout `kind`, which becomes the node's (HRC takes the layout of a
     /// node from the file).
-    pub fn restore(&mut self, kind: u32, values: &[f64]) -> Result<(), String> {
-        let kind = StoreKind::from_code(kind).ok_or_else(|| format!("the saved node has data of the unsupported type {kind}"))?;
+    pub fn restore(&mut self, kind: u32, values: &[f64]) -> Result<(), Error> {
+        let kind = StoreKind::from_code(kind).ok_or_else(|| err!("the saved node has data of the unsupported type {kind}"))?;
         let n = self.children.len();
         let mut store = Store::new(self.buckets(), n, kind);
         let prefix = kind.prefix(n);
         if values.len() != prefix + store.data.len() {
-            return Err(format!("the saved node has {} values, this one {}", values.len(), prefix + store.data.len()));
+            return Err(err!("the saved node has {} values, this one {}", values.len(), prefix + store.data.len()));
         }
         if kind == StoreKind::Target {
             let target = Target::new(&values[..n], &values[n + 2..2 * n + 2], (values[2 * n + 2] as f32).to_bits());
@@ -1419,9 +1425,9 @@ impl End {
     }
 
     /// Replaces the equities by saved ones (`outcome_count()` rows of one value per seat).
-    pub fn restore(&mut self, equity: &[f64]) -> Result<(), String> {
+    pub fn restore(&mut self, equity: &[f64]) -> Result<(), Error> {
         if equity.len() != self.equity.len() {
-            return Err(format!("the saved end node has {} equities, this one {}", equity.len(), self.equity.len()));
+            return Err(err!("the saved end node has {} equities, this one {}", equity.len(), self.equity.len()));
         }
         self.equity.copy_from_slice(equity);
         Ok(())
@@ -1569,7 +1575,7 @@ impl McSolver {
         rules: &TreeRules,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let check = CheckRules::app(model.has_bounty());
         let off = PostflopRules::Off;
         Self::with_postflop(setup, model, max_active, rules, &off, check, Box::new(ClassBuckets), sampling, rng)
@@ -1585,14 +1591,12 @@ impl McSolver {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<(Self, Vec<Option<usize>>), String> {
+    ) -> Result<(Self, Vec<Option<usize>>), Error> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
+            return Err(crate::faults::players());
         }
-        if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
-        }
+        crate::faults::check_stacks_and_blinds(&setup)?;
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
@@ -1600,7 +1604,7 @@ impl McSolver {
         build_given(&mut nodes, &Position::new(&setup), 0, tree, &mut map, &setup, &valuation, &*abstraction)?;
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
+            return Err(crate::faults::no_decision());
         }
         let solver =
             McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, remembered: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
@@ -1612,11 +1616,11 @@ impl McSolver {
     /// board cards of `subtree` (`mn` created by `mn.b(..)`, with the
     /// ranges of the root node `mg`). The tree must start on the street the
     /// boards end with.
-    pub fn set_subtree(&mut self, subtree: Subtree) -> Result<(), String> {
+    pub fn set_subtree(&mut self, subtree: Subtree) -> Result<(), Error> {
         let dealer = RangeDealer::new(subtree, self.setup.players())?;
         let street = self.nodes[0].decision().map(|d| d.street);
         if street != Some(dealer.subtree.street()) {
-            return Err(format!(
+            return Err(err!(
                 "the board is that of street {}, but the first decision of the tree is on street {}",
                 dealer.subtree.street(),
                 street.unwrap_or(0)
@@ -1633,11 +1637,11 @@ impl McSolver {
 
     /// The board hands are dealt on, cumulative per street: the `given` one, which has to continue that of a postflop calculation, else the calculation's own; `None`
     /// for a whole hand without one.
-    fn board_for_hands(&self, given: Option<&[u64]>) -> Result<Option<Vec<u64>>, String> {
+    fn board_for_hands(&self, given: Option<&[u64]>) -> Result<Option<Vec<u64>>, Error> {
         let own = self.subtree().map(|s| s.boards.as_slice());
         match (given, own) {
             // `McHandEditorInput.m251_a` refuses any other board.
-            (Some(given), Some(own)) if !given.starts_with(own) => Err("the board must continue the board of the calculation".into()),
+            (Some(given), Some(own)) if !given.starts_with(own) => Err(err!("the board must continue the board of the calculation")),
             _ => Ok(given.or(own).map(<[u64]>::to_vec)),
         }
     }
@@ -1685,7 +1689,7 @@ impl McSolver {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         Self::build_from(setup, model, max_active, rules, postflop, check, abstraction, sampling, rng, &[], WHOLE_HAND)
     }
 
@@ -1709,7 +1713,7 @@ impl McSolver {
         start: &[Action],
         subtree: Subtree,
         stores: [StoreKind; 4],
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let mut solver =
             Self::build_from(setup, model, max_active, rules, postflop, check, abstraction, sampling, rng, start, stores)?;
         solver.set_subtree(subtree)?;
@@ -1738,17 +1742,15 @@ impl McSolver {
         rng: Rng,
         start: &[Action],
         stores: [StoreKind; 4],
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
+            return Err(crate::faults::players());
         }
         if max_active < 2 {
-            return Err("max_active must be at least 2".into());
+            return Err(crate::faults::setting("max_active", "the number of players in a pot", "must be at least 2", "max_active must be at least 2"));
         }
-        if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
-        }
+        crate::faults::check_stacks_and_blinds(&setup)?;
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
@@ -1778,7 +1780,7 @@ impl McSolver {
         // No room beyond the nodes: what the tree holds is what `tree_sizes` predicts.
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
+            return Err(crate::faults::no_decision());
         }
         Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, remembered: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
@@ -2186,7 +2188,7 @@ impl McSolver {
         &self.ev_sum
     }
 
-    pub fn start_equity(&self) -> Result<Vec<f64>, String> {
+    pub fn start_equity(&self) -> Result<Vec<f64>, Error> {
         self.valuation.start(&self.setup)
     }
 
@@ -2246,7 +2248,7 @@ impl McSolver {
     /// learned (`Save::of_solver`, then `Save::solver`: [`Decision::values`] in single precision,
     /// [`Decision::restore`], the locks put back in their order, the end equities in single
     /// precision), done in place.
-    pub fn round_as_saved(&mut self) -> Result<(), String> {
+    pub fn round_as_saved(&mut self) -> Result<(), Error> {
         let single = |v: f64| f64::from(v as f32);
         for node in &mut self.nodes {
             match &mut node.kind {
@@ -2364,15 +2366,15 @@ impl EndQueue {
         EndSet::wanted(valuation)
     }
 
-    fn push(&mut self, index: usize, states: Vec<crate::betting::EndState>) -> Result<(), String> {
-        let ids = states.iter().map(|state| self.set.id(state)).collect::<Result<Vec<u32>, String>>()?;
+    fn push(&mut self, index: usize, states: Vec<crate::betting::EndState>) -> Result<(), Error> {
+        let ids = states.iter().map(|state| self.set.id(state)).collect::<Result<Vec<u32>, Error>>()?;
         self.ends.push((index, ids));
         Ok(())
     }
 
     /// Values every different result and gives each end its equities, outcome by outcome
     /// as [`end_node`] does.
-    fn fill(self, nodes: &mut [Node], setup: &HandSetup, valuation: &Valuation) -> Result<(), String> {
+    fn fill(self, nodes: &mut [Node], setup: &HandSetup, valuation: &Valuation) -> Result<(), Error> {
         let values = self.set.values(setup, valuation)?;
         for (index, ids) in self.ends {
             let NodeKind::End(end) = &mut nodes[index].kind else { unreachable!("a queued node is an end") };
@@ -2394,9 +2396,9 @@ fn build(
     parent_actions: usize,
     mut fold_when_checking: bool,
     tree: &Tree,
-) -> Result<usize, String> {
+) -> Result<usize, Error> {
     if nodes.len() > 2_000_000 {
-        return Err("the tree has more than two million nodes; use fewer bet sizes".into());
+        return Err(crate::faults::tree_too_large("two million nodes", "bet sizes"));
     }
     if nodes.len() % 256 == 0 {
         crate::interrupt::check()?;
@@ -2433,10 +2435,10 @@ fn build(
 }
 
 /// The end of a hand at `pos`, with the equities of every showdown result.
-fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<End, String> {
+fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<End, Error> {
     // (Only a tree given from outside, a damaged file's, can have it.)
     if pos.state.unfolded_players().is_empty() {
-        return Err(format!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
+        return Err(err!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
     }
     let (mut end, states) = end_shape(pos, setup, valuation);
     end.equity.reserve_exact(end.outcomes() * end.seats as usize);
@@ -2468,12 +2470,12 @@ fn end_shape(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> (End, 
 }
 
 /// A decision at `pos` with `actions` choices and nothing learned yet.
-fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stores: [StoreKind; 4]) -> Result<Decision, String> {
-    let actor = pos.actor.ok_or("a node with continuations has nobody to act")?;
+fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stores: [StoreKind; 4]) -> Result<Decision, Error> {
+    let actor = pos.actor.ok_or_else(|| err!("a node with continuations has nobody to act"))?;
     let street = pos.state.street as usize;
     let buckets = if street == 0 { NUM_CLASSES } else { abstraction.count_for(street, actor) };
     if buckets == 0 {
-        return Err(format!("the abstraction has no buckets for player {actor} on street {street}"));
+        return Err(err!("the abstraction has no buckets for player {actor} on street {street}"));
     }
     Ok(Decision {
         warm_up: 0,
@@ -2520,13 +2522,13 @@ fn build_given(
     setup: &HandSetup,
     valuation: &Valuation,
     abstraction: &dyn Buckets,
-) -> Result<usize, String> {
-    let node = given.get(id).ok_or_else(|| format!("the tree has no node {id}"))?;
+) -> Result<usize, Error> {
+    let node = given.get(id).ok_or_else(|| err!("the tree has no node {id}"))?;
     if nodes.len() % 256 == 0 {
         crate::interrupt::check()?;
     }
     if map[id].is_some() {
-        return Err(format!("node {id} of the tree is reached twice"));
+        return Err(err!("node {id} of the tree is reached twice"));
     }
     let mut pos = crate::nash::follow(parent, node)?;
     let index = nodes.len();
@@ -2535,7 +2537,7 @@ fn build_given(
     let path = pos.actions.clone();
     if node.children.is_empty() {
         if pos.actor.is_some() {
-            return Err(format!("the tree ends after [{}], where a player still has to act", format_path(&path)));
+            return Err(err!("the tree ends after [{}], where a player still has to act", format_path(&path)));
         }
         let mut end = end_node(&pos, setup, valuation)?;
         end.street = node.ends_on;
@@ -2543,7 +2545,7 @@ fn build_given(
         return Ok(index);
     }
     if node.children.len() < 2 {
-        return Err(format!("node {id} of the tree has a single continuation"));
+        return Err(err!("node {id} of the tree has a single continuation"));
     }
     while pos.actor.is_none() && pos.state.street < 3 {
         pos = pos.next_street();

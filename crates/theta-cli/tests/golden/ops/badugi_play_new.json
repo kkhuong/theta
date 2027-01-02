@@ -1,0 +1,40 @@
+{
+  "name": "badugi_play_new",
+  "description": "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot \"blueprint\" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "seed": {
+        "type": "integer",
+        "description": "Deal seed.",
+        "minimum": 0
+      },
+      "bot": {
+        "type": "string",
+        "enum": [
+          "quick",
+          "blueprint",
+          "table"
+        ],
+        "description": "table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."
+      },
+      "players": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 8,
+        "default": 2,
+        "description": "Players at the table, you among them. More than two need a trained file, as badugi_study does."
+      },
+      "stack_bb": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Stack of each player in big blinds, as in badugi_study. Left out: 20 heads-up, the table's usual one elsewhere."
+      }
+    },
+    "required": [
+      "seed"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

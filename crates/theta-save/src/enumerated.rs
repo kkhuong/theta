@@ -5,6 +5,9 @@
 //! The frames: 64-bit little-endian words, one behind the other, a million bytes a frame, as byte planes (every first byte of the words, then every second,
 //! ...). The checksum is of the list, of the words beside and of the frames: none of them fits another hand's.
 
+mod error;
+
+pub use error::NumbersError;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use crate::inputs::{self, Engine, Inputs};
@@ -142,17 +145,17 @@ impl Writing {
 }
 
 impl Tape for Writing {
-    fn floats(&mut self, values: &mut [f64]) -> Result<(), String> {
+    fn floats(&mut self, values: &mut [f64]) -> Result<(), Error> {
         if !values.iter().all(|v| v.is_finite()) {
-            return Err("the solve holds something that is no number: it cannot be saved".into());
+            return Err(NumbersError::NotFiniteInTheSolve.into());
         }
         self.words.extend(values.iter().map(|v| v.to_bits()));
-        Ok(self.full()?)
+        self.full()
     }
 
-    fn word(&mut self, value: &mut u64) -> Result<(), String> {
+    fn word(&mut self, value: &mut u64) -> Result<(), Error> {
         self.words.push(*value);
-        Ok(self.full()?)
+        self.full()
     }
 }
 
@@ -166,13 +169,13 @@ impl Reading<'_> {
     fn next(&mut self, n: usize) -> Result<&[u64], Error> {
         while self.words.len() - self.at < n {
             if self.frames.is_empty() {
-                return Err("the numbers of the solve end early".into());
+                return Err(NumbersError::EndEarly.into());
             }
             let (now, later) = self.frames.split_at(self.frames.len().min(TOGETHER));
             self.frames = later;
             self.words.drain(..self.at);
             self.at = 0;
-            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(words_of_planes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?).ok_or("no whole words")?)).collect::<Result<_, Error>>()?;
+            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(words_of_planes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?).ok_or(NumbersError::NoWholeWords)?)).collect::<Result<_, Error>>()?;
             more.iter().for_each(|m| self.words.extend(m));
         }
         self.at += n;
@@ -181,14 +184,14 @@ impl Reading<'_> {
 }
 
 impl Tape for Reading<'_> {
-    fn floats(&mut self, values: &mut [f64]) -> Result<(), String> {
+    fn floats(&mut self, values: &mut [f64]) -> Result<(), Error> {
         let from = self.next(values.len())?;
         values.iter_mut().zip(from).for_each(|(v, w)| *v = f64::from_bits(*w));
         // (An action no hand of the others ever meets has no value; no number of the solve itself is one.)
-        if values.iter().all(|v| v.is_finite()) { Ok(()) } else { Err("the numbers of the solve hold something that is no number".into()) }
+        if values.iter().all(|v| v.is_finite()) { Ok(()) } else { Err(NumbersError::NotFiniteInTheFile.into()) }
     }
 
-    fn word(&mut self, value: &mut u64) -> Result<(), String> {
+    fn word(&mut self, value: &mut u64) -> Result<(), Error> {
         *value = self.next(1)?[0];
         Ok(())
     }
@@ -230,14 +233,14 @@ impl Exact {
         match (list.engine()?, words.is_object()) {
             (Engine::MonteCarlo, false) if words.is_null() => return Ok(None),
             (Engine::Enumerated(..), true) => {}
-            _ => return Err(damaged("they are not of the algorithm the file names".into())),
+            _ => return Err(damaged(NumbersError::OtherAlgorithm.into())),
         }
         let mut words = words.clone();
         let m = words.as_object_mut().expect("asked above");
         let placed: Value = ["at", "frames", "sha256"].iter().filter_map(|k| Some((k.to_string(), m.shift_remove(*k)?))).collect::<serde_json::Map<_, _>>().into();
         let (Placed { mut at, frames: sizes, sha256 }, _) = theta_runtime::words::read(&placed).map_err(damaged)?;
         if sizes.iter().any(|(_, r)| *r as usize > FRAME * 8 || r % 8 != 0 || *r == 0) {
-            return Err(damaged("frames: a frame of no size of a frame".into()));
+            return Err(damaged(NumbersError::FrameSize.into()));
         }
         // Unpacked into the hand, beside the frames of a moment.
         stored::fits(sizes.iter().map(|s| u64::from(s.1)).sum::<u64>().saturating_mul(2), "")?;
@@ -249,9 +252,7 @@ impl Exact {
         }
         let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(damaged)?;
         if sha256 != Self::sum(&index.settings, &index.state, &words, &read) {
-            return Err(damaged(
-                "they are damaged, or belong to another hand: sha256 is another over settings.inputs, settings.fingerprint, state (eqpre, eqpost), the words beside them (accuracy: gains, largest_gain; nodelocks: line, actions; player_models) and the numbers (frames)".into(),
-            ));
+            return Err(damaged(NumbersError::Checksum.into()));
         }
         Ok(Some(Exact { words: words_of_it, frames: read }))
     }
@@ -264,22 +265,22 @@ impl Exact {
 
 /// How well a hand is solved: per player what the best response gains, and the worst.
 fn accuracy(solver: &Solver) -> Result<(Vec<f64>, Vec<f64>), Error> {
-    let of = |f: &dyn Fn(usize) -> Result<f64, String>| (0..solver.setup.players()).map(f).collect::<Result<Vec<f64>, String>>();
-    Ok((of(&|p| solver.ev(p))?, of(&|p| solver.exploitability(p))?))
+    let by_seat = |of: &dyn Fn(usize) -> Result<f64, Error>| (0..solver.setup.players()).map(of).collect::<Result<Vec<f64>, Error>>();
+    Ok((by_seat(&|seat| solver.ev(seat))?, by_seat(&|seat| solver.exploitability(seat))?))
 }
 
 impl Save {
     /// Everything `solver` knows. `settings`: HRC's words of the hand, with the list it was built from under [`inputs::KEY`].
     pub fn of_enumerated(solver: &mut Solver, mut settings: Value) -> Result<Save, Error> {
         if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
-            return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
+            return Err(NumbersError::StackTooLarge.into());
         }
         // (A step may have gone over to the other algorithm.)
         settings[inputs::KEY]["algorithm"] = json!(if solver.is_fictitious_play() { "fictitious_play" } else { "cfr_plus" });
         let list = Inputs::among(&settings)?.ok_or("the hand has no list of what it is built from")?;
-        let Engine::Enumerated(_, folded) = list.engine()? else { return Err("the list is of a hand of the Monte Carlo engine".into()) };
+        let Engine::Enumerated(_, folded) = list.engine()? else { return Err(NumbersError::ListOfMonteCarlo.into()) };
         if folded != solver.bunching() {
-            return Err("the list names another way of counting the folded cards than the solve has".into());
+            return Err(NumbersError::ListOfOtherFoldedCards.into());
         }
         settings[inputs::FINGERPRINT] = json!(fingerprint::of_enumerated(solver, &settings[inputs::KEY]));
         let nodes = solver.nodes.iter().map(|n| SavedNode {
@@ -329,7 +330,7 @@ impl Save {
     pub fn enumerated_solver(&self) -> Result<(Solver, Vec<String>), Error> {
         let exact = self.enumerated.as_ref().ok_or("a hand of the Monte Carlo engine")?;
         let list = Inputs::among(&self.settings)?.ok_or("the file has no list of what the hand is built from")?;
-        let damaged = |e: String| said::file_unreadable("This file").error(e);
+        let damaged = |why: Error| said::file_unreadable("This file").error(why.to_string()).caused_by(why);
         let (mut solver, from_the_file, mut told) = crate::setup::enumerated_of_a_file(&list, self)?;
         let here = fingerprint::of_enumerated(&solver, &self.settings[inputs::KEY]);
         if self.settings[inputs::FINGERPRINT].as_str() != Some(&here) {
@@ -338,7 +339,7 @@ impl Save {
         let mut tape = Reading { frames: &exact.frames, words: vec![], at: 0 };
         let apart = solver.state(&mut tape, true).map_err(damaged)?;
         if tape.at != tape.words.len() || !tape.frames.is_empty() {
-            return Err(damaged("the file has more numbers than the solve".into()));
+            return Err(damaged(NumbersError::MoreThanTheSolve.into()));
         }
         solver.notes = self.notes.clone();
         solver.seed = exact.words.seed;

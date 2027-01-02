@@ -155,6 +155,8 @@ pub(crate) struct Node {
     pub eqr_pot: [f64; 2],
     /// Nodelocked by one of Theta's operations.
     pub locked: bool,
+    /// Nodelocked to shares of the range, and another range gets here now (`set_shares`).
+    pub shares_note: Option<String>,
     /// "payout" or "chips".
     pub ev_units: &'static str,
     /// How many can be dealt, where one is.
@@ -212,6 +214,11 @@ impl DecisionAt {
     pub fn pot_now(&self) -> f64 {
         self.pot + self.invested[0] + self.invested[1]
     }
+
+    /// The chips a call puts in (0: there is no bet to call).
+    pub fn to_call(&self) -> f64 {
+        self.invested[1 - self.player] - self.invested[self.player]
+    }
 }
 
 impl Spot {
@@ -226,6 +233,13 @@ impl Spot {
     /// What `chips` of a pot are worth in the unit of the EVs: prize money under a payout model (the root's value per chip).
     pub(super) fn worth_of(&self, chips: f64) -> f64 {
         if self.general { chips * self.scale / self.pot } else { chips }
+    }
+
+    /// Under payouts, what the pot of `pot_now` chips is worth to `player` where each has put `invested` in since the spot began (`equity::pot_swing`).
+    pub(super) fn pot_swing(&self, player: usize, invested: [f64; 2], pot_now: f64) -> Result<Option<f64>, Error> {
+        let Some(payoffs) = &self.payoffs else { return Ok(None) };
+        let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
+        payoffs.pot_swing(player, behind, pot_now)
     }
 
     /// The actions at the decision `path`, in the order of its strategy's rows.
