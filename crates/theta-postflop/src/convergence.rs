@@ -72,18 +72,38 @@ pub struct Check {
 pub struct Checks {
     /// Which number was measured.
     pub accuracy_of: theta_runtime::gains::Rule,
+    /// The iteration a solve that goes on counts from, for where its looks are and how the error falls: 0, or where the clock stood when the game last changed
+    /// (two players: a nodelock sets it back). None: nothing solved since.
+    #[serde(deserialize_with = "crate::inputs::named")]
+    pub counted_from: Option<u32>,
+    /// Their iterations are the game's.
     pub made: Vec<Check>,
 }
 
 impl Checks {
     /// Those a solve by `rule` goes on from.
-    pub fn by(&self, rule: theta_runtime::gains::Rule) -> &[Check] {
-        if self.accuracy_of == rule { &self.made } else { &[] }
+    pub fn by(self, rule: theta_runtime::gains::Rule) -> Checks {
+        if self.accuracy_of == rule { self } else { Checks { accuracy_of: rule, ..Checks::default() } }
+    }
+
+    /// Iterations that count, of a game `iteration` iterations in.
+    pub fn done(&self, iteration: u32) -> u64 {
+        self.counted_from.map_or(0, |from| iteration.saturating_sub(from).into())
+    }
+
+    /// Those made, in the count from `counted_from`.
+    pub fn counted(&self) -> Vec<Check> {
+        let from = u64::from(self.counted_from.unwrap_or(0));
+        self.made.iter().map(|check| Check { iteration: check.iteration - from, ..*check }).collect()
     }
 
     /// Of a file whose solve is `iteration` iterations in.
     pub fn possible(&self, iteration: u32) -> Result<(), Error> {
-        let mut before = 0;
+        let from = self.counted_from.unwrap_or(0);
+        if from > iteration || self.counted_from.is_none() && !self.made.is_empty() {
+            return Err(err!("checks.counted_from: {:?}, of {iteration} iterations and {} checks", self.counted_from, self.made.len()));
+        }
+        let mut before = u64::from(from);
         for (at, check) in self.made.iter().enumerate() {
             if check.iteration <= before || check.iteration > u64::from(iteration) {
                 return Err(err!("checks.made[{at}].iteration: {}, after {before} and of {iteration} in all", check.iteration));
@@ -491,6 +511,30 @@ pub struct GuardReport {
     pub grace_secs: f64,
     pub ending: Option<Ending>,
     pub warning: Option<AccuracyWarning>,
+}
+
+impl GuardReport {
+    /// Of a run that began `before` iterations into the count, in a count of its own. (A best from before it is at 0.)
+    pub fn of_the_run(mut self, before: u64) -> GuardReport {
+        let own = |iteration: &mut u64| *iteration = iteration.saturating_sub(before);
+        self.checks.iter_mut().for_each(|check| own(&mut check.iteration));
+        if let Some(extension) = &mut self.extension {
+            extension.of_the_run(before);
+        }
+        if let Some(warning) = &mut self.warning {
+            own(&mut warning.best_iteration);
+        }
+        self
+    }
+}
+
+impl Extension {
+    /// As [`GuardReport::of_the_run`].
+    pub fn of_the_run(&mut self, before: u64) {
+        let Extension { at_iteration, max_iterations, spike, best, .. } = self;
+        let best = best.as_mut().map(|check| &mut check.iteration);
+        [at_iteration, max_iterations, &mut spike.iteration].into_iter().chain(best).for_each(|iteration| *iteration = iteration.saturating_sub(before));
+    }
 }
 
 /// The spike guard of one solve loop (module docs). The loop calls [`Guard::record`] after every check; when it

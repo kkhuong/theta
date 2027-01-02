@@ -49,9 +49,10 @@ impl Plan {
     /// also where the run goes on with a solve.
     pub fn follow<S: Solve>(&self, s: &mut S, earlier: &Checks) -> Result<(Ended, Checks), S::Fault> {
         let target = self.stop_at_target.then_some(self.target_pct);
-        let limits = Limits { guard: self.guard, earlier: earlier.by(Rule::Worst), ..Limits::new(self.iterations as u64, target, Grid::Multiples(self.every.max(1) as u64)) };
+        let limits = Limits { guard: self.guard, earlier: &earlier.made, ..Limits::new(self.iterations as u64, target, Grid::Multiples(self.every.max(1) as u64)) };
         let mut ended = run::solve(s, &limits, &mut Settle::new(SettleConfig::OFF))?;
-        let checks = Checks { accuracy_of: Rule::Worst, made: std::mem::take(&mut ended.made) };
+        // (More players count from the start, whatever changed since.)
+        let checks = Checks { accuracy_of: Rule::Worst, counted_from: Some(0), made: std::mem::take(&mut ended.made) };
         Ok((ended, checks))
     }
 }

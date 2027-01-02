@@ -47,8 +47,8 @@ pub fn solve_guarded(g: &mut Game, target: impl Into<Target>, most: u32, guard: 
     g.settle();
     let (start, target) = (g.iteration, target.into());
     let earlier = std::mem::take(&mut g.checks);
-    let limits = Limits { guard, earlier: earlier.by(target.rule), ..Limits::new((start + most) as u64, Some(target.pct), Grid::Multiples(10)) };
+    let limits = Limits { guard, earlier: &earlier.by(target.rule).made, ..Limits::new((start + most) as u64, Some(target.pct), Grid::Multiples(10)) };
     let ended = run::solve(&mut TwoWay(g, target.rule), &limits, &mut Settle::new(SettleConfig::OFF))?;
-    g.checks = Checks { accuracy_of: target.rule, made: ended.made };
+    g.checks = Checks { accuracy_of: target.rule, counted_from: Some(0), made: ended.made };
     Ok(Solved { iterations: g.iteration - start, exploitability_pct: 100.0 * g.exploitability_fast().0 / g.cfg.pot, guard: ended.guard })
 }
