@@ -929,8 +929,8 @@ impl Triple {
 pub type Tree = hand::HandTree<Play, Showdown>;
 pub type Node = hand::Node<Play, Showdown>;
 pub type NodeKind = hand::NodeKind<Play, Showdown>;
-pub type Decision = hand::Turn<Play>;
-pub type End = hand::Finish<Showdown>;
+pub type Decision = hand::Decision<Play>;
+pub type End = hand::End<Showdown>;
 
 impl Node {
     fn local(&self, player: usize) -> Option<usize> {
@@ -2083,8 +2083,8 @@ impl Solver {
         if !showdown {
             return players;
         }
-        let Some((mut at, _)) = self.nodes[index].parent else { return players };
-        while let Some((above, position)) = self.nodes[at].parent {
+        let Some((mut at, _)) = self.nodes[index].parent() else { return players };
+        while let Some((above, position)) = self.nodes[at].parent() {
             // The first action of a decision passes its player's reach on as it is ([`Self::update`]: no change), so
             // nothing would ever bring in a player who only took first actions: they start with every hand.
             if let Some(chosen) = self.nodes[at].edge.first().filter(|_| position != 0) {
@@ -2578,7 +2578,7 @@ impl Solver {
         // The acting player's own reach of this node.
         let mut reach = vec![1.0; N];
         let mut at = node;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 if d.actor == actor {
                     for h in 0..N {
@@ -2710,7 +2710,6 @@ fn own_evs_of(strategy: &[Hands], children: &[&HandEvs]) -> HandEvs {
     HandEvs { ev, weight: source.weight.clone(), kind: source.kind }
 }
 
-/// Adds the node for `pos` and everything below it (`rC.a(rD, int)`).
 /// `equity[player][outcome]` from the equities of each outcome.
 fn end_equity(players: usize, per_outcome: &[Vec<f64>]) -> Vec<Vec<f64>> {
     (0..players).map(|p| per_outcome.iter().map(|e| e[p]).collect()).collect()
@@ -2830,7 +2829,7 @@ fn build(
             shift: None,
             players,
         };
-        nodes.push(Node::new(edge, path, NodeKind::End(End { players: st.unfolded_players(), street: Some(st.street), own })));
+        nodes.push(Node::new(edge, path, NodeKind::End(End { street: Some(st.street), own })));
         return Ok(index);
     }
     let mut strategy = vec![vec![0.0; N]; kids.len()];

@@ -255,7 +255,7 @@ fn check(name: &str) {
             }
             NodeKind::End(end) => {
                 assert_eq!(want["type"], "end", "{name} {path}");
-                let unfolded: Vec<i64> = end.players.iter().map(|&p| p as i64).collect();
+                let unfolded: Vec<i64> = end.own.players.iter().map(|&p| p as i64).collect();
                 assert_eq!(unfolded, ints(&want["players"]), "{name} {path}: players");
                 for (outcome, row) in want["equity"].as_array().into_iter().flatten().enumerate() {
                     for (got, w) in end.equity(outcome).iter().zip(floats(row)) {
@@ -414,7 +414,7 @@ fn compare_subtree_nodes(name: &str, solver: &McSolver, expected: &Value) {
             }
             NodeKind::End(end) => {
                 assert_eq!(want["type"], "end", "{name} {path}");
-                let unfolded: Vec<i64> = end.players.iter().map(|&p| p as i64).collect();
+                let unfolded: Vec<i64> = end.own.players.iter().map(|&p| p as i64).collect();
                 assert_eq!(unfolded, ints(&want["players"]), "{name} {path}: players");
             }
         }

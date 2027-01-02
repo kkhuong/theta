@@ -208,11 +208,13 @@ impl Bounds {
 /// Why a gain is not known where no measure was taken.
 pub const NOBODY_MEASURED: &str = "nobody has measured how much a player could still win";
 
-/// How much a player could still win: measured, or not, and then why not. There is no third state, and no number in the second.
+/// How much a player could still win: a number, or why there is none.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Known {
     Gain(Gain),
     NotMeasured(String),
+    /// Measured after a short solve, and so briefly that nothing is proven: the solve is rough at best, by how far its frequencies moved.
+    MeasuredBriefly(String),
 }
 
 impl Known {
@@ -227,7 +229,7 @@ impl Known {
         match self {
             Known::Gain(gain) if gain.pct.is_finite() => Ok(*gain),
             Known::Gain(_) => Err("what a player could still win came out as no number"),
-            Known::NotMeasured(why) => Err(why),
+            Known::NotMeasured(why) | Known::MeasuredBriefly(why) => Err(why),
         }
     }
 }
@@ -341,6 +343,8 @@ pub enum Problem {
     Stopped,
     /// How well the play after the flop is solved, where only the gain before it was measured.
     LaterStreets,
+    /// A sampled hand was solved and measured too briefly to prove how much the players could still win.
+    MeasuredBriefly,
     /// A sampled hand that is good before the flop after fewer hands than a solve deals that stops by itself: it is not finished.
     FewerHands,
     /// Nobody can measure it there, and the text says why.
@@ -390,7 +394,7 @@ impl NotGood {
             Problem::Stale | Problem::Unknown | Problem::LaterStreets | Problem::Model => {
                 Verdict::NotMeasured
             }
-            Problem::Hands | Problem::RareLine => Verdict::Rough,
+            Problem::Hands | Problem::RareLine | Problem::MeasuredBriefly => Verdict::Rough,
             Problem::Stopped | Problem::FewerHands => Verdict::Good,
         }
     }
@@ -530,9 +534,13 @@ impl Quality {
     pub fn of(measured: Measured) -> Quality {
         let gain = measured.gain.gain();
         // (Why it is not measured is the first thing that is not good.)
-        let why = gain.err().map(|why| NotGood::new(Problem::Unknown, why));
+        let (without, problem) = match &measured.gain {
+            Known::MeasuredBriefly(_) => (Verdict::Rough, Problem::MeasuredBriefly),
+            _ => (Verdict::NotMeasured, Problem::Unknown),
+        };
+        let why = gain.err().map(|why| NotGood::new(problem, why));
         let not_good: Vec<NotGood> = why.into_iter().chain(measured.not_good).collect();
-        let of_gain = gain.map_or(Verdict::NotMeasured, |gain| {
+        let of_gain = gain.map_or(without, |gain| {
             Verdict::within(gain.pct, gain.good_pct, gain.rough_pct)
         });
         let of_moved = match &measured.settled {
@@ -766,6 +774,27 @@ mod tests {
     }
 
     /// The one rule that must not break: what nobody measured, and what is no number, is not good.
+    #[test]
+    fn what_was_measured_briefly_is_rough_at_best() {
+        let said = |settled| {
+            Quality::of(Measured {
+                gain: Known::MeasuredBriefly("too few".into()),
+                one_player_pct: None,
+                settled,
+                pot_value: None,
+                ev_noise: None,
+                not_good: vec![],
+                to_do: None,
+                stop_rule: None,
+            })
+            .verdict
+        };
+        let moved = |pp: f64| Settled::Moved(Moved::at("", pp, 1.5, pp <= 1.5, None));
+        assert_eq!(said(moved(1.0)), Verdict::Rough);
+        assert_eq!(said(moved(2.0 * ROUGH_MOVED_PP)), Verdict::NotConverged);
+        assert_eq!(said(Settled::NotMeasured), Verdict::NotMeasured);
+    }
+
     #[test]
     fn what_was_not_measured_is_never_good() {
         let unknown = Quality::not_measured("nobody did");

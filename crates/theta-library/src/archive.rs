@@ -207,7 +207,7 @@ impl ExportTree for Solver {
     fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
         let mut steps = Vec::new();
         let mut at = node;
-        while let Some((parent, child)) = self.nodes[at].parent {
+        while let Some((parent, child)) = self.nodes[at].parent() {
             steps.push((parent, child));
             at = parent;
         }

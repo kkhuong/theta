@@ -40,7 +40,7 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
         let node = &solver.nodes[id];
         let part = match &node.kind {
             NodeKind::Decision(d) => Part::Decision { street: d.street as u64, actor: d.actor as u64, groups: d.buckets() as u64, children: &d.children },
-            NodeKind::End(e) => Part::End(&e.players, e.street),
+            NodeKind::End(e) => Part::End(&e.own.players, e.street),
         };
         (&node.edge[..], part)
     };

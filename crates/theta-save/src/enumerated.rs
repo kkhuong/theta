@@ -284,7 +284,7 @@ impl Save {
         }
         settings[inputs::FINGERPRINT] = json!(fingerprint::of_enumerated(solver, &settings[inputs::KEY]));
         let nodes = solver.nodes.iter().map(|n| SavedNode {
-            parent: n.parent.map(|p| p.0),
+            parent: n.parent().map(|p| p.0),
             actions: n.edge.clone(),
             body: match n.decision() {
                 Some(d) => Body::Decision { street: 0, player: d.actor as u8, children: d.children.iter().map(|&c| Some(c)).collect(), data: None },

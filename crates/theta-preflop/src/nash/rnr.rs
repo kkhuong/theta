@@ -133,7 +133,7 @@ impl Solver {
     fn reach_by(&self, node: usize, player: usize, rows: impl Fn(&Decision) -> &Vec<Hands>) -> Hands {
         let mut reach = vec![1.0; N];
         let mut at = node;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 if d.actor == player {
                     let row = &rows(d)[position];

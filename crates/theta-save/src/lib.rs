@@ -238,7 +238,7 @@ impl Save {
                     },
                 };
                 SavedNode {
-                    parent: node.parent.map(|(above, _)| above),
+                    parent: node.parent().map(|(above, _)| above),
                     actions: node.edge.clone(),
                     body,
                 }

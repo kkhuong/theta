@@ -31,7 +31,7 @@ fn reach_ranges_never_hold_blocked_hands() {
     let (node, player) = (0..mc.nodes.len())
         .find_map(|i| {
             let d = mc.nodes[i].decision()?;
-            let p = mc.nodes[mc.nodes[i].parent?.0].decision()?;
+            let p = mc.nodes[mc.nodes[i].parent()?.0].decision()?;
             (d.street == 2 && p.street == 1).then_some((i, p.actor))
         })
         .expect("a turn decision below a flop decision");

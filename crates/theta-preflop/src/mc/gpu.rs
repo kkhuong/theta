@@ -448,14 +448,14 @@ impl McSolver {
                     plan.reg_len += g::CLASSES * g::row_width(flags, n);
                 }
                 NodeKind::End(end) => {
-                    let k = end.players.len();
+                    let k = end.own.players.len();
                     plan.nodes.extend([
                         g::END,
                         k as u32,
                         plan.ends.len() as u32,
                         plan.eq.len() as u32,
                     ]);
-                    plan.ends.extend(end.players.iter().map(|&p| p as u32));
+                    plan.ends.extend(end.own.players.iter().map(|&p| p as u32));
                     plan.ends.extend(end.own.order.iter().map(|&o| o as u32));
                     plan.eq.extend(end.own.equity.iter().map(|&v| v as f32));
                 }

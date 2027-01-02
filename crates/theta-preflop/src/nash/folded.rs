@@ -246,7 +246,7 @@ impl Solver {
         // The decisions on the path, from the root down.
         let mut path = Vec::new();
         let mut at = index;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 path.push((parent, position, d.actor, self.folds_at(parent, position)));
             }

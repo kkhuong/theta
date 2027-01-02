@@ -213,7 +213,7 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
         // The read's own reach of the decision.
         let mut reach = vec![1.0; N];
         let mut at = i;
-        while let Some((parent, pos)) = solver.nodes[at].parent {
+        while let Some((parent, pos)) = solver.nodes[at].parent() {
             if let Some(rows) = by_node.get(&parent) {
                 for h in 0..N {
                     reach[h] *= rows[pos][h];

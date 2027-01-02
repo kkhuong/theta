@@ -12,7 +12,7 @@ impl Solver {
     fn settle_delta(&self, index: usize, player: usize, held: &[f64], delta: &[f64]) -> Hands {
         let mut want = vec![1.0; N];
         let mut at = index;
-        while let Some((above, position)) = self.nodes[at].parent {
+        while let Some((above, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[above].kind {
                 if d.actor == player && position >= d.first_moved() {
                     crate::reach::play_on(&mut want, &d.own.strategy[position]);

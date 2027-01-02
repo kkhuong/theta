@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 
 /// A decision of somebody.
 #[derive(Debug, Clone)]
-pub struct Turn<D> {
+pub struct Decision<D> {
     pub actor: usize,
     /// 0 preflop, 1 flop, 2 turn, 3 river.
     pub street: usize,
@@ -18,9 +18,7 @@ pub struct Turn<D> {
 
 /// The end of a hand.
 #[derive(Debug, Clone)]
-pub struct Finish<E> {
-    /// Who has not folded.
-    pub players: Vec<usize>,
+pub struct End<E> {
     /// The street the hand is on when it ends, those dealt without a decision counted. None: from a file of HRC's, which does not say.
     pub street: Option<u8>,
     pub own: E,
@@ -28,14 +26,14 @@ pub struct Finish<E> {
 
 #[derive(Debug, Clone)]
 pub enum NodeKind<D, E> {
-    Decision(Turn<D>),
-    End(Finish<E>),
+    Decision(Decision<D>),
+    End(End<E>),
 }
 
 #[derive(Debug, Clone)]
 pub struct Node<D, E> {
     /// The node above, and which of its actions leads here. [`HandTree::new`] finds it.
-    pub parent: Option<(usize, usize)>,
+    parent: Option<(usize, usize)>,
     /// The actions from the node above: more than one where somebody had no choice.
     pub edge: Vec<Action>,
     /// All actions from the start of the hand.
@@ -54,25 +52,30 @@ impl<D, E> Node<D, E> {
         }
     }
 
+    /// The node above, and which of its actions leads here.
+    pub fn parent(&self) -> Option<(usize, usize)> {
+        self.parent
+    }
+
     pub fn path_string(&self) -> String {
         format_path(&self.path)
     }
 
-    pub fn decision(&self) -> Option<&Turn<D>> {
+    pub fn decision(&self) -> Option<&Decision<D>> {
         match &self.kind {
-            NodeKind::Decision(turn) => Some(turn),
+            NodeKind::Decision(decision) => Some(decision),
             NodeKind::End(_) => None,
         }
     }
 
-    pub fn decision_mut(&mut self) -> Option<&mut Turn<D>> {
+    pub fn decision_mut(&mut self) -> Option<&mut Decision<D>> {
         match &mut self.kind {
-            NodeKind::Decision(turn) => Some(turn),
+            NodeKind::Decision(decision) => Some(decision),
             NodeKind::End(_) => None,
         }
     }
 
-    pub fn end(&self) -> Option<&Finish<E>> {
+    pub fn end(&self) -> Option<&End<E>> {
         match &self.kind {
             NodeKind::End(end) => Some(end),
             NodeKind::Decision(_) => None,
@@ -95,7 +98,7 @@ impl<D, E> HandTree<D, E> {
         for above in 0..nodes.len() {
             let children = nodes[above]
                 .decision()
-                .map_or(vec![], |turn| turn.children.clone());
+                .map_or(vec![], |decision| decision.children.clone());
             for (action, child) in children.into_iter().enumerate() {
                 nodes[child].parent = Some((above, action));
             }

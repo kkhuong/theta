@@ -198,9 +198,12 @@ fn what_is_proven(
     let one = measured.gains.iter().map(at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
         || {
-            Known::NotMeasured(
-                "too few new hands were dealt to tell how much the players could still win".into(),
-            )
+            let why = "too few new hands were dealt to tell how much the players could still win";
+            if measured.learnt_from < MIN_DEALS {
+                Known::MeasuredBriefly(format!("the solve is short, and {why}"))
+            } else {
+                Known::NotMeasured(why.into())
+            }
         },
         Known::Gain,
     );
@@ -775,7 +778,7 @@ mod tests {
         };
         match what_is_proven(&measured, |won| won, 40.0).0 {
             Known::Gain(g) => Some(((g.pct * 1e6).round() / 1e6, g.bound?)),
-            Known::NotMeasured(_) => None,
+            Known::NotMeasured(_) | Known::MeasuredBriefly(_) => None,
         }
     }
 

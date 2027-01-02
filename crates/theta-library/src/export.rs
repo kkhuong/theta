@@ -111,7 +111,7 @@ impl RangeEv {
         if reached {
             let mut steps = Vec::new();
             let mut at = node;
-            while let Some((parent, child)) = solver.nodes[at].parent {
+            while let Some((parent, child)) = solver.nodes[at].parent() {
                 steps.push((parent, child));
                 at = parent;
             }

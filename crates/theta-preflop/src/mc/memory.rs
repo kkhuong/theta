@@ -445,7 +445,7 @@ impl McSolver {
                 NodeKind::Decision(decision) => {
                     size.add_decision(decision.street, decision.children.len(), acted, decision.buckets(), decision.own.store.kind);
                 }
-                NodeKind::End(end) => size.add_end(self.setup.players(), end.players.len(), acted),
+                NodeKind::End(end) => size.add_end(self.setup.players(), end.own.players.len(), acted),
             }
         }
         size
@@ -486,7 +486,7 @@ impl McSolver {
                     own.decision_bytes[decision.street] += bytes as u64;
                 }
                 NodeKind::End(end) => {
-                    bytes += (end.players.capacity() + end.own.order.capacity()) * size_of::<usize>();
+                    bytes += (end.own.players.capacity() + end.own.order.capacity()) * size_of::<usize>();
                     bytes += end.own.equity.capacity() * size_of::<f64>();
                     own.end_bytes += bytes as u64;
                 }

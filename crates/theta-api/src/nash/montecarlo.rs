@@ -411,7 +411,7 @@ pub(super) fn subtree_nodes(
             if full && shown {
                 let n = seats.len();
                 let equity: Vec<Vec<f64>> = (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
-                nodes.push(json!({"path": path, "type": "end", "players": e.players, "equity": equity}));
+                nodes.push(json!({"path": path, "type": "end", "players": e.own.players, "equity": equity}));
             }
             return Ok(());
         }
@@ -1000,7 +1000,7 @@ pub(super) fn report_monte_carlo(
             McNode::End(e) if full => {
                 let equity: Vec<Vec<f64>> =
                     (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
-                Some(json!({"path": path, "type": "end", "players": e.players, "equity": equity}))
+                Some(json!({"path": path, "type": "end", "players": e.own.players, "equity": equity}))
             }
             McNode::End(_) => None,
         };

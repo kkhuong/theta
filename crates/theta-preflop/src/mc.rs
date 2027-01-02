@@ -943,7 +943,9 @@ fn locked_strategy(values: &[f64], locked: &[bool], fixed: &[f64], total: f64, s
 
 /// What a hand is worth to everybody where it ends.
 pub struct Results {
-    /// Positions in the end's `players`, from the largest investment to the smallest.
+    /// Who has not folded.
+    pub players: Vec<usize>,
+    /// Positions in `players`, from the largest investment to the smallest.
     order: Vec<usize>,
     /// `equity[outcome * seats + player]`.
     equity: Vec<f64>,
@@ -954,8 +956,8 @@ pub struct Results {
 pub type Tree = hand::HandTree<Learning, Results>;
 pub type Node = hand::Node<Learning, Results>;
 pub type NodeKind = hand::NodeKind<Learning, Results>;
-pub type Decision = hand::Turn<Learning>;
-pub type End = hand::Finish<Results>;
+pub type Decision = hand::Decision<Learning>;
+pub type End = hand::End<Results>;
 
 impl Learning {
     /// Nothing held fixed.
@@ -1363,15 +1365,15 @@ impl End {
     /// Number of distinguishable showdown results: each player after the
     /// first is behind, level with, or ahead of the best of those before.
     fn outcomes(&self) -> usize {
-        3usize.pow(self.players.len().saturating_sub(1) as u32)
+        3usize.pow(self.own.players.len().saturating_sub(1) as u32)
     }
 
     /// Which outcome a deal produces (`me.a(int[], int[], int[])`).
     fn outcome(&self, strength: &[i16]) -> usize {
         let mut index = 0;
-        let mut best = strength[self.players[self.own.order[0]]];
+        let mut best = strength[self.own.players[self.own.order[0]]];
         for &position in &self.own.order[1..] {
-            let mine = strength[self.players[position]];
+            let mine = strength[self.own.players[position]];
             index = index * 3 + (1 + mine.cmp(&best) as i32) as usize;
             best = best.max(mine);
         }
@@ -1382,7 +1384,7 @@ impl End {
     /// equal ties, and 0 marks a player who cannot win any pot.
     fn ranks(&self, mut outcome: usize) -> Vec<i32> {
         let mut rank = 9;
-        let mut ranks = vec![0; self.players.len()];
+        let mut ranks = vec![0; self.own.players.len()];
         for &position in self.own.order.iter().rev() {
             let relation = (outcome % 3) as i32 - 1;
             outcome /= 3;
@@ -1445,14 +1447,14 @@ impl Deal {
     /// strengths of the players in the pot are evaluated, once per deal each.
     #[inline]
     fn outcome(&mut self, end: &End) -> usize {
-        if end.players.len() < 2 {
+        if end.own.players.len() < 2 {
             return 0;
         }
         if self.strength.is_empty() {
             self.strength.resize(self.hands.len(), STRENGTH_UNKNOWN);
         }
         let (cards, board) = (&combos().cards, self.boards[3]);
-        for &p in &end.players {
+        for &p in &end.own.players {
             if self.strength[p] == STRENGTH_UNKNOWN {
                 self.strength[p] = evaluate(board | cards[self.hands[p]]);
             }
@@ -2441,10 +2443,10 @@ fn end_shape(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> (End, 
     let invested: Vec<i64> = players.iter().map(|&p| state.committed[p] + state.bets[p]).collect();
     let mut order: Vec<usize> = (0..players.len()).collect();
     order.sort_by(|&a, &b| invested[b].cmp(&invested[a]).then(a.cmp(&b)));
-    let end = End { players, street: Some(state.street), own: Results { order, equity: Vec::new(), seats: setup.players() as u32 } };
+    let end = End { street: Some(state.street), own: Results { players, order, equity: Vec::new(), seats: setup.players() as u32 } };
     let states = (0..end.outcomes())
         .map(|outcome| {
-            let ranks = if end.players.len() == 1 { vec![1] } else { end.ranks(outcome) };
+            let ranks = if end.own.players.len() == 1 { vec![1] } else { end.ranks(outcome) };
             end_state(state, &ranks, rake_of(valuation), &pos.actions)
         })
         .collect();
@@ -2707,13 +2709,13 @@ mod tests {
     #[test]
     fn showdown_outcomes_round_trip() {
         // Three players; the middle one invested most, then the first, then the last.
-        let end = End { players: vec![0, 2, 3], street: None, own: Results { order: vec![1, 0, 2], equity: Vec::new(), seats: 4 } };
+        let end = End { street: None, own: Results { players: vec![0, 2, 3], order: vec![1, 0, 2], equity: Vec::new(), seats: 4 } };
         assert_eq!(end.outcomes(), 9);
         for outcome in 0..9 {
             let ranks = end.ranks(outcome);
             // Strengths by seat that realise those ranks give the outcome back.
             let mut strength = vec![0i16; 4];
-            for (position, &seat) in end.players.iter().enumerate() {
+            for (position, &seat) in end.own.players.iter().enumerate() {
                 strength[seat] = ranks[position] as i16;
             }
             // A rank of 0 only says "behind", so skip outcomes where two such players would tie.

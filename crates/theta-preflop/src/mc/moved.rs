@@ -31,6 +31,8 @@ const ROUNDING: f64 = 1e-6;
 /// The noise of a decision holds for this share of its hands. (Beyond it the better action was the worse one in truth for 0.3 % of the hands of a good
 /// solve, without it for 4.5 %.)
 const NOISE_OF: f64 = 0.95;
+/// A decision that so many times fewer deals came by than [`LEAST_REACH`] asks for is surely reached less often than that.
+const SURELY_RARER: f64 = 10.0;
 const NO_PANIC: &str = "no panic while it is held";
 
 /// One decision of the hand's first street as it was.
@@ -169,10 +171,12 @@ impl McSolver {
         }
     }
 
-    /// Remembers the strategies as they are after `dealt` deals. (Other threads may go on meanwhile.)
+    /// Remembers the strategies as they are after `dealt` deals, but for decisions hardly any deal came by: [`Self::learnt`] asks for none of them. (Other threads
+    /// may go on meanwhile.)
     pub(super) fn remember(&self, dealt: u64) {
         let street = self.nodes[0].decision().map_or(0, |first| first.street);
-        let was = |node: &Node| node.decision().filter(|decision| decision.street == street).map(Was::of);
+        let least = (dealt as f64 * LEAST_REACH / SURELY_RARER) as u64;
+        let was = |node: &Node| node.decision().filter(|decision| decision.street == street && decision.visits() >= least).map(Was::of);
         let decisions = self.nodes.iter().map(was).collect();
         self.remembered.lock().expect(NO_PANIC).keep(Then { dealt, decisions });
     }
@@ -207,14 +211,21 @@ impl McSolver {
                     .filter(|decision| decision.street == street)?,
             ))
         });
+        // (What comes after a rare decision is as rare: most of a large tree is not looked at.)
+        let mut rare = vec![false; self.nodes.len()];
         first_street
             .filter_map(|(index, decision)| {
+                if by_class && self.nodes[index].parent().is_some_and(|(above, _)| rare[above]) {
+                    rare[index] = true;
+                    return None;
+                }
                 let (reached, range) = self.comes_here(index, decision, by_class, deals);
-                let moved = doubling.and_then(|(before, after)| {
+                rare[index] = reached < LEAST_REACH;
+                let moved = doubling.filter(|_| !rare[index]).and_then(|(before, after)| {
                     let doubling = (before.decisions[index].as_ref()?, after.decisions[index].as_ref()?);
                     Some(decision.moved(doubling, &range, |bucket| self.share_of_deals(index, bucket)))
                 });
-                (reached >= LEAST_REACH).then(|| Learnt {
+                (!rare[index]).then(|| Learnt {
                     line: self.nodes[index].path_string(),
                     reached,
                     visited_enough: decision.visited_enough(),

@@ -253,7 +253,7 @@ fn a_fold_and_a_call_know_the_same_folders() {
                 .map(|a| {
                     // Folders here never put chips in: their fold is their only action.
                     let (mut at, mut range) = (i, None);
-                    while let Some((parent, position)) = s.nodes[at].parent {
+                    while let Some((parent, position)) = s.nodes[at].parent() {
                         if s.nodes[parent].decision().unwrap().actor == a.player as usize {
                             assert!(range.is_none());
                             range = Some(s.nodes[parent].decision().unwrap().own.strategy[position].clone());
@@ -350,7 +350,7 @@ fn a_showdown_the_folder_blocks_has_a_value() {
         s.set_class_strategies(node, &(0..N).map(row).collect::<Vec<Vec<f64>>>()).unwrap();
     };
     let (mut at, mut fold) = (target, None);
-    while let Some((parent, position)) = s.nodes[at].parent {
+    while let Some((parent, position)) = s.nodes[at].parent() {
         let actor = s.nodes[parent].decision().unwrap().actor;
         let folds = s.folds_at(parent, position);
         if folds {
@@ -447,7 +447,7 @@ fn the_tilt_knows_the_tables_folders() {
     for s in many_folders() {
         for node in &s.nodes {
             let Some(end) = node.end() else { continue };
-            let (Some(b), Some((parent, position))) = (&end.own.bunch, node.parent) else { continue };
+            let (Some(b), Some((parent, position))) = (&end.own.bunch, node.parent()) else { continue };
             if s.folds_at(parent, position) {
                 continue;
             }

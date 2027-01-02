@@ -231,7 +231,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
-            if end.players.len() > 1 {
+            if end.own.players.len() > 1 {
                 text.push_str(&node.path_string());
                 text.push('|');
             }

@@ -42,7 +42,7 @@ fn descending(a: f64, b: f64) -> std::cmp::Ordering {
 /// what he took his last action with, counting his reach; every hand if he
 /// has not acted.
 fn range_at(solver: &Solver, mut node: usize, player: usize) -> [f32; NUM_CLASSES] {
-    while let Some((parent, child)) = solver.nodes[node].parent {
+    while let Some((parent, child)) = solver.nodes[node].parent() {
         let d = solver.nodes[parent].decision().expect("a parent is a decision");
         if d.actor == player {
             let reach = solver.reach_classes(parent, player);
@@ -253,7 +253,7 @@ pub fn range_vs_best_response(
             above = true;
             break;
         }
-        match solver.nodes[at].parent {
+        match solver.nodes[at].parent() {
             Some((parent, _)) => at = parent,
             None => break,
         }
@@ -326,7 +326,7 @@ pub fn range_vs_best_response(
                 let value = weighted(&own, &here);
                 // `NashDecisionNode.m2324_a`: the weight of the responding decision, seen from the range's.
                 let mut weight = solver.node_weight(response, player)?;
-                let (mut up, mut index) = solver.nodes[response].parent.ok_or("the responding decision is the first of the hand")?;
+                let (mut up, mut index) = solver.nodes[response].parent().ok_or("the responding decision is the first of the hand")?;
                 loop {
                     if index == 0 {
                         let children = solver.nodes[up].decision().unwrap().children.clone();
@@ -337,7 +337,7 @@ pub fn range_vs_best_response(
                     if up == node {
                         break;
                     }
-                    let (parent, i) = solver.nodes[up].parent.ok_or("the range's decision is not on the way to the responding decision (HRC fails here too)")?;
+                    let (parent, i) = solver.nodes[up].parent().ok_or("the range's decision is not on the way to the responding decision (HRC fails here too)")?;
                     up = parent;
                     index = i;
                 }

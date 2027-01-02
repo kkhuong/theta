@@ -126,7 +126,7 @@ pub fn exact_decisions(solver: &theta_preflop::nash::Solver) -> HashMap<String, 
 pub fn exact_line(solver: &theta_preflop::nash::Solver, at: usize) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut i = at;
-    while let Some((parent, k)) = solver.nodes[i].parent {
+    while let Some((parent, k)) = solver.nodes[i].parent() {
         let d = solver.nodes[parent].decision().expect("a parent decides");
         steps.push(Step { parent, actor: d.actor, label: step_label(&solver.nodes[i].edge), strategy: d.own.strategy[k].to_vec() });
         i = parent;

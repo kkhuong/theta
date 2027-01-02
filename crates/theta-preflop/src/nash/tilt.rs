@@ -271,7 +271,7 @@ impl Solver {
     fn walk_to(&self, index: usize, but: Option<usize>) -> Walk {
         let mut path = Vec::new();
         let mut at = index;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             path.push((parent, position));
             at = parent;
         }
@@ -299,7 +299,7 @@ impl Solver {
         };
         let plain: Vec<f64> = evs.iter().map(|e| range(&e.weight, &|_| 1.0)).collect();
         let mut at = index;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             at = parent;
             let NodeKind::Decision(d) = &self.nodes[parent].kind else {
                 continue;
@@ -345,7 +345,7 @@ impl Solver {
     /// [`Self::arrive`] over all hands, as a factor on the node's plain weight.
     pub(super) fn arrival(&self, index: usize) -> f64 {
         let (mut factor, mut at) = (1.0, index);
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             at = parent;
             let NodeKind::Decision(d) = &self.nodes[parent].kind else {
                 continue;

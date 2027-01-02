@@ -49,7 +49,7 @@ impl McSolver {
         }
         if n == 2 {
             let sibling = d.children[1 - action];
-            if self.nodes[node].parent.is_none() && self.nodes[sibling].decision().is_none() {
+            if self.nodes[node].parent().is_none() && self.nodes[sibling].decision().is_none() {
                 // HRC cancels without a word: an end of the hand cannot be the root.
                 return Err(err!("the other action of the first decision ends the hand: nothing would be left of the tree"));
             }
@@ -57,7 +57,7 @@ impl McSolver {
             let mut edge = self.nodes[node].edge.clone();
             edge.extend(self.nodes[sibling].edge.iter().copied());
             self.nodes[sibling].edge = edge;
-            let above = self.nodes[node].parent.map(|(above, _)| above);
+            let above = self.nodes[node].parent().map(|(above, _)| above);
             let flags = above.map(|parent| {
                 let decision = self.nodes[parent].decision().unwrap();
                 (decision.own.fold_despite_check, decision.own.check_continues)
