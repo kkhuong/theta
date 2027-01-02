@@ -101,10 +101,10 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
 fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F]) -> Result<Vec<Arc<Vec<f64>>>, Error> {
     let board = bunch::BoardTable::get()?;
     let results = two_way();
-    Ok(on_threads(jobs, |folds| {
+    on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
-    })?)
+    })
 }
 
 impl Solver {

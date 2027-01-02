@@ -393,7 +393,7 @@ impl McSolver {
     /// decision; so does this.
     pub fn branch(&self, node: usize) -> Result<Branch, Error> {
         let branch = self.branch_ranges(node)?;
-        Ok(self.ready(branch)?)
+        self.ready(branch)
     }
 
     /// The branch with its dealing settled; refused where no deal is possible.
@@ -452,7 +452,7 @@ impl McSolver {
                 stack.extend(d.children.iter().rev());
             }
         }
-        Ok(Branch::new(node, actors, ranges, &self.seats())?)
+        Branch::new(node, actors, ranges, &self.seats())
     }
 
     /// One attempt to deal the hands of the players with a range (`lw.a(int[], long, int)`, whose number is the one left
@@ -620,7 +620,7 @@ impl McSolver {
                     let mut worker = Worker::new(rng.clone(), true, players);
                     let done = this.iterate_branch_times(branch, &mut worker, share);
                     *rng = worker.rng;
-                    Ok(done?)
+                    done
                 }))
                 .collect();
             workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()

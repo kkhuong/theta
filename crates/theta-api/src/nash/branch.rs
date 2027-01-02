@@ -286,7 +286,7 @@ pub(super) fn sample_more(
         let mut generators = mc_threads(a).map(|threads| solver.branch_generators(&prepared, threads, a.seed));
         let mut step = |solver: &mut McSolver, deals: u64| {
             let dealt = match &mut generators {
-                None => solver.run_branch(&prepared, deals).map_err(Into::into),
+                None => solver.run_branch(&prepared, deals),
                 Some(each) => solver.run_branch_on(&prepared, deals, each),
             }?;
             cut_short |= dealt < deals;

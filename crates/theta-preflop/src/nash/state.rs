@@ -46,11 +46,11 @@ fn flag(t: &mut dyn Tape, b: bool) -> Result<bool, Error> {
 }
 
 fn number(t: &mut dyn Tape, v: &mut f64) -> Result<(), Error> {
-    Ok(t.floats(std::slice::from_mut(v))?)
+    t.floats(std::slice::from_mut(v))
 }
 
 fn rows(t: &mut dyn Tape, v: &mut [Hands]) -> Result<(), Error> {
-    v.iter_mut().try_for_each(|r| Ok(t.floats(r)?))
+    v.iter_mut().try_for_each(|r| t.floats(r))
 }
 
 fn maybe(t: &mut dyn Tape, v: &mut Option<f64>) -> Result<(), Error> {

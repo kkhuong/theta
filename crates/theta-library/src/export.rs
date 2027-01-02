@@ -62,7 +62,7 @@ impl RangeTree for McSolver {
         boards: &[CardSet],
         buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<Vec<f64>, Error> {
-        Ok(self.reach_combos(node, player, boards, buckets)?)
+        self.reach_combos(node, player, boards, buckets)
     }
 }
 

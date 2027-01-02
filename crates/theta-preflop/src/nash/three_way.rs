@@ -84,7 +84,7 @@ impl EndShift {
         ensure!(there <= 3 && at <= u64::from(u32::MAX) && self.noise >= 0.0, "the numbers of the solve are damaged (three-way ranges)");
         (self.edited, self.at) = (there & 2 == 2, at as usize);
         self.ranges.resize((there & 1) as usize * (self.folders.len() + 3), vec![0.0; N]);
-        self.ranges.iter_mut().try_for_each(|r| Ok(t.floats(r)?))
+        self.ranges.iter_mut().try_for_each(|r| t.floats(r))
     }
 }
 

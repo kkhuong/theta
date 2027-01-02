@@ -751,7 +751,7 @@ pub fn solve_flops_raked(
         // `install` runs the job on a pool thread: the worker is set again there (it is a thread-local).
         let out = run(flops.len(), plan, &never, |k, w| match pool.install(|| theta_runtime::workers::as_worker(w, || solve_flop(&flops[k]))) {
             Ok(s) => Job::Done(s),
-            Err(e) => Job::Failed(e.into()),
+            Err(e) => Job::Failed(e),
         }, |_| {});
         FLOP_DEVICES.with(|c| {
             let [cpu, gpu] = c.get();

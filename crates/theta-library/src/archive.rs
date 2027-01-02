@@ -148,7 +148,7 @@ impl ExportTree for McSolver {
         boards: &[CardSet],
         buckets: &mut BucketsOf,
     ) -> Result<Vec<f64>, Error> {
-        Ok(McSolver::reach_combos(self, node, player, boards, buckets)?)
+        McSolver::reach_combos(self, node, player, boards, buckets)
     }
 }
 

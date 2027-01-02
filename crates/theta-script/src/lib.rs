@@ -705,5 +705,5 @@ pub fn decisions(
         limit,
     );
     rules.check()?;
-    Ok(tree?)
+    tree
 }

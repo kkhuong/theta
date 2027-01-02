@@ -23,7 +23,6 @@
 //! other children". For a normal node the first child is the fold.
 
 use theta_runtime::err;
-use crate::node_error::NodeError;
 use theta_runtime::error::Error;
 use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
 use crate::grain::Grain;
@@ -206,7 +205,7 @@ impl EquityModel {
             Some(&seat) => who(seat),
             None => (format!("Player {} at the other tables", at - seats.len() + 1), "equity.other_stacks".into()),
         };
-        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field).into())
+        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field))
     }
 
     /// Equity of each player for the given stacks at the start of a hand.
@@ -231,7 +230,7 @@ impl EquityModel {
                     m if m.is_de() && crate::mtt_de::too_far_apart(&chips, other_stacks) => {
                         let all: Vec<f64> = chips.iter().chain(other_stacks).copied().collect();
                         let (at, together) = crate::mtt_de::too_small(&all, LARGEST).unwrap_or_default();
-                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks").into());
+                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks"));
                     }
                     m if m.is_de() => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
@@ -2659,13 +2658,7 @@ impl Solver {
 
     /// Lets the solver adjust a locked action again.
     pub fn unlock(&mut self, node: usize, action: usize) -> Result<(), Error> {
-        match self.nodes.get_mut(node).map(|n| &mut n.kind) {
-            Some(NodeKind::Decision(d)) if action < d.locked.len() => {
-                d.locked[action] = false;
-                Ok(())
-            }
-            _ => Err(NodeError::NoActionAt { node, action }.into()),
-        }
+        self.set_locked(node, action, false)
     }
 
     /// The heap memory of the tree, about: the per-class vectors of every node.
