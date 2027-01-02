@@ -140,12 +140,12 @@ export function weakerBeside(r, digits = 2) {
   return w ? ` (${w.text})` : '';
 }
 
-/** A share of the pot, in percent: two digits that count. @param {number} x */
-export function potPct(x) {
-  if (!Number.isFinite(x)) return '–';
-  const v = Math.max(0, x);
-  if (v < 0.001) return '<0.001%';
-  return `${v >= 10 ? Math.round(v) : Number(v.toPrecision(2))}%`;
+/** A share of the pot, in percent: two digits that count. @param {number} pct */
+export function potPct(pct) {
+  if (!Number.isFinite(pct)) return '–';
+  const shown = Math.max(0, pct);
+  if (shown < 0.001) return '<0.001%';
+  return `${shown >= 10 ? Math.round(shown) : Number(shown.toPrecision(2))}%`;
 }
 
 /**

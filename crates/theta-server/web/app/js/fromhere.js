@@ -29,10 +29,10 @@ export function createFromHere({ handle, off, onSolved }) {
   function accuracyAt(path) {
     const kept = read.get(path);
     if (kept) return kept;
-    const p = run('postflop_accuracy_at', { handle, line: path });
-    read.set(path, p);
-    p.catch(() => read.delete(path));
-    return p;
+    const answer = run('postflop_accuracy_at', { handle, line: path });
+    read.set(path, answer);
+    answer.catch(() => read.delete(path));
+    return answer;
   }
 
   /** @param {{ path: string }} node @param {HTMLElement} el @param {At} at */
@@ -48,10 +48,10 @@ export function createFromHere({ handle, off, onSolved }) {
       if (answer.ending === 'put_in') read.clear();
       job = null;
       await onSolved(answer);
-    } catch (e) {
+    } catch (problem) {
       job = null;
       draw(el, node, at);
-      el.append(problemEl(e, { small: true }));
+      el.append(problemEl(problem, { small: true }));
     }
   }
 
@@ -59,17 +59,17 @@ export function createFromHere({ handle, off, onSolved }) {
   function draw(el, node, at) {
     const exact = exactText(at.here);
     const mark = markHere(at.here);
-    const r = last?.path === node.path ? last.answer : null;
+    const answer = last?.path === node.path ? last.answer : null;
     el.className = noteClass(mark);
-    const moved = r?.ending === 'put_in' ? movedActions(r) : [];
+    const moved = answer?.ending === 'put_in' ? movedActions(answer) : [];
     // (What was put in says its accuracy itself.)
     clear(el,
       markLine(mark),
-      r ? solvedOnLines(r).map((t) => h('p', null, t)) : null,
-      r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
-      r || !at.ranges_text ? null : h('p', null, at.ranges_text),
-      moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
-      at.can_solve_on && (!r || r.ending === 'cancelled') ? h('p', null, h('button', {
+      answer ? solvedOnLines(answer).map((line) => h('p', null, line)) : null,
+      answer?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
+      answer || !at.ranges_text ? null : h('p', null, at.ranges_text),
+      moved.length ? h('p', null, `Before and now: ${moved.map((action) => `${action.label} ${pct(action.before)} → ${pct(action.after)}`).join(', ')}.`) : null,
+      at.can_solve_on && (!answer || answer.ending === 'cancelled') ? h('p', null, h('button', {
         type: 'button', class: 'sm-linkbtn', onclick: () => solveOn(node, el, at),
         title: 'Makes the play from this decision on very exact, usually in about a second. Everything before it stays as it is.',
       }, 'Solve on from here')) : null);
@@ -81,7 +81,7 @@ export function createFromHere({ handle, off, onSolved }) {
       const el = h('div', { class: 'rare-note', role: 'note' });
       const measure = () => {
         clear(el, h('p', null, 'How exact is this spot…'));
-        accuracyAt(node.path).then((a) => draw(el, node, a)).catch((e) => clear(el, h('p', null, `How exact this spot is: ${e.message}`)));
+        accuracyAt(node.path).then((at) => draw(el, node, at)).catch((problem) => clear(el, h('p', null, `How exact this spot is: ${problem.message}`)));
       };
       if (read.has(node.path) || last?.path === node.path) measure();
       // (On a flop it is nearly the whole hand to go through.)
