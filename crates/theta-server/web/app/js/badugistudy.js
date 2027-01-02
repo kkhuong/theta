@@ -8,7 +8,7 @@ import { bb, groupFolds } from './simsmodel.js';
 import { keepInView, stripCard } from './strip.js';
 import { badugiTables } from './badugitables.js';
 import { divergingFill, heatFill, heatLegend } from './heat.js';
-import { cardDeck, cardEl } from './spotparts.js';
+import { cardDeck, cardEl, clicked } from './spotparts.js';
 import { COLORS, RANKS, boxOf, ending, label, ordered, priced, stripOf, sum, walk, worth } from './badugimodel.js';
 
 /** @typedef {import('./badugimodel.js').Spot} Spot */
@@ -56,11 +56,8 @@ export function badugiStudy() {
   /** Four cards of the hand first, then those it threw; a second click takes one back. */
   const deck = cardDeck('Pick your cards', (c) => {
     const [mine, out] = [hand, threw].map((x) => cardsOf(x.value));
-    if (mine.includes(c)) hand.value = mine.filter((x) => x !== c).join('');
-    else if (out.includes(c)) threw.value = out.filter((x) => x !== c).join('');
-    else if (mine.length < 4) hand.value = [...mine, c].join('');
-    else if (out.length < drawnBefore()) threw.value = [...out, c].join('');
-    else return;
+    if (mine.includes(c) || (mine.length < 4 && !out.includes(c))) hand.value = clicked(mine, c, 4).join('');
+    else threw.value = clicked(out, c, drawnBefore()).join('');
     lookUp();
   });
   const threwEl = h('div', { hidden: true }, field('Cards you threw', threw));

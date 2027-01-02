@@ -47,15 +47,15 @@ export function cardDeck(name, onPick) {
   return { el, press };
 }
 
+/** `cards` after a click on `c`: without it, or with it where there are fewer than `most`. @param {string[]} cards @param {string} c @param {number} most */
+export const clicked = (cards, c, most) => (cards.includes(c) ? cards.filter((x) => x !== c) : cards.length < most ? [...cards, c] : cards);
+
 /** The board: a deck to click, a text box that also reads shorthand (K72r), a random flop. `f.board` holds it. */
 export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
   const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
   const deck = cardDeck('Pick board cards', (c) => {
-    const cs = cards();
-    if (cs.includes(c)) f.board = cs.filter((x) => x !== c).join('');
-    else if (cs.length < 5) f.board = [...cs, c].join('');
-    else return;
+    f.board = clicked(cards(), c, 5).join('');
     save(); sync();
   });
   const cards = () => boardCards(f.board);

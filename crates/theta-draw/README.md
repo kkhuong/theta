@@ -456,3 +456,12 @@ One round alone, the rest played as trained (120 lines each):
 3. Lessons where it is weak: rare lines, the worst graded, and the spots people look up (kept on their computer, with the table's version and the target reached), many of each kind.
 4. Train on both together, neither left out.
 5. A new model takes the old one's place only if it is better on spots neither has seen, on the chosen kinds, and no worse on the ordinary ones. Otherwise the old one stays. Every version is kept.
+
+### Ideas for cards that are gone (asked for by the owner, 2027-01-02; none decided)
+
+Counted today: cards in two hands at once, folded ranges (each against each hand by itself), and cards thrown by the typed hand. Not counted: what the others threw, and what one threw oneself in the strategy.
+1. Measure first: a few thousand spots, how often the thrown cards change the best choice and what that is worth.
+2. Cards thrown in the live solve: draw 3 hand by hand for the two ranges and the cards the typed hand threw.
+3. What the others threw, from their ranges: who draws two rarely throws an ace, so the deck is the poorer or richer for it.
+4. In training, how many low cards one has seen (few, some, many) beside the hand bucket: up to three times the table.
+5. All folded hands at once in place of each by itself, as the bunching of hold'em does.
