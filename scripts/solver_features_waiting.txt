@@ -8,8 +8,6 @@ crates/theta-postflop/src/rnr_walk.rs | 1 | with rnr.rs
 crates/theta-postflop/src/support.rs | 1 | with rnr.rs
 crates/theta-postflop/src/solver.rs | 1 | the module rnr
 crates/theta-postflop/src/fast.rs | 1 | the module rnr_walk
-crates/theta-postflop/src/unbeaten.rs | 2 | a rule of tools that reach a frequency, to theta-study: after theta-lock-folds-0101
-crates/theta-postflop/src/lib.rs | 1 | the module unbeaten
 crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs
 crates/theta-preflop/src/nash.rs | 1 | the module rnr
 crates/theta-preflop/src/fgs/review.rs | 5 | the review of imported hands, paused: moved last
