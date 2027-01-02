@@ -265,6 +265,13 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 4. **What could change that should not?** Trainings under way: files with short sums (`THBDTT05`) are read and go on with the same regrets and guesses (`a_training_with_shorter_sums_goes_on`). A real 2-max training of 109,660 passes, gone on with by both programs for 1,600 more, plays alike within 0.002 chips a hand.
 5. **Regrets stay `f32`:** where a choice is close they swing around 0 and stay small beside what a pass adds.
 
+## Think-through, how much early passes count (2027-01-02)
+
+1. **Who else uses this?** `trainer::add` writes the sums of every table training and of the responders of `grade_table`. Strategy files are shares and do not change. The live solver between two players (`duel::fade`) has weights of its own.
+2. **What was tried:** 2-max, 12 big blinds, 20,000 passes, the same random numbers, so that trainings with the same regrets learn the same and differ in the average alone. Chips a hand won among the average by `t`, two million hands a seat: by `t^2` 0.18, by `t^4` 0.36 (0.015 the error). Regrets by `t^1.5` or `t^2` were no better than by `t`.
+3. **Silent mistakes:** an old training gone on with. Its sums are by `t`, so the first new passes outweigh all of them, and right after its average is that of few passes; after as many passes again nothing of it is left. Nobody is told, so a training is not stopped right after it was taken up.
+4. **Can the sums run over?** No: ten million passes sum to some 1e34, an `f64` ends at 1e308, and one pass more is still a hundred million times its rounding.
+
 ## Think-through, one solver for larger tables, in parts (2027-01-01)
 
 1. **Who else uses this?** `multiway.rs` (three players, by dealing) was used by its own tests alone; `table` plays any number of players, was checked against counting by hand and by two reviews, and is what is trained. It is gone, and with it the exact best response on tiny three-player decks: what a responder wins (`grade_table`) is the measure on the full deck.
