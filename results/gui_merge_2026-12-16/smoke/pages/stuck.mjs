@@ -88,7 +88,9 @@ export default async function (t) {
   check('the list says what it solves and how far it is', await until(() => /Postflop solve\s*Ks8h4d.*\d iterations/.test(text(line(/Ks8h4d/))), 8000), text(list));
   click(/^Show$/, list);
   check('Show opens its page', await until(() => /postflop/.test(w.location.hash) && stop(), 8000));
-  click(/^Stop$/, await listed());
+  await listed();
+  await until(() => line(/Ks8h4d/), 5000);
+  click(/^Stop$/, line(/Ks8h4d/));
   click(/^Close$/, foot());
   check('Stop ends it, and its page shows what it has', await until(() => !stop() && !/No solve yet/.test(text('#main')), 60000), text('#main').slice(0, 160));
   check('nothing runs', await until(() => $('.bar-running').hidden, 12000));

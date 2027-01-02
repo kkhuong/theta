@@ -122,20 +122,26 @@ export function runningButton(open) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   let began = 0;
+  /** The calls that somebody waited for at the last look: one that is answered sooner (the size of a tree) is no line, it would push the others about. @type {Set<Work['id']>} */
+  let waited = new Set();
   /** @type {((now: Work[] | null, why?: unknown) => void) | null} */
   let drawList = null;
   async function look() {
     clearTimeout(timer);
     /** @type {Work[] | null} */
     let now = null;
+    let any = false;
     try {
-      now = await atWork();
+      const all = await atWork();
+      now = all.filter((work) => !work.caller_waits || waited.has(work.id));
+      waited = new Set(all.filter((work) => work.caller_waits).map((work) => work.id));
+      any = all.length > 0;
       opener.hidden = !now.length;
       clear(opener, h('i', { class: 'bar-running-dot', 'aria-hidden': 'true' }), `${now.length} running`);
       drawList?.(now);
     } catch (why) { drawList?.(null, why); } // (What ran goes on perhaps: the button stays as it was.)
     clearTimeout(timer);
-    timer = setTimeout(look, now?.length || !opener.hidden || Date.now() < began + LATER ? SOON : LATER);
+    timer = setTimeout(look, any || !opener.hidden || Date.now() < began + LATER ? SOON : LATER);
   }
   /** @param {() => unknown} act */
   const trying = (act) => async () => { try { await act(); } catch (error) { toast(error, 'error'); } };
