@@ -239,13 +239,27 @@ pub struct Exact {
     pub by_net: bool,
 }
 
+/// Draw 1 is solved with a net only where the line comes up less often than this. Training has seen the others so often that
+/// it plays them better than the net's error allows (results/badugi_draw_two_card_2027-01-01).
+const RARE: f64 = 0.01;
+
+/// How much of `line` comes before the betting after draw 1, where that is to be solved.
+fn until_draw_one<'a>(strategy: &TableStrategy, line: &'a [Choice]) -> Option<&'a [Choice]> {
+    let before = strategy.until(line, Street::Draw1)?;
+    let steps = strategy.walk(before).ok()?.steps;
+    let often: f64 = steps.iter().map(|x| x.mix[x.took]).product();
+    (often < RARE).then_some(before)
+}
+
 /// Whether [`exact`] solves the last rounds of `line`.
 pub fn can_solve(strategy: &TableStrategy, net: Option<&Net>, line: &[Choice]) -> bool {
     let from = |s| strategy.until(line, s).is_some();
-    from(Street::Draw2) || from(Street::Draw3) || from(Street::Draw1) && net.is_some()
+    from(Street::Draw2)
+        || from(Street::Draw3)
+        || net.is_some() && until_draw_one(strategy, line).is_some()
 }
 
-/// `line` with what comes after draw 1 solved where this computer has a net for it, what comes after draw 2 for the ranges
+/// `line` with what comes after draw 1 solved where the line is rare and this computer has a net for it, what comes after draw 2 for the ranges
 /// that brings, and what comes after draw 3 once more hand by hand, each to `target` of the pot, from where two players are
 /// left. None where [`can_solve`] says so. Told to stop, it leaves off with [`SolveError::Stopped`].
 pub fn exact(
@@ -275,7 +289,11 @@ pub fn exact(
                 (Street::Draw1, net) => net,
                 _ => None,
             };
-            let Some(before) = strategy.until(line, street) else {
+            let before = match street {
+                Street::Draw1 => until_draw_one(strategy, line),
+                _ => strategy.until(line, street),
+            };
+            let Some(before) = before else {
                 continue;
             };
             let start = walk(&last, before)?;
@@ -443,5 +461,32 @@ mod tests {
         assert_eq!(read(), Ok(Some(Arc::new(12))));
         assert_eq!(read(), Ok(Some(Arc::new(12))));
         assert_eq!(reads.get(), 2);
+    }
+
+    #[test]
+    fn draw_one_is_solved_only_where_a_line_is_rare() {
+        use crate::solve::draw_three::tests::most_played;
+        use crate::solve::table::TableTrainer;
+        let mut t = TableTrainer::new(TableSpec::whole_hand(2, 400, 1)).unwrap();
+        t.train(200, 2);
+        let s = t.strategy();
+        let often = |line: &[Choice]| -> f64 {
+            let steps = s.walk(line).unwrap().steps;
+            steps.iter().map(|x| x.mix[x.took]).product()
+        };
+        let usual = most_played(&s, Street::Draw1);
+        assert!(often(&usual) > RARE);
+        assert_eq!(until_draw_one(&s, &usual), None);
+        // The same betting, with the draws least made.
+        let bets = usual.len() - 2;
+        let draws = (0..=4).flat_map(|a| (0..=4).map(move |b| [a, b].map(Choice::Draw)));
+        let lines = draws.map(|d| [&usual[..bets], &d].concat());
+        let rare: Vec<_> = lines
+            .filter(|x| s.walk(x).is_ok() && often(x) < RARE)
+            .collect();
+        assert!(!rare.is_empty());
+        for x in rare {
+            assert_eq!(until_draw_one(&s, &x), Some(&x[..]));
+        }
     }
 }

@@ -101,7 +101,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                           seats are the players still in, in the order they act after a draw. \
                           history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
                           choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
-                          true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the \
+                          true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 on a line that comes up less than 1 in 100 times where this computer has the \
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
                           exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \

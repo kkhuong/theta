@@ -89,3 +89,45 @@ What a perfect opponent wins by leaving the strategy in draw 1, % of the pot: al
 | 3-max, rare, mean | | | 1.28 | 1.84 | 1.20 | 0.44 | 0.38 |
 
 Three of the six usual 3-max lines came up twice. The net is not good enough yet: better than the trained table on rare lines only. Where it fails it is most wrong about the spots it is asked, so the next lessons (`lessons/draw2-asked`) are of those.
+
+## Draw 1 solved with the net of 105,000 lessons (`nets/draw2-105k`, RTX 4090, 64 wide)
+
+It learned from the lessons above and those of the spots it is asked itself (`lessons/draw2-asked`), half of every batch, the second half of the time in full precision. On spots it never saw it is off by 0.288% of the pot for hands held (78k net: 0.320%), 0.451% for all buckets. Graded as above (`grade_draw_one`, 200 passes each, seed 1), no line twice:
+
+| Table | Pot | 1 in | Trained | With the net | As the net sees it | Net's mean error there |
+|---|---|---|---|---|---|---|
+| 3-max | 45 | 24 | 0.38 | 1.16 | 0.29 | 0.22 |
+| 3-max | 40 | 47 | 2.19 | 1.26 | 0.16 | 0.36 |
+| 3-max | 40 | 86 | 0.49 | 1.51 | 0.27 | 0.48 |
+| 3-max | 50 | 425 | 2.36 | 0.98 | 0.39 | 0.44 |
+| 3-max | 70 | 86 | 0.62 | 0.35 | 0.25 | 0.34 |
+| 3-max | 40 | 51 | 0.95 | 0.32 | 0.05 | 0.19 |
+| 3-max | 45 | 18 | 0.52 | 0.88 | 0.21 | 0.23 |
+| 3-max | 50 | 186 | 1.60 | 1.98 | 0.19 | 0.45 |
+| 3-max | 60 | 83 | 0.60 | 1.03 | 0.64 | 0.41 |
+| 3-max | 40 | 13 | 0.37 | 0.54 | 0.46 | 0.18 |
+| 3-max | 40 | 382 | 1.47 | 1.23 | 0.56 | 0.56 |
+| 3-max | 45 | 102 | 1.36 | 1.13 | 0.14 | 0.20 |
+| 6-max | 65 | 372 | 1.37 | 1.23 | 0.58 | 0.29 |
+| 6-max | 50 | 12085 | 12.06 | 2.90 | 2.53 | 1.38 |
+| 6-max | 55 | 194 | 2.28 | 1.18 | 0.52 | 0.43 |
+| 6-max | 90 | 2255 | 1.33 | 1.17 | 0.22 | 0.48 |
+| 6-max | 70 | 804 | 0.95 | 0.79 | 0.14 | 0.40 |
+| 6-max | 25 | 1048 | 2.24 | 5.38 | 2.05 | 1.22 |
+| 6-max | 40 | 45 | 0.25 | 0.13 | 0.06 | 0.23 |
+| 6-max | 45 | 116 | 0.80 | 0.62 | 0.73 | 0.36 |
+| 6-max | 45 | 65 | 0.69 | 2.81 | 0.70 | 0.45 |
+| 6-max | 55 | 5280 | 4.83 | 1.55 | 1.48 | 0.31 |
+| 6-max | 45 | 45 | 0.76 | 0.98 | 0.33 | 0.25 |
+| 6-max | 50 | 12621 | 15.99 | 1.09 | 0.26 | 0.58 |
+
+| Mean | Lines | Trained | With the net |
+|---|---|---|---|
+| 3-max, usual | 6, the net better on 2 | 0.68 | 1.03 |
+| 3-max, rare | 6, the net better on 4 | 1.47 | 1.03 |
+| 6-max, usual | 6, the net better on 4 | 1.05 | 1.19 |
+| 6-max, rare | 6, the net better on 5 | 6.21 | 2.12 |
+| 1 in 100 or more often | 11, the net better on 4 | 0.71 | 1.00 |
+| rarer than 1 in 100 | 13, the net better on 11 | 3.74 | 1.63 |
+
+So Study solves draw 1 with the net only where a line comes up less than 1 in 100 times, and keeps the trained answer elsewhere. The bound was chosen on these 24 lines, and no others were held back to check it. One line is much worse with the net (6-max, pot 25: 5.38 in place of 2.24); there the net itself still saw a loss of 2.05.
