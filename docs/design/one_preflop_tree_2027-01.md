@@ -60,7 +60,7 @@ Why not one trait over two types: that is what there is now, four times. Why not
 
 ## 4. Commits, each with the same answers to the bit
 
-1. Test first: the two trees of the same hand are the same but for forced actions; it fails if one builder changes alone.
+1. Tests first: the counted bytes are the built ones; the two trees of the same hand are the same but for forced actions; it fails if one builder changes alone.
 2. `HandTree` and its questions; Monte Carlo on it.
 3. The exact solver on it. Its `players` at a node goes into `D` and `E`.
 4. The one walk; the four builders go, then the two readers of a given tree. One check of stacks and blinds.
@@ -70,7 +70,8 @@ Why not one trait over two types: that is what there is now, four times. Why not
 F4 owns what the walk asks: `children`, `settle`, `follow`, `check_down` in `nash.rs`. 1 to 3 do not touch them and can go beside F4; 4 waits for it. F1's step 2 (one trait for the preflop nodelocks) is easier after 3.
 
 **What could go wrong without an error:** another order of nodes (files and node numbers would point elsewhere: the test of 1, the goldens of files); a flag of the free check worked out again where HRC keeps the old one (`prune_action`'s
-tests); a wrong node above after an edit (to add: a check of every node above, after every edit, in tests); the count of bytes apart from the tree (there is a test to the byte).
+tests); a wrong node above after an edit (to add: a check of every node above, after every edit, in tests); the count of bytes before building apart from the built tree (to add: a test
+that they are the same to the byte; the code promises it, and no test that compares them was found).
 
 **What moves:** no number of a solve. The words of one refusal where two existed for the same fault. The memory figures only if 304 bytes are not reached.
 
