@@ -419,7 +419,8 @@ pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, player
         EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
         EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
     };
-    let chips = at_table + elsewhere.iter().map(|&stack| grain.outer(stack)).sum::<f64>();
+    // In whole units: doubles added up would give one hand in two sizes of chips two sums (67.64250000000001 and 6764.25).
+    let chips = grain.chips(grain.units(at_table) + elsewhere.iter().map(|&stack| grain.units(grain.outer(stack))).sum::<i64>());
     Some(theta_preflop::evunits::prizes_left(payouts, players + elsewhere.len()).map(|prizes| (chips, prizes)))
 }
 

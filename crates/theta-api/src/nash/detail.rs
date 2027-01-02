@@ -235,8 +235,8 @@ impl Detail {
         }
         if let Some(cste) = &self.cste {
             value["icm_units"] = json!({
-                "chips_in_play": cste.basis.chips_in_play, "prizes_left": cste.basis.prizes_left,
-                "cste_bb_per_ev": cste.basis.chips_per_dollar() / cste.big_blind / self.factor(),
+                "chips_in_play": cste.chips_in_play, "prizes_left": cste.basis.prizes_left,
+                "cste_bb_per_ev": cste.basis.chips_per_dollar() / self.factor(),
             });
         }
         if let Some(unit) = &self.unit {
@@ -250,9 +250,10 @@ impl Detail {
 /// of a game with bounties hold the bounties; the prizes they are measured against don't, as after the flop.
 #[derive(Clone)]
 struct Cste {
+    /// In big blinds.
     basis: theta_preflop::evunits::UnitsBasis,
-    /// In the caller's chips.
-    big_blind: f64,
+    /// The same in the caller's chips.
+    chips_in_play: f64,
 }
 
 impl Cste {
@@ -265,8 +266,10 @@ impl Cste {
             return Ok(None);
         }
         // (No decision is looked at: no pot, no share of the table's equity.)
-        let basis = theta_preflop::evunits::UnitsBasis::new(chips, prizes, 0.0, 0.0)?;
-        Ok(Some(Cste { basis, big_blind: setup.grain.chips(setup.big_blind) }))
+        // (Whole units over whole units: the same number whatever the size of the chips.)
+        let big_blinds = setup.grain.units(chips) as f64 / setup.big_blind as f64;
+        let basis = theta_preflop::evunits::UnitsBasis::new(big_blinds, prizes, 0.0, 0.0)?;
+        Ok(Some(Cste { basis, chips_in_play: chips }))
     }
 }
 
