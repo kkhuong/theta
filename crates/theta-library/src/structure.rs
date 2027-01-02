@@ -818,6 +818,13 @@ pub fn builtin() -> Result<StructureFolder, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_sum_is_compensated() {
+        // 0.1 ten times: the plain sum is 0.9999999999999999.
+        assert_eq!(stream_sum(&[0.1; 10]), 1.0);
+        assert_eq!(stream_sum(&[50.0, 30.0, 20.0]), 100.0);
+    }
     use serde_json::json;
 
     #[test]

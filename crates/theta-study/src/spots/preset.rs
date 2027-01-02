@@ -134,7 +134,7 @@ mod tests {
         let mut a = json!({"tree_preset": "gtow_library", "cap": 3, "runout_bets": [{"street": "river", "cards": "9s", "oop": {"bet": "100"}}]});
         apply(&mut a).unwrap();
         assert_eq!(a["cap"], 3, "the call's cap wins");
-        assert_eq!(a["bets"], gtow_bets(&super::super::bets::two_players(None)));
+        assert_eq!(a["bets"], gtow_bets(&super::super::bets::two_players(None, None)));
         assert_eq!(a["allin_commit"], json!({"flop": 0.65, "turn": 0.65}));
         assert_eq!(a["caps"]["min_bet"], 1);
         let r = a["runout_bets"].as_array().unwrap();

@@ -19,7 +19,7 @@
 //! order, blinds and ante, the hero and his cards, and the actions.
 //!
 //! The review of the hero's decisions against Nash ranges that HRC's import
-//! window offers (`C_bW_`) is [`theta_preflop::fgs::review`]; its filters are here
+//! window offers (`C_bW_`) is `theta_study::review`; its filters are here
 //! as [`Hand::effective_stack`] and [`Hand::is_push_fold`].
 //!
 //! Not ported: ICU's character-set detection ([`decode`]).

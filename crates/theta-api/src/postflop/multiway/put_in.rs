@@ -9,16 +9,6 @@ use theta_preflop::positions::{self, Position};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::bunching::Seats;
 
-/// Chips that count against each other. All that is in the pot beside them is the main pot's.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PutIn {
-    /// By player, without the ante the big blind pays for the table.
-    pub by_player: Vec<f64>,
-    /// What is known of the players who folded: their blinds, and the ante where everybody pays one.
-    pub folded: Vec<f64>,
-}
-
 /// A call's hand before the board, in parts of a chip.
 pub(super) struct Said {
     /// By player: `invested`.
@@ -46,13 +36,6 @@ pub(super) struct Table {
 }
 
 impl Table {
-    /// Of `table_stacks` and each player's `seat`. The button acts last from the small blind's place after a dead small blind; `seats` says it of a folded one.
-    pub fn seated(behind: Vec<i64>, seat: Vec<usize>, seats: Option<&Seats>) -> Table {
-        let n = behind.len();
-        let last = n > 2 && seat.last() == Some(&(n - 2));
-        Table { dead_sb: last || seats.and_then(|s| s.dead_sb).unwrap_or(false), behind, seat, whole: true }
-    }
-
     /// Of the seats a call names (`in_pot`, `players`, `dead_sb`) for players with `stacks`, who act in the order of their places. (Not told how many
     /// were dealt in, the table is the players and the blinds: a folded player's part of a regular ante is then nobody's.)
     pub fn named(seats: &Seats, stacks: &[i64]) -> Option<Table> {

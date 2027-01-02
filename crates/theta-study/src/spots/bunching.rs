@@ -492,12 +492,17 @@ pub enum PotType {
 }
 
 impl Seats {
-    /// The two players in the pot, who acts first after the flop first; None where these seats do not say both.
-    pub(super) fn of_two(&self) -> Option<[String; 2]> {
+    /// The two players in the pot, who acts first after the flop first; None where these seats do not say both. `at_the_table`: as [`Seats::check`]'s.
+    pub(super) fn of_two(&self, at_the_table: Option<usize>) -> Option<[String; 2]> {
         match (&self.oop, &self.ip) {
             (Some(oop), Some(ip)) => Some([oop.to_uppercase(), ip.to_uppercase()]),
-            _ => in_order(self.in_pot.as_deref()?, self.players),
+            _ => in_order(self.in_pot.as_deref()?, self.players.or(at_the_table)),
         }
+    }
+
+    /// Whether they say who is in the pot.
+    fn names_somebody(&self) -> bool {
+        self.in_pot.is_some() || self.oop.is_some() || self.ip.is_some()
     }
 
     /// The table they say.
@@ -505,9 +510,8 @@ impl Seats {
         positions::Table { dealt_in: self.players, dead_sb: self.dead_sb.unwrap_or(false) }
     }
 
-    /// Refuses a seat the table does not have, more players than were dealt in, and OOP and IP the wrong way round. `heads_up`: nobody but the two in the pot
-    /// was dealt in.
-    pub(super) fn check(&self, heads_up: bool) -> Result<(), Error> {
+    /// Refuses a seat the table does not have, more players than were dealt in, and OOP and IP the wrong way round. `at_the_table`: [`super::icm::dealt_in`].
+    pub(super) fn check(&self, at_the_table: Option<usize>) -> Result<(), Error> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
         let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
         let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|e| (s, e)));
@@ -516,17 +520,33 @@ impl Seats {
             return Err(Error::new(e).context(of(s)));
         }
         let mut table = self.table();
-        table.dealt_in = table.dealt_in.or(heads_up.then_some(2));
-        if let [Some(oop), Some(ip)] = [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
-            table.check_order(&[oop, ip], 2).map_err(|e| wrong_seats("oop, ip", e))?;
-        }
-        self.check_pot(table)
+        // (A table of more players may be one short of its seats: a list of the others can leave some out.)
+        table.dealt_in = table.dealt_in.or(at_the_table.filter(|&n| n == 2));
+        let two = self.two();
+        table.check_order(&two).map_err(|e| wrong_seats("oop, ip", e))?;
+        self.check_pot(table, &two)
     }
 
-    /// Refuses an `in_pot` with more players than were dealt in at `table`, or a seat it does not have.
-    pub fn check_pot(&self, table: positions::Table) -> Result<(), Error> {
-        let in_pot: Vec<Position> = self.in_pot.iter().flatten().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
-        table.check_seats(&in_pot).map_err(|e| wrong_seats("in_pot", e))
+    /// The seats of `oop` and `ip`.
+    pub(super) fn two(&self) -> [Option<Position>; 2] {
+        [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?))
+    }
+
+    /// Refuses an `in_pot` with more players than were dealt in at `table`, a seat it does not have, or others than the `players` (`None`: whose seats nobody
+    /// knows).
+    pub fn check_pot(&self, table: positions::Table, players: &[Option<Position>]) -> Result<(), Error> {
+        let Some(names) = &self.in_pot else { return Ok(()) };
+        let in_pot: Vec<Position> = names.iter().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
+        table.check_seats(&in_pot).and_then(|()| table.check_in_pot(&in_pot, players)).map_err(|e| wrong_seats("in_pot", e))
+    }
+}
+
+/// Refuses folds (`bunching`) that name others in the pot than the `players` of `table`, as [`Seats::check_pot`]. (Names no table has are `bunching`'s to refuse.)
+pub fn check_pot_of_folds(bunching: Option<&Value>, table: positions::Table, players: &[Option<Position>]) -> Result<(), Error> {
+    let in_pot = bunching.filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot).unwrap_or_default();
+    match in_pot.iter().map(|s| Position::of(s)).collect::<Option<Vec<_>>>() {
+        Some(in_pot) if !in_pot.is_empty() => table.check_in_pot(&in_pot, players).map_err(|e| wrong_seats("bunching.in_pot", e)),
+        _ => Ok(()),
     }
 }
 
@@ -535,7 +555,7 @@ pub fn wrong_seats(place: &str, e: positions::WrongSeats) -> Error {
     use positions::WrongSeats::*;
     let fault = match e {
         OutOfOrder { first: Position::SB, later: Position::BB, dealt_in: None } => said::seats_order_of_the_blinds(),
-        OutOfOrder { .. } => said::seats_order(),
+        OutOfOrder { .. } | NoRoom { .. } => said::seats_order(),
         _ => said::seats_of_the_table(),
     };
     fault.error(format!("{place}: {e}")).caused_by(e)
@@ -558,7 +578,7 @@ pub fn seats_schema() -> Value {
             "raiser": seat("The seat that raised first (default: the first seat in the pot)."),
             "three_bettor": seat("The seat that 3-bet."),
             "left_out": {"type": "array", "items": {"type": "string", "enum": NAMES}, "description": "Seats that folded after putting chips in."},
-            "dead_sb": {"type": "boolean", "description": "Nobody sat in the small blind."}
+            "dead_sb": {"type": "boolean", "description": "Nobody sat in the small blind: in table_stacks the place before the big blind is then the button's. Three or more players: without it, and without a player called BTN there, that place is the small blind's."}
         }
     })
 }
@@ -573,7 +593,17 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
         _ => return Err("seats: an object (oop, ip)".into()),
     };
     let named = super::blinds::Blinds::of(spot);
-    let Some(s) = given.or_else(|| seats_of_table(&around, named.as_ref().ok()?)) else { return Ok(None) };
+    // (What the call says beside, who sat in the small blind, is said of the table's places.)
+    let of_the_table = || seats_of_table(&around, given.as_ref());
+    let s = match &given {
+        Some(given) if given.names_somebody() => given.clone(),
+        Some(_) | None => match of_the_table() {
+            Some(_) if !named.as_ref().is_ok_and(|b| b.named) => return Ok(None),
+            Some(seats) => seats,
+            None if given.is_none() => return Ok(None),
+            None => return Err("seats: oop and ip (or in_pot)".into()),
+        },
+    };
     let mut pot: Vec<&str> = match (&s.in_pot, &s.oop, &s.ip) {
         (Some(v), ..) => v.iter().map(String::as_str).collect(),
         (None, Some(oop), Some(ip)) => vec![oop, ip],
@@ -649,16 +679,20 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
 /// The seats of a spot's two players, OOP and IP, where its settings name them: `seats`, a tournament table's places, or the folds' `in_pot`. Also where bunching is off.
 pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::Seats {
     let a = typed?;
-    if let Some(two) = a.seats.as_ref().and_then(Seats::of_two) {
+    if let Some(two) = a.seats.as_ref().and_then(|seats| seats.of_two(a.at_the_table())) {
         return Some(two);
     }
-    let table = a.table.as_ref().filter(|_| a.blinds().is_ok_and(|b| b.named)).and_then(|t| at_the_table(t.table_stacks.as_ref()?.len(), &t.seats?)).unwrap_or_default();
+    let places = |t: &super::icm::TableArgs| {
+        let (n, two) = (t.table_stacks.as_ref()?.len(), t.seats?);
+        named_places(&two, positions::Table::of_two_places(a.seats.as_ref().and_then(|s| s.dead_sb), n, two[1]))
+    };
+    let table = a.table.as_ref().filter(|_| a.blinds().is_ok_and(|b| b.named)).and_then(places).unwrap_or_default();
     let folds = a.bunching.as_ref().filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot);
-    let dealt_in = a.seats.as_ref().and_then(|s| s.players).or(a.who_sits().is_heads_up().then_some(2));
+    let dealt_in = a.seats.as_ref().and_then(|s| s.players).or(a.at_the_table());
     [table.in_pot, folds].into_iter().flatten().find_map(|pot| in_order(&pot, dealt_in))
 }
 
-/// The names of two seats in the order they act after the flop; None: not two, or no seats.
+/// The names of two seats in the order they act after the flop (`dealt_in`: [`Position::after_flop`]); None: not two, or no seats.
 fn in_order(pot: &[String], dealt_in: Option<usize>) -> Option<[String; 2]> {
     let [a, b] = pot else { return None };
     let mut two = [Position::of(a)?, Position::of(b)?];
@@ -667,20 +701,29 @@ fn in_order(pot: &[String], dealt_in: Option<usize>) -> Option<[String; 2]> {
 }
 
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
-/// `table_stacks` with every player's `seat`) and that names its blinds: they turn the folded players on by themselves, at a depth nobody guessed.
-fn seats_of_table(spot: &Around, blinds: &super::blinds::Blinds) -> Option<Seats> {
-    let table = spot.table.as_ref();
-    let (stacks, places) = match &spot.players {
-        Some(p) => (&spot.table_stacks, p.iter().map(|p| p.seat).collect::<Option<Vec<_>>>()?),
-        None => (&table?.table_stacks, table?.seats.clone()?),
-    };
-    at_the_table(stacks.as_ref().filter(|_| blinds.named)?.len(), &places)
+/// `table_stacks` with every player's `seat`), with what `given` says beside: where the blinds are named they turn the folded players on by themselves, at a
+/// depth nobody guessed.
+fn seats_of_table(spot: &Around, given: Option<&Seats>) -> Option<Seats> {
+    let dead_sb = given.and_then(|s| s.dead_sb);
+    let seats = match &spot.players {
+        Some(players) => {
+            let (n, places) = (spot.table_stacks.as_ref().map(Vec::len).filter(|&n| n > 0)?, players.iter().map(|p| p.seat).collect::<Option<Vec<_>>>()?);
+            let names: Vec<Option<Position>> = players.iter().map(|p| positions::Table::default().named(p.name.as_deref()?)).collect();
+            named_places(&places, positions::Table::of_places(dead_sb, n, &places, &names))
+        }
+        None => {
+            let table = spot.table.as_ref()?;
+            let places = <[usize; 2]>::try_from(table.seats.clone()?).ok()?;
+            named_places(&places, positions::Table::of_two_places(dead_sb, table.table_stacks.as_ref()?.len(), places[1]))
+        }
+    }?;
+    let given = given.cloned().unwrap_or_default();
+    Some(Seats { in_pot: seats.in_pot, players: seats.players, dead_sb: seats.dead_sb, ..given })
 }
 
-/// Who sits at the places `places` of a table of `n`, in preflop order, the big blind last.
-fn at_the_table(n: usize, places: &[usize]) -> Option<Seats> {
-    // The last to act after the flop sits right before the big blind only when nobody is in the small blind.
-    let dead = n > 2 && places.last() == Some(&(n - 2));
+/// Who sits at the places `places` of `table`, in preflop order, the big blind last.
+fn named_places(places: &[usize], table: positions::Table) -> Option<Seats> {
+    let (n, dead) = (table.dealt_in?, table.dead_sb);
     if n + usize::from(dead) > 9 || places.iter().any(|&p| p >= n) {
         return None;
     }

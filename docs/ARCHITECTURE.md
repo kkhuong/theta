@@ -83,7 +83,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
 | 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the one error type (`error`; what one means to a person: `fault`), the resource manager (`registry`), system info, Java-exact maths (`jmath`), the cache directory |
-| 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates |
+| 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), memory estimates |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks (one decision, or every decision of a player: `decisions`), GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-draw` | Badugi (triple draw, limit): rules, draws, reshuffle, raise cap, showdown, side pots; table trainers for 2 to 6 players by hand bucket, solvers of draw 2 and draw 3 in one spot (processor and CubeCL), lessons for a value net, Play's bot. Ranking stays in `theta-cards`. |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
@@ -110,9 +110,9 @@ engine's arena storage; the operation's JSON is theta-api's `postflop::multiway`
 other: equity realization's flop solve is a function of theta-postflop (`realize::solve_flop_evs`) that theta-api
 hands to theta-preflop's `realize::compute`, and the 3-player mode values hand ends through a
 `multiway::payoff::EndValue` that theta-api builds from theta-preflop's `Valuation`. Solver code moved out of
-theta-api in phase 2: Play's matrix DCFR (theta-play's `matrix`), rare-line marking (`theta_preflop::rare`),
+theta-api in phase 2: Play's matrix DCFR (theta-play's `matrix`), rare-line marking (theta-study's `rarespots::lines`),
 preflop memory prices (`theta_preflop::memory`), the live Monte Carlo sessions' sampling part
-(`theta_preflop::mc::live`), and the exploit / trust / why maths (`theta_postflop::exploit`). Model fitting, Play's
+(`theta_preflop::mc::live`); the exploit and trust maths is theta-study's (`spots::exploit::maths`). Model fitting, Play's
 exact re-solve driver and the preflop model locks stay in theta-api until phase 4 (theta-study, theta-play).
 
 `crates/theta-pio` exists (refactor phase 3, 2026-12-16; [README](../crates/theta-pio/README.md)): theta-upi renamed
@@ -132,8 +132,8 @@ Hands, line stats, quizzes, player models, the review of imported hands; theta-l
 descriptions, schemas), parses arguments, dispatches, and keeps the sessions (open postflop spots, live preflop
 sessions, jobs), the solve cache and the JSON of the operations whose work is an engine's. A service keeps an
 operation's argument type and schema beside its work where it has one. The study services solve on the API's postflop
-sessions through `theta_study::host` (theta-api installs itself); theta-preflop's FGS review takes a `ReviewHand`
-that theta-study builds from a parsed hand, and decision grading is `theta_grade::grade` (Play and My Hands, which
+sessions through `theta_study::host` (theta-api installs itself); the review of imported hands is theta-study's `review`, which
+asks theta-preflop's `fgs::decision`, and decision grading is `theta_grade::grade` (Play and My Hands, which
 may not use each other). **One resource manager** (`theta_runtime::registry`) owns every in-memory registry: open
 postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
 report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs
@@ -192,7 +192,7 @@ operations only and never re-implements solver rules; every API call it makes is
   "Golden tests and the refactor safety net". Pio (`.cfr`) and HRC (`.hrcz`) files stay compatible.
 - Saves ([reference/saves.md](reference/saves.md)): a file says how it was built, and opening builds that before anything else. Every shape goes
   through a round trip, and the files of earlier days stay in the tests (since 2026-12-25; until then `.theta` had no reader for older versions).
-- **One setup of a spot** (the owner, 2026-12-26; check-arch group 11, `scripts/check-setup.sh`): what a two-player spot is built from is one list, `theta-study/src/spots/resolved.rs` (its tree, hands and rake: `theta-postflop/src/inputs.rs`; a program that solves many spots of its own: `resolved::Parts` and `Inputs::game`); a new
+- **One setup of a spot** (the owner, 2026-12-26; check-arch group 11, `scripts/check-setup.sh`): what a spot after the flop is built from, for any number of players, is one list, `theta-study/src/spots/resolved.rs` (its tree, hands and rake: `theta-postflop/src/inputs.rs`; a program that solves many spots of its own: `resolved::Parts` and `Inputs::game`); a new
   solve fills it in, a file has it, and one function builds from it. No other code gives a solver its tree, rake, payoffs, bunching or trust: the places that still do are on
   `scripts/setup_places.txt` with the part of the work in which they go, and may only get fewer. A hand before the flop has the same: the list is
   `theta-save/src/inputs.rs`, the function that builds from it `theta-save/src/setup.rs`; a file's hand, which has its tree, is built in `theta-hrc/src/lib.rs`.

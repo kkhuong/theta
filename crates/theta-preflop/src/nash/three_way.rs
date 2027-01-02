@@ -8,7 +8,7 @@ use super::folded::on_threads;
 use super::*;
 use crate::bunching::three_way::{measure, Shift, NOISE};
 use crate::bunching::FolderModel;
-use crate::rare::share_of_all_hands;
+use crate::reach::share_of_all_hands;
 
 /// Measured again at the earliest when the solve has half as many iterations again: until then one iteration in `n` moves a range by a share of it only.
 const WAIT: f64 = 1.5;

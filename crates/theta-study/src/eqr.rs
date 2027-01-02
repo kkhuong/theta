@@ -112,16 +112,24 @@ pub struct Decision<'a> {
 /// The equity of each class and the weight it has.
 type Equities = Vec<(Option<f64>, f64)>;
 
+/// Why there is no equity at a decision.
+enum NoEquity {
+    /// It is not worked out for such a decision: said beside the rest of the answer.
+    NotHere(String),
+    /// A player's reach cannot be read: no answer at all.
+    NoReach(String),
+}
+
 impl Decision<'_> {
     /// The equity of every class against those still in the hand, and the weight it has there; else why there is none.
-    fn equities(&self, opponents: &[usize]) -> Result<Result<Equities, String>, String> {
-        let range = |seat: usize| Ok::<_, String>(as_range(&(self.reach)(seat)?));
-        Ok(match *opponents {
-            [] => Err("nobody else is in the hand here".into()),
+    fn equities(&self, opponents: &[usize]) -> Result<Equities, NoEquity> {
+        let range = |seat: usize| (self.reach)(seat).map(|reach| as_range(&reach)).map_err(NoEquity::NoReach);
+        match *opponents {
+            [] => Err(NoEquity::NotHere("nobody else is in the hand here".into())),
             [one] => Ok(against_one(&range(one)?)),
-            [one, two] => against_two(&range(one)?, &range(two)?).map_err(|e| format!("EQ against two players needs the three-way table: {e}")),
-            _ => Err(format!("EQ is computed against one or two other players; {} are still in the hand here", opponents.len())),
-        })
+            [one, two] => against_two(&range(one)?, &range(two)?).map_err(|e| NoEquity::NotHere(format!("EQ against two players needs the three-way table: {e}"))),
+            _ => Err(NoEquity::NotHere(format!("EQ is computed against one or two other players; {} are still in the hand here", opponents.len()))),
+        }
     }
 
     /// The EVs an EQR is measured from; else why there is none.
@@ -166,7 +174,7 @@ pub fn node_eq(at: &Decision) -> Result<NodeEq, String> {
     let pot = (0..n).map(|p| (setup.stacks[p] - state.stacks[p]) as f64).sum::<f64>() / 100.0;
     let opponents: Vec<usize> = (0..n).filter(|&p| p != at.actor && !state.is_folded(p)).collect();
     let mine = (at.reach)(at.actor)?;
-    let equities = at.equities(&opponents)?;
+    let equities = at.equities(&opponents);
     let mut out = NodeEq {
         opponents,
         pot,
@@ -181,7 +189,8 @@ pub fn node_eq(at: &Decision) -> Result<NodeEq, String> {
     };
     match equities {
         Ok(equities) => (out.eq, out.weight) = equities.into_iter().unzip(),
-        Err(why) => {
+        Err(NoEquity::NoReach(why)) => return Err(why),
+        Err(NoEquity::NotHere(why)) => {
             out.note = Some(why);
             return Ok(out);
         }

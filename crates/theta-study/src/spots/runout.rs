@@ -160,7 +160,7 @@ pub(super) fn apply(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     };
     let cards = crate::mode::board_cards(&a.board);
     let base = e.sizes();
-    let r = parse(v, cards, &bets::two_players(a.seats.as_ref()), &base)?;
+    let r = parse(v, cards, &bets::two_players(a.seats.as_ref(), a.at_the_table()), &base)?;
     e.set_runout(r);
     Ok(())
 }
@@ -177,11 +177,11 @@ mod tests {
 
     #[test]
     fn spr_ranges_parse_and_bad_ones_are_refused() {
-        let r = parse(&json!([{"street": "river", "spr": [2, null], "oop": {"bet": "20,a"}}, {"street": "river", "spr": [0, 2]}]), 3, &bets::two_players(None), &base()).unwrap();
+        let r = parse(&json!([{"street": "river", "spr": [2, null], "oop": {"bet": "20,a"}}, {"street": "river", "spr": [0, 2]}]), 3, &bets::two_players(None, None), &base()).unwrap();
         assert_eq!(r.rules[0].spr, Some((2.0, f64::INFINITY)));
         assert_eq!(r.rules[1].spr, Some((0.0, 2.0)));
         for bad in [json!([{"street": "river", "spr": [2, 2]}]), json!([{"street": "river", "spr": "2"}]), json!([{"street": "river", "cards": "* 9s", "spr": [0, 1]}])] {
-            assert!(parse(&bad, 3, &bets::two_players(None), &base()).is_err(), "{bad}");
+            assert!(parse(&bad, 3, &bets::two_players(None, None), &base()).is_err(), "{bad}");
         }
     }
 
@@ -192,7 +192,7 @@ mod tests {
             {"street": "river", "cards": "* 9s", "ip": {"bet": "100"}},
             {"street": "turn", "line": ""},
         ]);
-        let r = parse(&v, 3, &bets::two_players(None), &base()).unwrap();
+        let r = parse(&v, 3, &bets::two_players(None, None), &base()).unwrap();
         assert_eq!(r.rules.len(), 3);
         let a = &r.rules[0];
         assert_eq!((a.street, a.cards.len(), a.line.clone()), (2, 2, Some(vec!["c".to_string(), "b170".into(), "c".into()])));
@@ -212,10 +212,10 @@ mod tests {
             {"street": "river", "line": "b170.0:c"},
             {"street": "river", "line": ["c", "b170.5", "b0340"]},
         ]);
-        let r = parse(&v, 4, &bets::two_players(None), &base()).unwrap();
+        let r = parse(&v, 4, &bets::two_players(None, None), &base()).unwrap();
         assert_eq!(r.rules[0].line, Some(vec!["b170".to_string(), "c".into()]));
         assert_eq!(r.rules[1].line, Some(vec!["c".to_string(), "b170.50".into(), "b340".into()]));
-        assert!(parse(&json!([{"street": "river", "line": "binf"}]), 4, &bets::two_players(None), &base()).is_err());
+        assert!(parse(&json!([{"street": "river", "line": "binf"}]), 4, &bets::two_players(None, None), &base()).is_err());
     }
 
     #[test]
@@ -230,7 +230,7 @@ mod tests {
             (json!([{"street": "river", "oop": {"bet": "big"}}]), 4, "not a size"),
             (json!([{"street": "river", "size": 3}]), 4, "unknown key"),
         ] {
-            let e = parse(&v, cards, &bets::two_players(None), &b).unwrap_err();
+            let e = parse(&v, cards, &bets::two_players(None, None), &b).unwrap_err();
             assert!(e.contains(want), "{v}: {e}");
         }
     }
@@ -255,7 +255,7 @@ mod tests {
         let dir = theta_runtime::tempdir::TempDir::new("runout-bets");
         let path = dir.path().join("rules.json");
         std::fs::write(&path, json!({"rules": [{"street": "river", "cards": "9s", "oop": {"bet": "20,a"}}]}).to_string()).unwrap();
-        let r = parse(&json!({"file": path.to_str().unwrap()}), 4, &bets::two_players(None), &base()).unwrap();
+        let r = parse(&json!({"file": path.to_str().unwrap()}), 4, &bets::two_players(None, None), &base()).unwrap();
         assert_eq!(r.rules.len(), 1);
     }
 }

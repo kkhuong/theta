@@ -351,7 +351,7 @@ pub fn sample(
     let n = solver.setup.players();
     let d = solver.nodes[node].decision().expect("a decision");
     let board = match &a.board {
-        Some(text) => Some(Board::given(text)?.streets),
+        Some(text) => Some(Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets),
         None => None,
     };
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
