@@ -61,7 +61,7 @@ theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
 theta-study word 189
-theta-study string-error 509
+theta-study string-error 508
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -77,12 +77,13 @@ theta-cli copied 90
 theta-data copied 66
 theta-desktop copied 71
 theta-history copied 2241
+theta-draw copied 3
 theta-hrc copied 23
 theta-library copied 264
 theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
-theta-postflop copied 4029
+theta-postflop copied 4023
 theta-preflop copied 1396
 theta-runtime copied 79
 theta-save copied 77

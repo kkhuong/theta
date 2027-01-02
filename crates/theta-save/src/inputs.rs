@@ -926,7 +926,7 @@ impl Inputs {
 
     fn board(&self) -> Result<Option<Board>, Error> {
         let Some(s) = &self.start else { return Ok(None) };
-        Board::parse(&s.board).filter(|b| b.streets.len() > 1).map(Some).ok_or_else(|| err!("start.board: {:?} is no board", s.board))
+        Board::given(&s.board).map(Some).map_err(|_| err!("start.board: {:?} is no board", s.board))
     }
 
     /// The actions before the first decision (none: from the deal on).
