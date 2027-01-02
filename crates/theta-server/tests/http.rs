@@ -386,7 +386,10 @@ fn a_solve_that_stops_by_itself_is_the_one_asked_for_as_many_hands() {
         until_idle(format!("/api/jobs/{job}"), &["running"])["result"].clone()
     };
     let in_memory = || {
-        let id = post(addr, "/api/live", &hand(json!({"iterations": 0}))).json()["session"].as_str().unwrap().to_string();
+        let mut built = hand(json!({"iterations": 0}));
+        built.as_object_mut().unwrap().remove("cache");
+        let made = post(addr, "/api/live", &built);
+        let id = made.json()["session"].as_str().unwrap_or_else(|| panic!("{}", made.text())).to_string();
         until_idle(format!("/api/live/{id}"), &["building", "running"]);
         let run = post(addr, &format!("/api/live/{id}/run"), &json!({"until_settled": true, "threads": 1, "wait": true}));
         assert_eq!(run.status, 200, "{}", run.text());
