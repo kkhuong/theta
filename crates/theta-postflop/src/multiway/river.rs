@@ -15,14 +15,11 @@ use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::{is_one_number, Route, Terminal};
-use super::solver::{
-    learn, terminal_refs, Ctx, Disc, PAR_WORK,
-};
-use super::solver::{chance_factor, chance_sum_rows};
+use super::solver::{chance_factor, chance_sum, learn, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
 use crate::solver::Discount;
-use crate::street::measure::{deal_apart, repeat, Measured, Worth};
+use crate::street::measure::{deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
 use crate::twins::{self, Own};
@@ -237,7 +234,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         } else {
             rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
         }
-        chance_sum_rows(ctx, c, trav, &rows, out);
+        chance_sum(ctx, c, trav, |i| &rows[i * nt..(i + 1) * nt], |_| None, out);
         let f = chance_factor(ctx, board);
         out.iter_mut().for_each(|o| *o *= f);
     }
@@ -270,12 +267,7 @@ impl<const N: usize> Measured<N> for Round<'_> {
         let wide = K * nt;
         let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| on.measure(child, reach, ask, row));
         let mut rows = street::Buf::new(c.children.len() * wide);
-        let each = |(row, (child, &card)): (&mut [f32], (&Node, &u8))| one(child, card, reach, row);
-        if c.work > PAR_WORK {
-            rows.par_chunks_mut(wide).zip(c.children.par_iter().zip(c.cards.par_iter())).for_each(each);
-        } else {
-            rows.chunks_mut(wide).zip(c.children.iter().zip(c.cards.iter())).for_each(each);
-        }
+        each_row(&mut rows, wide, &c.children, c.work > PAR_WORK, |i, child, row| one(child, c.cards[i], reach, row));
         let own = if c.iso.is_empty() {
             Own::NONE
         } else {
@@ -288,18 +280,7 @@ impl<const N: usize> Measured<N> for Round<'_> {
         let f = chance_factor(ctx, board);
         for (k, out) in out.chunks_exact_mut(nt).enumerate() {
             let part = k * nt..(k + 1) * nt;
-            out.fill(0.0);
-            for row in rows.chunks_exact(wide) {
-                out.iter_mut().zip(&row[part.clone()]).for_each(|(o, &x)| *o += x);
-            }
-            for (i, &(_, rep, swap)) in c.iso.iter().enumerate() {
-                let v = own.row(i).map_or(&rows[rep as usize * wide..][part.clone()], |r| &r[part.clone()]);
-                for (o, &q) in out.iter_mut().zip(&ctx.perm[trav][swap as usize]) {
-                    if q != u32::MAX {
-                        *o += v[q as usize];
-                    }
-                }
-            }
+            chance_sum(ctx, c, trav, |i| &rows[i * wide..][part.clone()], |i| own.row(i).map(|r| &r[part.clone()]), out);
             out.iter_mut().for_each(|o| *o *= f);
         }
     }

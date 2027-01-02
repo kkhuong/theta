@@ -363,7 +363,7 @@ impl crate::street::Decision for ActionNode {
             to.copy_from_slice(&self.average_strategy(hands));
         } else {
             average_into(sums, hands, to);
-            crate::street::play_locked(self, hands, to);
+            crate::street::play_locked(self, to);
         }
     }
     fn has_fixed(&self) -> bool {
@@ -535,16 +535,7 @@ impl ActionNode {
     }
 
     fn apply_lock(&self, out: &mut [f32]) {
-        if let Some(l) = &self.lock {
-            let nh = l.mask.len();
-            for (h, &m) in l.mask.iter().enumerate() {
-                if m {
-                    for a in 0..self.actions.len() {
-                        out[a * nh + h] = l.strategy[a * nh + h];
-                    }
-                }
-            }
-        }
+        crate::street::play_locked(self, out);
     }
 
     /// Current (regret-matching) strategy with the lock applied.

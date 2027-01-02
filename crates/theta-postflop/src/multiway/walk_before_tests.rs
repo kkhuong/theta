@@ -7,7 +7,7 @@ use super::river::{price_all_in, Purpose};
 use super::runouts;
 use super::scratch::Buf;
 use super::solver::{
-    chance_factor, chance_sum_rows, chance_sum, deal, learn, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
+    chance_factor, chance_sum, deal, learn, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
 };
 use super::tree::{ActionNode, Node, MAX_PLAYERS};
 use crate::cards::Card;
@@ -111,7 +111,7 @@ pub(super) fn cfr_node(
                     .for_each(one);
             }
             // (A solving walk does not ask: its rows are tied.)
-            chance_sum_rows(ctx, c, trav, &rows, out);
+            chance_sum(ctx, c, trav, |i| &rows[i * nt..(i + 1) * nt], |_| None, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -193,8 +193,8 @@ pub(super) fn values_both_before(ctx: &Ctx, node: &Node, trav: usize, reach: &[V
             let results = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
             let own = ctx.left_out(c, trav, reach, one);
             let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
-            chance_sum(ctx, c, trav, &ra, |i| own.row(i).map(|r| &r.0), avg);
-            chance_sum(ctx, c, trav, &rb, |i| own.row(i).map(|r| &r.1), best);
+            chance_sum(ctx, c, trav, |i| &ra[i], |i| own.row(i).map(|r| &r.0[..]), avg);
+            chance_sum(ctx, c, trav, |i| &rb[i], |i| own.row(i).map(|r| &r.1[..]), best);
             for o in avg.iter_mut().chain(best.iter_mut()) {
                 *o *= f;
             }

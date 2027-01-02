@@ -83,3 +83,27 @@ theta-play's matrix game (two). All use `fast.rs: regret_match_into` or `average
 small for `1 / total`), and `cpu_speed` gives landing 3's for two and three players. Three players' rounds take the same time (-1.1 to +0.4 %).
 
 Apart on purpose: `solver.rs: regret_match, average` multiply by `1 / total`, so their last bit differs; the f64 walks and the Pio session read them.
+
+# After the first reading
+
+The copies a fresh reader and the copy checker found are one now: the rows of a decision's or a deal's children, over threads or not (`street/measure.rs: each_row`), the sum over the next cards in the general solver (three before), a lock's
+play (`street.rs: play_locked`, four), the hands a card takes (`fast.rs: take_out, dealt`).
+
+Solves against a trusted read (`rnr_walk.rs`) had DCFR's update, the lock's play and the best answer written out again, and one measuring walk twice. They learn by `street.rs: learn, learn_regrets, learn_sums` now, answer by
+`street/measure.rs: worth`, and measure in one walk (`values`, `Who`): 184 lines fewer.
+
+**The same bits**: 120 solves against a read (five boards, suits reduced or not, a nodelock or none, either hero, trust 0, 0.35 and 1; the stored numbers and every number of the read-out; 1 and 4 threads), and `cpu_speed` for two and three players.
+
+# What is still walked or updated apart
+
+| What | Goes or stays | Why, and the cost |
+|---|---|---|
+| `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | goes | the predictions must be stored by decision, as the general solver does; pruning needs an action that is not walked and a hand of unknown value. A day |
+| `variants.rs: update_k`, `multiway/solver.rs: learn` | one of both | after the one table of steps. Half a day |
+| `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
+| `measure.rs: values`, `both_values_counted` (f64) | one of both | not on the loop: f64, and the Pio session's numbers. Half a day |
+| `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
+| `group_walk.rs` | stays for now | many groups of opponents at once, by column: a `Measured` with the groups as rows. A day; its ends are its own kernels |
+| `variants.rs: walk_si` | stays | carries a second reach and a second row of values through the walk, for two rules hardly anybody chooses |
+| `gpu_split.rs: walk_cpu_units, top_walk` | stays | ends where the GPU begins; whoever changes it needs a Mac |
+| `solver.rs: cfr` (f64) | stays | the independent check of the fast walk |

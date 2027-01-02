@@ -247,6 +247,7 @@ fn take_out(g: &Tables, p: usize, c: Card, rows: &mut [f32]) {
     }
 }
 
+/// The reach `r` of `p` (one row, or one for each kind of player in the seat) behind `c`.
 fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
     let mut r = Buf::copy_of(r);
     take_out(g, p, c, &mut r);
@@ -789,15 +790,7 @@ pub fn positive_shares(numbers: &[f32], actions: usize, hands: usize) -> Vec<f32
 }
 
 fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) {
-    let mut rt = Buf::copy_of(rt);
-    let mut ro = Buf::copy_of(ro);
-    for &h in &g.card_hands[trav][c as usize] {
-        rt[h as usize] = 0.0;
-    }
-    for &h in &g.card_hands[1 - trav][c as usize] {
-        ro[h as usize] = 0.0;
-    }
-    (rt, ro)
+    (dealt(g, trav, c, rt), dealt(g, 1 - trav, c, ro))
 }
 
 /// A fold terminal: `fold_into`, or with the bunching weights of `board` (`Tables::bunching`).
@@ -935,9 +928,6 @@ mod tests {
         }
     }
 
-    /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
-    /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
-    /// and a stop rule `exploitability <= target` was met.
     /// A hand's shares written out, as the multiplayer solver, the saves and the sizing search each had them until 2027-01-01: regret matching and the
     /// average strategy give these bits, whatever the numbers (below 0, both zeros, none above 0, too small for `1 / sum`).
     #[test]
@@ -964,6 +954,9 @@ mod tests {
         assert!(positive_shares(&[], 3, 0).is_empty() && positive_shares(&[], 0, 4).is_empty());
     }
 
+    /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
+    /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
+    /// and a stop rule `exploitability <= target` was met.
     #[test]
     fn a_nan_payoff_reaches_the_exploitability() {
         fn break_first_fold(n: &mut Node) -> bool {

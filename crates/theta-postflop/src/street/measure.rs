@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use super::{all_come, fits, play_locked, rows_below, rows_of, sum_rows, take, value_rows};
 use super::{is_of, Begun, Buf, Deal, Decision, Game, Node, Reaches, Scratch, Used};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Worth {
     /// Under the walker's own average strategy.
     Played,
@@ -79,7 +79,7 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         let p = a.player();
         if p == me {
             let pair = self.together_now(after, reach, &mut cfv, wide);
-            each(&mut cfv, wide, after, split, |i, next, row| {
+            each_row(&mut cfv, wide, after, split, |i, next, row| {
                 if is_of(pair, i) {
                     repeat::<K>(row)
                 } else {
@@ -91,7 +91,7 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
             let n = self.hands(p);
             let mut below = Buf::new(after.len() * n);
             come_on_average(a, n, reach[p], &mut below);
-            each(&mut cfv, wide, after, split, |i, next, row| {
+            each_row(&mut cfv, wide, after, split, |i, next, row| {
                 let mut there = reach;
                 there[p] = &below[i * n..(i + 1) * n];
                 self.measure(next, there, ask, row)
@@ -210,7 +210,7 @@ pub(crate) fn repeat<const K: usize>(rows: &mut [f32]) {
 }
 
 /// `f` of each item with its place and its row of `wide` values.
-fn each<T: Sync>(
+pub(crate) fn each_row<T: Sync>(
     rows: &mut [f32],
     wide: usize,
     items: &[T],
@@ -240,8 +240,8 @@ pub(crate) fn come_on_average<D: Decision>(a: &D, n: usize, base: &[f32], below:
     }
 }
 
-/// The worth of a decision of the walker from that of its `n_act` actions, `cfv`.
-fn worth<const K: usize, D: Decision>(
+/// The worth of a decision of the walker from that of its `n_act` actions, `cfv`. `Played` is asked before `Best`, which puts locks into the average.
+pub(crate) fn worth<const K: usize, D: Decision>(
     a: &D,
     n_act: usize,
     ask: [Worth; K],
@@ -249,6 +249,11 @@ fn worth<const K: usize, D: Decision>(
     out: &mut [f32],
 ) {
     let nt = out.len() / K;
+    assert!(
+        ask.windows(2)
+            .all(|two| two != [Worth::Best, Worth::Played]),
+        "the average is asked first"
+    );
     let mut average = (ask.contains(&Worth::Played) || a.has_fixed()).then(|| {
         let mut st = Buf::new(n_act * nt);
         a.average(nt, &mut st);
@@ -274,10 +279,10 @@ fn worth<const K: usize, D: Decision>(
                         *o = theta_runtime::gains::max32(*o, c);
                     }
                 }
-                // A best answer cannot deviate where a hand's play is fixed. (Until 2026-12-26 it did beside Pio's locks: 24.0 chips to be won where 0.81 were.)
+                // A best answer cannot deviate where a hand's play is fixed.
                 if a.has_fixed() {
                     let st = average.as_deref_mut().expect("made above");
-                    play_locked(a, nt, st);
+                    play_locked(a, st);
                     for h in (0..nt).filter(|&h| a.fixed(h)) {
                         out[h] = (0..n_act).map(|i| row(i)[h] * st[i * nt + h]).sum();
                     }
@@ -316,7 +321,7 @@ pub(crate) fn deal_apart<const N: usize, const K: usize, G: Measured<N>>(
 ) {
     let wide = K * g.hands(g.walker());
     let mut worth = Buf::new(deals.len() * wide);
-    each(&mut worth, wide, &deals, split, |_, d, row| {
+    each_row(&mut worth, wide, &deals, split, |_, d, row| {
         g.measure_node(d.node, rows_of(g, rows, d.reach), ask, row)
     });
     worth

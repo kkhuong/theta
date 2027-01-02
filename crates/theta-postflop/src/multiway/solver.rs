@@ -1456,7 +1456,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 ctx.take_out(trav, card, &mut v);
                 v
             });
-            chance_sum(ctx, c, trav, &results, |i| own.row(i), out);
+            chance_sum(ctx, c, trav, |i| &results[i], |i| own.row(i).map(|r| &r[..]), out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1610,47 +1610,26 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
     }
 }
 
-/// `chance_sum` of rows in one buffer (row i = child i).
-pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
-    let nt = out.len();
-    out.copy_from_slice(&rows[..nt]);
-    for v in rows[nt..].chunks_exact(nt) {
-        for (o, &x) in out.iter_mut().zip(v) {
-            *o += x;
-        }
-    }
-    for &(_, i, sw) in c.iso.iter() {
-        let v = &rows[i as usize * nt..(i as usize + 1) * nt];
-        let perm = &ctx.perm[trav][sw as usize];
-        for (o, &q) in out.iter_mut().zip(perm) {
-            if q != u32::MAX {
-                *o += v[q as usize];
-            }
-        }
-    }
-}
-
-/// Sum of a chance node's children for the traverser, adding each isomorphic card's value: the value of its
+/// Sum of a chance node's children for the traverser (`row(i)`: the `i`-th child's values), adding each isomorphic card's: the values of its
 /// representative at the hand with the suits swapped (the subtrees are mirror images), or its own where a measuring walk
 /// valued it apart (`own(k)` for the `k`-th left-out card, in its representative's frame: `Ctx::left_out`).
 pub(super) fn chance_sum<'r>(
     ctx: &Ctx,
     c: &crate::multiway::tree::ChanceNode,
     trav: usize,
-    results: &'r [Vec<f32>],
-    own: impl Fn(usize) -> Option<&'r Vec<f32>>,
+    row: impl Fn(usize) -> &'r [f32],
+    own: impl Fn(usize) -> Option<&'r [f32]>,
     out: &mut [f32],
 ) {
-    out.fill(0.0);
-    for v in results {
-        for (o, x) in out.iter_mut().zip(v) {
+    out.copy_from_slice(row(0));
+    for i in 1..c.children.len() {
+        for (o, &x) in out.iter_mut().zip(row(i)) {
             *o += x;
         }
     }
     for (k, &(_, i, sw)) in c.iso.iter().enumerate() {
-        let v = own(k).unwrap_or(&results[i as usize]);
-        let perm = &ctx.perm[trav][sw as usize];
-        for (o, &q) in out.iter_mut().zip(perm) {
+        let v = own(k).unwrap_or_else(|| row(i as usize));
+        for (o, &q) in out.iter_mut().zip(&ctx.perm[trav][sw as usize]) {
             if q != u32::MAX {
                 *o += v[q as usize];
             }
