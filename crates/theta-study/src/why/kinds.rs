@@ -147,9 +147,13 @@ pub struct WhyByKind {
     /// Reach, reach x betting frequency.
     pub reach: Vec<f64>,
     pub betting: Vec<f64>,
+    /// Reach x how often it takes the action that the bet is compared with.
+    pub base: Vec<f64>,
     /// The same by how often each hand is dealt there (reach x the opponent's combos it leaves): the weights of the parts, which are EVs.
     pub dealt: Vec<f64>,
     pub dealt_betting: Vec<f64>,
+    /// Dealt x gain.
+    pub gain: Vec<f64>,
     /// Dealt x part (all hands of the kind) and dealt x frequency x part (the hands that bet).
     pub all: Vec<[f64; NP]>,
     pub bet: Vec<[f64; NP]>,
@@ -167,8 +171,10 @@ pub fn why_by_kind(view: &WhySplit, index: &[usize], kinds: &[usize], dealt: &[f
     let mut s = WhyByKind {
         reach: vec![0.0; WHY_KINDS],
         betting: vec![0.0; WHY_KINDS],
+        base: vec![0.0; WHY_KINDS],
         dealt: vec![0.0; WHY_KINDS],
         dealt_betting: vec![0.0; WHY_KINDS],
+        gain: vec![0.0; WHY_KINDS],
         all: vec![[0.0; NP]; WHY_KINDS],
         bet: vec![[0.0; NP]; WHY_KINDS],
         who: vec![vec![vec![0.0; WHY_KINDS + 1]; NP]; WHY_KINDS],
@@ -186,9 +192,11 @@ pub fn why_by_kind(view: &WhySplit, index: &[usize], kinds: &[usize], dealt: &[f
         let f = view.freq[h];
         s.reach[k] += r;
         s.betting[k] += r * f;
+        s.base[k] += r * view.base_freq[h];
         let d = dealt[i];
         s.dealt[k] += d;
         s.dealt_betting[k] += d * f;
+        s.gain[k] += d * view.gain[h];
         for (n, &part) in parts.iter().enumerate().take(NP) {
             s.all[k][n] += d * part;
             s.bet[k][n] += d * f * part;

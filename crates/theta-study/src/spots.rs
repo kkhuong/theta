@@ -16,7 +16,7 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
-mod by_frequency;
+pub(crate) mod by_frequency;
 mod call_value;
 mod rarely_played;
 pub mod as_model;
@@ -65,6 +65,9 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
+pub(crate) use lock::share_rest;
+mod painted_lock;
+mod why_classes;
 mod notes;
 mod opening;
 mod pace;
@@ -1948,6 +1951,13 @@ fn finite(x: f64) -> Value {
 
 fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
     rows.as_ref().ok().and_then(|r| r.get(i)).filter(|r| r.len() == NUM_COMBOS).cloned()
+}
+
+/// The seats of an open spot's two players, OOP and IP, where its settings name them.
+pub(crate) fn seats_of(handle: &str) -> crate::worst_gain::Seats {
+    let spot = get(handle).ok()?;
+    let spot = spot.lock().unwrap();
+    bunching::two_seats(spot.kept.typed.as_deref())
 }
 
 /// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves

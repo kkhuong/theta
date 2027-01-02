@@ -6,7 +6,7 @@
 //!
 //! - [`postflop`]: hand categories, the node study, the quiz and flop reports (sets, by class, compare,
 //!   standard sizes, villain model); [`report_summary`] (In short), [`flopsets`] (the flop subsets),
-//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
+//!   [`best_size`], [`street_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
 //!   turn and river card);
 //! - [`myhands`]: My Hands, the review of the hero's imported hands; [`practice`]: Practice, its decisions dealt again;
 //! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
@@ -31,6 +31,8 @@ pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
+/// The ICM calculator (`icm`, `icm_bust_outs`).
+pub mod icm_tool;
 pub mod inputs;
 pub mod linestats;
 pub mod mode;
@@ -45,7 +47,10 @@ pub mod plots;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
+pub mod preflop_lock;
 pub mod progress;
+/// The quiz's verdict on a choice (`quiz_grade`).
+pub mod quiz;
 pub mod rangeev;
 /// All-in equity of two or three ranges, and a range filled to a share of hands.
 pub mod rangetools;
@@ -53,13 +58,13 @@ pub mod rarespots;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;
+pub mod street_cards;
 pub(crate) mod tolerances;
 /// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
 pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
 pub mod settle;
 pub mod review;
-pub mod turn_cards;
 pub(crate) mod unbeaten;
 pub mod why;
 pub mod worst_gain;

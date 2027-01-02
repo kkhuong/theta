@@ -31,6 +31,13 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: theta_study::postflop::quiz_schema(),
         },
         Operation {
+            name: "quiz_grade",
+            description: "The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there: best (the top \
+                          EV played 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, and it costs less than 1% of \
+                          the pot), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.",
+            input_schema: theta_study::quiz::grade_schema(),
+        },
+        Operation {
             name: "postflop_report",
             description: "Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set \
                           of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and \
@@ -174,7 +181,14 @@ pub(crate) fn operations() -> Vec<Operation> {
                           straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the \
                           actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every \
                           card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.",
-            input_schema: theta_study::turn_cards::schema(),
+            input_schema: theta_study::street_cards::schema(theta_study::street_cards::Street::Turn),
+        },
+        Operation {
+            name: "postflop_river_cards",
+            description: "The same for the river: every river card after a line of a solved flop or turn spot, in the groups of \
+                          postflop_turn_cards (against all four cards before it), with the decision that follows. Each card's \
+                          ev_weight is how often it comes with these two ranges: no card is held twice.",
+            input_schema: theta_study::street_cards::schema(theta_study::street_cards::Street::River),
         },
         Operation {
             name: "tune",

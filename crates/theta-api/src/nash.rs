@@ -70,6 +70,15 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     solver.lock(node, action, &target)
 }
 
+/// Nodelocks a decision of the enumerated engine to shares of the hands that get there.
+fn lock_to_shares(solver: &mut Solver, lock: &FrequencyLockArgs) -> Result<(), theta_runtime::error::Error> {
+    if lock.edge.iter().any(|&edge| edge != 0.0) {
+        return Err(theta_runtime::err!("edge: for the monte_carlo engine, which adds it to an action's value while it samples; give targets"));
+    }
+    let node = selection::decision(solver, &lock.node)?;
+    theta_study::preflop_lock::to_shares(solver, node, &lock.wanted())
+}
+
 /// Position names in action order.
 pub(crate) use theta_preflop::named::seats_of;
 
@@ -400,9 +409,6 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     if a.subtree.is_some() {
         return Err("subtree needs the monte_carlo engine".into());
     }
-    if !a.frequency_locks.is_empty() {
-        return Err("frequency_locks need the monte_carlo engine".into());
-    }
     if a.add_branch.is_some() || a.solve_branch.is_some() || a.rare_spots.is_some() || a.target_ci.is_some() || a.save_viewer.is_some() {
         return Err("add_branch, solve_branch, rare_spots, target_ci and save_viewer need the monte_carlo engine".into());
     }
@@ -430,10 +436,14 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     choose_device(&mut solver, a.device)?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
-    if !a.locks.is_empty() {
+    if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
         solver.iterate(a.lock_after)?;
         for lock in &a.locks {
             apply_lock(&mut solver, lock)?;
+        }
+        for lock in &a.frequency_locks {
+            solver.iterate(0)?;
+            lock_to_shares(&mut solver, lock)?;
         }
         solver.restart();
         solver.iterations = 0;

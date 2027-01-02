@@ -1,0 +1,72 @@
+//! The quiz's verdict as an operation (`quiz_grade`): a choice at any decision, before or after the flop, judged by the numbers a solve gives there.
+//! The rule is `theta_grade::quiz`; `postflop_quiz` deals a hand of an open spot and judges by the same.
+
+use crate::{parse, Output};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use theta_grade::quiz::{judge, Choice};
+use theta_runtime::err;
+use theta_runtime::error::Error;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GradeArgs {
+    strategy: Vec<Option<f64>>,
+    evs: Vec<Option<f64>>,
+    action: usize,
+    #[serde(default)]
+    pot_value: Option<f64>,
+    #[serde(default)]
+    fixed: bool,
+}
+
+pub fn grade_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["strategy", "evs", "action"],
+        "properties": {
+            "strategy": {"type": "array", "items": {"type": ["number", "null"], "minimum": 0, "maximum": 1}, "description": "How often the solve takes each action with the hand."},
+            "evs": {"type": "array", "items": {"type": ["number", "null"]}, "description": "What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit."},
+            "action": {"type": "integer", "minimum": 0, "description": "The action chosen: its index."},
+            "pot_value": {"type": ["number", "null"], "minimum": 0, "description": "What the pot is worth in the unit of evs: table.pot_value of a decision of nash or load (detail table), pot_value of postflop_node. Without it nothing is close."},
+            "fixed": {"type": "boolean", "default": false, "description": "The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges."},
+        }
+    })
+}
+
+pub fn grade(args: &Value) -> Result<Output, Error> {
+    let asked: GradeArgs = parse(args)?;
+    let actions = asked.evs.len();
+    if asked.strategy.len() != actions || asked.action >= actions {
+        return Err(err!(
+            "{} frequencies and {actions} EVs for action {}: one of each per action",
+            asked.strategy.len(),
+            asked.action
+        ));
+    }
+    let strategy: Vec<f64> = asked
+        .strategy
+        .iter()
+        .map(|share| share.unwrap_or(0.0))
+        .collect();
+    let graded = judge(&Choice {
+        strategy: &strategy,
+        evs: &asked.evs,
+        chosen: asked.action,
+        pot: asked.pot_value,
+        fixed: asked.fixed,
+    });
+    let cost = match (graded.ev_loss, graded.ev_loss_pct_pot) {
+        (Some(loss), Some(pct)) => format!("EV loss {loss:.4} ({pct:.2}% of the pot)"),
+        (Some(loss), None) => format!("EV loss {loss:.4}"),
+        (None, _) => "its EV is not known".into(),
+    };
+    let text = format!(
+        "{}: the solve plays it {:.0}% of the time, {cost}",
+        graded.verdict.name(),
+        graded.frequency * 100.0
+    );
+    Ok(Output {
+        json: json!(graded),
+        text,
+    })
+}
