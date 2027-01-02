@@ -5,8 +5,8 @@
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
 import { APP, SOLVER } from './defaults.js';
-import { run, fs, jobs, splitPath, newWorkFile, holders, letGo } from './api.js';
-import { h, clear, fmt, listField, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, watchJob, showProblem, clearProblem, named, replace } from './ui.js';
+import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
+import { h, clear, fmt, listField, field, num, text, select, button, progressBar, toast, dialog, store, handoff, showProblem, clearProblem, named, replace } from './ui.js';
 import { argumentsOf, numberOf, startOver } from './refusals.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -16,10 +16,12 @@ import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection, playersField } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament } from './payouts.js';
-import { Problem, asProblem, isOffline } from './problem.js';
+import { Problem, asProblem } from './problem.js';
 import { numbersIn } from './typed.js';
 import { CHANGED } from './stale.js';
-import { asking, letSolveGo, notSolved, WAIT, wasAsked } from './formandsolve.js';
+import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
+import { createSolve, isAtWork } from './solvestate.js';
+import { SILENT } from './follower.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { betSizeFields, SIZES_HELP } from './betsizeform.js';
@@ -49,10 +51,7 @@ export function multiwayPage() {
     store.set('multiway.form', f);
     setTimeout(() => toast(`${f.live.join(', ')} after ${given.where}. ${given.note ? `Set up in ${given.note}. ` : ''}Pick a flop.`), 50);
   }
-  let job = null;
-  let solving = null; // the question of `job`, as text; null: it goes on with the solved one
-  let watched = null; // the `job` that is the solve itself: the page that is opened next follows it
-  let left = false; // another page is shown: a solve goes on, and is followed by the page that is opened next
+  const solve = createSolve({ operation: 'postflop_solve_multiway', key: 'multiway.job', form: 'multiway.form', draw: drawSolve, fail: (why) => formError(why) });
   let solved = null; // { result, args, file, ctx, asked: the form's request of this spot as text, question: the same of a solve made here }
 
   // ---------- the form ----------
@@ -63,8 +62,8 @@ export function multiwayPage() {
   const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, CHANGED);
   const pb = progressBar();
   pb.el.hidden = true;
-  const solveBtn = button('Solve', () => solve(), { kind: 'primary', keys: '⌘↵' });
-  const stopBtn = button('Stop', () => job?.cancel(), { ico: 'stop' });
+  const solveBtn = button('Solve', () => startSolve(), { kind: 'primary', keys: '⌘↵' });
+  const stopBtn = button('Stop', () => solve.stop(), { ico: 'stop' });
   stopBtn.hidden = true;
   const toSims = h('button', { type: 'button', class: 'btn ghost sm', title: 'The solved spot on the Sims screen', onclick: () => showSims() }, 'Sims screen');
   const pane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
@@ -87,7 +86,8 @@ export function multiwayPage() {
   const now = () => { try { return JSON.stringify(request()); } catch { return null; } };
   /** The solve that runs, or the one shown, against the form. */
   function stale() {
-    const asked = job ? solving : solved?.asked;
+    const { about } = solve.now;
+    const asked = about ? about.question && JSON.stringify(about.question) : solved?.asked;
     staleEl.hidden = !asked || asked === now();
   }
 
@@ -190,21 +190,13 @@ export function multiwayPage() {
   const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${fmt.time(Math.max(1, e.est_seconds))}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;
 
   // ---------- solving ----------
-  function busy(on) {
-    if (left) return; // (The top bar is another page's.)
-    solveBtn.disabled = on;
-    stopBtn.hidden = !on;
-    pb.el.hidden = !on;
-    if (!on) setStatus();
-  }
-
-  async function solve() {
-    if (job) return;
+  async function startSolve() {
+    if (solve.isBusy) return;
     clearProblem(formErr, formBody);
     let args;
     try { args = request(); asksAnte(f); } catch (error) { formError(error); return; }
     const before = JSON.stringify([f.folded, f.bunching, f.live]);
-    if (!await askFolds(f) || job) return;
+    if (!await askFolds(f) || solve.isBusy || solve.isLeft) return;
     if (JSON.stringify([f.folded, f.bunching, f.live]) !== before) redraw();
     try { args = request(); } catch (error) { formError(error); return; }
     try {
@@ -214,29 +206,19 @@ export function multiwayPage() {
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
-    busy(true);
-    pb.set(null, 'Building the tree…');
-    try {
-      const file = await newWorkFile();
-      const started = Date.now();
-      solving = JSON.stringify(args);
-      store.set('multiway.form', f);
-      const taken = asking('multiway.form');
-      job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (report) => progress(report, started));
-      job.taken.then(taken);
-      job.id.then((id) => store.set('multiway.job', { id, own: true }));
-      watched = job;
-      if (left) job.leave();
-      await solveDone(args, file);
-    } catch (error) { formError(error); busy(false); }
+    store.set('multiway.form', f);
+    let file = '';
+    await solve.begin(args, {
+      doing: 'Building the tree…',
+      sent: async () => { file = await newWorkFile(); return { ...args, detail_depth: 1, hand_evs: true, save: file }; },
+      shown: (result) => showSolved(result, args, file, args),
+    });
   }
   /** A solve the server has already, begun by this page before a reload or by another tab. */
-  async function followSolve({ id, own = false, asked = null }) {
-    try {
-      const { operation, arguments: { detail_depth: _d, hand_evs: _h, save: file, ...args } } = await jobs.asked(id);
-      if (operation !== 'postflop_solve_multiway' || !file) throw new Error('another job');
-      const { started = Date.now() } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
-      if (job || left) return true;
+  const followSolve = () => solve.follow({
+    fill(question, { own = false, asked = null }) {
+      const { args, file } = partsOf(question);
+      if (!file) throw new Error('This solve writes no file, so it cannot be shown here.');
       // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
       if (!own) {
         const { fields, note } = M.requestFields(args);
@@ -244,50 +226,39 @@ export function multiwayPage() {
         store.set('multiway.form', f);
         wasAsked('multiway.form');
         if (note) toast(`The form was set up without everything: ${note}.`);
-        else asked = now(); // (the same question, in the form's words)
+        else asked = request(); // (the same question, in the form's words)
       }
-      solving = asked ?? JSON.stringify(args);
-      store.set('multiway.job', { id, own: true, asked: solving });
       drawForm();
       showSetup();
-      busy(true);
-      pb.set(null, 'Solving…');
-      job = watched = watchJob('postflop_solve_multiway', id, (report) => progress(report, started));
-      stale();
-      solveDone(args, file);
-      return true;
-    } catch (error) { if (left) return true; formError(error); if (!isOffline(error)) store.set('multiway.job', null); return false; }
+      return { asked: asked ?? args };
+    },
+    shown: (result, _ask, _say, { question, asked }) => { const { args, file } = partsOf(question); return showSolved(result, args, file, asked); },
+  });
+  /** What the server was asked, as the form has it, and the file it writes. */
+  const partsOf = ({ detail_depth: _depth, hand_evs: _evs, save: file, ...args }) => ({ args, file });
+  async function showSolved(result, args, file, asked) {
+    forget();
+    open(result, args, file, JSON.stringify(args), JSON.stringify(asked));
+    showSims();
+    sayInPassing(answerSays(result));
   }
-  function progress(report, started_ms) {
-    if (left) return;
+  /** Solve, Stop, the progress bar, the top bar and "has changed", from what the server does (solvestate.js). */
+  function drawSolve(now) {
+    const is_busy = isAtWork(now);
+    solveBtn.disabled = is_busy;
+    stopBtn.hidden = !is_busy;
+    pb.el.hidden = !is_busy;
+    if (!is_busy) setStatus();
+    else if (now.state === 'silent') pb.set(null, `${SILENT}, ${fmt.time((Date.now() - now.about.started) / 1000)}`);
+    else if (now.report) drawProgress(now);
+    else pb.set(null, now.about.doing);
+    stale();
+  }
+  function drawProgress({ about: { started }, report }) {
     const gain_pct_of_pot = report.exploitability_pct ?? report.max_gain_pct_pot;
-    const standing = `${report.status && gain_pct_of_pot == null ? `${report.status} ` : ''}${gain_pct_of_pot != null ? `${fmt.share(gain_pct_of_pot)} of the pot, ` : ''}${report.iterations != null ? `${fmt.num(report.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started_ms) / 1000)}`;
+    const standing = `${report.status && gain_pct_of_pot == null ? `${report.status} ` : ''}${gain_pct_of_pot != null ? `${fmt.share(gain_pct_of_pot)} of the pot, ` : ''}${report.iterations != null ? `${fmt.num(report.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started) / 1000)}`;
     pb.set(report.fraction ?? null, standing);
     setStatus(h('span', { class: 'small muted' }, `3-way ${standing}`));
-  }
-  /** Waits for the solve `job` and shows it. */
-  async function solveDone(args, file) {
-    const question = JSON.stringify(args);
-    let goes_on = false; // the server does not answer; it may still solve
-    try {
-      const result = await job.promise;
-      if (left) return;
-      forget();
-      open(result, args, file, question, solving);
-      showSims();
-      sayInPassing(answerSays(result));
-    } catch (error) {
-      formError(error);
-      goes_on = isOffline(error);
-      if (!goes_on) notSolved('multiway.form');
-    } finally {
-      if (!left) {
-        if (!goes_on) store.set('multiway.job', null);
-        job = null;
-        busy(false);
-        stale();
-      }
-    }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
   function forget() {
@@ -358,7 +329,7 @@ export function multiwayPage() {
 
   /** More iterations on the solved spot: the saved game goes on (postflop_load_multiway). */
   async function further() {
-    if (!solved || job) return;
+    if (!solved || solve.isBusy) return;
     if (fileHolds(solved.result)) { toast('Opened to study: this file has the strategies only, nothing to solve further from. Press Solve: it is solved again from the start.'); return; }
     const its = num(APP.furtherIterations, { int: true, min: 1, step: 100, label: 'More iterations' });
     const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
@@ -367,17 +338,13 @@ export function multiwayPage() {
     const old = solved;
     let ask;
     try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (error) { toast(error, 'error'); return; }
-    solving = old.asked;
-    busy(true);
-    pb.set(null, 'Reading the solution…');
-    try {
+    await solve.during({ doing: 'Reading the solution…', question: old.asked && JSON.parse(old.asked) }, async (askServer) => {
       const file = await newWorkFile();
-      job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (report) => pb.set(report.fraction ?? null, report.status || (report.iterations != null ? `${fmt.num(report.iterations, 0)} it` : '')));
-      const result = await job.promise;
+      const result = await askServer('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file });
       forget();
       open(result, old.args, file, old.question, old.asked);
       if (!old.question) { solved.work = true; holders.hold(`file:${solved.file}`); }
-    } catch (error) { formError(error); } finally { job = null; busy(false); }
+    }).catch((why) => formError(why));
   }
 
   // ---------- reading decisions from the file ----------
@@ -493,7 +460,7 @@ export function multiwayPage() {
     if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy });
     redraw();
     showSetup();
-    await solve();
+    await startSolve();
     if (sims && solved) sims.open(n.path).catch(() => {});
   }
 
@@ -522,7 +489,7 @@ export function multiwayPage() {
     if (path) try { await routeOpen(path, 'multiway', openFile); } catch (e) { toast(e, 'error'); }
   }
   async function openFile(path) {
-    if (job) { toast(WAIT); return true; }
+    if (solve.isBusy) { toast(WAIT); return true; }
     setStatus(`Opening ${path}…`);
     try {
       const opened = await run('postflop_load_multiway', { file: path, detail_depth: 1, hand_evs: true });
@@ -552,14 +519,13 @@ export function multiwayPage() {
   window.addEventListener('theta-pending-open', onPending);
 
   function onKey(e) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); solve(); return true; }
-    if (e.key === 'Escape' && job) { job.cancel(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); startSolve(); return true; }
+    if (e.key === 'Escape' && solve.isBusy) { solve.stop(); return true; }
     if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') { saveAs(); return true; }
     if (!simHost.hidden) return sims?.onKey(e);
     return false;
   }
-  const runs = store.get('multiway.job', null);
-  const goOn = async () => { if (runs?.id == null || !await followSolve(runs)) await restore(); };
+  const goOn = async () => { if (!await followSolve()) await restore(); };
   if (pending) openFile(pending.path).then((opened) => { if (!opened) goOn(); });
   else if (!given) goOn();
   /** Back on the page: the last solve is read from its file again (the solve stays until the next one). */
@@ -572,12 +538,12 @@ export function multiwayPage() {
     try {
       await fs.stat(last.file);
       const opened = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
-      if (!solved && !job) open(opened, last.args, last.file, last.question, last.asked ?? last.question);
+      if (!solved && !solve.isBusy) open(opened, last.args, last.file, last.question, last.asked ?? last.question);
       else if (own && solved?.file !== last.file) letGo(own).catch(() => {});
     } catch {
       if (own) holders.release(own);
       if (store.get('multiway.last', null)?.file === last.file) store.set('multiway.last', null);
     }
   }
-  return { el, onKey, dispose() { left = true; watched?.leave(); setStatus(); setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
+  return { el, onKey, dispose() { solve.leave(); setStatus(); setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
 }
