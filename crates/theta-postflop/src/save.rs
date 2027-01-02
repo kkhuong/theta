@@ -220,8 +220,8 @@ fn hands_of(a: &crate::tree::ActionNode) -> usize {
     len / n
 }
 
-/// The average strategy (`actions x hands`, action-major) from strategy sums.
-fn average(sums: &[f32], actions: usize, hands: usize) -> Vec<f32> {
+/// The average strategy (`actions x hands`, action-major) from strategy sums. A hand without a sum above 0 plays every action alike.
+pub(crate) fn average(sums: &[f32], actions: usize, hands: usize) -> Vec<f32> {
     let mut out = vec![0f32; actions * hands];
     for h in 0..hands {
         let total: f32 = (0..actions).map(|a| sums[a * hands + h].max(0.0)).sum();

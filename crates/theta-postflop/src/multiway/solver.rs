@@ -1284,15 +1284,9 @@ pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
     }
 }
 
+/// A strategy from its sums: the rule of every saved hand.
 pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
-    let mut out = vec![0f32; sum.len()];
-    for h in 0..n {
-        let s: f32 = (0..acts).map(|a| sum[a * n + h]).sum();
-        for a in 0..acts {
-            out[a * n + h] = if s > 0.0 { sum[a * n + h] / s } else { 1.0 / acts as f32 };
-        }
-    }
-    out
+    crate::save::average(sum, acts, n)
 }
 
 pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
