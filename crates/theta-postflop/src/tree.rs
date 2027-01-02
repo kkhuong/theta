@@ -2485,6 +2485,18 @@ pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Sho
     Showdown { strength, order, items }
 }
 
+/// `change` of every built decision of `node` and below it, parents first. (Shared river subtrees hold none: `ChanceNode::built_children`.)
+pub(crate) fn each_built_decision(node: &mut Node, change: &mut impl FnMut(&mut ActionNode)) {
+    match node {
+        Node::Action(decision) => {
+            change(decision);
+            decision.children.iter_mut().for_each(|child| each_built_decision(child, change));
+        }
+        Node::Chance(deal) => deal.built_children_mut().iter_mut().for_each(|child| each_built_decision(child, change)),
+        _ => {}
+    }
+}
+
 /// The decisions of `node` and below it, each card's of a shared river. From the root: one more than the largest number (`ActionNode::id`).
 pub fn decisions(node: &Node) -> usize {
     match node {

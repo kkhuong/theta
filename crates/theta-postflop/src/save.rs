@@ -40,6 +40,7 @@ use theta_runtime::err;
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::by_decision::ByDecision;
 use crate::kernel::Remembered;
+use crate::solver::rnr::FreeRows;
 use crate::method::{KeptIn, SolvedBy};
 use crate::solver::{positive_shares, Game};
 use crate::tree::{Node, NodeLock};
@@ -238,7 +239,7 @@ pub(crate) fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u1
 /// A decision's rows of the free villain: regrets, sums.
 type Free<T> = Option<(T, T)>;
 
-fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Free<&[f32]>, precision: Precision, out: &mut Vec<u8>) {
+fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Option<&FreeRows>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
@@ -317,10 +318,10 @@ fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Fr
     }
     match free {
         // (His average, as the record's own: the accuracy of a trusted read is measured against it.)
-        Some((_, s)) if kind == KIND_STRATEGY16 => put_u16s(out, quantize(&positive_shares(s, actions, hands), actions, hands)),
-        Some((r, s)) => {
-            put_f32s(out, r);
-            put_f32s(out, s);
+        Some(rows) if kind == KIND_STRATEGY16 => put_u16s(out, quantize(&positive_shares(&rows.sums, actions, hands), actions, hands)),
+        Some(rows) => {
+            put_f32s(out, &rows.regrets);
+            put_f32s(out, &rows.sums);
         }
         None => {}
     }
@@ -384,7 +385,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let row = |i: usize, out: &mut Vec<u8>| {
         let decision = list[i].1;
         let kept = remembered.map(|all| all.get(decision.id));
-        record(decision, kept.as_ref().and_then(|slot| slot.as_deref()), free.get(i).copied().flatten(), options.precision, out)
+        let free = free.map(|all| all.get(decision.id));
+        record(decision, kept.as_ref().and_then(|slot| slot.as_deref()), free.as_ref().and_then(|slot| slot.as_deref()), options.precision, out)
     };
     tables.write(&mut w, &groups, options.level, row, |i| Some(&list[i].0))?;
     let dir = tables.directory(&meta, &[])?;
@@ -901,7 +903,8 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     let twins = game.tied_twins();
     let remembered = ByDecision::new(crate::tree::decisions(&game.root));
     let mut predicts = false;
-    let mut free: Vec<Free<Vec<f32>>> = Vec::new();
+    let free = ByDecision::new(crate::tree::decisions(&game.root));
+    let mut plays_free = false;
     for_each_decision(game, &mut |a| {
         if failed.is_some() {
             return;
@@ -933,7 +936,10 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             predicts = true;
             *remembered.slot(a.id) = Some(Box::new(kept));
         }
-        free.push(d.free.take());
+        if let Some((regrets, sums)) = d.free.take() {
+            plays_free = true;
+            *free.slot(a.id) = Some(Box::new(FreeRows { regrets, sums }));
+        }
         install_one(a, d, twins.as_deref());
     });
     if let Some(e) = failed {
@@ -946,7 +952,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     game.expand_if_asymmetric();
     match index.trusted_read() {
         Some((hero, trust)) => game.install_trust(hero, trust, free)?,
-        None if free.iter().any(Option::is_some) => {
+        None if plays_free => {
             return Err(theta_runtime::fault::said::file_unreadable("This file").error("the file holds the free player of a trusted read and does not say who trusts it, or how much (trusted_read)"));
         }
         None => {}

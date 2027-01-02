@@ -56,6 +56,18 @@ impl<T> ByDecision<T> {
         self.get(id).as_deref().is_some_and(so)
     }
 
+    /// `change` of everything kept.
+    pub(crate) fn each(&mut self, mut change: impl FnMut(&mut T)) {
+        for slot in &mut self.slots {
+            if let Some(kept) = slot
+                .get_mut()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+            {
+                change(kept);
+            }
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.slots.len()
     }

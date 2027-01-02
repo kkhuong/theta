@@ -13,7 +13,8 @@
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
-use super::rnr::Alt;
+use super::rnr::FreeRows;
+use crate::by_decision::ByDecision;
 use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
 use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 use crate::twins::TwinTable;
@@ -193,8 +194,8 @@ impl Game {
         if self.untied {
             return;
         }
-        /// `free`: the free villain's rows below `n` ("trust the read").
-        fn walk(twins: &TwinTable, n: &mut Node, free: Option<&mut Alt>) {
+        /// `free`: the free villain's rows ("trust the read").
+        fn walk(twins: &TwinTable, n: &mut Node, free: Option<&ByDecision<FreeRows>>) {
             match n {
                 Node::Action(a) => {
                     // The streets below keep no swap this one does not.
@@ -206,27 +207,19 @@ impl Game {
                         class.tie(&mut pk.regrets);
                         class.tie(&mut pk.strat);
                     }
-                    let mut free = match free {
-                        Some(Alt::Action { regrets, strat_sum, children }) => {
-                            class.tie_mean(regrets);
-                            class.tie_mean(strat_sum);
-                            children.iter_mut()
-                        }
-                        _ => Default::default(),
-                    };
-                    a.children.iter_mut().for_each(|c| walk(twins, c, free.next()));
+                    if let Some(rows) = free.and_then(|free| free.slot(a.id).take()) {
+                        let mut rows = rows;
+                        class.tie_mean(&mut rows.regrets);
+                        class.tie_mean(&mut rows.sums);
+                        *free.expect("asked above").slot(a.id) = Some(rows);
+                    }
+                    a.children.iter_mut().for_each(|c| walk(twins, c, free));
                 }
-                Node::Chance(c) if c.board.len() == 3 => {
-                    let mut free = match free {
-                        Some(Alt::Chance(children)) => children.iter_mut(),
-                        _ => Default::default(),
-                    };
-                    c.children_mut().iter_mut().for_each(|c| walk(twins, c, free.next()));
-                }
+                Node::Chance(c) if c.board.len() == 3 => c.children_mut().iter_mut().for_each(|c| walk(twins, c, free)),
                 _ => {}
             }
         }
-        walk(&twins, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt));
+        walk(&twins, &mut self.root, self.trust.as_deref().map(|trust| &trust.free));
     }
 
     /// Whether suit twins have one code in every 16-bit row of a flop or turn decision, as [`Game::tie_suit_twins`] leaves them: what a

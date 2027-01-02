@@ -191,27 +191,16 @@ impl Game {
                 _ => 0,
             }
         }
-        fn give(n: &mut Node, arena: &mut crate::arena::Arena<f32>) {
-            match n {
-                Node::Action(a) => {
-                    if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
-                        a.strat_sum = arena.row(a.regrets.len());
-                    }
-                    match a.packed.as_deref_mut() {
-                        Some(pk) if !pk.is_fp8() && pk.strat.is_empty() => {
-                            pk.strat = crate::arena::Row::zeros(pk.entries());
-                            pk.strat_scale = 0.0;
-                        }
-                        _ => {}
-                    }
-                    a.children.iter_mut().for_each(|c| give(c, arena));
-                }
-                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, arena)),
-                _ => {}
-            }
-        }
         let mut arena = crate::arena::Arena::with_capacity(need(&self.root));
-        give(&mut self.root, &mut arena);
+        crate::tree::each_built_decision(&mut self.root, &mut |a| {
+            if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
+                a.strat_sum = arena.row(a.regrets.len());
+            }
+            if let Some(packed) = a.packed.as_deref_mut().filter(|packed| !packed.is_fp8() && packed.strat.is_empty()) {
+                packed.strat = crate::arena::Row::zeros(packed.entries());
+                packed.strat_scale = 0.0;
+            }
+        });
     }
 
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its

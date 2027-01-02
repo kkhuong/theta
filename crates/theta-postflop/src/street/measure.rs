@@ -28,6 +28,28 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         ask: [Worth; K],
         out: &mut [f32],
     );
+    /// The reach `base` of `a`'s player, not the walker, after each action, as he plays on average.
+    #[inline(always)]
+    fn come(
+        &self,
+        a: &<Self::Node as Node>::Decision,
+        hands: usize,
+        base: &[f32],
+        below: &mut [f32],
+    ) {
+        come_on_average(a, hands, base, below)
+    }
+    /// The worth of a decision of the walker from that of its actions (`worth`).
+    #[inline(always)]
+    fn worth<const K: usize>(
+        &self,
+        a: &<Self::Node as Node>::Decision,
+        ask: [Worth; K],
+        action_values: &[f32],
+        out: &mut [f32],
+    ) {
+        worth(a, action_values.len() / out.len(), ask, action_values, out)
+    }
     /// The cards still to come of a street's lines into `vals`, all `K` rows of each.
     fn deal_measured<const K: usize>(
         &self,
@@ -85,11 +107,11 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
                     self.measure(next, reach, ask, row)
                 }
             });
-            worth(a, after.len(), ask, &cfv, out);
+            self.worth(a, ask, &cfv, out);
         } else {
             let n = self.hands(p);
             let mut below = Buf::new(after.len() * n);
-            come_on_average(a, n, reach[p], &mut below);
+            self.come(a, n, reach[p], &mut below);
             each_row(&mut cfv, wide, after, split, |i, next, row| {
                 let mut there = reach;
                 there[p] = &below[i * n..(i + 1) * n];
@@ -142,7 +164,7 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         for &Met { a, n_act, cfv, out } in later.met.last_to_first() {
             let (out, cfv) = value_rows(vals, (out, wide), (cfv, n_act * wide));
             if a.player() == self.walker() {
-                worth(a, n_act, ask, cfv, out);
+                self.worth(a, ask, cfv, out);
             } else {
                 sum_rows(cfv, out);
             }
@@ -194,7 +216,7 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         } else {
             let to = take(&mut s.rows, &mut used.rows, n_act * n);
             let (above, here) = s.rows.split_at_mut(to);
-            come_on_average(a, n, &above[at[p]..at[p] + n], &mut here[..n_act * n]);
+            self.come(a, n, &above[at[p]..at[p] + n], &mut here[..n_act * n]);
             below = Some(to);
         }
         for (i, child) in after.iter().enumerate() {
@@ -247,6 +269,16 @@ pub(crate) fn come_on_average<D: Decision>(a: &D, n: usize, base: &[f32], below:
     }
 }
 
+/// Each hand's best action's worth, from the rows of the actions (a value that is not a number stays).
+pub(crate) fn best_worth<'v>(mut actions: impl Iterator<Item = &'v [f32]>, out: &mut [f32]) {
+    out.copy_from_slice(actions.next().expect("a decision has actions"));
+    for values in actions {
+        for (best, &value) in out.iter_mut().zip(values) {
+            *best = theta_runtime::gains::max32(*best, value);
+        }
+    }
+}
+
 /// The worth of a decision of the walker from that of its `n_act` actions, `cfv`. `Played` is asked before `Best`, which puts locks into the average.
 pub(crate) fn worth<const K: usize, D: Decision>(
     a: &D,
@@ -283,13 +315,7 @@ pub(crate) fn worth<const K: usize, D: Decision>(
                 }
             }
             Worth::Best => {
-                let mut rows_from = rows();
-                out.copy_from_slice(rows_from.next().expect("a decision has actions"));
-                for row in rows_from {
-                    for (o, &c) in out.iter_mut().zip(row) {
-                        *o = theta_runtime::gains::max32(*o, c);
-                    }
-                }
+                best_worth(rows(), out);
                 // A best answer cannot deviate where a hand's play is fixed.
                 if a.has_fixed() {
                     let st = average.as_deref_mut().expect("made above");

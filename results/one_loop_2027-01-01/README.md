@@ -274,7 +274,7 @@ one thread only.
 
 A value that is not a number for one round only, and right again after it, could pass unseen: in f32 it stands as a regret nobody plays by (rules that floor regrets at 0 used to drop it and recover; since they keep it, such solves stayed at about 12 % of the pot without a
 word), in 16 bits it is lost on storing. Every round now looks at the values of the player's hands at the root, which such a number reaches from wherever it arose, and the game remembers it (`theta-runtime/src/gains.rs: BrokeDown`) until the solve is started again. Every check then ends
-with the error a lasting one gives ("the solve broke down"), and no file is written. By every rule, in every storage, two to four players, Monte Carlo, and against a trusted read (`a_round_that_broke_is_never_forgotten`, in both solvers; not in a test: the trusted read).
+with the error a lasting one gives ("the solve broke down"), and no file is written. By every rule, in every storage, two to four players, Monte Carlo, and against a trusted read (`a_round_that_broke_is_never_forgotten`, in both solvers, and `rnr.rs`).
 
 Not seen: a payoff of a line no hand reaches in that round, or one a pruning round leaves out; neither touches a regret. Rounds on a GPU do not look.
 
@@ -289,3 +289,11 @@ four written-out versions of the regret update. All of it is gone; every rule of
 showdown in one sweep now, as DCFR did. About 175 lines less.
 
 The 448 solves of above: the same bits, every one. Instructions of a round with few hands (five or so each, where a decision's overhead weighs most) against the special path: river +3.8 %, turn +2.9 %, flop +2.3 %; a check +0.1 to +0.5 %.
+
+# A trusted read walks the one loop (2027-01-02)
+
+`rnr_walk.rs` had three walks: the hero's against the two types of villain, the free villain's, and the one that measures both; and the free villain's numbers lay in a second tree of the game's shape. It is a game of its own for the loop now (`TrustWalk`): with the hero walking, the villain
+has every hand twice, as the read and as the free player, and an end is valued against the sum. His rows are kept by decision number (`by_decision.rs`), so a file, the suit twins and a tree built anew find them without a walk beside the tree. How a deal's cards are walked and measured is written
+once for both (`river.rs: cards_walked, cards_measured_by`).
+
+60 solves, both heroes, trust 0, 0.3 and 1, rivers, turns and flops, suits reduced, rake, bonuses, some hands locked: everything the readout says and the strategies are the same to the bit as before.

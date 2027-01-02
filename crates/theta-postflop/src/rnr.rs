@@ -8,98 +8,49 @@
 //! between, the hero gives up some of the exploit for a better worst case. The idea and the
 //! readout follow GTOpen's `Solver::set_trust` (github.com/MatthewPDingle/GTOpen, Apache-2.0;
 //! docs/technical_reference.md "Trust the read"), reimplemented on theta's kernel: the free
-//! villain's regrets and strategy sums live in an `Alt` tree beside the game's (the read keeps
-//! the game's arenas), the walks are in `rnr_walk.rs`.
+//! villain's regrets and strategy sums are kept beside the tree, by decision (the read keeps
+//! the game's rows), the walks are in `rnr_walk.rs`.
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
-use super::fast::{self, rnr_walk};
+use super::fast::{self, rnr_walk::{Does, TrustWalk, Who}};
+use crate::by_decision::{ByDecision, Slot};
 use super::{Gains, Game, Node};
 
-/// The free villain's arenas: a tree of the game's shape holding his regrets and strategy sums
-/// at his decisions (empty at the hero's).
-pub(super) enum Alt {
-    Action { regrets: Vec<f32>, strat_sum: Vec<f32>, children: Vec<Alt> },
-    Chance(Vec<Alt>),
-    Leaf,
+/// The free villain's rows at a decision of his.
+pub(crate) struct FreeRows {
+    pub regrets: Vec<f32>,
+    pub sums: Vec<f32>,
 }
 
-/// One [`Alt`] node: itself in its parent's list and its heap blocks (the rows and the children), 32 bytes of slack each
-/// (`estimate::trusted_read_bytes`).
-pub(crate) const NODE_BYTES: u64 = (std::mem::size_of::<Alt>() + 3 * 32) as u64;
+/// At most what a decision takes beside the numbers of his rows: its place, and for one of his the rows' two lists in a block of their own, with 32 bytes of
+/// slack for each of the three blocks (`estimate::trusted_read_bytes`).
+pub(crate) const DECISION_BYTES: u64 = (std::mem::size_of::<std::sync::RwLock<Slot<FreeRows>>>() + std::mem::size_of::<FreeRows>() + 3 * 32) as u64;
 
-impl Alt {
-    /// A copy of the villain's arenas of `node` (the free villain starts where the read is).
-    fn of(node: &Node, villain: usize) -> Alt {
+/// A copy of `villain`'s rows below `root`: the free villain starts where the read is.
+fn as_the_read(root: &Node, villain: usize) -> ByDecision<FreeRows> {
+    fn copy(node: &Node, villain: usize, free: &ByDecision<FreeRows>) {
         match node {
-            Node::Action(a) => Alt::Action {
-                regrets: if a.player == villain { a.regrets.to_vec() } else { Vec::new() },
-                strat_sum: if a.player == villain { a.strat_sum.to_vec() } else { Vec::new() },
-                children: a.children.iter().map(|c| Alt::of(c, villain)).collect(),
-            },
-            Node::Chance(c) => Alt::Chance(c.children_iter().map(|(_, c)| c.with(|c| Alt::of(c, villain))).collect()),
-            _ => Alt::Leaf,
-        }
-    }
-
-    /// The villain's rows by decision in the order of the tree (a decision of the hero: none), for a file.
-    pub(crate) fn rows<'a>(&'a self, out: &mut Vec<Option<(&'a [f32], &'a [f32])>>) {
-        match self {
-            Alt::Action { regrets, strat_sum, children } => {
-                out.push((!regrets.is_empty()).then_some((regrets, strat_sum)));
-                children.iter().for_each(|c| c.rows(out));
+            Node::Action(decision) => {
+                if decision.player == villain {
+                    *free.slot(decision.id) = Some(Box::new(FreeRows { regrets: decision.regrets.to_vec(), sums: decision.strat_sum.to_vec() }));
+                }
+                decision.children.iter().for_each(|child| copy(child, villain, free));
             }
-            Alt::Chance(c) => c.iter().for_each(|c| c.rows(out)),
-            Alt::Leaf => {}
+            Node::Chance(deal) => deal.children_iter().for_each(|(_, child)| child.with(|child| copy(child, villain, free))),
+            _ => {}
         }
     }
-
-    /// Puts a file's rows back, in the same order. False where they are of another tree.
-    fn put(&mut self, held: &mut impl Iterator<Item = Option<(Vec<f32>, Vec<f32>)>>) -> bool {
-        match self {
-            Alt::Action { regrets, strat_sum, children } => {
-                let fits = match held.next() {
-                    Some(Some((r, s))) if (r.len(), s.len()) == (regrets.len(), strat_sum.len()) => {
-                        (*regrets, *strat_sum) = (r, s);
-                        true
-                    }
-                    Some(None) => regrets.is_empty(),
-                    _ => false,
-                };
-                fits && children.iter_mut().all(|c| c.put(held))
-            }
-            Alt::Chance(c) => c.iter_mut().all(|c| c.put(held)),
-            Alt::Leaf => true,
-        }
-    }
-
-    fn clear_sums(&mut self) {
-        match self {
-            Alt::Action { strat_sum, children, .. } => {
-                strat_sum.fill(0.0);
-                children.iter_mut().for_each(Alt::clear_sums);
-            }
-            Alt::Chance(c) => c.iter_mut().for_each(Alt::clear_sums),
-            Alt::Leaf => {}
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Alt::Action { regrets, strat_sum, children } => {
-                4 * (regrets.len() + strat_sum.len()) + children.iter().map(Alt::bytes).sum::<usize>()
-            }
-            Alt::Chance(c) => c.iter().map(Alt::bytes).sum(),
-            Alt::Leaf => 0,
-        }
-    }
+    let free = ByDecision::new(crate::tree::decisions(root));
+    copy(root, villain, &free);
+    free
 }
 
 /// The trust dial of a game (`Game::set_trust`).
 pub(super) struct Trust {
     hero: usize,
     p: f32,
-    pub(super) alt: Alt,
+    pub(super) free: ByDecision<FreeRows>,
 }
 
 /// What a trust level buys and costs (per hand pair, the game's units: chips, or the payoff
@@ -167,8 +118,8 @@ impl Game {
         }
         let same_hero = self.trust.as_ref().is_some_and(|t| t.hero == hero);
         if !same_hero {
-            let alt = Alt::of(&self.root, 1 - hero);
-            self.trust = Some(Box::new(Trust { hero, p: p as f32, alt }));
+            let free = as_the_read(&self.root, 1 - hero);
+            self.trust = Some(Box::new(Trust { hero, p: p as f32, free }));
         } else if let Some(t) = self.trust.as_mut() {
             t.p = p as f32;
         }
@@ -178,25 +129,27 @@ impl Game {
         Ok(())
     }
 
-    /// The dial as a file has it: `rows` the free villain's by decision (`Alt::rows`; of a file of strategies alone his averages, without
+    /// The dial as a file has it: `rows` the free villain's by decision (of a file of strategies alone his averages, without
     /// regrets). Whether the averages start again is the caller's to set.
-    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Vec<Option<(Vec<f32>, Vec<f32>)>>) -> Result<(), Error> {
+    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: ByDecision<FreeRows>) -> Result<(), Error> {
         let pending = self.restart_pending;
         self.set_trust(hero, p)?;
         self.restart_pending = pending;
-        if self.trust.as_mut().is_some_and(|t| !t.alt.put(&mut rows.into_iter())) {
+        let Some(trust) = self.trust.as_mut() else { return Ok(()) };
+        let of_this_tree = (0..trust.free.len() as u32).all(|id| {
+            let size = |rows: &FreeRows| (rows.regrets.len(), rows.sums.len());
+            rows.get(id).as_deref().map(size) == trust.free.get(id).as_deref().map(size)
+        });
+        if !of_this_tree {
             return Err("the free player of the file's trusted read is missing or of another tree".into());
         }
+        trust.free = rows;
         Ok(())
     }
 
-    /// The free villain's rows by decision (`Alt::rows`); empty while the dial is off.
-    pub(crate) fn trust_rows(&self) -> Vec<Option<(&[f32], &[f32])>> {
-        let mut out = vec![];
-        if let Some(t) = &self.trust {
-            t.alt.rows(&mut out);
-        }
-        out
+    /// The free villain's rows by decision; None while the dial is off.
+    pub(crate) fn trust_rows(&self) -> Option<&ByDecision<FreeRows>> {
+        self.trust.as_ref().map(|trust| &trust.free)
     }
 
     /// Turn the dial off: the game is the plain locked game again (the free villain is dropped).
@@ -209,7 +162,7 @@ impl Game {
     /// The free villain's strategy sums start again (with the game's, `restart_pending`).
     pub(super) fn clear_trust_sums(&mut self) {
         if let Some(t) = self.trust.as_mut() {
-            t.alt.clear_sums();
+            t.free.each(|rows| rows.sums.fill(0.0));
         }
     }
 
@@ -218,15 +171,15 @@ impl Game {
         self.trust.as_ref().map(|t| (t.hero, t.p as f64))
     }
 
-    /// Bytes the free villain's arenas take.
+    /// Bytes the free villain's rows take.
     pub fn trust_bytes(&self) -> usize {
-        self.trust.as_ref().map_or(0, |t| t.alt.bytes())
+        self.trust.as_ref().map_or(0, |t| t.free.bytes(|rows| 4 * (rows.regrets.len() + rows.sums.len())))
     }
 
     /// The tree changed shape (`expand_isomorphic`): the free villain starts again from the read.
     pub(super) fn rebuild_trust(&mut self) {
         if let Some(t) = self.trust.as_mut() {
-            t.alt = Alt::of(&self.root, 1 - t.hero);
+            t.free = as_the_read(&self.root, 1 - t.hero);
         }
     }
 
@@ -241,21 +194,22 @@ impl Game {
             None => fast::PayKind::Chips(rake, self.rake_folds),
         };
         let pay = fast::Pay::new(kind, &self.cfg.board);
-        let mut trust = self.trust.take().expect("trust");
+        let trust = self.trust.take().expect("trust");
         let (hero, villain, p) = (trust.hero, 1 - trust.hero, trust.p);
+        let ctx = fast::variants::Ctx { step, prune: None, k: &self.kernel };
         for trav in 0..2 {
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
+            let walk = |who| TrustWalk { g: &self.t, who, trav, free: &trust.free, pay, does: Does::Learns(ctx) };
             if trav == hero {
                 let w = &self.t.weights[villain];
                 let mut ro = Vec::with_capacity(2 * w.len());
                 ro.extend(w.iter().map(|&x| x * p));
                 ro.extend(w.iter().map(|&x| x * (1.0 - p)));
-                rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, &step, pay, &mut out);
+                walk(Who::Hero).learn(&mut self.root, &self.t.weights[hero], &ro, &mut out);
             } else {
-                let ctx = fast::variants::Ctx { step, prune: None, k: &self.kernel };
                 fast::river::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], ctx, pay, &mut out);
                 self.broke_down.look(self.iteration, &out, &self.t.weights[villain]);
-                rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], &step, pay, &mut out);
+                walk(Who::FreeVillain).learn(&mut self.root, &self.t.weights[villain], &self.t.weights[hero], &mut out);
             }
             self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }
@@ -270,17 +224,18 @@ impl Game {
         let (hero, villain, p) = (t.hero, 1 - t.hero, t.p as f64);
         let pay = self.pay();
         let w = &self.t.weights[villain];
+        let walk = |who, trav, br: bool| TrustWalk { g: &self.t, who, trav, free: &t.free, pay, does: Does::Measures(self.measure(!br)) };
         let hero_at = |a: f32, b: f32, br: bool| {
             let mut ro = Vec::with_capacity(2 * w.len());
             ro.extend(w.iter().map(|&x| x * a));
             ro.extend(w.iter().map(|&x| x * b));
             let mut out = vec![0.0f32; self.t.hands[hero].len()];
-            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::Hero, hero, &ro, pay, self.measure(!br), &mut out);
+            walk(Who::Hero, hero, br).values(&self.root, &ro, &mut out);
             self.per_pair(hero, &out)
         };
         let villain_at = |br: bool| {
             let mut out = vec![0.0f32; self.t.hands[villain].len()];
-            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::FreeVillain, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
+            walk(Who::FreeVillain, villain, br).values(&self.root, &self.t.weights[hero], &mut out);
             self.per_pair(villain, &out)
         };
         let ev_vs_read = hero_at(1.0, 0.0, false);
@@ -394,7 +349,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::super::{Node, Rule};
-    use super::Alt;
+    use super::{ByDecision, FreeRows};
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::TreeConfig;
@@ -456,6 +411,31 @@ mod tests {
         let (_, sd) = d.strategy_at("r:0").unwrap();
         let diff = sc.iter().zip(&sd).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
         assert!(diff < 1e-5, "p = 0 differs from the unlocked solve by {diff}");
+    }
+
+    /// A round whose payoffs are not numbers is said at every later check here too (`fast.rs: a_round_that_broke_is_never_forgotten`).
+    #[test]
+    fn a_round_that_broke_is_never_forgotten_with_a_trusted_read() {
+        fn pots(node: &mut Node, each: &mut impl FnMut(&mut f64)) {
+            match node {
+                Node::Fold { pot, .. } => each(pot),
+                Node::Action(decision) => decision.children.iter_mut().for_each(|child| pots(child, each)),
+                _ => {}
+            }
+        }
+        let mut g = river();
+        lock_station(&mut g);
+        g.set_trust(0, 0.5).unwrap();
+        let held = |g: &Game| g.trust_readout().unwrap().gains(g.gains(Rule::Worst, false)).held();
+        (0..5).for_each(|_| g.iterate());
+        assert!(held(&g).is_ok());
+        let mut right = vec![];
+        pots(&mut g.root, &mut |pot| right.push(std::mem::replace(pot, f64::NAN)));
+        g.iterate();
+        let mut right = right.into_iter();
+        pots(&mut g.root, &mut |pot| *pot = right.next().unwrap());
+        (0..5).for_each(|_| g.iterate());
+        assert!(held(&g).is_err(), "nobody says so");
     }
 
     #[test]
@@ -539,19 +519,21 @@ mod tests {
     /// Calls `f(regrets, twin)` on the rows of every turn decision with suit twins (`twin[h]`: hand `h` with the suits swapped),
     /// the free villain's too. `f` hears whose rows they are: the player, and whether he is the free villain.
     fn twin_rows(g: &mut Game, f: &mut EachRow) {
-        fn go(t: &crate::solver::Tables, n: &mut Node, free: &mut Alt, f: &mut EachRow) {
-            if let (Node::Action(a), Alt::Action { regrets, strat_sum, children }) = (n, free) {
+        fn go(t: &crate::solver::Tables, n: &mut Node, free: &ByDecision<FreeRows>, f: &mut EachRow) {
+            if let Node::Action(a) = n {
                 let a = &mut **a;
+                let mut rows = free.slot(a.id);
+                let (regrets, strat_sum) = rows.as_deref_mut().map_or((&mut [][..], &mut [][..]), |rows| (&mut rows.regrets[..], &mut rows.sums[..]));
                 for k in (0..6).filter(|&k| t.sym[k]) {
                     let twin = t.suit_perm[a.player][k].as_ref().unwrap();
-                    for (i, rows) in [&mut a.regrets[..], &mut a.strat_sum[..], regrets, strat_sum].into_iter().enumerate() {
+                    for (i, rows) in [&mut a.regrets[..], &mut a.strat_sum[..], &mut *regrets, &mut *strat_sum].into_iter().enumerate() {
                         rows.chunks_exact_mut(twin.len()).for_each(|r| f((a.player, i > 1), r, twin));
                     }
                 }
-                a.children.iter_mut().zip(children).for_each(|(c, x)| go(t, c, x, f));
+                a.children.iter_mut().for_each(|c| go(t, c, free, f));
             }
         }
-        go(&g.t, &mut g.root, &mut g.trust.as_mut().unwrap().alt, f);
+        go(&g.t, &mut g.root, &g.trust.as_ref().unwrap().free, f);
     }
 
     /// One of each two twins gets rows a rounding error higher: what the separable sweep does now and then, at iterations that
@@ -567,23 +549,24 @@ mod tests {
     /// The trust game's answer on the full tree, the free villain's too. `carrier`: the same game unsolved; it takes his rows
     /// through the expansion, which starts the free villain from the villain's own.
     fn written_out(mut g: Game, mut carrier: Game) -> Game {
-        fn free_rows(n: &mut Node, alt: &Alt) {
-            match (n, alt) {
-                (Node::Action(a), Alt::Action { regrets, strat_sum, children }) => {
-                    if !regrets.is_empty() {
-                        a.regrets.copy_from_slice(regrets);
-                        a.strat_sum.copy_from_slice(strat_sum);
+        fn free_rows(n: &mut Node, free: &ByDecision<FreeRows>) {
+            match n {
+                Node::Action(a) => {
+                    let a = &mut **a;
+                    if let Some(rows) = free.get(a.id).as_deref() {
+                        a.regrets.copy_from_slice(&rows.regrets);
+                        a.strat_sum.copy_from_slice(&rows.sums);
                     }
-                    a.children.iter_mut().zip(children).for_each(|(c, x)| free_rows(c, x));
+                    a.children.iter_mut().for_each(|c| free_rows(c, free));
                 }
-                (Node::Chance(c), Alt::Chance(k)) => c.children_mut().iter_mut().zip(k).for_each(|(c, x)| free_rows(c, x)),
+                Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| free_rows(c, free)),
                 _ => {}
             }
         }
-        free_rows(&mut carrier.root, &g.trust.as_ref().unwrap().alt);
+        free_rows(&mut carrier.root, &g.trust.as_ref().unwrap().free);
         carrier.expand_isomorphic();
         g.expand_isomorphic();
-        g.trust.as_mut().unwrap().alt = carrier.trust.take().unwrap().alt;
+        g.trust.as_mut().unwrap().free = carrier.trust.take().unwrap().free;
         g
     }
 
