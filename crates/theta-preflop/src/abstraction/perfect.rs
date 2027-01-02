@@ -3,7 +3,10 @@
 //!
 //! Ported from HRC classes `oq` and `or`.
 
-use super::{check_ranges, dealt_card, has_prefix, iso, lookup, Ranges, StreetAbstraction};
+use theta_runtime::err;
+use super::BucketError;
+use theta_runtime::error::Error;
+use super::{check_ranges, dealt_card, check_prefix, iso, lookup, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
 
@@ -21,8 +24,8 @@ pub struct PerfectNext {
 impl PerfectNext {
     /// `prefix` is the cumulative boards up to the fixed one, e.g.
     /// `[0, flop]` for the turn.
-    pub fn new(prefix: &[CardSet]) -> Result<Self, String> {
-        let &board = prefix.last().ok_or("no board")?;
+    pub fn new(prefix: &[CardSet]) -> Result<Self, Error> {
+        let &board = prefix.last().ok_or(BucketError::NoBoard)?;
         let order = iso::boards_order(prefix);
         let combo_cards = &combos().cards;
         // The key of a hand: its cards and the new card in canonical suits,
@@ -33,7 +36,7 @@ impl PerfectNext {
             iso::canonical_with(&order, combo_cards[combo] | card_set) | canonical_card << 52
         };
         let possible = |card: usize, combo: usize| (board | 1u64 << card) & combo_cards[combo] == 0;
-        let cards: Vec<usize> = (0..52).filter(|&c| board & (1u64 << c) == 0).collect();
+        let cards: Vec<usize> = (0..52).filter(|&card| board & (1u64 << card) == 0).collect();
 
         let mut keys = Vec::new();
         for &card in &cards {
@@ -47,7 +50,7 @@ impl PerfectNext {
             let mut table = vec![-1; NUM_COMBOS];
             for (combo, entry) in table.iter_mut().enumerate() {
                 if possible(card, combo) {
-                    *entry = keys.binary_search(&key(card, combo)).map_err(|_| "bucket key not found")? as i32;
+                    *entry = keys.binary_search(&key(card, combo)).map_err(|_| err!("bucket key not found"))? as i32;
                 }
             }
             tables[card] = Some(table);
@@ -55,10 +58,8 @@ impl PerfectNext {
         Ok(PerfectNext { prefix: prefix.to_vec(), buckets: keys.len() as i32, tables })
     }
 
-    fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, String> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
+    fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, Error> {
+        check_prefix(boards, &self.prefix)?;
         Ok(self.tables[dealt_card(boards, self.prefix.len())?].as_ref())
     }
 }
@@ -88,18 +89,18 @@ impl StreetAbstraction for PerfectNext {
         None
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         let table = self.table(boards)?;
-        for (o, &hand) in out.iter_mut().zip(hands) {
-            *o = match table {
-                Some(t) => lookup(t, hand)?,
+        for (bucket, &hand) in out.iter_mut().zip(hands) {
+            *bucket = match table {
+                Some(buckets) => lookup(buckets, hand)?,
                 None => -1,
             };
         }
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, String> {
+    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, Error> {
         Ok(self.table(boards)?.cloned())
     }
 }
@@ -115,8 +116,8 @@ pub struct PerfectFixed {
 impl PerfectFixed {
     /// `boards` is the cumulative boards up to the fixed one; the street is
     /// its last index.
-    pub fn new(boards: &[CardSet], ranges: &Ranges) -> Result<Self, String> {
-        let &board = boards.last().ok_or("no board")?;
+    pub fn new(boards: &[CardSet], ranges: &Ranges) -> Result<Self, Error> {
+        let &board = boards.last().ok_or(BucketError::NoBoard)?;
         check_ranges(ranges)?;
         let order = iso::suit_order(board);
         let combo_cards = &combos().cards;
@@ -137,7 +138,7 @@ impl PerfectFixed {
             // As in HRC, any combo with the key of a range hand gets its
             // bucket, whatever its own weight.
             let table: Vec<i32> = (0..NUM_COMBOS)
-                .map(|combo| keys.binary_search(&iso::canonical_with(&order, combo_cards[combo])).map_or(-1, |i| i as i32))
+                .map(|combo| keys.binary_search(&iso::canonical_with(&order, combo_cards[combo])).map_or(-1, |bucket| bucket as i32))
                 .collect();
             counts.push((table.iter().copied().max().unwrap_or(-1) + 1) as usize);
             tables.push(Some(table));
@@ -171,29 +172,25 @@ impl StreetAbstraction for PerfectFixed {
         None
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         if hands.len() != self.tables.len() {
-            return Err(format!("{} hands for {} players", hands.len(), self.tables.len()));
+            return Err(err!("{} hands for {} players", hands.len(), self.tables.len()));
         }
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
-        for ((o, &hand), table) in out.iter_mut().zip(hands).zip(&self.tables) {
-            *o = match table {
-                Some(t) if hand >= 0 => lookup(t, hand)?,
+        check_prefix(boards, &self.prefix)?;
+        for ((bucket, &hand), table) in out.iter_mut().zip(hands).zip(&self.tables) {
+            *bucket = match table {
+                Some(buckets) if hand >= 0 => lookup(buckets, hand)?,
                 _ => -1,
             };
         }
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
+    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
+        check_prefix(boards, &self.prefix)?;
         match self.tables.get(player) {
-            Some(Some(t)) => Ok(Some(t.clone())),
-            _ => Err(format!("player {player} has no range")),
+            Some(Some(table)) => Ok(Some(table.clone())),
+            _ => Err(BucketError::NoRange(player).into()),
         }
     }
 }

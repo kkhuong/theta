@@ -833,7 +833,7 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
             assert_eq!(stats.hands > 0, good > 0 || !breaks);
             if breaks && strict {
                 let e = got.unwrap_err();
-                assert!(e.contains("gpu_only"), "{e}");
+                assert!(e.to_string().contains("gpu_only"), "{e}");
             } else {
                 let gap = got
                     .unwrap()
@@ -953,7 +953,7 @@ fn a_decision_looks_for_the_device_once() {
         looked.set(0);
         let ready = || {
             looked.set(looked.get() + 1);
-            up.then_some(()).ok_or_else(|| "out of memory".to_string())
+            up.then_some(()).ok_or_else(|| theta_runtime::err!("out of memory"))
         };
         let never = never.map(str::to_string);
         let d = decide_on(requested, 4, 3, never, true, ready);
@@ -968,7 +968,7 @@ fn a_decision_looks_for_the_device_once() {
     assert!(ask(theta_runtime::device::Wanted::GpuOnly, None, false)
         .0
         .unwrap_err()
-        .contains("out of memory"));
+        .to_string().contains("out of memory"));
     // Refused by the mode while a device is there: said out loud.
     let (d, times) = ask(theta_runtime::device::Wanted::Gpu, Some("the mode"), true);
     assert!(d.unwrap().warning.unwrap().contains("the mode") && times == 1);

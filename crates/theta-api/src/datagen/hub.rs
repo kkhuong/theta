@@ -7,6 +7,8 @@
 //! (never to the storage URLs the LFS batch hands back), and every error text is redacted before it leaves here.
 //! HF_ENDPOINT overrides https://huggingface.co (the tests' mock server).
 
+use theta_runtime::err;
+use theta_runtime::error::{Case, Context, Error};
 use super::arrays::b64_encode;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -23,10 +25,10 @@ pub struct RemoteFile {
 #[derive(Clone, Debug, PartialEq)]
 pub enum StoreError {
     /// The server answered with this HTTP status.
-    Http(u16, String),
+    Http(u16, Error),
     /// A shard that our own check refuses, before anything of it is sent.
-    Refused(String),
-    Other(String),
+    Refused(Error),
+    Other(Error),
 }
 
 impl StoreError {
@@ -43,28 +45,28 @@ impl StoreError {
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (StoreError::Http(_, e) | StoreError::Refused(e) | StoreError::Other(e)) = self;
-        f.write_str(e)
+        e.fmt(f)
     }
 }
 
-impl From<String> for StoreError {
-    fn from(e: String) -> StoreError {
-        StoreError::Other(e)
+impl std::error::Error for StoreError {}
+
+impl Case for StoreError {}
+
+impl From<Error> for StoreError {
+    fn from(why: Error) -> StoreError {
+        StoreError::Other(why)
     }
 }
 
-impl From<&str> for StoreError {
-    fn from(e: &str) -> StoreError {
-        StoreError::Other(e.into())
+impl From<std::io::Error> for StoreError {
+    #[track_caller]
+    fn from(why: std::io::Error) -> StoreError {
+        StoreError::Other(why.into())
     }
 }
 
-impl From<StoreError> for String {
-    fn from(e: StoreError) -> String {
-        let (StoreError::Http(_, e) | StoreError::Refused(e) | StoreError::Other(e)) = e;
-        e
-    }
-}
+theta_runtime::as_text!(StoreError);
 
 /// A place records go.
 pub trait Store {
@@ -83,29 +85,29 @@ pub trait Store {
 }
 
 /// Refuses shards whose header does not say that anyone may read them (the last gate before a file leaves the machine).
-fn only_public(files: &[(String, PathBuf)]) -> Result<(), String> {
+fn only_public(files: &[(String, PathBuf)]) -> Result<(), Error> {
     for (path, local) in files.iter().filter(|f| f.0.starts_with("data/")) {
-        let h = super::shard::read_header(local)?.ok_or_else(|| format!("{path}: a shard without a header does not leave this machine"))?;
+        let h = super::shard::read_header(local)?.ok_or_else(|| err!("{path}: a shard without a header does not leave this machine"))?;
         if h["tags"]["visibility"].as_str() != Some("public") {
-            return Err(format!("{path}: its header does not say public (visibility {}): it does not leave this machine", h["tags"]["visibility"]));
+            return Err(err!("{path}: its header does not say public (visibility {}): it does not leave this machine", h["tags"]["visibility"]));
         }
     }
     Ok(())
 }
 
 /// A path the stores accept: letters, digits, `-`, `_`, `.`, `/`, no `..`, no leading slash.
-pub fn safe_path(p: &str) -> Result<(), String> {
+pub fn safe_path(p: &str) -> Result<(), Error> {
     let ok = !p.is_empty() && !p.starts_with('/') && !p.contains("..") && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
     if ok {
         Ok(())
     } else {
-        Err(format!("path {p:?}: only letters, digits, - _ . / and no .."))
+        Err(err!("path {p:?}: only letters, digits, - _ . / and no .."))
     }
 }
 
 /// SHA-256 (hex) and size of a file, streamed.
-pub fn file_sha256(path: &Path) -> Result<(String, u64), String> {
-    theta_runtime::sha256::hex_of_file(path).map_err(|e| format!("{}: {e}", path.display()))
+pub fn file_sha256(path: &Path) -> Result<(String, u64), Error> {
+    theta_runtime::sha256::hex_of_file(path).context(path.display())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -145,22 +147,22 @@ impl Store for DryRunStore {
             safe_path(path)?;
             let (sha, size) = file_sha256(local)?;
             let dst = self.root.join(path);
-            std::fs::create_dir_all(dst.parent().unwrap()).map_err(|e| format!("{}: {e}", dst.display()))?;
+            std::fs::create_dir_all(dst.parent().unwrap()).context(dst.display())?;
             // Whole under its name or not there: a shard's name alone says what is done.
             let part = dst.with_extension("part");
-            std::fs::copy(local, &part).map_err(|e| format!("{}: {e}", part.display()))?;
-            theta_runtime::files::replace(&part, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+            std::fs::copy(local, &part).context(part.display())?;
+            theta_runtime::files::replace(&part, &dst).context(dst.display())?;
             plan.push(serde_json::json!({"path": path, "size": size, "sha256": sha}));
         }
-        std::fs::create_dir_all(self.root.join(".plan")).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(self.root.join(".plan"))?;
         let line = serde_json::json!({"message": message, "files": plan});
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.root.join(".plan/commits.jsonl")).map_err(|e| e.to_string())?;
-        Ok(writeln!(f, "{line}").map_err(|e| e.to_string())?)
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.root.join(".plan/commits.jsonl"))?;
+        Ok(writeln!(f, "{line}")?)
     }
 
     fn fetch(&self, path: &str, dest: &Path) -> Result<(), StoreError> {
         safe_path(path)?;
-        Ok(std::fs::copy(self.root.join(path), dest).map(|_| ()).map_err(|e| format!("{path}: {e}"))?)
+        Ok(std::fs::copy(self.root.join(path), dest).map(|_| ()).context(path)?)
     }
 
     fn describe(&self) -> String {
@@ -185,21 +187,21 @@ impl std::fmt::Debug for HfToken {
 }
 
 impl HfToken {
-    pub fn from_env() -> Result<HfToken, String> {
-        let t = std::env::var("HF_TOKEN").map_err(|_| "HF_TOKEN is not set (the dataset token comes from the environment only)".to_string())?;
+    pub fn from_env() -> Result<HfToken, Error> {
+        let t = std::env::var("HF_TOKEN").map_err(|_| err!("HF_TOKEN is not set (the dataset token comes from the environment only)"))?;
         HfToken::new(t.trim().to_string())
     }
 
-    pub fn new(t: String) -> Result<HfToken, String> {
+    pub fn new(t: String) -> Result<HfToken, Error> {
         if t.is_empty() {
-            return Err("HF_TOKEN is empty (on Runpod: the pod env must be HF_TOKEN={{ RUNPOD_SECRET_<name> }} and the secret must exist)".into());
+            return Err(Error::new("HF_TOKEN is empty (on Runpod: the pod env must be HF_TOKEN={{ RUNPOD_SECRET_<name> }} and the secret must exist)"));
         }
         if t.contains("RUNPOD_SECRET") || t.contains("{{") {
-            return Err("HF_TOKEN is still the unexpanded Runpod placeholder: no Runpod Secret of that name (check the secret name)".into());
+            return Err(err!("HF_TOKEN is still the unexpanded Runpod placeholder: no Runpod Secret of that name (check the secret name)"));
         }
         // Hugging Face tokens are letters, digits and _ (hf_...): anything else could break the curl config.
         if t.len() < 8 || t.len() > 512 || !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-            return Err("HF_TOKEN does not look like a Hugging Face token (letters, digits, _ and -; 8-512 characters)".into());
+            return Err(err!("HF_TOKEN does not look like a Hugging Face token (letters, digits, _ and -; 8-512 characters)"));
         }
         Ok(HfToken(t))
     }
@@ -257,31 +259,31 @@ impl Response {
 }
 
 /// `s` as a quoted curl config value.
-fn quote(s: &str) -> Result<String, String> {
+fn quote(s: &str) -> Result<String, Error> {
     if s.contains('\n') || s.contains('\r') {
-        return Err("a newline in a request value".into());
+        return Err(err!("a newline in a request value"));
     }
     Ok(format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")))
 }
 
 impl HubStore {
     /// HF_DATASET (owner/name), HF_ENDPOINT (default https://huggingface.co) and HF_TOKEN from the environment.
-    pub fn from_env(scratch: PathBuf) -> Result<HubStore, String> {
-        let repo = std::env::var("HF_DATASET").map_err(|_| "HF_DATASET is not set (owner/name of the dataset)".to_string())?;
+    pub fn from_env(scratch: PathBuf) -> Result<HubStore, Error> {
+        let repo = std::env::var("HF_DATASET").map_err(|_| err!("HF_DATASET is not set (owner/name of the dataset)"))?;
         let endpoint = std::env::var("HF_ENDPOINT").unwrap_or_else(|_| "https://huggingface.co".into());
         HubStore::new(endpoint, repo, HfToken::from_env()?, scratch)
     }
 
-    pub fn new(endpoint: String, repo: String, token: HfToken, scratch: PathBuf) -> Result<HubStore, String> {
+    pub fn new(endpoint: String, repo: String, token: HfToken, scratch: PathBuf) -> Result<HubStore, Error> {
         let endpoint = endpoint.trim_end_matches('/').to_string();
         if !(endpoint.starts_with("https://") || endpoint.starts_with("http://127.0.0.1:") || endpoint.starts_with("http://localhost:")) {
-            return Err(format!("HF_ENDPOINT {endpoint:?}: https, or http on this machine (tests)"));
+            return Err(err!("HF_ENDPOINT {endpoint:?}: https, or http on this machine (tests)"));
         }
         let parts: Vec<&str> = repo.split('/').collect();
         if parts.len() != 2 || parts.iter().any(|p| p.is_empty() || safe_path(p).is_err() || p.contains('.') && p.starts_with('.')) {
-            return Err(format!("HF_DATASET {repo:?}: owner/name"));
+            return Err(err!("HF_DATASET {repo:?}: owner/name"));
         }
-        std::fs::create_dir_all(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
+        std::fs::create_dir_all(&scratch).context(scratch.display())?;
         Ok(HubStore { endpoint, repo, token, backoff: vec![2, 8, 30, 120], scratch })
     }
 
@@ -291,7 +293,7 @@ impl HubStore {
     }
 
     /// The curl configuration of one request (what goes on curl's standard input).
-    fn config(&self, method: &str, url: &str, headers: &[(&str, String)], body: &Body, out: &Path, hdr: &Path) -> Result<String, String> {
+    fn config(&self, method: &str, url: &str, headers: &[(&str, String)], body: &Body, out: &Path, hdr: &Path) -> Result<String, Error> {
         let mut c = String::new();
         if let Body::Follow = body {
             // Downloads follow the hub's redirect to its storage; curl never sends a custom Authorization header to
@@ -320,7 +322,7 @@ impl HubStore {
     }
 
     /// One request, retried on network errors, 429 and 5xx.
-    fn request(&self, method: &str, url: &str, headers: &[(&str, String)], body: Body) -> Result<Response, String> {
+    fn request(&self, method: &str, url: &str, headers: &[(&str, String)], body: Body) -> Result<Response, Error> {
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let id = format!("{}-{}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let out = self.scratch.join(format!("body-{id}"));
@@ -328,7 +330,7 @@ impl HubStore {
         let staged = self.scratch.join(format!("send-{id}"));
         let body = match body {
             Body::Bytes(b) => {
-                std::fs::write(&staged, b).map_err(|e| e.to_string())?;
+                std::fs::write(&staged, b)?;
                 Body::File(&staged)
             }
             b => b,
@@ -346,7 +348,7 @@ impl HubStore {
             }
             let what = match &r {
                 Ok(resp) => format!("HTTP {}", resp.status),
-                Err(e) => e.clone(),
+                Err(why) => why.to_string(),
             };
             eprintln!("datagen: {method} {}: {what}; retrying in {} s", self.public_url(url), self.backoff[attempt]);
             std::thread::sleep(std::time::Duration::from_secs(self.backoff[attempt]));
@@ -355,7 +357,7 @@ impl HubStore {
         for p in [&out, &hdr, &staged] {
             std::fs::remove_file(p).ok();
         }
-        result.map_err(|e| self.token.redact(&e))
+        result.map_err(|why| Error::new(self.token.redact(&why.to_string())))
     }
 
     /// The URL without its query (storage URLs carry signatures; never logged).
@@ -363,21 +365,21 @@ impl HubStore {
         url.split('?').next().unwrap_or("").to_string()
     }
 
-    fn run_curl(&self, config: &str, out: &Path, hdr: &Path) -> Result<Response, String> {
+    fn run_curl(&self, config: &str, out: &Path, hdr: &Path) -> Result<Response, Error> {
         let mut child = std::process::Command::new("curl")
             .args(["-q", "--config", "-"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
-            .map_err(|e| format!("curl: {e}"))?;
-        child.stdin.take().unwrap().write_all(config.as_bytes()).map_err(|e| format!("curl stdin: {e}"))?;
-        let o = child.wait_with_output().map_err(|e| format!("curl: {e}"))?;
+            .context("curl")?;
+        child.stdin.take().unwrap().write_all(config.as_bytes()).context("curl stdin")?;
+        let o = child.wait_with_output().context("curl")?;
         let code = String::from_utf8_lossy(&o.stdout).trim().to_string();
         if !o.status.success() {
-            return Err(format!("curl failed ({}): {}", o.status, self.token.redact(String::from_utf8_lossy(&o.stderr).trim())));
+            return Err(err!("curl failed ({}): {}", o.status, self.token.redact(String::from_utf8_lossy(&o.stderr).trim())));
         }
-        let status: u16 = code.parse().map_err(|_| format!("curl gave no status ({code:?})"))?;
+        let status: u16 = code.parse().map_err(|_| err!("curl gave no status ({code:?})"))?;
         let body = std::fs::read(out).unwrap_or_default();
         let headers = std::fs::read_to_string(hdr).unwrap_or_default();
         Ok(Response { status, headers, body })
@@ -391,9 +393,9 @@ impl HubStore {
         if !(200..300).contains(&r.status) {
             // Redacted before it is cut, by characters: no half of the token, and no cut inside a character.
             let t: String = self.token.redact(&r.text()).chars().take(500).collect();
-            return Err(StoreError::Http(r.status, format!("{what}: HTTP {}: {t}", r.status)));
+            return Err(StoreError::Http(r.status, err!("{what}: HTTP {}: {t}", r.status)));
         }
-        serde_json::from_slice(&r.body).map_err(|e| format!("{what}: {e}").into())
+        serde_json::from_slice(&r.body).map_err(|why| Error::from(why).context(what).into())
     }
 
     fn upload_lfs(&self, objects: &[(String, PathBuf, String, u64)]) -> Result<(), StoreError> {
@@ -406,15 +408,15 @@ impl HubStore {
         let r = self.request("POST", &url, &[("Accept", lfs.clone()), ("Content-Type", lfs)], Body::Bytes(req.to_string().as_bytes()))?;
         let v = self.json_ok(r, "LFS batch")?;
         let transfer = v.get("transfer").and_then(|t| t.as_str()).unwrap_or("basic").to_string();
-        for o in v.get("objects").and_then(|o| o.as_array()).ok_or("LFS batch: no objects")? {
+        for o in v.get("objects").and_then(|o| o.as_array()).ok_or_else(|| err!("LFS batch: no objects"))? {
             let oid = o.get("oid").and_then(|x| x.as_str()).unwrap_or("");
-            let (_, local, _, size) = objects.iter().find(|x| x.2 == oid).ok_or("LFS batch: an object we did not send")?;
+            let (_, local, _, size) = objects.iter().find(|x| x.2 == oid).ok_or_else(|| err!("LFS batch: an object we did not send"))?;
             if let Some(e) = o.get("error") {
-                return Err(self.token.redact(&format!("LFS batch: {oid}: {e}")).into());
+                return Err(Error::new(self.token.redact(&format!("LFS batch: {oid}: {e}"))).into());
             }
             let Some(actions) = o.get("actions") else { continue }; // already stored
             if let Some(up) = actions.get("upload") {
-                let href = up.get("href").and_then(|x| x.as_str()).ok_or("LFS upload without href")?;
+                let href = up.get("href").and_then(|x| x.as_str()).ok_or_else(|| err!("LFS upload without href"))?;
                 let header = up.get("header").and_then(|h| h.as_object()).cloned().unwrap_or_default();
                 if header.contains_key("chunk_size") || transfer == "multipart" {
                     self.upload_multipart(href, &header, local, oid, *size)?;
@@ -422,18 +424,18 @@ impl HubStore {
                     let hs: Vec<(&str, String)> = header.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_str()?.to_string()))).collect();
                     let r = self.request("PUT", href, &hs, Body::Upload(local))?;
                     if !(200..300).contains(&r.status) {
-                        return Err(StoreError::Http(r.status, format!("LFS upload {oid}: HTTP {}", r.status)));
+                        return Err(StoreError::Http(r.status, err!("LFS upload {oid}: HTTP {}", r.status)));
                     }
                 }
             }
             if let Some(verify) = actions.get("verify") {
-                let href = verify.get("href").and_then(|x| x.as_str()).ok_or("LFS verify without href")?;
+                let href = verify.get("href").and_then(|x| x.as_str()).ok_or_else(|| err!("LFS verify without href"))?;
                 let mut hs: Vec<(&str, String)> = verify.get("header").and_then(|h| h.as_object()).map(|h| h.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_str()?.to_string()))).collect()).unwrap_or_default();
                 hs.push(("Content-Type", "application/vnd.git-lfs+json".into()));
                 let body = serde_json::json!({"oid": oid, "size": size}).to_string();
                 let r = self.request("POST", href, &hs, Body::Bytes(body.as_bytes()))?;
                 if !(200..300).contains(&r.status) {
-                    return Err(StoreError::Http(r.status, self.token.redact(&format!("LFS verify {oid}: HTTP {}: {}", r.status, r.text()))));
+                    return Err(StoreError::Http(r.status, Error::new(self.token.redact(&format!("LFS verify {oid}: HTTP {}: {}", r.status, r.text())))));
                 }
             }
         }
@@ -442,33 +444,33 @@ impl HubStore {
 
     /// Hugging Face's multipart LFS upload: PUT each chunk to its numbered URL, then POST the parts' ETags.
     fn upload_multipart(&self, completion: &str, header: &serde_json::Map<String, serde_json::Value>, local: &Path, oid: &str, size: u64) -> Result<(), StoreError> {
-        let chunk: u64 = header.get("chunk_size").and_then(|c| c.as_str().and_then(|s| s.parse().ok()).or(c.as_u64())).ok_or("multipart upload without chunk_size")?;
+        let chunk: u64 = header.get("chunk_size").and_then(|c| c.as_str().and_then(|s| s.parse().ok()).or(c.as_u64())).ok_or_else(|| err!("multipart upload without chunk_size"))?;
         let mut parts: Vec<(u64, &str)> = header.iter().filter_map(|(k, v)| Some((k.parse::<u64>().ok()?, v.as_str()?))).collect();
         parts.sort();
         if chunk == 0 || parts.len() as u64 != size.div_ceil(chunk) {
-            return Err(format!("multipart upload: {} part URLs for {size} bytes in chunks of {chunk}", parts.len()).into());
+            return Err(err!("multipart upload: {} part URLs for {size} bytes in chunks of {chunk}", parts.len()).into());
         }
-        let mut f = std::fs::File::open(local).map_err(|e| e.to_string())?;
+        let mut f = std::fs::File::open(local)?;
         let mut etags = Vec::new();
         for (i, (number, url)) in parts.iter().enumerate() {
             let len = chunk.min(size - i as u64 * chunk);
             let mut buf = vec![0u8; len as usize];
-            f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+            f.read_exact(&mut buf)?;
             let part = self.scratch.join(format!("part-{}-{number}", std::process::id()));
-            std::fs::write(&part, &buf).map_err(|e| e.to_string())?;
+            std::fs::write(&part, &buf)?;
             let r = self.request("PUT", url, &[], Body::Upload(&part));
             std::fs::remove_file(&part).ok();
             let r = r?;
             if !(200..300).contains(&r.status) {
-                return Err(StoreError::Http(r.status, format!("multipart part {number}: HTTP {}", r.status)));
+                return Err(StoreError::Http(r.status, err!("multipart part {number}: HTTP {}", r.status)));
             }
-            etags.push(serde_json::json!({"partNumber": number, "etag": r.header("etag").ok_or("multipart part without an ETag")?}));
+            etags.push(serde_json::json!({"partNumber": number, "etag": r.header("etag").ok_or_else(|| err!("multipart part without an ETag"))?}));
         }
         let body = serde_json::json!({"oid": oid, "parts": etags}).to_string();
         let lfs = "application/vnd.git-lfs+json".to_string();
         let r = self.request("POST", completion, &[("Accept", lfs.clone()), ("Content-Type", lfs)], Body::Bytes(body.as_bytes()))?;
         if !(200..300).contains(&r.status) {
-            return Err(StoreError::Http(r.status, format!("multipart completion: HTTP {}", r.status)));
+            return Err(StoreError::Http(r.status, err!("multipart completion: HTTP {}", r.status)));
         }
         Ok(())
     }
@@ -486,7 +488,7 @@ impl Store for HubStore {
             }
             let next = r.header("link").and_then(|l| l.split(',').find(|p| p.contains("rel=\"next\"")).and_then(|p| Some(p.split_once('<')?.1.split_once('>')?.0.to_string())));
             let v = self.json_ok(r, "list")?;
-            for e in v.as_array().ok_or("list: not a list")? {
+            for e in v.as_array().ok_or_else(|| err!("list: not a list"))? {
                 if e.get("type").and_then(|t| t.as_str()) == Some("file") {
                     let path = e.get("path").and_then(|p| p.as_str()).unwrap_or("").to_string();
                     out.push(RemoteFile { path, size: e.get("size").and_then(|s| s.as_u64()).unwrap_or(0) });
@@ -494,7 +496,7 @@ impl Store for HubStore {
             }
             match next {
                 Some(n) if self.ours(&n) => url = n,
-                Some(_) => return Err("list: the next page is on another host".into()),
+                Some(_) => return Err(err!("list: the next page is on another host").into()),
                 None => return Ok(out),
             }
         }
@@ -507,7 +509,7 @@ impl Store for HubStore {
             safe_path(path)?;
             let (sha, size) = file_sha256(local)?;
             let mut sample = vec![0u8; 512.min(size as usize)];
-            std::fs::File::open(local).and_then(|mut f| f.read_exact(&mut sample)).map_err(|e| e.to_string())?;
+            std::fs::File::open(local).and_then(|mut f| f.read_exact(&mut sample))?;
             meta.push((path.clone(), local.clone(), sha, size, b64_encode(&sample)));
         }
         let pre = serde_json::json!({"files": meta.iter().map(|m| serde_json::json!({"path": m.0, "size": m.3, "sample": m.4})).collect::<Vec<_>>()});
@@ -525,7 +527,7 @@ impl Store for HubStore {
             let line = if mode(path) == "lfs" {
                 serde_json::json!({"key": "lfsFile", "value": {"path": path, "algo": "sha256", "oid": sha, "size": size}})
             } else {
-                let bytes = std::fs::read(local).map_err(|e| e.to_string())?;
+                let bytes = std::fs::read(local)?;
                 serde_json::json!({"key": "file", "value": {"path": path, "encoding": "base64", "content": b64_encode(&bytes)}})
             };
             nd += &(line.to_string() + "\n");
@@ -539,9 +541,9 @@ impl Store for HubStore {
         let url = format!("{}/datasets/{}/resolve/main/{path}", self.endpoint, self.repo);
         let r = self.request("GET", &url, &[], Body::Follow)?;
         if r.status != 200 {
-            return Err(StoreError::Http(r.status, format!("download {path}: HTTP {}", r.status)));
+            return Err(StoreError::Http(r.status, err!("download {path}: HTTP {}", r.status)));
         }
-        Ok(std::fs::write(dest, &r.body).map_err(|e| format!("{}: {e}", dest.display()))?)
+        Ok(std::fs::write(dest, &r.body).context(dest.display())?)
     }
 
     fn describe(&self) -> String {
@@ -551,16 +553,16 @@ impl Store for HubStore {
 
 /// What `theta datagen check-secret` asks the hub (each answer redacted; the token never appears).
 impl HubStore {
-    pub fn token_shape(&self) -> Result<(), String> {
+    pub fn token_shape(&self) -> Result<(), Error> {
         if self.token.0.starts_with("hf_") {
             Ok(())
         } else {
-            Err("HF_TOKEN does not start with hf_".into())
+            Err(err!("HF_TOKEN does not start with hf_"))
         }
     }
 
     /// The account and, for a fine-grained token, the repos it is scoped to with their permissions.
-    pub fn whoami(&self) -> Result<(String, Vec<String>), String> {
+    pub fn whoami(&self) -> Result<(String, Vec<String>), Error> {
         let r = self.request("GET", &format!("{}/api/whoami-v2", self.endpoint), &[], Body::None)?;
         let v = self.json_ok(r, "whoami")?;
         let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("?").to_string();
@@ -578,14 +580,14 @@ impl HubStore {
     }
 
     /// The dataset's top-level file list (a read): how many entries.
-    pub fn read_probe(&self) -> Result<usize, String> {
+    pub fn read_probe(&self) -> Result<usize, Error> {
         let r = self.request("GET", &self.api("tree/main"), &[], Body::None)?;
         let v = self.json_ok(r, "read the file list")?;
         Ok(v.as_array().map(|a| a.len()).unwrap_or(0))
     }
 
     /// A write check that commits nothing: the preupload step of a commit for a probe path.
-    pub fn write_probe(&self) -> Result<(), String> {
+    pub fn write_probe(&self) -> Result<(), Error> {
         let pre = serde_json::json!({"files": [{"path": "control/write-probe.txt", "size": 5, "sample": b64_encode(b"probe")}]});
         let r = self.request("POST", &self.api("preupload/main"), &[("Content-Type", "application/json".into())], Body::Bytes(pre.to_string().as_bytes()))?;
         self.json_ok(r, "write probe (preupload)")?;

@@ -1,0 +1,21 @@
+{
+  "name": "practice_score",
+  "description": "Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "answers"
+    ],
+    "properties": {
+      "answers": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "practice_grade results of a round (the first answer of each hand)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

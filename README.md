@@ -65,7 +65,7 @@ The agent then runs Theta's programs on your computer with your rights, as you w
 2. **Tournament spot**: type the blinds as the room writes them (`1000/2000/2000` is a big blind ante), the players left and the stacks
    in big blinds. Press **Solve**: a push/fold spot takes seconds.
 3. The grid shows who does what with each hand. Click an action on a card at the top to follow the hand; click a hand for its numbers.
-4. **Save** on the first card keeps the solve; **Files** has it again.
+4. **Save** on the first card keeps the solve; **Files** has it again. A solve that runs is in the top bar on every page.
 
 ## On the command line
 

@@ -49,7 +49,7 @@ pub const LK_ROW: f32 = 2.0;
 
 /// A decision's lock as the GPU kernels read it (None: no lock, the hands all learn): `n` flags (one per hand of the
 /// acting player: [`LK_LEARNS`], [`LK_FROZEN`], [`LK_ROW`]) then the locked rows, action-major (`actions x n`; 0 where
-/// a hand is not locked). The CPU's rules (`street::play`, `street::learn`, `variants::walk_k`): a locked hand plays
+/// a hand is not locked). The CPU's rules (`street::play`, `street::learn`): a locked hand plays
 /// its row; the hands of `tree::learn_mask` (the lock's mask, else the frozen hands) keep their regrets and sums; a
 /// locked node (`ActionNode::locked`) updates nothing.
 pub fn lock_entry(a: &crate::tree::ActionNode, n: usize) -> Option<Vec<f32>> {

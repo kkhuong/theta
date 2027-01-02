@@ -3,6 +3,7 @@
 //! sampling, `rounds` times: sample, compute the realization tables from the ranges reached
 //! (exact 2-way postflop solves), give them to the solver and forget the strategy sums.
 
+use theta_runtime::error::Error;
 use theta_runtime::device::Wanted;
 use super::McOptions;
 use serde::{Deserialize, Serialize};
@@ -55,7 +56,7 @@ thread_local! {
 
 /// theta-preflop's planner of a spot's flops (`theta_preflop::realize::set_flop_planner`): a GPU worker beside the CPU
 /// workers where the decision uses the GPU (tuned `workers` or `gpu`, or `THETA_DEVICE=gpu`), else None (the CPU).
-fn plan_flops(r: &FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, String> {
+fn plan_flops(r: &FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, Error> {
     let Some(d) = flop_decision(r)? else { return Ok(None) };
     // gpu_only: every flop on the GPU (solve_flop), no CPU workers beside it.
     let plan = (d.choice.uses_gpu() && !d.strict).then(|| theta_postflop::flop_device::plan(&d, theta_preflop::realize::FLOPS_AT_ONCE));
@@ -68,7 +69,7 @@ fn plan_flops(r: &FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, S
 /// solves on the GPU, a CPU worker on the CPU), or outside a worker queue on the decided device. A flop the GPU refuses
 /// (tiny compatible ranges, memory, a GPU failure) is solved on the CPU (`solve_flop_evs_on`), except under
 /// `THETA_DEVICE=gpu_only`: every flop on the GPU, and a refusal is an error with its reason.
-pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, Error> {
     use theta_postflop::realize::{FlopDevice, FlopPayoff};
     let bets = flop_bets(r);
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
@@ -76,7 +77,7 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     // A raked cash flop (chips) is solved on the CPU only (`solve_flop_evs_raked`).
     if let (None, Some((fraction, cap))) = (&r.payoff, r.rake) {
         if strict {
-            return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board)));
+            return Err(theta_runtime::fault::said::gpu().error(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
         let rake = theta_postflop::realize::FlopRake { fraction, cap };
         let e = theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target, r.max_iterations, rake)?;
@@ -96,7 +97,7 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     let solved = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target, r.max_iterations, payoff)?;
     if strict {
         if let Some(why) = solved.gpu_refused {
-            return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board)));
+            return Err(theta_runtime::fault::said::gpu().error(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
     }
     let e = solved.evs;
@@ -303,6 +304,10 @@ fn round_deals(a: &McOptions, r: &RealizeOptions) -> u64 {
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Realized, String> {
+    // (There is no answer before the last round: a stop ends the rounds, between two flops too.)
+    let _watch = crate::control::current().map(|control| {
+        theta_runtime::interrupt::for_now(Some(theta_runtime::interrupt::Watch { stop: control.cancel, phase: None }))
+    });
     let deals = round_deals(a, r);
     // The leaf net solves no flop: there is nothing to keep.
     let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
@@ -325,12 +330,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         // Always sampled, also when the round's file exists: the tables depend on the ranges (which ends are
         // solved, the means, everything of the leaf net), and so do the next rounds. Until 2026-12-21 a round with
         // a file was not sampled, and its ranges were every hand playing every action equally often.
-        if deals > 0 {
-            if threads == 1 {
-                solver.run(deals);
-            } else {
-                solver.run_parallel(deals, threads, a.seed.wrapping_add(round as u64 * 0x9e37_79b9));
-            }
+        let seed = a.seed.wrapping_add(round as u64 * 0x9e37_79b9);
+        if super::branch::deal(a, solver, Until::Deals(deals), seed)?.1 {
+            // (Before the last round there are no flop values to answer with.)
+            return Err(theta_runtime::interrupt::stop_error().into());
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");

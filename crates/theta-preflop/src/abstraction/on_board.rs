@@ -1,8 +1,10 @@
 //! The bucket of every combo on a street of a board, as the code that deals and shows hands after the flop asks for it.
 
+use super::BucketError;
 use super::AbstractionSet;
 use crate::cards::CardSet;
 use crate::hands::combos;
+use theta_runtime::error::Error;
 
 /// The bucket of every combo on `street` of `boards` (cumulative, [`crate::cards::Board::streets`]) for a player: that of the card abstraction `set`,
 /// without one the hand class. -1: no bucket.
@@ -11,15 +13,15 @@ pub fn buckets_on(
     boards: &[CardSet],
     street: usize,
     player: usize,
-) -> Result<Vec<i32>, String> {
+) -> Result<Vec<i32>, Error> {
     let Some(set) = set else {
-        return Ok(combos().class.iter().map(|&c| i32::from(c)).collect());
+        return Ok(combos().class.iter().map(|&class| i32::from(class)).collect());
     };
     let boards = boards
         .get(..=street)
-        .ok_or_else(|| format!("the board has no cards for street {street}"))?;
-    set.combo_buckets(street, boards, player)?
-        .ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
+        .ok_or(BucketError::NoCards(street))?;
+    let buckets = set.combo_buckets(street, boards, player)?;
+    Ok(buckets.ok_or(BucketError::NoBucketsOn(street))?)
 }
 
 /// A hand's card abstraction, opened the first time a bucket is asked for: it can be large, and a decision before the flop needs none.
@@ -28,7 +30,7 @@ pub struct OpenedWhenAsked<Open> {
     set: Option<Option<AbstractionSet>>,
 }
 
-impl<Open: Fn() -> Result<Option<AbstractionSet>, String>> OpenedWhenAsked<Open> {
+impl<Open: Fn() -> Result<Option<AbstractionSet>, Error>> OpenedWhenAsked<Open> {
     /// `open`: reads the abstraction; `None` where the buckets are the hand classes.
     pub fn new(open: Open) -> Self {
         OpenedWhenAsked { open, set: None }
@@ -40,7 +42,7 @@ impl<Open: Fn() -> Result<Option<AbstractionSet>, String>> OpenedWhenAsked<Open>
         boards: &[CardSet],
         street: usize,
         player: usize,
-    ) -> Result<Vec<i32>, String> {
+    ) -> Result<Vec<i32>, Error> {
         if self.set.is_none() {
             self.set = Some((self.open)()?);
         }
@@ -81,7 +83,7 @@ mod tests {
     fn what_has_no_bucket_is_said() {
         let set = AbstractionSet::new(None, None, None);
         let said =
-            |boards: &[CardSet], street| buckets_on(Some(&set), boards, street, 0).unwrap_err();
+            |boards: &[CardSet], street| buckets_on(Some(&set), boards, street, 0).unwrap_err().to_string();
         assert_eq!(said(&[0], 1), "the board has no cards for street 1");
         assert_eq!(said(&[0, 7], 1), "no abstraction for street 1");
     }

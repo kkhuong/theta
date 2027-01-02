@@ -132,7 +132,7 @@ pub(super) fn fgs_classes(
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
     } else {
-        gpu::refusal().or_else(|| gpu::ready().err())
+        gpu::refusal().or_else(|| gpu::ready().err().map(String::from))
     };
     if let Some(why) = skip {
         detail.insert(

@@ -1,0 +1,78 @@
+{
+  "name": "line_stats",
+  "description": "HRC's \"Line EV Sampling\" of a decision of a solved Monte Carlo hand (.hrcz): hands that reach the decision are dealt and played out by the solved strategies. Returns how often each action is taken, every player's result after it (mean, extremes, deviation), and statistics of the lines played: PFR, VPIP, WTSD, aggression, c-bet, fold to c-bet, check-raise, donk and probe frequencies per street, as HRC defines them.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "An .hrcz file: a hand solved with the Monte Carlo engine."
+      },
+      "node": {
+        "type": "string",
+        "default": "",
+        "description": "The decision: its path (\"R250, C\") or its position among the decisions (\"3\"); empty for the first."
+      },
+      "board": {
+        "type": "string",
+        "description": "Board cards every hand gets (\"As9c7h\", or with turn, or with turn and river). Needed up to the decision's street when it is after the flop; a postflop calculation has its own board."
+      },
+      "hands": {
+        "type": "integer",
+        "default": 100000,
+        "minimum": 0,
+        "description": "Hands to deal and play. 0: until stopped, as HRC's panel samples; that needs a way to stop it, so a session, or a job that can be cancelled."
+      },
+      "threads": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "description": "Threads that deal and play, each with its own random stream derived from the seed (hand i belongs to stream i mod threads; the counters are summed). 0 uses every core; 1 is the run that reproduces HRC's classes. The result depends on the seed and on this number only."
+      },
+      "session": {
+        "type": "string",
+        "description": "A name of the caller's choice under which line_stats_control finds this sampling while it runs, to pause it, resume it or stop it."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "description": "The same seed gives the same numbers."
+      },
+      "rng_state": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "Exact xoshiro256** state, to reproduce a run of HRC's classes."
+      },
+      "player": {
+        "type": "integer",
+        "description": "Seat (0 = first to act) whose results and statistics the text shows; default: the player to act at the decision.",
+        "minimum": 0
+      },
+      "scope": {
+        "type": "integer",
+        "description": "The text's statistics count only hands in which this action (index in the decision's list) was taken; default: all.",
+        "minimum": 0
+      },
+      "display": {
+        "type": "string",
+        "enum": [
+          "table_equity",
+          "regular_prizes",
+          "base"
+        ],
+        "default": "table_equity",
+        "description": "Unit of the results: big blinds for chip EV; for tournaments percent of the table's equity before the hand or of the regular prizes. base: chips or prize money as they are."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

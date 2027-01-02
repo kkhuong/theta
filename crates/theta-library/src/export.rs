@@ -21,7 +21,12 @@ use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
 use theta_preflop::mc::{or_nothing, Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};
+use theta_preflop::node_error::NodeError;
 use theta_preflop::range;
+use theta_runtime::error::Error;
+
+mod error;
+pub use error::ExportError;
 
 /// A tree of Monte Carlo decisions whose ranges HRC's range view shows: a
 /// hand of the Monte Carlo engine (`McActionRange` on `McDecisionNode`), or
@@ -32,7 +37,7 @@ pub trait RangeTree {
     /// end of the hand and for a decision of a viewer save without a record.
     fn stored(&self, node: usize) -> Option<&Decision>;
     /// The weight of each hand class in a player's range at a node (`TreeNode.m1709_f`).
-    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, String>;
+    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, Error>;
     /// The weight of each combo in a player's range at a decision after the flop (`ReachRanges.m1739_a`).
     fn combo_reach(
         &self,
@@ -40,14 +45,14 @@ pub trait RangeTree {
         player: usize,
         boards: &[CardSet],
         buckets: &mut theta_preflop::mc::BucketsOf,
-    ) -> Result<Vec<f64>, String>;
+    ) -> Result<Vec<f64>, Error>;
 }
 
 impl RangeTree for McSolver {
     fn stored(&self, node: usize) -> Option<&Decision> {
         self.nodes.get(node).and_then(|n| n.decision())
     }
-    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, String> {
+    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
         Ok(self.reach_classes(node, player))
     }
     fn combo_reach(
@@ -56,7 +61,7 @@ impl RangeTree for McSolver {
         player: usize,
         boards: &[CardSet],
         buckets: &mut theta_preflop::mc::BucketsOf,
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, Error> {
         self.reach_combos(node, player, boards, buckets)
     }
 }
@@ -77,29 +82,27 @@ impl RangeEv {
     /// The range one action of a decision of an enumerated hand shows in HRC
     /// (`bG`, `pf`): the node's strategy for the action, and per class the EV
     /// of the action minus the EV of the node's first action.
-    pub fn of_nash(solver: &Solver, node: usize, action: usize) -> Result<RangeEv, String> {
+    pub fn of_nash(solver: &Solver, node: usize, action: usize) -> Result<RangeEv, Error> {
         Self::nash(solver, node, action, false)
     }
 
     /// The same range as HRC's CSV export has it (`pf.m221_a`): the
     /// frequency also counts how often the player gets to the decision with
     /// the hand, by their own earlier actions.
-    pub fn of_nash_reached(solver: &Solver, node: usize, action: usize) -> Result<RangeEv, String> {
+    pub fn of_nash_reached(solver: &Solver, node: usize, action: usize) -> Result<RangeEv, Error> {
         Self::nash(solver, node, action, true)
     }
 
-    fn nash(solver: &Solver, node: usize, action: usize, reached: bool) -> Result<RangeEv, String> {
-        let n = solver.nodes.get(node).ok_or("no such node")?;
+    fn nash(solver: &Solver, node: usize, action: usize, reached: bool) -> Result<RangeEv, Error> {
+        let n = solver.nodes.get(node).ok_or(NodeError::NoNode(node))?;
         let NodeKind::Decision(d) = &n.kind else {
-            return Err("not a decision node".into());
+            return Err(NodeError::NotADecision(node).into());
         };
         if action >= d.children.len() {
-            return Err("no such action".into());
+            return Err(NodeError::NoActionAt { node, action }.into());
         }
         if action == 0 {
-            return Err(
-                "the first action of a decision has no EVs to export (HRC fails on it too)".into(),
-            );
+            return Err(ExportError::FirstAction.into());
         }
         let base = solver.hand_evs_at(d.children[0], d.actor)?;
         let evs = solver.hand_evs_at(d.children[action], d.actor)?;
@@ -134,6 +137,16 @@ impl RangeEv {
     }
 }
 
+/// The decision with its strategies, if it has `action`.
+fn stored_with(tree: &dyn RangeTree, node: usize, action: usize) -> Result<&Decision, Error> {
+    let decision = tree.stored(node).ok_or(ExportError::NoStrategies)?;
+    if action < decision.children.len() {
+        Ok(decision)
+    } else {
+        Err(NodeError::NoActionAt { node, action }.into())
+    }
+}
+
 impl RangeEv {
     /// The range one action of a preflop decision of a Monte Carlo hand
     /// shows in HRC (`McActionRange.m221_a` through
@@ -144,7 +157,7 @@ impl RangeEv {
     ///
     /// The range of a hand opened in the viewer is the same
     /// (`ViewerActionRange.m221_a` has the lines of `McActionRange.m221_a`).
-    pub fn of_mc(tree: &dyn RangeTree, node: usize, action: usize) -> Result<RangeEv, String> {
+    pub fn of_mc(tree: &dyn RangeTree, node: usize, action: usize) -> Result<RangeEv, Error> {
         Self::mc(tree, node, action, false)
     }
 
@@ -155,7 +168,7 @@ impl RangeEv {
         tree: &dyn RangeTree,
         node: usize,
         action: usize,
-    ) -> Result<RangeEv, String> {
+    ) -> Result<RangeEv, Error> {
         Self::mc(tree, node, action, true)
     }
 
@@ -164,14 +177,11 @@ impl RangeEv {
         node: usize,
         action: usize,
         reached: bool,
-    ) -> Result<RangeEv, String> {
-        let d = tree.stored(node).ok_or("not a decision with strategies")?;
-        if action >= d.children.len() {
-            return Err("no such action".into());
-        }
+    ) -> Result<RangeEv, Error> {
+        let d = stored_with(tree, node, action)?;
         if d.street != 0 || d.buckets() != NUM_CLASSES {
             // HRC's export writes the first 169 buckets of such a node under the names of the hand classes.
-            return Err("only preflop decisions can be exported: after the flop a node has buckets, not hand classes".into());
+            return Err(ExportError::OnlyPreflop.into());
         }
         let reach = if reached {
             tree.class_reach(node, d.actor)?
@@ -185,7 +195,7 @@ impl RangeEv {
         for (h, played) in out.played.iter_mut().enumerate() {
             let values = d
                 .action_values(h)
-                .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
+                .ok_or(ExportError::NoEvs)?;
             *played = (d.shown(h)[action] * reach[h]) as f32;
             out.ev[h] = values[action] as f32;
         }
@@ -230,17 +240,14 @@ impl ComboRange {
         action: usize,
         boards: &[CardSet],
         buckets: &mut theta_preflop::mc::BucketsOf,
-    ) -> Result<ComboRange, String> {
-        let d = tree.stored(node).ok_or("not a decision with strategies")?;
-        if action >= d.children.len() {
-            return Err("no such action".into());
-        }
+    ) -> Result<ComboRange, Error> {
+        let d = stored_with(tree, node, action)?;
         if d.street == 0 {
-            return Err("a decision before the flop has hand classes, not combos".into());
+            return Err(ExportError::BeforeTheFlop.into());
         }
         let dead = *boards
             .get(d.street)
-            .ok_or_else(|| format!("the board has no cards for street {}", d.street))?;
+            .ok_or(ExportError::NoStreet(d.street))?;
         let reach = tree.combo_reach(node, d.actor, boards, buckets)?;
         let bucket = buckets(d.street, d.actor)?;
         let table = combos();
@@ -251,7 +258,7 @@ impl ComboRange {
             }
             let b = bucket[combo] as usize;
             if b >= d.buckets() {
-                return Err("the abstraction has more buckets than the node".into());
+                return Err(ExportError::MoreBuckets.into());
             }
             let ev = d
                 .action_values(b)
@@ -600,7 +607,7 @@ pub fn csv(r: &RangeEv, unit: &Unit) -> String {
 }
 
 /// HRC's HTML template, from the data directory (see [`theta_hrc::data::data_file`]).
-pub fn template() -> Result<String, String> {
+pub fn template() -> Result<String, Error> {
     theta_hrc::data::data_file(TEMPLATE_FILE)
 }
 

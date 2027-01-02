@@ -1,0 +1,110 @@
+{
+  "name": "library_spots",
+  "description": "The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). A query (\"BTN vs BB 25bb ICM bubble\") is read into filters; with no exact match the near spots (other depths, stages, formats) come back. Returns the spots (source, exploitability, ante structure, tree, version, download state, file), the tree's counts by format, stage, players and depth, the sources and the favourites.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "library": {
+        "type": "string",
+        "description": "theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only."
+      },
+      "reference": {
+        "type": "array",
+        "description": "Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "query": {
+        "type": "string",
+        "description": "A search read into filters: seats (U9..BB), depth (25bb), format (ICM, chipEV, cash, bounty), stage (near bubble, bubble, ITM, final table), players (8-max, 6-max, HU), source (theta, GTOW, Octopi, range library), decision (open, limp, 3-bet, 4-bet); other words must be in the spot's name. The tokens read come back in tokens."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "chipev",
+          "icm",
+          "bounty"
+        ]
+      },
+      "stage": {
+        "type": "string",
+        "enum": [
+          "near_bubble",
+          "bubble",
+          "itm",
+          "final_table",
+          "other"
+        ]
+      },
+      "players": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 10,
+        "description": "0 or more."
+      },
+      "depth": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Stack depth in big blinds."
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "open",
+          "vs_limp",
+          "vs_open",
+          "vs_3bet",
+          "vs_4bet",
+          "vs_5bet"
+        ]
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "theta",
+            "range_library",
+            "gtow",
+            "octopi"
+          ]
+        },
+        "description": "Sources shown (default all). The tree's counts follow them."
+      },
+      "favourites_only": {
+        "type": "boolean",
+        "default": false
+      },
+      "on_disk_only": {
+        "type": "boolean",
+        "default": false,
+        "description": "Only spots whose solution is on this computer (included, downloaded, reference)."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 500,
+        "description": "Most spots returned (count is the number found)."
+      },
+      "charts": {
+        "type": "boolean",
+        "default": false,
+        "description": "Each spot with a small chart (chart: per action 169 characters, 2 % steps, the Range Library's encoding) for lists of small 13x13s."
+      }
+    },
+    "required": [],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "report_queue",
+  "description": "Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: \"Takes about\" (the pace of the newest report of the same spot times the flops asked for) or \"Takes roughly\" (any spot's pace); nothing before the first report. The waiting reports and the paces are kept in report_queue.json in the solve cache's directory.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "action"
+    ],
+    "properties": {
+      "action": {
+        "enum": [
+          "add",
+          "list",
+          "remove",
+          "stop",
+          "result",
+          "estimate",
+          "arguments"
+        ],
+        "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args); arguments: what a report was asked (id)."
+      },
+      "args": {
+        "type": "object",
+        "description": "add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...)."
+      },
+      "id": {
+        "type": "integer",
+        "description": "remove, result, arguments: the report's number (from add or list). stop: the report meant; refused when another one runs.",
+        "minimum": 0
+      },
+      "label": {
+        "type": "string",
+        "description": "add: a name for the list (default: pot, stack and flops)."
+      },
+      "summary": {
+        "type": "boolean",
+        "default": false,
+        "description": "result: leave out the per-flop rows."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

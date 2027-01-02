@@ -1,5 +1,6 @@
 //! A change of one player's strategy (a nodelock, a player model, a plot) brought to the end nodes below it.
 
+use theta_runtime::error::Error;
 use super::{EndKind, Hands, NodeKind, Solver, N};
 use crate::preflop3;
 
@@ -28,7 +29,7 @@ impl Solver {
 
     /// Applies a change in `player`'s reach to everything below a node (`qZ.a(int, double[])`). The strategies are the
     /// new ones already.
-    pub(super) fn push_reach(&mut self, index: usize, player: usize, delta: &[f64]) -> Result<(), String> {
+    pub(super) fn push_reach(&mut self, index: usize, player: usize, delta: &[f64]) -> Result<(), Error> {
         // What an end node needs, for the showdown and for the three ranges of a third player who folded.
         let (own, third) = match &self.nodes[index].kind {
             NodeKind::End(end) => {

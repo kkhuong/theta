@@ -189,7 +189,7 @@ export function myHandsPage() {
     else if (tab === 'stats') body = stats();
     else if (tab === 'trend') body = trend();
     else body = mistakes();
-    clear(centerBody, h('div', { class: 'sec' }, head), qualityNote(result.quality), body, (result.notes || []).length ? h('details', { class: 'small muted' }, h('summary', null, `${result.notes.length} notes`), result.notes.map((n) => h('div', null, n))) : null);
+    clear(centerBody, h('div', { class: 'sec' }, head), qualityNote(result.quality), body, (result.notes || []).length ? h('details', { class: 'small muted' }, h('summary', null, `${result.notes.length} notes`), result.notes.map((note) => h('div', null, note))) : null);
     drawReplay();
   }
 

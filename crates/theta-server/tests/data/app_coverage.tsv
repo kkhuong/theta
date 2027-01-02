@@ -45,9 +45,18 @@ badugi_study.players	app	badugistudy.js
 badugi_study.stack_bb	app	badugistudy.js
 badugi_study.exact	app	badugistudy.js
 badugi_study.exact_target_pct	app	badugistudy.js
+badugi_study.values	app	badugistudy.js
+badugi_study.hand	app	badugistudy.js
+badugi_study.thrown	app	badugistudy.js
+badugi_tables	app	badugitables.js
+badugi_tables.online	out	the page always asks the web; what is here is in badugi_study's tables
+badugi_table_get	app	badugitables.js
+badugi_table_get.table	app	badugitables.js
 badugi_play_new	app	badugitool.js
 badugi_play_new.seed	app	badugitool.js
 badugi_play_new.bot	app	badugitool.js
+badugi_play_new.players	app	badugitool.js
+badugi_play_new.stack_bb	app	badugitool.js
 badugi_play_act	app	badugitool.js
 badugi_play_act.session	app	badugitool.js
 badugi_play_act.action	app	badugitool.js
@@ -1154,6 +1163,7 @@ postflop_accuracy_at.file	out	the page asks about the spot it has open
 postflop_other_sizes	app	othersizes.js#postflop_other_sizes
 postflop_other_sizes.handle	app	othersizes.js
 postflop_other_sizes.line	app	othersizes.js
+postflop_other_sizes.file	out	the page asks about the spot it has open
 postflop_other_sizes.sizes	app	othersizes.js
 postflop_other_sizes.accuracy	out	the default is far below what shows in a frequency
 postflop_other_sizes.max_iterations	out	the default is never the limit in a normal spot

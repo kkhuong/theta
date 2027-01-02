@@ -4,6 +4,8 @@
 //! Multiplayer CFR has no Nash guarantee; what is measured is each player's best-response gain
 //! against the others' average strategies (`exploitability`), computed exactly.
 
+use crate::by_decision::ByDecision;
+use crate::kernel::Remembered;
 use theta_runtime::error::Error;
 use crate::lock_error::LockError;
 use crate::kernel::Step;
@@ -17,9 +19,8 @@ use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, TerminalNode, TreeConfig};
 use crate::twins::TwinTable;
 use super::kept;
-use super::river::{price_all_in, Purpose};
 use super::runouts::{self, Runouts, Suits};
-use theta_runtime::gains::{Gains, Rule};
+use theta_runtime::gains::{BrokeDown, Gains, Rule};
 use rayon::prelude::*;
 
 pub struct River {
@@ -506,6 +507,10 @@ pub struct Game {
     pub ctx: Ctx,
     pub root: Node,
     pub iterations: u32,
+    /// Whether a round gave a hand a value that is not a number.
+    pub(crate) broke_down: BrokeDown,
+    /// What a rule that predicts remembers of every decision between rounds (made on first use).
+    pub(crate) remembered: Option<ByDecision<Remembered>>,
     /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
     pub drawn: u64,
     pub algorithm: CfrVariant,
@@ -528,16 +533,26 @@ pub struct Game {
 
 /// How a round learns: the rule's numbers (`CfrVariant::step`, the one table) and whether the game keeps strategy sums (not in low-memory mode).
 #[derive(Clone, Copy)]
-pub(super) struct Disc {
+pub(super) struct Disc<'a> {
     pub(super) step: Step,
     pub(super) sums: bool,
+    /// What a rule that predicts remembers of every decision; None for the others.
+    pub(super) remembered: Option<&'a ByDecision<Remembered>>,
 }
 
-impl Disc {
-    /// DCFR and nothing more: what `street::learn` does.
-    pub(super) fn is_plain(&self) -> bool {
-        let Step { predictive, clip, inst, adaptive, .. } = self.step;
-        !predictive && !clip && self.sums && inst == 1.0 && adaptive.is_none()
+impl Disc<'_> {
+    /// What the rule, one that predicts, plays at `a`: the match of what it expects its `regrets` to be; before the first round of a decision, of the regrets.
+    /// (The prediction is not in the stored rows, so suit twins are tied here.)
+    pub(super) fn match_expected(&self, a: &ActionNode, regrets: &[f32], hands: usize, strategy: &mut [f32]) {
+        let slot = self.remembered.map(|all| all.get(a.id));
+        let Some(kept) = slot.as_ref().and_then(|slot| slot.as_deref()) else {
+            return crate::solver::fast::regret_match_into(regrets, hands, strategy);
+        };
+        let sums = Some(&kept.misses_and_moves[..]).filter(|sums| sums.len() == 2 * hands);
+        crate::street::match_expected(regrets, (&kept.prediction, sums), &self.step, hands, strategy);
+        if let Some(twins) = &a.twins {
+            twins.tie(strategy);
+        }
     }
 }
 
@@ -750,6 +765,8 @@ impl Game {
             },
             root,
             iterations: 0,
+            broke_down: BrokeDown::default(),
+            remembered: None,
             drawn: 0,
             algorithm: CfrVariant::Dcfr,
             action_nodes: built.action_nodes,
@@ -864,7 +881,8 @@ impl Game {
                         break (d, used);
                     }
                 };
-                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
+                let value = es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
+                self.broke_down.look(self.iterations, &[value], &[1.0]);
             }
         }
         Ok(())
@@ -898,25 +916,51 @@ impl Game {
         self.iterate();
         let given_up = self.ctx.given_up();
         self.ctx.give_up = None;
-        if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
+        if given_up { Err(theta_runtime::interrupt::stop_error()) } else { Ok(()) }
     }
 
     /// What the rule says for this round (`iterations`, from 1).
-    pub(super) fn disc(&self) -> Disc {
-        // (`support.rs` refuses the rules this walk does not have.)
-        Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate }
+    pub(super) fn disc<'a>(&self, remembered: Option<&'a ByDecision<Remembered>>) -> Disc<'a> {
+        debug_assert!(crate::support::variants(crate::support::Solver::ManyCpu).any(|v| v == self.algorithm), "`support.rs` refuses {}", self.algorithm.name());
+        Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate, remembered }
+    }
+
+    /// Bytes the game holds: what it was built with, and what its rule remembers once it has begun.
+    pub fn held_bytes(&self) -> usize {
+        self.memory_bytes + Remembered::bytes(self.remembered.as_ref())
+    }
+
+    /// What the rule remembers, lent to a round: empty places on first use. Put it back in `remembered`.
+    pub(super) fn lend_memory(&mut self) -> Option<ByDecision<Remembered>> {
+        let none_yet = self.remembered.is_none() && self.algorithm.predictive();
+        none_yet.then(|| ByDecision::new(self.action_nodes)).or_else(|| self.remembered.take())
+    }
+
+    /// The strategy that the rule whose round is `step`, one that predicts, plays at `a`, a decision of this game's tree; None where nothing is remembered.
+    pub fn plays_expected(&self, a: &ActionNode, step: Step) -> Option<Buf> {
+        let all = self.remembered.as_ref()?;
+        all.get(a.id).as_deref()?;
+        let regrets = a.regrets_f32();
+        let mut strategy = Buf::zeroed(regrets.len());
+        let rule = Disc { step, sums: true, remembered: Some(all) };
+        rule.match_expected(a, &regrets, self.ctx.hands[a.player].len(), &mut strategy);
+        crate::street::play_locked(a, &mut strategy);
+        Some(strategy)
     }
 
     /// One iteration (every player updates once).
     pub fn iterate(&mut self) {
         self.iterations += 1;
-        let d = self.disc();
+        let remembered = self.lend_memory();
+        let d = self.disc(remembered.as_ref());
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {
             let mut out = vec![0f32; self.ctx.hands[trav].len()];
             super::river::learn_round(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
+            self.broke_down.look(self.iterations, &out, &self.ctx.init[trav]);
         }
+        self.remembered = remembered;
     }
 
     /// Model the bunching effect: `rho(dead)` is the folded players' weight of holding none of the
@@ -1000,7 +1044,7 @@ impl Game {
         }
         let gain: Vec<f64> = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
         let average = gain.iter().sum::<f64>() / gain.len() as f64;
-        Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before }
+        self.broke_down.of(Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before })
     }
 
     /// (EV, best-response gain) per player ([`Self::gains`]).
@@ -1021,8 +1065,7 @@ impl Game {
     /// or less on a reduced tree where the others play suit twins apart (p's own twins are kept alike).
     pub fn install_best_response(&mut self, p: usize) -> f64 {
         let mut out = vec![0f32; self.ctx.hands[p].len()];
-        let reach = self.ctx.init.clone();
-        install_br(&self.ctx, &mut self.root, p, &reach, &mut out, self.ctx.board_mask);
+        super::river::walk_to_answer(&self.ctx, &mut self.root, p, &self.ctx.init, &mut out, self.ctx.board_mask);
         self.per_deal(p, &out) + self.ctx.add_back[p]
     }
 
@@ -1264,7 +1307,8 @@ fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f6
     (scaled.collect(), factor)
 }
 
-/// Deal one card: zero every hand holding it.
+/// Deal one card: zero every hand holding it. (The walks deal by themselves: `river.rs: Round::behind`.)
+#[cfg(test)]
 pub(super) fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     let mut r = reach.to_vec();
     for p in 0..ctx.n {
@@ -1280,97 +1324,6 @@ pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 /// How many cards can come after `board` when every player holds two.
 pub(super) fn unseen_cards(board: u64, players: usize) -> usize {
     52 - board.count_ones() as usize - 2 * players
-}
-
-/// The traverser's decision after its children: the node's value from the action rows `rows` and the strategy it
-/// played (`play`), then the regret and strategy-sum updates (`own`: its reach).
-pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32]>, rows: &[f32], own: &[f32], out: &mut [f32], d: Disc) {
-    let step = d.step;
-    let nt = out.len();
-    let nh = nt;
-    let na = a.actions.len();
-    out.fill(0.0);
-    for (v, srow) in rows.chunks_exact(nt).zip(strat.chunks_exact(nh)) {
-        for ((o, &x), &s) in out.iter_mut().zip(v).zip(srow) {
-            *o += s * x;
-        }
-    }
-    let outv: &[f32] = out;
-    // APCFR+: the old prediction for |r_t - r_t-1|^2.
-    let mut acc = std::mem::take(&mut a.acc);
-    let old_pred = if step.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
-    if step.adaptive.is_some() && acc.len() != 2 * nh {
-        acc = vec![0.0; 2 * nh];
-    }
-    if step.predictive {
-        if a.pred.len() != na * nh {
-            a.pred = vec![0.0; na * nh];
-        }
-        for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
-            for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
-                *q = x - o;
-            }
-        }
-    }
-    let plain = step.inst == 1.0 && step.adaptive.is_none() && d.sums;
-    a.update_decoded(decoded, |regrets, strat_sum| {
-        if plain {
-            for (((rrow, srow), v), st) in regrets
-                .chunks_exact_mut(nh)
-                .zip(strat_sum.chunks_exact_mut(nh))
-                .zip(rows.chunks_exact(nt))
-                .zip(strat.chunks_exact(nh))
-            {
-                for h in 0..nh {
-                    let r = &mut rrow[h];
-                    let disc = if *r > 0.0 { step.pos } else { step.neg };
-                    *r = *r * disc + (v[h] - outv[h]);
-                    if step.clip && *r < 0.0 {
-                        *r = 0.0;
-                    }
-                    srow[h] = srow[h] * step.strat + own[h] * st[h];
-                }
-            }
-            return;
-        }
-        for (i, (rrow, v)) in regrets.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)).enumerate() {
-            for h in 0..nh {
-                let r = &mut rrow[h];
-                let old = *r;
-                let disc = if *r > 0.0 { step.pos } else { step.neg };
-                let inst = v[h] - outv[h];
-                *r = *r * disc + step.inst * inst;
-                if step.clip && *r < 0.0 {
-                    *r = 0.0;
-                }
-                if let Some(op) = old_pred.as_deref() {
-                    let dr = inst - op[i * nh + h];
-                    let dq = *r - old;
-                    acc[h] += dr * dr;
-                    acc[nh + h] += dq * dq;
-                }
-            }
-        }
-        if d.sums && !strat_sum.is_empty() {
-            for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
-                for h in 0..nh {
-                    srow[h] = srow[h] * step.strat + own[h] * st[h];
-                }
-            }
-        }
-    });
-    a.acc = acc;
-}
-
-/// What a measuring walk for `trav` does not walk below: an end (`Ctx::end_for`), or an all-in before the river, with suit twins an opponent
-/// plays apart valued apart. Its value into `out`; whether `node` is one.
-pub(super) fn measured_end(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
-    let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
-    if let Some(t) = ctx.end_for(node, trav) {
-        terminal_refs(ctx, &t, trav, &refs, out, board);
-        return true;
-    }
-    price_all_in(ctx, node, trav, &refs, out, board, Purpose::Measure)
 }
 
 /// What `node` is worth to `trav` under the average strategies: as he plays (`Mode::Avg`) or with his best response.
@@ -1389,99 +1342,6 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
     let (played, answered) = out.split_at(avg.len());
     avg.copy_from_slice(played);
     best.copy_from_slice(answered);
-}
-
-fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
-    if measured_end(ctx, node, trav, reach, out, board) {
-        return;
-    }
-    match node {
-        Node::Terminal(_) => unreachable!("`measured_end` has it"),
-        Node::Chance(c) => {
-            let c: &mut crate::multiway::tree::ChanceNode = c;
-            let f = chance_factor(ctx, board);
-            let mut results = vec![];
-            for (child, &card) in c.children.iter_mut().zip(&c.cards) {
-                let r = deal(ctx, reach, card);
-                let mut v = vec![0f32; out.len()];
-                install_br(ctx, child, trav, &r, &mut v, board | 1 << card);
-                ctx.take_out(trav, card, &mut v);
-                results.push(v);
-            }
-            // (A left-out card plays the response just written for its twin.)
-            let nt = out.len();
-            let own = ctx.left_out(c, trav, reach, |child, card, reach| {
-                let mut v = vec![0f32; nt];
-                values(ctx, child, trav, &deal(ctx, reach, card), &mut v, Mode::Avg, board | 1 << card);
-                ctx.take_out(trav, card, &mut v);
-                v
-            });
-            chance_sum(ctx, c, trav, |i| &results[i], |i| own.row(i).map(|r| &r[..]), out);
-            for o in out.iter_mut() {
-                *o *= f;
-            }
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let nh = ctx.hands[p].len();
-            let na = a.actions.len();
-            let strat = a.average_strategy(nh);
-            let mut results = vec![];
-            for (i, child) in a.children.iter_mut().enumerate() {
-                let mut v = vec![0f32; out.len()];
-                let mut r = reach.to_vec();
-                if p != trav {
-                    for h in 0..nh {
-                        r[p][h] *= strat[i * nh + h];
-                    }
-                }
-                install_br(ctx, child, trav, &r, &mut v, board);
-                results.push(v);
-            }
-            if p == trav {
-                let locked: Vec<bool> = (0..nh).map(|h| a.locked(h)).collect();
-                let mut best = vec![0usize; nh];
-                for h in 0..nh {
-                    if locked[h] {
-                        out[h] = (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum();
-                        continue;
-                    }
-                    best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
-                }
-                // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
-                // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
-                let mut lead: Vec<usize> = (0..nh).collect();
-                for &(h, first) in a.twins.iter().flat_map(|t| &t.pairs) {
-                    let (h, first) = (h as usize, first as usize);
-                    if locked[h] {
-                        continue;
-                    }
-                    if locked[first] && lead[first] == first {
-                        lead[first] = h;
-                        best[first] = best[h];
-                    }
-                    best[h] = best[first];
-                }
-                for h in (0..nh).filter(|&h| !locked[h]) {
-                    out[h] = results[best[h]][h];
-                }
-                a.update(|_, strat_sum| {
-                    for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
-                        for i in 0..na {
-                            strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
-                        }
-                    }
-                });
-            } else {
-                out.fill(0.0);
-                for v in results {
-                    for (o, x) in out.iter_mut().zip(v) {
-                        *o += x;
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// One external-sampling walk for `trav`. `reach` is each player's probability of the actions sampled for it so far
@@ -1616,14 +1476,10 @@ mod nan_tests {
         }
     }
 
-    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
-    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
-    #[test]
-    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
-        let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
+    fn three_on_a_river(value: Arc<dyn EndValue>, sixteen: bool) -> Game {
         let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: false, ..Default::default() };
         let cfg = TreeConfig {
-            board,
+            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
             pot: 1000,
             stacks: vec![5000; 3],
             menus: vec![[menu.clone(), menu.clone(), menu]; 3],
@@ -1637,8 +1493,52 @@ mod nan_tests {
             iso_swaps: [false; 6],
         };
         let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
-        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, before: Default::default(), rake: None::<RakeRule>, baseline: vec![0.0; 3] };
-        let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
+        let pay = PayoffModel { value, seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, before: Default::default(), rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(sixteen)).unwrap()
+    }
+
+    /// Payoffs that are not numbers for one round and right again after it: the solve says so at every later check and writes no file, by every rule and in
+    /// both storages, as for payoffs that stay so. (`a_round_that_broke_is_never_forgotten` is the two-player solver's.)
+    #[test]
+    fn a_round_that_broke_is_never_forgotten() {
+        struct Chips;
+        impl EndValue for Chips {
+            fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
+                Ok(end.stacks.iter().map(|&stack| stack as f64).collect())
+            }
+            fn chip_ev(&self) -> bool {
+                true
+            }
+        }
+        for rule in crate::support::variants(crate::support::Solver::ManyCpu) {
+            for sixteen in [false, true].into_iter().filter(|&sixteen| !(sixteen && rule == CfrVariant::Mccfr)) {
+                let mut g = three_on_a_river(Arc::new(Chips), sixteen);
+                g.algorithm = rule;
+                let mut drawn = 1;
+                let mut rounds = |g: &mut Game, count: usize| {
+                    if rule == CfrVariant::Mccfr { g.mccfr(100 * count, &mut drawn).unwrap() } else { (0..count).for_each(|_| g.iterate()) }
+                };
+                let what = format!("{}, 16-bit {sixteen}", rule.name());
+                rounds(&mut g, 5);
+                assert!(g.gains().held().is_ok(), "{what}: broken before it breaks");
+                let right = g.ctx.payoffs.clone();
+                g.ctx.payoffs.iter_mut().flatten().for_each(|payoff| *payoff = f32::NAN);
+                rounds(&mut g, 1);
+                g.ctx.payoffs = right;
+                rounds(&mut g, 12);
+                let broke = |error: Error| error.is(theta_runtime::fault::Code::BrokeDown);
+                assert!(g.gains().held().is_err_and(broke), "{what}: nobody says so");
+                let file = crate::multiway::save::save(&g, &serde_json::json!({}), std::io::Cursor::new(vec![]), Default::default());
+                assert!(file.is_err_and(broke), "{what}: a file of it");
+            }
+        }
+    }
+
+    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
+    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
+    #[test]
+    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
+        let mut g = three_on_a_river(Arc::new(BrokenFolds), false);
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
@@ -1707,6 +1607,19 @@ pub(crate) mod zero_reach_tests {
         let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
         let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), before: Default::default(), rake: None, baseline: vec![behind; 3] };
         Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
+    }
+
+    /// What a rule that predicts remembers is counted once it is there. The plain rule remembers nothing.
+    #[test]
+    fn what_a_rule_remembers_is_counted() {
+        for (algorithm, remembers) in [(CfrVariant::Dcfr, false), (CfrVariant::PcfrPlus, true)] {
+            let mut g = river();
+            g.algorithm = algorithm;
+            assert_eq!(g.held_bytes(), g.memory_bytes);
+            g.iterate();
+            let more = g.held_bytes() - g.memory_bytes;
+            assert!(if remembers { more > 4 * g.action_nodes } else { more == 0 }, "{algorithm:?}: {more} bytes");
+        }
     }
 
     /// How many (traverser, decision of the traverser) pairs the next iteration reaches with the traverser's own

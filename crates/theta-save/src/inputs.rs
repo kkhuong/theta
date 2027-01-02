@@ -566,7 +566,7 @@ fn text_of(s: &Option<Sizings>) -> Size {
 }
 
 fn sizing(s: &Size) -> Result<Option<Sizings>, Error> {
-    Ok(s.as_ref().map(|t| Sizings::parse(t)).transpose()?)
+    s.as_ref().map(|t| Sizings::parse(t)).transpose()
 }
 
 fn needed(s: &Size) -> Result<Sizings, Error> {
@@ -1032,8 +1032,8 @@ struct InAFile {
 
 fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value, accuracy: &Option<Accuracy>) -> String {
     let mut sum = Sha256::new();
-    let measured = accuracy.as_ref().map(|a| serde_json::json!(a));
-    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|v| sum.update(theta_runtime::answers::in_bytes(v)));
+    let measured = accuracy.as_ref().map(|accuracy| serde_json::json!(accuracy));
+    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|part| sum.update(theta_runtime::answers::in_bytes(part)));
     sum.finish_hex()
 }
 
@@ -1177,14 +1177,14 @@ pub fn put_rare_pass(settings: &mut Value, pass: Option<AimedPass>) {
 
 /// What was measured of the strategies; None: nothing.
 pub fn accuracy(settings: &Value) -> Result<Option<Accuracy>, Error> {
-    let said = settings.get(ACCURACY).filter(|a| !a.is_null());
-    said.map(|a| Accuracy::deserialize(a).map_err(|e| err!("{ACCURACY}: {e}"))).transpose()
+    let said = settings.get(ACCURACY).filter(|written| !written.is_null());
+    said.map(|written| Accuracy::deserialize(written).map_err(|error| err!("{ACCURACY}: {error}"))).transpose()
 }
 
 pub fn put_accuracy(settings: &mut Value, accuracy: Option<Accuracy>) {
     match accuracy {
-        Some(a) => settings[ACCURACY] = serde_json::json!(a),
-        None => drop(settings.as_object_mut().and_then(|s| s.shift_remove(ACCURACY))),
+        Some(accuracy) => settings[ACCURACY] = serde_json::json!(accuracy),
+        None => drop(settings.as_object_mut().and_then(|fields| fields.shift_remove(ACCURACY))),
     }
 }
 

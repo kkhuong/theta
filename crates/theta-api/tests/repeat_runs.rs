@@ -75,6 +75,8 @@ const NOT_SOLVING: &[(&str, &str)] = &[
     ("review_hands", "fixed push/fold solves of imported hands; the nash cases' engine"),
     ("hand_histories", "deals from a saved hand, seeded; selfplay.rs"),
     ("badugi_study", "answers from tables this computer has, or from one being trained beside it: what is ready goes by the time; theta-draw's own tests"),
+    ("badugi_tables", "what the web and this computer have; no solve"),
+    ("badugi_table_get", "fetches a file; no solve"),
     ("badugi_play_new", "a game against the bot, who plays as far as it is trained; theta-play's badugi tests"),
     ("badugi_play_act", "as badugi_play_new"),
     ("badugi_play_draw", "as badugi_play_new"),

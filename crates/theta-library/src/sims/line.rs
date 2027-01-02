@@ -5,6 +5,9 @@
 //! Seats are the owner's names (n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB; heads-up SB
 //! and BB), seat 0 acts first preflop, the big blind last. Sizes are "to Xbb".
 
+mod error;
+pub use error::LineError;
+
 /// One action of a line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
@@ -19,7 +22,9 @@ pub enum Act {
 }
 
 /// The tokens of a line ("" is the first decision).
-pub fn parse(line: &str) -> Result<Vec<Act>, String> {
+pub fn parse(line: &str) -> Result<Vec<Act>, LineError> {
+    let bad = |code: &str| LineError::BadRaise { line: line.to_string(), code: code.to_string() };
+    let unknown = |code: &str| LineError::UnknownAction { line: line.to_string(), code: code.to_string() };
     line.split('-')
         .map(str::trim)
         .filter(|t| !t.is_empty())
@@ -32,8 +37,8 @@ pub fn parse(line: &str) -> Result<Vec<Act>, String> {
                 .ok()
                 .filter(|x| x.is_finite() && *x > 0.0)
                 .map(Act::Raise)
-                .ok_or(format!("line {line:?}: bad raise {t:?}")),
-            _ => Err(format!("line {line:?}: unknown action {t:?}")),
+                .ok_or_else(|| bad(t)),
+            _ => Err(unknown(t)),
         })
         .collect()
 }
@@ -47,9 +52,9 @@ pub struct Walk {
 
 /// Plays a line at an n-handed table of `depth` big blinds: a raise to (nearly) the whole stack
 /// leaves that seat all-in (it acts no more).
-pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, String> {
+pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, LineError> {
     if players < 2 {
-        return Err("a table has at least two players".into());
+        return Err(LineError::FewPlayers);
     }
     let mut folded = vec![false; players];
     let mut allin = vec![false; players];
@@ -65,7 +70,7 @@ pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, String> {
             Act::Raise(x) if x >= depth - 1.0 => Act::AllIn(x),
             act => act,
         };
-        let s = next(seat, &folded, &allin).ok_or("the line goes on after everybody acted")?;
+        let s = next(seat, &folded, &allin).ok_or(LineError::NobodyLeft)?;
         match act {
             Act::Fold => folded[s] = true,
             Act::AllIn(_) => allin[s] = true,
@@ -152,7 +157,7 @@ fn bb(x: f64) -> String {
 }
 
 /// Names the decision after `line` of an n-handed table of `depth` big blinds, `hero` the seat to act.
-pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<SpotName, String> {
+pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<SpotName, LineError> {
     Ok(name_of(&walk(acts, players, depth)?.steps, players, hero))
 }
 

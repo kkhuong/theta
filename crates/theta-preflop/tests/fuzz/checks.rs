@@ -1,5 +1,7 @@
 //! What must hold for every hand. A failure is a message; the caller shrinks the hand.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::chips::Hand;
 use super::prizes;
 use super::spec::{Dice, Spec};
@@ -14,19 +16,19 @@ fn refused(e: &str) -> bool {
 }
 
 macro_rules! check {
-    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(format!($($arg)*)); } }};
+    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(err!($($arg)*)); } }};
 }
 
-pub fn build(s: &Spec) -> Result<Option<Solver>, String> {
+pub fn build(s: &Spec) -> Result<Option<Solver>, Error> {
     match Solver::with_rules(s.setup.clone(), s.model.clone(), s.max_active, s.algorithm, &s.rules, s.check) {
         Ok(x) => Ok(Some(x)),
-        Err(e) if refused(&e) => {
+        Err(e) if refused(&e.to_string()) => {
             if std::env::var("THETA_FUZZ_REFUSED").is_ok() {
                 eprintln!("{e} {:?} {:?}", s.setup.stacks, s.setup.ante);
             }
             Ok(None)
         }
-        Err(e) => Err(format!("refused: {e}")),
+        Err(e) => Err(err!("refused: {e}")),
     }
 }
 
@@ -48,7 +50,7 @@ fn scale(s: &Spec) -> f64 {
 }
 
 /// Every path is a legal hand, every decision offers what it must, every end shares out the chips and the money right.
-pub fn tree(s: &Spec, solver: &Solver) -> Result<(), String> {
+pub fn tree(s: &Spec, solver: &Solver) -> Result<(), Error> {
     let raked = matches!(&s.model, EquityModel::ChipEv { rake: Some(r) } if r.fraction > 0.0 && r.cap > 0);
     let bb = s.setup.big_blind;
     let big = scale(s);
@@ -65,7 +67,7 @@ pub fn tree(s: &Spec, solver: &Solver) -> Result<(), String> {
         let path = node.path_string();
         let mut hand = Hand::deal(&s.setup);
         for a in &node.path {
-            hand.play(a, bb).map_err(|e| format!("{path}: {e}"))?;
+            hand.play(a, bb).context(&path)?;
         }
         match &node.kind {
             NodeKind::Decision(d) => {
@@ -127,12 +129,12 @@ pub fn tree(s: &Spec, solver: &Solver) -> Result<(), String> {
             }
         }
     }
-    let start = solver.start_equity().map_err(|e| format!("start: {e}"))?;
+    let start = solver.start_equity().context("start")?;
     check!(start.iter().all(|x| x.is_finite()), "start {start:?}");
     Ok(())
 }
 
-pub fn strategies(solver: &Solver) -> Result<(), String> {
+pub fn strategies(solver: &Solver) -> Result<(), Error> {
     for node in &solver.nodes {
         let Some(d) = node.decision() else { continue };
         for h in 0..169 {
@@ -145,14 +147,14 @@ pub fn strategies(solver: &Solver) -> Result<(), String> {
 }
 
 /// Values, conservation and best responses against the reference. `reference`: also the slow part.
-pub fn values(s: &Spec, solver: &Solver, reference: bool) -> Result<(), String> {
+pub fn values(s: &Spec, solver: &Solver, reference: bool) -> Result<(), Error> {
     let n = s.n();
     let big = scale(s);
     let mut ev = Vec::new();
     let mut gain = Vec::new();
     for p in 0..n {
-        ev.push(solver.ev(p).map_err(|e| format!("ev: {e}"))?);
-        gain.push(solver.exploitability(p).map_err(|e| format!("exploitability: {e}"))?);
+        ev.push(solver.ev(p).context("ev")?);
+        gain.push(solver.exploitability(p).context("exploitability")?);
     }
     check!(ev.iter().chain(&gain).all(|x| x.is_finite()), "ev {ev:?} gain {gain:?}");
     if let Some(total) = prizes::purse(&s.model, &s.setup.stacks, s.setup.splash) {
@@ -177,7 +179,7 @@ pub fn values(s: &Spec, solver: &Solver, reference: bool) -> Result<(), String> 
 
 /// Nodelocks: rows of 0 %, 100 % and in between on any decision (unreachable ones too) or on everything a player does,
 /// before the first iteration or later; the row stays, the rest adds up, and it all comes off again.
-pub fn nodelocks(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Result<(), String> {
+pub fn nodelocks(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Result<(), Error> {
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
     let whole = d.chance(0.25);
     let first = d.pick(&decisions);
@@ -199,35 +201,35 @@ pub fn nodelocks(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -
             .collect();
         // One action alone always plays 100 %.
         let row = if actions == 1 { vec![1.0; 169] } else { row };
-        solver.lock(node, action, &row).map_err(|e| format!("nodelock: {e}"))?;
+        solver.lock(node, action, &row).context("nodelock")?;
         rows.push((node, action, row));
     }
-    let keeps = |solver: &Solver, when: &str| -> Result<(), String> {
+    let keeps = |solver: &Solver, when: &str| -> Result<(), Error> {
         for (node, action, row) in &rows {
             let now = &solver.nodes[*node].decision().unwrap().own.strategy[*action];
             check!(now.iter().zip(row).all(|(a, b)| (a - b).abs() < 1e-12), "nodelock {when}: the row of {} moved", solver.nodes[*node].path_string());
         }
         Ok(())
     };
-    let wrap = |e: String| format!("with a nodelock on {:?} {:?}: {e}", chosen, rows.iter().map(|r| (r.1, r.2[0], r.2[1])).collect::<Vec<_>>());
+    let wrap = |e: Error| e.context(format_args!("with a nodelock on {:?} {:?}", chosen, rows.iter().map(|r| (r.1, r.2[0], r.2[1])).collect::<Vec<_>>()));
     keeps(solver, "at once")?;
     strategies(solver).map_err(wrap)?;
-    values(s, solver, reference && whole).map_err(|e| wrap(format!("at once: {e}")))?;
+    values(s, solver, reference && whole).map_err(|e| wrap(e.context("at once")))?;
     solver.restart();
-    solver.iterate(3).map_err(|e| wrap(format!("iterate: {e}")))?;
+    solver.iterate(3).map_err(|e| wrap(e.context("iterate")))?;
     keeps(solver, "after 3 iterations")?;
     strategies(solver).map_err(wrap)?;
-    values(s, solver, reference).map_err(|e| wrap(format!("solved on: {e}")))?;
+    values(s, solver, reference).map_err(|e| wrap(e.context("solved on")))?;
     for (node, action, _) in &rows {
         solver.unlock(*node, *action)?;
     }
-    solver.iterate(2).map_err(|e| wrap(format!("removed: iterate: {e}")))?;
+    solver.iterate(2).map_err(|e| wrap(e.context("removed: iterate")))?;
     strategies(solver).map_err(wrap)?;
-    values(s, solver, false).map_err(|e| wrap(format!("removed: {e}")))
+    values(s, solver, false).map_err(|e| wrap(e.context("removed")))
 }
 
 /// A read on a whole player, as player models set it: every decision nodelocked to rows of their own, or trusted in part.
-pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Result<(), String> {
+pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Result<(), Error> {
     let seats: Vec<usize> = solver.nodes.iter().filter_map(|n| n.decision().map(|d| d.actor)).collect();
     let seat = d.pick(&seats);
     let mine: Vec<(usize, usize)> =
@@ -245,7 +247,7 @@ pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Re
         })
         .collect();
     let trust = d.pick(&[None, None, Some(0.0), Some(0.5), Some(1.0)]);
-    let wrap = |e: String| format!("a read on seat {seat} (trust {trust:?}): {e}");
+    let wrap = |e: Error| e.context(format_args!("a read on seat {seat} (trust {trust:?})"));
     match trust {
         None => rows.iter().try_for_each(|(node, r)| solver.lock_strategy(*node, r)).map_err(wrap)?,
         Some(p) => solver.set_trust(&rows, p).map_err(wrap)?,
@@ -253,7 +255,7 @@ pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Re
     strategies(solver).map_err(wrap)?;
     values(s, solver, false).map_err(wrap)?;
     solver.restart();
-    solver.iterate(4).map_err(|e| wrap(format!("iterate: {e}")))?;
+    solver.iterate(4).map_err(|e| wrap(e.context("iterate")))?;
     strategies(solver).map_err(wrap)?;
     values(s, solver, reference).map_err(wrap)?;
     if trust.is_none() || trust == Some(1.0) {
@@ -266,7 +268,7 @@ pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Re
 }
 
 /// The same hand twice: every strategy and value with the same bits.
-fn same(a: &Solver, b: &Solver, what: &str) -> Result<(), String> {
+fn same(a: &Solver, b: &Solver, what: &str) -> Result<(), Error> {
     for (x, y) in a.nodes.iter().zip(&b.nodes) {
         if let (Some(x), Some(y)) = (x.decision(), y.decision()) {
             check!(x.own.strategy == y.own.strategy, "{what}: other strategies");
@@ -279,7 +281,7 @@ fn same(a: &Solver, b: &Solver, what: &str) -> Result<(), String> {
 }
 
 /// Everything for one hand.
-pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
+pub fn all(s: &Spec, seed: u64) -> Result<bool, Error> {
     let Some(mut solver) = build(s)? else { return Ok(false) };
     tree(s, &solver)?;
     // A nine-handed three-way tree is slow to iterate and its tree is what matters here.
@@ -288,7 +290,7 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
     }
     let three = solver.nodes.iter().filter(|x| x.end().is_some_and(|e| e.own.states.len() == 13)).count();
     let count = if three > 8 { s.iterations.min(2) } else { s.iterations };
-    solver.iterate(count).map_err(|e| format!("iterate: {e}"))?;
+    solver.iterate(count).context("iterate")?;
     strategies(&solver)?;
     let reference = solver.nodes.len() < 60 && three <= if seed.is_multiple_of(8) { 2 } else { 0 };
     values(s, &solver, reference)?;
@@ -297,7 +299,7 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
         4 => reads(s, &mut solver, &mut d, reference)?,
         0 | 1 => nodelocks(s, &mut solver, &mut d, reference)?,
         2 if count > 0 => {
-            let other = theta_preflop::resources::with_threads(4, || -> Result<Solver, String> {
+            let other = theta_preflop::resources::with_threads(4, || -> Result<Solver, Error> {
                 let mut x = build(s)?.expect("built before");
                 x.iterate(count)?;
                 Ok(x)
@@ -307,10 +309,10 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
         _ => {
             let mut bunched = build(s)?.expect("built before");
             bunched.set_bunching(theta_preflop::bunching::Bunching::Folded)?;
-            bunched.iterate(count.min(3)).map_err(|e| format!("bunching: iterate: {e}"))?;
-            strategies(&bunched).map_err(|e| format!("bunching: {e}"))?;
+            bunched.iterate(count.min(3)).context("bunching: iterate")?;
+            strategies(&bunched).context("bunching")?;
             for p in 0..s.n() {
-                let (ev, gain) = (bunched.ev(p).map_err(|e| format!("bunching: {e}"))?, bunched.exploitability(p).map_err(|e| format!("bunching: {e}"))?);
+                let (ev, gain) = (bunched.ev(p).context("bunching")?, bunched.exploitability(p).context("bunching")?);
                 check!(ev.is_finite() && gain.is_finite(), "bunching: ev {ev} gain {gain}");
             }
         }
@@ -319,7 +321,7 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
 }
 
 /// The Monte Carlo engine on the same hand: any number of players in a pot, its own ends; then a short run.
-pub fn sampled(s: &Spec, seed: u64) -> Result<bool, String> {
+pub fn sampled(s: &Spec, seed: u64) -> Result<bool, Error> {
     use theta_preflop::mc::{ClassBuckets, McSolver, NodeKind as Mc, Rng, Sampling};
     use theta_preflop::tree::PostflopRules;
     let mut d = Dice(seed ^ 0x3c);
@@ -333,8 +335,8 @@ pub fn sampled(s: &Spec, seed: u64) -> Result<bool, String> {
     };
     let mut mc = match make() {
         Ok(x) => x,
-        Err(e) if e.contains("nobody has a decision") => return Ok(false),
-        Err(e) => return Err(format!("mc: refused: {e}")),
+        Err(e) if e.to_string().contains("nobody has a decision") => return Ok(false),
+        Err(e) => return Err(err!("mc: refused: {e}")),
     };
     let chips = s.setup.stacks.iter().sum::<i64>() + s.setup.splash;
     let big = scale(s);
@@ -354,7 +356,7 @@ pub fn sampled(s: &Spec, seed: u64) -> Result<bool, String> {
         }
         let mut hand = Hand::deal(&s.setup);
         for a in &node.path {
-            hand.play(a, s.setup.big_blind).map_err(|e| format!("mc: {path}: {e}"))?;
+            hand.play(a, s.setup.big_blind).context(format_args!("mc: {path}"))?;
         }
         let Mc::End(e) = &node.kind else { continue };
         let left = hand.left();
@@ -426,12 +428,12 @@ pub fn sampled(s: &Spec, seed: u64) -> Result<bool, String> {
 }
 
 /// Solved on, two players left and all-in or fold: what is left to gain, as a share of the money.
-pub fn converges(s: &Spec, _: u64) -> Result<bool, String> {
+pub fn converges(s: &Spec, _: u64) -> Result<bool, Error> {
     if s.n() != 2 {
         return Ok(true);
     }
     let Some(mut solver) = build(s)? else { return Ok(false) };
-    solver.iterate(1_000).map_err(|e| format!("iterate: {e}"))?;
+    solver.iterate(1_000).context("iterate")?;
     let worst = (0..2).map(|p| solver.exploitability(p)).collect::<Result<Vec<_>, _>>()?.into_iter().fold(0.0, f64::max);
     check!(worst < 2e-3 * scale(s), "{worst} left to gain of {}", scale(s));
     Ok(true)

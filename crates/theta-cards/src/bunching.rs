@@ -45,13 +45,16 @@
 //!   take two vectors and a 52 x 52 table per board, and only the tables up to four dead cards
 //!   are needed. Error against `Exact`: `results/bunching_2026-12-14.md`.
 
+mod error;
+
+pub use error::{BunchingError, FoldTableError};
 use std::collections::HashMap;
 
 use rayon::prelude::*;
 
 use crate::cards::{combo_index, Card, NUM_CARDS};
 use crate::combo_range::ComboRange as Range;
-use crate::positions::{names, Position};
+use crate::positions::Position;
 
 /// Cards left after removing the flop.
 pub const N: usize = 49;
@@ -277,12 +280,12 @@ pub enum BunchingMethod {
 }
 
 impl BunchingMethod {
-    pub fn parse(s: &str) -> Result<BunchingMethod, String> {
+    pub fn parse(s: &str) -> Result<BunchingMethod, BunchingError> {
         match s {
             "separable" | "fast" => Ok(BunchingMethod::Separable),
             "exact" => Ok(BunchingMethod::Exact),
             "marginal" | "default" => Ok(BunchingMethod::Marginal),
-            _ => Err(format!("unknown bunching method '{s}' (marginal, separable, exact or none)")),
+            _ => Err(BunchingError::UnknownMethod(s.into())),
         }
     }
 }
@@ -363,17 +366,17 @@ impl Bunching {
     /// order does not matter) on `board`'s flop (its first three cards), with
     /// `Counting::Auto`: an exact count up to three folded players; more are sampled
     /// (`Separable`) or split into exact groups of three (`Exact`).
-    pub fn new(folded: &[Range], board: &[Card], method: BunchingMethod) -> Result<Bunching, String> {
+    pub fn new(folded: &[Range], board: &[Card], method: BunchingMethod) -> Result<Bunching, BunchingError> {
         Bunching::build(folded, board, method, Counting::Auto)
     }
 
     /// `new` with exact groups of at most `group_size` (1 to 3) folded players.
-    pub fn with_groups(folded: &[Range], board: &[Card], method: BunchingMethod, group_size: usize) -> Result<Bunching, String> {
+    pub fn with_groups(folded: &[Range], board: &[Card], method: BunchingMethod, group_size: usize) -> Result<Bunching, BunchingError> {
         Bunching::build(folded, board, method, Counting::Groups(group_size))
     }
 
     /// `new` with a chosen way of counting the folded players' cards.
-    pub fn build(folded: &[Range], board: &[Card], method: BunchingMethod, counting: Counting) -> Result<Bunching, String> {
+    pub fn build(folded: &[Range], board: &[Card], method: BunchingMethod, counting: Counting) -> Result<Bunching, BunchingError> {
         let counting = match counting {
             Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(auto_samples(method)),
             Counting::Auto => Counting::Groups(3),
@@ -381,7 +384,7 @@ impl Bunching {
         };
         if let Counting::Sampled(n) = counting {
             if method == BunchingMethod::Exact {
-                return Err("sampled counting gives the separable model's tables (up to four cards): use exact groups with the exact model".into());
+                return Err(BunchingError::SampledExact);
             }
             let mut b = Bunching::sampled(folded, board, n)?;
             b.method = method;
@@ -389,27 +392,27 @@ impl Bunching {
         }
         let Counting::Groups(group_size) = counting else { unreachable!() };
         if board.len() < 3 {
-            return Err("bunching needs a flop".into());
+            return Err(BunchingError::NoFlop);
         }
         if !(1..=3).contains(&group_size) {
-            return Err("bunching group size must be 1 to 3".into());
+            return Err(BunchingError::GroupSize);
         }
         if folded.len() > Self::MAX_FOLDED {
-            return Err(format!("at most {} folded players", Self::MAX_FOLDED));
+            return Err(BunchingError::TooManyFolded);
         }
         let mut flop = [board[0], board[1], board[2]];
         flop.sort_unstable();
         if flop[0] == flop[1] || flop[1] == flop[2] || flop[2] as usize >= NUM_CARDS {
-            return Err("invalid flop".into());
+            return Err(BunchingError::InvalidFlop);
         }
         let comp = Compress { flop };
         let mut tables = Vec::new();
         for (i, r) in folded.iter().enumerate() {
             if r.0.len() != 1326 {
-                return Err(format!("folded range {} must have 1326 weights", i + 1));
+                return Err(BunchingError::RangeLength { player: i });
             }
             if !suit_symmetric(r) {
-                return Err(format!("folded range {} is not suit-symmetric (give weights per hand class)", i + 1));
+                return Err(BunchingError::NotSuitSymmetric { player: i });
             }
             let mut t = vec![0.0f64; BINOM[N][2]];
             for a in 0..NUM_CARDS as Card {
@@ -417,13 +420,13 @@ impl Bunching {
                     let (Some(x), Some(y)) = (comp.card(a), comp.card(b)) else { continue };
                     let w = r.0[combo_index(a, b)] as f64;
                     if !(0.0..=1.0).contains(&w) {
-                        return Err(format!("folded range {}: weights must be in [0, 1]", i + 1));
+                        return Err(BunchingError::WeightOutside { player: i });
                     }
                     t[rank_of(1 << x | 1 << y)] = w;
                 }
             }
             if t.iter().all(|&w| w == 0.0) {
-                return Err(format!("folded range {} is empty", i + 1));
+                return Err(BunchingError::EmptyRange { player: i });
             }
             tables.push(t);
         }
@@ -436,7 +439,7 @@ impl Bunching {
         for size in split(tables.len(), group_size) {
             let g = Group::build(&tables[at..at + size], levels);
             if g.sums[0][0] <= 0.0 {
-                return Err("the folded ranges cannot all be dealt (no disjoint hands)".into());
+                return Err(BunchingError::NoDeal);
             }
             groups.push(g);
             at += size;
@@ -559,18 +562,18 @@ impl Bunching {
 
     /// Sampled counting: the probabilities that the folded cards hold each set of up to four
     /// cards, from `samples` accepted deals (64 random streams, summed in order).
-    fn sampled(folded: &[Range], board: &[Card], samples: u64) -> Result<Bunching, String> {
+    fn sampled(folded: &[Range], board: &[Card], samples: u64) -> Result<Bunching, BunchingError> {
         let mut flop = [board[0], board[1], board[2]];
         flop.sort_unstable();
         let comp = Compress { flop };
         if folded.is_empty() || folded.len() > Self::MAX_FOLDED {
-            return Err(format!("sampled counting needs 1 to {} folded players", Self::MAX_FOLDED));
+            return Err(BunchingError::SampledFolded);
         }
         // Per player: cumulative weights and the hands' 49-card masks.
         let mut tables = vec![];
         for (i, r) in folded.iter().enumerate() {
             if !suit_symmetric(r) {
-                return Err(format!("folded range {} is not suit-symmetric (give weights per hand class)", i + 1));
+                return Err(BunchingError::NotSuitSymmetric { player: i });
             }
             let (mut cum, mut masks, mut s) = (vec![], vec![], 0.0f64);
             for a in 0..NUM_CARDS as Card {
@@ -585,7 +588,7 @@ impl Bunching {
                 }
             }
             if masks.is_empty() {
-                return Err(format!("folded range {} is empty", i + 1));
+                return Err(BunchingError::EmptyRange { player: i });
             }
             tables.push((cum, masks));
         }
@@ -654,7 +657,7 @@ impl Bunching {
             .collect();
         let kept: u64 = counts.iter().map(|c| c.1).sum();
         if kept == 0 {
-            return Err("the folded ranges cannot all be dealt (no disjoint hands)".into());
+            return Err(BunchingError::NoDeal);
         }
         let mut sums: Vec<Vec<f64>> = sizes.iter().map(|&n| vec![0.0; n]).collect();
         sums[0][0] = 1.0;
@@ -731,9 +734,9 @@ pub fn suit_symmetric(r: &Range) -> bool {
 }
 
 /// A range from 169 class weights in 13x13 grid order (AA AKs .. A2s / AKo KK .. / .. 22).
-pub fn range_from_classes(w: &[f64]) -> Result<Range, String> {
+pub fn range_from_classes(w: &[f64]) -> Result<Range, BunchingError> {
     if w.len() != 169 {
-        return Err(format!("{} class weights (169 needed)", w.len()));
+        return Err(BunchingError::ClassWeights(w.len()));
     }
     let mut r = Range::default();
     for a in 0..NUM_CARDS as Card {
@@ -867,20 +870,20 @@ pub fn default_depths() -> Vec<f64> {
 /// folded when folded to; seats after it not in the pot folded facing its open (a caller before
 /// them is ignored: their range facing open + call is taken as facing the open). Returns
 /// `(seat, range)` in seat order and the depth used.
-pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Vec<(String, Range)>, f64), String> {
+pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Vec<(String, Range)>, f64), FoldTableError> {
     if table != "8max" {
-        return Err(format!("no default folding table '{table}' (available: 8max)"));
+        return Err(FoldTableError::UnknownTable(table.into()));
     }
-    let seat = |s: &str| Position::of(s).filter(|&p| p != Position::U9).ok_or(format!("unknown seat '{s}' (8-max: {})", names(8).join(" ")));
+    let seat = |s: &str| Position::of(s).filter(|&p| p != Position::U9).ok_or_else(|| FoldTableError::SeatNotAtEight(s.into()));
     let mut pot: Vec<Position> = in_pot.iter().map(|s| seat(s)).collect::<Result<_, _>>()?;
     pot.sort_unstable();
     pot.dedup();
     if pot.len() < 2 {
-        return Err("name at least two seats in the pot".into());
+        return Err(FoldTableError::TooFewInPot);
     }
     let opener = pot[0];
     if opener == Position::BB {
-        return Err("the BB cannot open".into());
+        return Err(FoldTableError::BigBlindOpens);
     }
     let mut out = vec![];
     let mut depth = depth_bb;
@@ -895,20 +898,20 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
 /// One seat's folding range from the default table (nearest depth to `depth_bb`): when folded to (`raiser` None), or facing
 /// that seat's open. The table is 8-max; a ninth seat, U9, has the ranges of the seat next to it: it folds as U8 does, its open
 /// is met as U8's is, and U8 behind it folds as U7 does behind U8. Returns the range and the depth used.
-pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) -> Result<(Range, f64), String> {
+pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) -> Result<(Range, f64), FoldTableError> {
     if table != "8max" {
-        return Err(format!("no default folding table '{table}' (available: 8max)"));
+        return Err(FoldTableError::UnknownTable(table.into()));
     }
     let (seat, raiser) = (Position::read(seat)?, raiser.map(Position::read).transpose()?);
-    if let Some(r) = raiser.filter(|&r| r >= seat) {
-        return Err(format!("{} does not act after {}'s open", seat.name(), r.name()));
+    if let Some(opener) = raiser.filter(|&opener| opener >= seat) {
+        return Err(FoldTableError::ActsBefore { seat, opener });
     }
     let key = match raiser {
         None => format!("first {}", seat.max(Position::U8).name()),
         Some(Position::U9) => format!("vs U8 {}", seat.max(Position::U7).name()),
         Some(r) => format!("vs {} {}", r.name(), seat.name()),
     };
-    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).ok_or("empty table")?;
+    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).expect("the built-in table has depths");
     // Class names -> grid index.
     let mut by_name = HashMap::new();
     for r in 0..13 {
@@ -920,18 +923,18 @@ pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) 
     let mut here = false;
     for line in TABLE_8MAX.lines() {
         if let Some(rest) = line.strip_prefix("order ") {
-            order = rest.split_whitespace().map(|n| by_name.get(n).copied().ok_or(format!("bad class {n}"))).collect::<Result<_, _>>()?;
+            order = rest.split_whitespace().map(|name| by_name[name]).collect();
         } else if let Some(rest) = line.strip_prefix("depth ") {
             here = rest.split_whitespace().next().and_then(|d| d.parse::<f64>().ok()) == Some(depth);
         } else if let Some(rest) = line.strip_prefix(&key).filter(|r| here && r.starts_with(' ')) {
             let mut w = vec![0.0; 169];
             for (k, x) in rest.split_whitespace().enumerate() {
-                w[order[k]] = x.parse::<f64>().map_err(|_| format!("bad number in {line:.40}"))? / 1000.0;
+                w[order[k]] = x.parse::<f64>().expect("a number in the built-in table") / 1000.0;
             }
-            return Ok((range_from_classes(&w)?, depth));
+            return Ok((range_from_classes(&w).expect("a weight for each class"), depth));
         }
     }
-    Err(format!("the {depth}bb table has no '{key}'"))
+    Err(FoldTableError::NoRow { depth_bb: depth, row: key })
 }
 
 /// HRC's bunching panel (a solved preflop line's effect on the deck).

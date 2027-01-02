@@ -1,0 +1,18 @@
+{
+  "name": "eval",
+  "description": "Strength of a seven-card hand, 1 (worst) to 7462 (royal flush).",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "cards": {
+        "type": "string",
+        "description": "Seven cards, e.g. \"AsKsQsJsTs2c3d\"."
+      }
+    },
+    "required": [
+      "cards"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

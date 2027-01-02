@@ -7,6 +7,7 @@
 //! * the `subtree_from` operation — its "Create Postflop Calculation" from a
 //!   decision of a solved hand (`PostflopSetupWizard`, `kq`, `lq`).
 
+use theta_runtime::error::Error;
 use theta_hrc::HrcSave;
 use super::*;
 use theta_preflop::betting::ActionKind;
@@ -211,7 +212,25 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
     let done = solver.replace_branch(node, kind, amount, max_active, &add.rules, &add.postflop, check);
     // A script that failed has built some other tree: its error comes first.
     super::rules_error(add.script.as_deref())?;
-    done.map(|_| ())
+    done?;
+    Ok(())
+}
+
+/// Deals over the whole tree until it is enough: the one way a call deals, before and after its nodelocks, with a new branch, in a step and in
+/// the rounds before exact flop values. Who stops the call
+/// stops it here within a chunk. Returns what [`sample_until`] does.
+pub(super) fn deal(a: &McOptions, solver: &mut McSolver, until: Until, seed: u64) -> Result<(f64, bool), Error> {
+    if !until.deals() {
+        return Ok((f64::NAN, false));
+    }
+    // One sampling, whoever ends it: a hand that stops by itself after some deals is the one of a call for as many.
+    let mut stretch = theta_preflop::mc::Stretch::new(until.most(), mc_threads(a), seed);
+    let mut step = |solver: &mut McSolver, deals: u64| {
+        let dealt = solver.deal_part(&mut stretch, deals)?;
+        crate::control::chunk_done(solver);
+        Ok(dealt)
+    };
+    sample_until(solver, 0, until, mc_threads(a), "tree", &mut step)
 }
 
 /// Samples below `root` until it is enough ([`McSolver::sample_until`]),
@@ -223,8 +242,8 @@ fn sample_until(
     until: Until,
     threads: Option<usize>,
     phase: &str,
-    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
-) -> Result<(f64, bool), String> {
+    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, Error>,
+) -> Result<(f64, bool), Error> {
     let control = crate::control::current();
     let (setup, learnt_before) = (solver.setup.clone(), theta_preflop::mc::live::deals(solver));
     let mut tell = |p: &theta_preflop::mc::Progress| {
@@ -256,20 +275,12 @@ fn sample_until(
 pub(super) fn sample_more(
     a: &McOptions,
     solver: &mut McSolver,
-    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>,
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
     let mut ci = None;
     if a.until.deals() {
-        // One sampling, whoever ends it: a hand that stops by itself after some deals is the one of a call for as many.
-        let mut stretch = theta_preflop::mc::Stretch::new(a.until.most(), mc_threads(a), a.seed);
-        let mut step = |solver: &mut McSolver, deals: u64| {
-            let dealt = solver.deal_part(&mut stretch, deals)?;
-            crate::control::chunk_done(solver);
-            Ok(dealt)
-        };
-        let (found, cancelled) = sample_until(solver, 0, a.until, mc_threads(a), "tree", &mut step)?;
+        let (found, cancelled) = deal(a, solver, a.until, a.seed)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
@@ -277,7 +288,9 @@ pub(super) fn sample_more(
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
-        sample(solver, add.iterations)?;
+        if deal(a, solver, Until::Deals(add.iterations), a.seed)?.1 {
+            return Ok((ci, true, warnings));
+        }
     }
     if let Some(branch) = &more.solve_branch {
         let node = selection::decision(solver, &branch.node)?;
@@ -298,7 +311,7 @@ pub(super) fn sample_more(
         let mut generators = mc_threads(a).map(|threads| solver.branch_generators(&prepared, threads, a.seed));
         let mut step = |solver: &mut McSolver, deals: u64| {
             let dealt = match &mut generators {
-                None => solver.run_branch(&prepared, deals).map_err(Into::into),
+                None => solver.run_branch(&prepared, deals),
                 Some(each) => solver.run_branch_on(&prepared, deals, each),
             }?;
             cut_short |= dealt < deals;

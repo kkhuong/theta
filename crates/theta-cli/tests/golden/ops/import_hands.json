@@ -1,0 +1,24 @@
+{
+  "name": "import_hands",
+  "description": "Read tournament hand histories (PokerStars, Full Tilt, PartyPoker, iPoker, Ongame, Cake, Merge, 888, Winamax, Bovada, Winning, PKR, GG, CoinPoker) as HRC's import does. Returns every hand with its players in action order, blinds, the hero's cards, the actions, and under \"nash\" the arguments to solve it with the nash operation (add an equity model; \"bounties\" are the players' bounties in a progressive knockout).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Contents of a hand-history file, or one or more hands pasted together. Hands are separated by blank lines; the site is detected. Give this or path."
+      },
+      "path": {
+        "type": "string",
+        "description": "A hand-history file (.txt, .xml) to read instead of text; for files larger than a request may be. Bytes that are not UTF-8 are read as Latin-1."
+      },
+      "include_text": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return the text each hand was read from."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

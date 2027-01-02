@@ -212,26 +212,26 @@ pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
     Ok(out)
 }
 
-fn pio_export_of(a: PioArgs) -> Result<(Output, Quality), Error> {
+fn pio_export_of(asked: PioArgs) -> Result<(Output, Quality), Error> {
     use crate::nash::quality;
     use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
-    if let Some(held) = crate::live::live_hand(&a.path)? {
+    if let Some(held) = crate::live::live_hand(&asked.path)? {
         let hand = held.read()?;
-        return Ok((pio_of_tree(&hand.solver, &a)?, quality::of_solver(&hand.solver)?));
+        return Ok((pio_of_tree(&hand.solver, &asked)?, quality::of_solver(&hand.solver)?));
     }
-    if crate::nash::exact::is_one(&a.path) {
-        let solver = crate::nash::exact::open(&a.path)?.solver;
-        return Ok((pio_of_tree(&solver, &a)?, quality::of_exact(&solver)?));
+    if crate::nash::exact::is_one(&asked.path) {
+        let solver = crate::nash::exact::open(&asked.path)?.solver;
+        return Ok((pio_of_tree(&solver, &asked)?, quality::of_exact(&solver)?));
     }
-    let save = theta_save::Save::read_file(&a.path)?;
+    let save = theta_save::Save::read_file(&asked.path)?;
     if !save.is_complete() {
         // A viewer save: HRC's handler runs on a hand opened in its viewer too.
-        return Ok((pio_of_tree(&crate::viewed::ViewerTree::new(&save)?, &a)?, quality::of_save(&save)?));
+        return Ok((pio_of_tree(&crate::viewed::ViewerTree::new(&save)?, &asked)?, quality::of_save(&save)?));
     }
     let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
     let solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-    Ok((pio_of_tree(&solver, &a)?, quality::of_save(&save)?))
+    Ok((pio_of_tree(&solver, &asked)?, quality::of_save(&save)?))
 }
 
 fn pio_of_tree(tree: &dyn SpotTree, a: &PioArgs) -> Result<Output, String> {

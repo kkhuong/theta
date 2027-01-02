@@ -6,37 +6,44 @@ use crate::format;
 use serde_json::Value;
 use std::io::{Read, Seek};
 use theta_save::native::{is_theta, is_theta_file, wants_theta, Index, Options, Precision};
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
+use theta_runtime::fault::said;
 use theta_save::{inputs, Save};
 
 /// Reads a `.hrcz` (or `.hrcv`) file, or theta's `.theta`, told apart by their first bytes.
-pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
+pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, Error> {
     theta_preflop::interrupt::phase("loading")?;
     let mut head = [0u8; 8];
-    let start = reader.stream_position().map_err(|e| e.to_string())?;
+    let start = reader.stream_position()?;
     let theta = reader.read_exact(&mut head).is_ok() && is_theta(&head);
     reader
-        .seek(std::io::SeekFrom::Start(start))
-        .map_err(|e| e.to_string())?;
+        .seek(std::io::SeekFrom::Start(start))?;
     if theta {
-        return Save::read_theta(reader).map_err(String::from);
+        return Save::read_theta(reader);
     }
     format::read(reader)
 }
 
 /// A hand of the Monte Carlo engine: nearly everything that reads a saved hand walks its nodes' numbers, which one of the enumerated engine has elsewhere.
-pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
+pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, Error> {
     let save = read_any(&path)?;
     match save.enumerated {
-        Some(_) => Err(theta_save::enumerated::refused(&path.as_ref().display().to_string())),
+        Some(_) => Err(Error::new(theta_save::enumerated::refused(&path.as_ref().display().to_string()))),
         None => Ok(save),
     }
 }
 
 /// A hand of either engine.
-pub fn read_any(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
+pub fn read_any(path: impl AsRef<std::path::Path>) -> Result<Save, Error> {
     let path = path.as_ref();
-    let file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
-    read(std::io::BufReader::new(file)).map_err(|e| format!("{}: {e}", path.display()))
+    let file = opened(path)?;
+    read(std::io::BufReader::new(file)).context(path.display())
+}
+
+/// The file, or why not, in words for the person who named it.
+pub(crate) fn opened(path: &std::path::Path) -> Result<std::fs::File, Error> {
+    std::fs::File::open(path).map_err(|why| said::unopened(path.display(), why))
 }
 
 /// Writes to a temporary file next to `path` and moves it into place: theta's `.theta` format
@@ -45,7 +52,7 @@ pub fn read_any(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
 /// call's own, the last flush checked, synced before the rename). Until 2026-12-22 it was one
 /// shared `<path>.tmp` (two writers, or a stale one, clashed), flushed only on drop (a failed
 /// write was lost and the truncated file replaced the good one) and never synced.
-pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Result<(), String> {
+pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
     let path = path.as_ref();
     if wants_theta(path) {
         return write_theta(save, path, Options::default());
@@ -53,12 +60,12 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
     if save.enumerated.is_some() {
         return Err(theta_save::enumerated::NOT_HRCZ.into());
     }
-    theta_save::write_file_atomically(path, |out| Ok(format::write(save, out)?)).map_err(String::from)
+    theta_save::write_file_atomically(path, |out| format::write(save, out))
 }
 
 /// `save` as a `.theta` file needs it, where it came from an `.hrcz` or its card groups were changed: what it is built from, its fingerprint, how it is
 /// dealt on (HRC's files do not say it: as a new hand) and its game in words.
-pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
+pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, Error> {
     let dealt = inputs::Method::among(&save.settings)?.is_some();
     let whole = inputs::listed(&save.settings) && inputs::built_as(&save.settings).is_some() && (dealt || save.enumerated.is_some());
     if whole && !save.game.is_null() {
@@ -92,12 +99,12 @@ pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
 }
 
 /// A `.theta` file of a hand of either format ([`for_theta`]).
-pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), String> {
-    for_theta(save)?.write_theta_file(path, options).map_err(String::from)
+pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), Error> {
+    for_theta(save)?.write_theta_file(path, options)
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
-pub fn convert(input: &str, output: &str, options: Options) -> Result<Converted, String> {
+pub fn convert(input: &str, output: &str, options: Options) -> Result<Converted, Error> {
     let started = std::time::Instant::now();
     let save = read_any(input)?;
     if save.enumerated.is_some() && options.precision == Precision::Strategy16 {
@@ -112,7 +119,7 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Converted,
         if is_theta_file(input)
             && read_meta_precision(input) == Some(Precision::Strategy16)
         {
-            return Err(format!("{input} holds 16-bit strategies only; a .hrcz needs the full numbers (write it with precision f32)"));
+            return Err(err!("{input} holds 16-bit strategies only; a .hrcz needs the full numbers (write it with precision f32)"));
         }
         write_file(&save, output)?;
     }
@@ -150,13 +157,13 @@ fn read_meta_precision(path: &str) -> Option<Precision> {
 #[derive(Debug)]
 pub enum NoSettings {
     /// The file itself, which the text names.
-    File(String),
+    File(Error),
     /// What is in it: the text names no file.
-    Entry(String),
+    Entry(Error),
 }
 
-impl From<NoSettings> for String {
-    fn from(e: NoSettings) -> String {
+impl From<NoSettings> for Error {
+    fn from(e: NoSettings) -> Error {
         let (NoSettings::File(e) | NoSettings::Entry(e)) = e;
         e
     }
@@ -165,22 +172,21 @@ impl From<NoSettings> for String {
 /// The text of a save file's `settings.json` as the file spells it (a `.hrcz`), or the settings
 /// of a `.theta` file written as JSON, without reading the nodes.
 pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String, NoSettings> {
-    let of_entry = |e: &dyn std::fmt::Display| NoSettings::Entry(format!("settings.json: {e}"));
+    let of_entry = |e: Error| NoSettings::Entry(e.context("settings.json"));
     let path = path.as_ref();
-    let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))
-        .map_err(NoSettings::File)?;
+    let mut file = opened(path).map_err(NoSettings::File)?;
     if is_theta_file(path) {
-        let index = Index::read(&mut file).map_err(|e| NoSettings::File(format!("{}: {e}", path.display())))?;
-        return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| NoSettings::Entry(e.to_string()));
+        let index = Index::read(&mut file).map_err(|e| NoSettings::File(e.context(path.display())))?;
+        return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| NoSettings::Entry(e.into()));
     }
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: {}", path.display(), crate::format::not_a_save(&e))))
+        .map_err(|e| said::file_unreadable(&path.display().to_string()).error(format!("{}: {}", path.display(), crate::format::not_a_save(&e))).caused_by(e))
         .map_err(NoSettings::File)?;
     let mut text = String::new();
     zip.by_name("settings.json")
-        .map_err(|e| of_entry(&e))?
+        .map_err(|e| of_entry(Error::from_cause(e)))?
         .read_to_string(&mut text)
-        .map_err(|e| of_entry(&e))?;
+        .map_err(|e| of_entry(e.into()))?;
     Ok(text)
 }
 
@@ -188,13 +194,13 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
 pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, NoSettings> {
     let path = path.as_ref();
     if is_theta_file(path) {
-        let of_file = |e: String| NoSettings::File(format!("{}: {e}", path.display()));
-        let mut file = std::fs::File::open(path).map_err(|e| of_file(e.to_string()))?;
-        return Index::read(&mut file).map(|i| i.settings).map_err(|e| of_file(e.into()));
+        let of_file = |e: Error| NoSettings::File(e.context(path.display()));
+        let mut file = std::fs::File::open(path).map_err(|e| of_file(e.into()))?;
+        return Index::read(&mut file).map(|i| i.settings).map_err(of_file);
     }
     let text = settings_text_of_file(path)?;
     serde_json::from_str(&format::bare_nan_to_null(&text))
-        .map_err(|e| NoSettings::Entry(format!("settings.json: {e}")))
+        .context("settings.json").map_err(NoSettings::Entry)
 }
 
 #[cfg(test)]

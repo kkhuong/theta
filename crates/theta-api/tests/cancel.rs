@@ -119,6 +119,41 @@ fn a_sampling_that_is_stopped_keeps_its_result() {
     assert!(phases[1..].iter().all(|p| p == "tree"), "{phases:?}");
 }
 
+/// Whatever part of a call deals hears a stop, what comes after it is left out, and the answer says so and has what was dealt. (Each asks for hours of deals.)
+#[test]
+fn every_part_that_deals_can_be_stopped() {
+    const HOURS: u64 = 20_000_000_000;
+    let lock = json!({"node": 0, "action": 0, "range": "AA"});
+    let later = json!({"iterate": {"iterations": HOURS}});
+    for (part, more) in [
+        ("the plain deals, and then a step", json!({"iterations": HOURS, "steps": [later.clone()]})),
+        ("a step", json!({"steps": [{"iterate": {"iterations": 50_000}}, later.clone(), later]})),
+        ("the deals before a nodelock", json!({"iterations": HOURS, "lock_after": HOURS, "locks": [lock]})),
+        ("a new branch", json!({"add_branch": {"node": "", "action": "R400", "iterations": HOURS}})),
+    ] {
+        let mut args = monte_carlo();
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let control = Control::default();
+        set_soon(&control.cancel);
+        let out = call_with("nash", &args, control).unwrap_or_else(|e| panic!("{part}: {e}")).json;
+        assert_eq!(out["cancelled"], true, "{part}");
+        let dealt = out["iterations"].as_u64().unwrap();
+        assert!(dealt > 0 && dealt < HOURS, "{part}: {dealt}");
+    }
+}
+
+/// The rounds that find the ranges for flop values have no answer yet: a stop ends the call.
+#[test]
+fn the_rounds_before_flop_values_can_be_stopped() {
+    let mut args = monte_carlo();
+    args["iterations"] = json!(1_000);
+    args["postflop"] = json!({"type": "leafnet", "rounds": 1, "round_iterations": 20_000_000_000u64, "cache_dir": ""});
+    args.as_object_mut().unwrap().remove("abstraction");
+    let control = Control::default();
+    set_soon(&control.cancel);
+    assert_eq!(call_with("nash", &args, control).unwrap_err(), STOPPED);
+}
+
 #[test]
 fn the_enumerated_engine_can_be_stopped_before_it_iterates() {
     let hand = json!({

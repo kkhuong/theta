@@ -2,6 +2,8 @@
 //! around it: what HRC's viewer does for each node it shows (`IndexedSaveReader`
 //! builds an `McDecisionNode` from the record and asks it).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{buckets_of, Decision, Learning, Store, StoreKind};
 
 impl Decision {
@@ -16,10 +18,10 @@ impl Decision {
         kind: u32,
         values: &[f64],
         locked: &[(usize, Vec<f64>)],
-    ) -> Result<Decision, String> {
+    ) -> Result<Decision, Error> {
         let actions = children.len();
-        let store_kind = StoreKind::from_code(kind).ok_or_else(|| format!("the saved node has data of the unsupported type {kind}"))?;
-        let buckets = buckets_of(kind, actions, values.len()).filter(|&b| b > 0).ok_or("the saved node has no buckets")?;
+        let store_kind = StoreKind::from_code(kind).ok_or_else(|| err!("the saved node has data of the unsupported type {kind}"))?;
+        let buckets = buckets_of(kind, actions, values.len()).filter(|&count| count > 0).ok_or_else(|| err!("the saved node has no buckets"))?;
         let mut decision = Decision { actor, street, children, own: Learning::of(Store::new(buckets, actions, store_kind), actions) };
         decision.restore(kind, values)?;
         for (action, frequencies) in locked {

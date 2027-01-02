@@ -2,6 +2,8 @@
 //! `invested`, which has the big blind's ante in it, and folded players only by their seats. The ante the big blind pays for the table is dead money of the main
 //! pot, whoever is all-in for however little; every other chip counts against each player's own.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 use theta_postflop::multiway::payoff::Before;
 use theta_preflop::betting::{AnteType, BettingState};
@@ -73,7 +75,7 @@ fn places(in_pot: &[Position], said: positions::Table) -> (usize, Vec<usize>) {
 type Read = (Vec<i64>, Vec<i64>, Vec<Warning>);
 
 /// Every chip of `invested` where it belongs. `units` and `chips`: from chips and back; `name`: a player's.
-pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -> f64, name: &dyn Fn(usize) -> String) -> Result<Read, String> {
+pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -> f64, name: &dyn Fn(usize) -> String) -> Result<Read, Error> {
     let Said { invested, all_in, others, pot, table, blinds } = said;
     let (mut live, mut folded, mut warnings) = (invested.clone(), others.clone(), vec![]);
     let mut warn = |code: &'static str, message: String| warnings.push(Warning { code, message });
@@ -98,17 +100,17 @@ pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -
         if let Some(p) = player(bb) {
             live[p] -= dead;
             if live[p] < 0 {
-                return Err(format!("{}: invested is less than the ante the big blind posts for the table: what a player put in has the ante in it", name(p)));
+                return Err(err!("{}: invested is less than the ante the big blind posts for the table: what a player put in has the ante in it", name(p)));
             }
         }
         let put = |s: usize| posted.committed[s] + posted.bets[s];
         let (in_blinds, rest): (Vec<usize>, Vec<usize>) = (0..=bb).filter(|&s| player(s).is_none()).partition(|&s| s == bb || s + 1 == bb && !dead_sb);
         if *whole && others.len() > rest.len() {
-            return Err(format!("folded_invested: {} players, and {} folded who were not in the blinds: what the blinds and the antes say is not said twice. If a blind folded after it put in more: leave out who sits where (seats, table_stacks) and give what every folded player put in, the blinds too", others.len(), rest.len()));
+            return Err(err!("folded_invested: {} players, and {} folded who were not in the blinds: what the blinds and the antes say is not said twice. If a blind folded after it put in more: leave out who sits where (seats, table_stacks) and give what every folded player put in, the blinds too", others.len(), rest.len()));
         }
         let least = rest.first().map_or(0, |&s| put(s));
         if let Some(&x) = others.iter().find(|&&x| x < least) {
-            return Err(format!("folded_invested: {} is less than the ante everybody posts, which is in it", chips(x)));
+            return Err(err!("folded_invested: {} is less than the ante everybody posts, which is in it", chips(x)));
         }
         folded.extend(in_blinds.into_iter().chain(rest.into_iter().skip(others.len())).map(put).filter(|&x| x > 0));
     } else if for_the_table {
@@ -119,7 +121,7 @@ pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -
     let mut over = told - pot;
     if over > slack {
         if !others.is_empty() {
-            return Err(format!("folded_invested: with it everybody put in {} (blinds and antes too), and the pot is {}", chips(told), chips(pot)));
+            return Err(err!("folded_invested: with it everybody put in {} (blinds and antes too), and the pot is {}", chips(told), chips(pot)));
         }
         if invested.iter().sum::<i64>() <= pot + slack {
             warn("pot_too_small", format!("the players put in {} with the blinds and antes of those who folded, and the pot is {}: what is too much is taken off the folded ones'. A dead small blind: seats.dead_sb", chips(told), chips(pot)));

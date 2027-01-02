@@ -1,0 +1,31 @@
+{
+  "name": "equity",
+  "description": "Preflop all-in equity of one range against another, or of three ranges (third), with card removal, as HRC's equity view computes it: each player's equity and how often each showdown outcome occurs. Set by_hand to also get the equity of every hero hand class.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "hero": {
+        "type": "string",
+        "description": "Range in HRC notation."
+      },
+      "villain": {
+        "type": "string",
+        "description": "Range in HRC notation."
+      },
+      "third": {
+        "type": "string",
+        "description": "A third range: three-way equity (needs 3wh.dat)."
+      },
+      "by_hand": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "hero",
+      "villain"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

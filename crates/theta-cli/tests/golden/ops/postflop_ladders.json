@@ -1,0 +1,44 @@
+{
+  "name": "postflop_ladders",
+  "description": "The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "index": {
+        "type": "integer",
+        "description": "One ladder (0 = the first run): the whole record, or its export.",
+        "minimum": 0
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "json",
+          "csv"
+        ],
+        "default": "json",
+        "description": "With index: the export's format (the text of the reply; file writes it)."
+      },
+      "file": {
+        "type": "string",
+        "description": "With index: write the export to this file."
+      },
+      "remove": {
+        "type": "boolean",
+        "default": false,
+        "description": "With index: forget the ladder (its step trees stay on disk)."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the file if there is one; without it that is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

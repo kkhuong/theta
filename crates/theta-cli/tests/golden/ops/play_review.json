@@ -1,0 +1,24 @@
+{
+  "name": "play_review",
+  "description": "Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV of every action from theta's solve at that node, your EV loss and a verdict; the range grid by class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "session": {
+        "type": "string",
+        "description": "Session id from play_new."
+      },
+      "state": {
+        "type": "object",
+        "description": "The whole session (stateless use): the state returned by the previous call."
+      },
+      "hand": {
+        "type": "integer",
+        "description": "Hand number; without it, the session's summary.",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

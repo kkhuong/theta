@@ -240,7 +240,7 @@ fn a_solve_stops_by_the_rule_and_the_target_it_states() {
         if !name.contains("progressive") {
             continue;
         }
-        assert!(solve_spot(&i, FlopDevice::Cpu).unwrap_err().contains("a stop at the"), "{name}: another rule");
+        assert!(solve_spot(&i, FlopDevice::Cpu).unwrap_err().to_string().contains("a stop at the"), "{name}: another rule");
     }
     assert_eq!(seen, [true; 2]);
 }

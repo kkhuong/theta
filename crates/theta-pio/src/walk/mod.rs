@@ -47,7 +47,7 @@ use theta_postflop::cards::{combo_index, Card, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
 
-pub use crate::game::{PioGame, PioNode, PioNodes, PioRef, PioSlot, FLAG_DEAD, FLAG_MARKED};
+pub use crate::game::{PioGame, PioNode, PioNodes, PioSlot, FLAG_DEAD, FLAG_MARKED};
 
 mod original_pio;
 mod pass;

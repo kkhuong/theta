@@ -1,31 +1,32 @@
 //! `Game::iterate_with`: the fast kernel of `fast.rs` with the options of `crate::kernel`
-//! (CFR variants, regret-based pruning). The default options call `fast::walk` itself, so they
-//! give `Game::iterate`'s bits. Terminals, chance nodes, isomorphism, bunching, locks and 16-bit
-//! storage are those of `fast.rs`; only the decision update differs.
-
-use std::sync::atomic::Ordering::Relaxed;
+//! (CFR variants, regret-based pruning). Every rule but the scale-invariant ones, which play a shifted strategy, walks the one loop (`street.rs`).
 
 use rayon::prelude::*;
 
-use super::super::averaging::DEFAULT;
 use super::super::{Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
-use crate::kernel::{Aux, Kernel, KernelOptions, Step};
+use crate::by_decision::ByDecision;
+use crate::kernel::{Kernel, KernelOptions, Step};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
 #[derive(Clone, Copy)]
-pub(super) struct Ctx<'k> {
-    step: Step,
+pub(in crate::solver) struct Ctx<'k> {
+    pub(in crate::solver) step: Step,
     /// `Some`: prune this iteration.
-    prune: Option<crate::kernel::Pruning>,
-    k: &'k Kernel,
+    pub(in crate::solver) prune: Option<crate::kernel::Pruning>,
+    pub(in crate::solver) k: &'k Kernel,
 }
 
 impl<'k> Ctx<'k> {
     /// `k`'s step of iteration `t`, nothing pruned.
     pub(super) fn unpruned(k: &'k Kernel, t: u32) -> Ctx<'k> {
         Ctx { step: k.opts.variant.step(t), prune: None, k }
+    }
+
+    /// Whether the solve keeps strategy sums (else the answer is the last iterate).
+    pub(super) fn keeps_sums(&self) -> bool {
+        !self.k.opts.last_iterate && !self.k.opts.variant.last_iterate_only()
     }
 }
 
@@ -42,45 +43,33 @@ impl Game {
         }
         self.unpark_last_iterate();
         self.settle_averaging(opts.variant);
-        // `iterate` lends out the game's own kernel: `iterate_dcfr` below reads the hold from the game.
         let hold = kernel.hold_from.or(self.kernel.hold_from);
-        self.kernel.hold_from = hold;
-        if opts == KernelOptions::default() {
-            return self.iterate_dcfr(DEFAULT);
-        }
-        // The other averaging weights differ in the sums' factor only: the same loop (`averaging.rs`).
-        if let (Some(g), None, false) = (opts.variant.averaging(), opts.prune, self.last_iterate) {
-            return self.iterate_dcfr(g);
-        }
         self.iteration += 1;
         let t = self.iteration;
         let step = opts.variant.step(t).held(hold, t);
         // Pruning is for the regret-matching variants only (the scale-invariant ones play a
         // shifted strategy).
         let prune = opts.prune.filter(|p| opts.variant.si().is_none() && t >= p.warmup && (p.revisit == 0 || t % p.revisit != 0));
-        if step.predictive && kernel.aux.is_none() {
-            kernel.aux = Some(Aux::default());
+        if step.predictive && kernel.remembered.is_none() {
+            kernel.remembered = Some(ByDecision::new(crate::tree::decisions(&self.root)));
         }
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
         let kind = PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = Pay::new(kind, &self.cfg.board);
-        let mut aux = kernel.aux.take();
-        {
-            let ctx = Ctx { step, prune, k: kernel };
-            for trav in 0..2 {
-                let mut out = vec![0.0f32; self.t.hands[trav].len()];
-                match opts.variant.si() {
-                    Some(si) => {
-                        let mut tl = (si == crate::kernel::Si::Ireg).then(|| vec![0.0f32; out.len()]);
-                        let t = tl.as_deref_mut().map(|o| Tilde { reach: &self.t.weights[1 - trav], out: o });
-                        walk_si(&self.t, &mut self.root, aux.as_mut(), trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, si, pay, &mut out, t)
-                    }
-                    None => walk_k(&self.t, &mut self.root, aux.as_mut(), trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
+        let ctx = Ctx { step, prune, k: kernel };
+        for trav in 0..2 {
+            let mut out = vec![0.0f32; self.t.hands[trav].len()];
+            match opts.variant.si() {
+                Some(si) => {
+                    let mut tl = (si == crate::kernel::Si::Ireg).then(|| vec![0.0f32; out.len()]);
+                    let t = tl.as_deref_mut().map(|o| Tilde { reach: &self.t.weights[1 - trav], out: o });
+                    walk_si(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, si, pay, &mut out, t)
                 }
+                None => river::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
             }
+            self.broke_down.look(t, &out, &self.t.weights[trav]);
         }
-        kernel.aux = aux;
         self.tie_suit_twins();
     }
 }
@@ -117,19 +106,6 @@ impl Game {
     #[doc(hidden)]
     pub fn prune_all_the_same(&mut self, p: crate::kernel::Pruning) {
         self.kernel.opts.prune = Some(p);
-    }
-
-    /// What the predictive variants keep between iterations (`save`).
-    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
-        self.kernel.aux.as_ref()
-    }
-
-    pub(crate) fn take_predictions(&mut self) -> Option<crate::kernel::Aux> {
-        self.kernel.aux.take()
-    }
-
-    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
-        self.kernel.aux = aux;
     }
 
     /// The options `iterate` uses.
@@ -212,27 +188,16 @@ impl Game {
                 _ => 0,
             }
         }
-        fn give(n: &mut Node, arena: &mut crate::arena::Arena<f32>) {
-            match n {
-                Node::Action(a) => {
-                    if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
-                        a.strat_sum = arena.row(a.regrets.len());
-                    }
-                    match a.packed.as_deref_mut() {
-                        Some(pk) if !pk.is_fp8() && pk.strat.is_empty() => {
-                            pk.strat = crate::arena::Row::zeros(pk.entries());
-                            pk.strat_scale = 0.0;
-                        }
-                        _ => {}
-                    }
-                    a.children.iter_mut().for_each(|c| give(c, arena));
-                }
-                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, arena)),
-                _ => {}
-            }
-        }
         let mut arena = crate::arena::Arena::with_capacity(need(&self.root));
-        give(&mut self.root, &mut arena);
+        crate::tree::each_built_decision(&mut self.root, &mut |a| {
+            if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
+                a.strat_sum = arena.row(a.regrets.len());
+            }
+            if let Some(packed) = a.packed.as_deref_mut().filter(|packed| !packed.is_fp8() && packed.strat.is_empty()) {
+                packed.strat = crate::arena::Row::zeros(packed.entries());
+                packed.strat_scale = 0.0;
+            }
+        });
     }
 
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its
@@ -317,448 +282,12 @@ impl Game {
     }
 }
 
-/// Children of `aux` matched to `k` children (resized on a shape change), or `None`s.
-fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
-    match aux {
-        Some(a) => {
-            if a.kids.len() != k {
-                a.kids.clear();
-                a.kids.resize_with(k, Aux::default);
-            }
-            a.kids.iter_mut().map(Some).collect()
-        }
-        None => (0..k).map(|_| None).collect(),
-    }
-}
-
-/// `walk_k` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
-/// split's CPU units: `solver::UnitWalker`).
-// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
-#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+/// `river::walk` from `node` on by the rule and storage of `k` at iteration `t`, without pruning or predictions (the GPU
+/// split's CPU units, `solver::UnitWalker`; a hand from one decision on, `cut_out.rs`).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
+pub(crate) fn walk_unpruned(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx::unpruned(k, t);
-    walk_k(g, node, None, trav, rt, ro, ctx, pay, out)
-}
-
-/// `fast::walk` with a variant's step: the one loop's (`street.rs`) unless the variant predicts, adapts or prunes.
-#[allow(clippy::too_many_arguments)]
-fn walk_k(
-    g: &Tables,
-    node: &mut Node,
-    aux: Option<&mut Aux>,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    ctx: Ctx<'_>,
-    pay: Pay<'_>,
-    out: &mut [f32],
-) {
-    let plain = aux.is_none() && ctx.k.opts.prune.is_none() && !ctx.step.predictive && ctx.step.adaptive.is_none();
-    // (The tests' reference keeps to the walk below.)
-    #[cfg(test)]
-    let plain = plain && !river::is_node_by_node();
-    if plain {
-        return river::walk_k(g, node, trav, reach_t, reach_o, ctx, pay, out);
-    }
-    walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)
-}
-
-/// `walk_k` at one node (as `street::nodes`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk_k_nodes(
-    g: &Tables,
-    node: &mut Node,
-    aux: Option<&mut Aux>,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    ctx: Ctx<'_>,
-    pay: Pay<'_>,
-    out: &mut [f32],
-) {
-    let own = matches!(node, Node::Action(a) if a.player == trav);
-    if !own && no_reach(reach_o) {
-        // Worth 0; our decisions below still learn while we reach them (`street::nodes`,
-        // results/b200_stall_2026-12-23).
-        out.fill(0.0);
-        if no_reach(reach_t) {
-            return;
-        }
-        match node {
-            Node::Fold { .. } | Node::Showdown { .. } => return,
-            Node::Chance(_) => {}
-            Node::Action(a) => {
-                let nt = out.len();
-                let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
-                let ax = kids(aux, a.children.len());
-                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
-                    let mut row = Buf::new(nt);
-                    walk_k_nodes(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, pay, &mut row);
-                };
-                if par {
-                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
-                } else {
-                    a.children.iter_mut().zip(ax).for_each(one);
-                }
-                return;
-            }
-        }
-    }
-    match node {
-        Node::Fold { folder, pot, invested, .. } => {
-            if ctx.k.opts.prune.is_some() {
-                ctx.k.terminals.fetch_add(1, Relaxed);
-            }
-            fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
-        }
-        Node::Showdown { pot, invested, table, .. } => {
-            if ctx.k.opts.prune.is_some() {
-                ctx.k.terminals.fetch_add(1, Relaxed);
-            }
-            let c = pay.showdown(trav, *pot, *invested);
-            showdown_terminal(g, table, trav, reach_o, c, pay.board, out)
-        }
-        Node::Chance(ch) => {
-            let ch = &mut **ch;
-            let n = out.len();
-            let k = ch.cards.len();
-            let mut cfv = Buf::new(k * n);
-            let reps = iso_reps(g, &ch.board, &ch.cards);
-            let ax = kids(aux, k);
-            // Shared river subtrees (compact storage) as instances (`crate::rivers`), not built where the walk would
-            // not enter.
-            ch.par_children_mut(cfv.chunks_mut(n).zip(ax).collect(), |i, c, child, (row, mut a)| {
-                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    return;
-                }
-                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
-                    row.fill(0.0);
-                } else {
-                    child.with(|child| walk_k(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, pay.deal(c), row));
-                }
-                for &h in &g.card_hands[trav][c as usize] {
-                    row[h as usize] = 0.0;
-                }
-            });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
-            for (o, s) in out.iter_mut().zip(&sum) {
-                *o = (s * ch.weight) as f32;
-            }
-        }
-        Node::Action(a) => {
-            let a = &mut **a;
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            let nt = out.len();
-            let par = a.board.len() < crate::kernel::split_below();
-            let step = ctx.step;
-            let mut aux = aux;
-            if let Some(x) = aux.as_deref_mut() {
-                if step.predictive && x.pred.len() != n_act * n {
-                    x.pred = vec![0.0; n_act * n];
-                }
-                if step.adaptive.is_some() && x.acc.len() != 2 * n {
-                    x.acc = vec![0.0; 2 * n];
-                }
-            }
-            let mut unpacked = a.packed.as_ref().map(|pk| {
-                let mut b = Buf::new(n_act * n);
-                pk.load_regrets(&mut b);
-                b
-            });
-            let mut strat = Buf::new(n_act * n);
-            {
-                let regrets: &[f32] = unpacked.as_deref().unwrap_or(&a.regrets[..]);
-                match aux.as_deref().filter(|_| step.predictive) {
-                    Some(x) => {
-                        // Optimistic regrets: this iteration's discount of R plus the prediction
-                        // (with its own step: SAPCFR+ 1/3, APCFR+ adaptive per hand).
-                        let mut q = Buf::new(n_act * n);
-                        match step.adaptive {
-                            None => {
-                                for ((q, &r), &m) in q.iter_mut().zip(regrets).zip(&x.pred) {
-                                    *q = r * step.hat + m * step.pred;
-                                }
-                            }
-                            Some(amax) => {
-                                let w: Vec<f32> = (0..n)
-                                    .map(|h| {
-                                        let (num, den) = (x.acc[h], x.acc[n + h]);
-                                        let a = if den > 0.0 { (num / den).sqrt().min(amax) } else { amax };
-                                        1.0 / (1.0 + a)
-                                    })
-                                    .collect();
-                                for (qrow, (rrow, mrow)) in q.chunks_exact_mut(n).zip(regrets.chunks_exact(n).zip(x.pred.chunks_exact(n))) {
-                                    for (((q, &r), &m), &w) in qrow.iter_mut().zip(rrow).zip(mrow).zip(&w) {
-                                        *q = r * step.hat + m * w;
-                                    }
-                                }
-                            }
-                        }
-                        regret_match_into(&q, n, &mut strat);
-                    }
-                    None => regret_match_into(regrets, n, &mut strat),
-                }
-            }
-            if let Some(l) = crate::tree::lock_of(&a.extra) {
-                for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
-                    for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
-                        if m {
-                            *s = x;
-                        }
-                    }
-                }
-            }
-            let base = if p == trav { reach_t } else { reach_o };
-            let mut reach = Buf::copy_of(&strat);
-            for row in reach.chunks_exact_mut(n) {
-                for (r, &b) in row.iter_mut().zip(base) {
-                    *r *= b;
-                }
-            }
-            // Pruning: the traverser's actions played by no hand and far enough below the
-            // hand's best regret. Never at locked nodes.
-            let mut skip = vec![false; n_act];
-            let learns = !a.locked && a.strategy_lock().is_none() && a.frozen().is_none();
-            if p == trav && learns {
-                if let Some(pr) = ctx.prune {
-                    let th = pr.threshold;
-                    let regrets: &[f32] = unpacked.as_deref().unwrap_or(&a.regrets[..]);
-                    let mut best = Buf::copy_of(&regrets[..n]);
-                    for row in regrets[n..].chunks_exact(n) {
-                        for (b, &r) in best.iter_mut().zip(row) {
-                            *b = b.max(r);
-                        }
-                    }
-                    for (act, s) in skip.iter_mut().enumerate() {
-                        let (srow, rrow) = (&strat[act * n..(act + 1) * n], &regrets[act * n..(act + 1) * n]);
-                        *s = (0..n).all(|h| (pr.unreached && reach_t[h] == 0.0) || (srow[h] == 0.0 && rrow[h] <= -th * best[h]));
-                    }
-                    // Keep at least one action walked (all-zero rows cannot happen: regret
-                    // matching sums to one).
-                    if skip.iter().all(|&s| s) {
-                        skip.fill(false);
-                    }
-                    ctx.k.decisions.fetch_add(1, Relaxed);
-                    ctx.k.pruned.fetch_add(skip.iter().filter(|&&s| s).count() as u64, Relaxed);
-                }
-            }
-            let mut cfv = Buf::new(n_act * nt);
-            let mut ax = kids(aux.as_deref_mut().map(|x| &mut *x), n_act);
-            let run = |(i, (row, ((child, r), x))): (usize, (&mut [f32], ((&mut Node, &[f32]), &mut Option<&mut Aux>)))| {
-                if skip[i] {
-                    row.fill(0.0);
-                    return;
-                }
-                if p == trav {
-                    walk_k(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, pay, row)
-                } else {
-                    walk_k(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, pay, row)
-                }
-            };
-            if par && n_act > 1 {
-                cfv.par_chunks_mut(nt)
-                    .zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(ax.par_iter_mut()))
-                    .enumerate()
-                    .for_each(run);
-            } else {
-                cfv.chunks_mut(nt)
-                    .zip(a.children.iter_mut().zip(reach.chunks(n)).zip(ax.iter_mut()))
-                    .enumerate()
-                    .for_each(run);
-            }
-            drop(ax);
-            if p != trav {
-                out.copy_from_slice(&cfv[..nt]);
-                for row in cfv[nt..].chunks_exact(nt) {
-                    for (o, &c) in out.iter_mut().zip(row) {
-                        *o += c;
-                    }
-                }
-                return;
-            }
-            add_incentives(g, a, trav, reach_o, pay.board, &mut cfv);
-            // Pruning ignores hands of ours that do not reach the node: such a hand would play a skipped action here, so
-            // its value is not known this iteration. It goes up as a NaN and stops at the decision where the hand turns
-            // away (it plays that action with probability 0): the regret that would learn from it stays as it is, like
-            // a skipped action's. Until 2026-12-23 the hand got the mean value of the walked actions instead, and nine
-            // iterations in ten the decision above learned from that made-up number: solves with pruning stalled
-            // (results/reference_fuzz_2026-12-23: 0.8 % of the pot with dcfr).
-            let mut unknown: Option<Vec<bool>> = None;
-            let mut held: Vec<usize> = vec![];
-            if ctx.prune.is_some() {
-                let mut unk = vec![false; n];
-                for act in 0..n_act {
-                    for h in 0..n {
-                        let i = act * n + h;
-                        if skip[act] {
-                            unk[h] |= strat[i] > 0.0;
-                        } else if cfv[i].is_nan() {
-                            cfv[i] = 0.0;
-                            if strat[i] > 0.0 {
-                                unk[h] = true;
-                            } else {
-                                held.push(i);
-                            }
-                        }
-                    }
-                }
-                unknown = unk.iter().any(|&u| u).then_some(unk);
-            }
-            out.copy_from_slice(&cfv[..n]);
-            for (o, s) in out.iter_mut().zip(&strat[..n]) {
-                *o *= *s;
-            }
-            for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
-                for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                    *o += c * s;
-                }
-            }
-            if let Some(unk) = &unknown {
-                for (o, _) in out.iter_mut().zip(unk).filter(|x| *x.1) {
-                    *o = f32::NAN;
-                }
-            }
-            if a.locked {
-                return;
-            }
-            update_k(a, n, ctx, (unpacked.as_deref_mut(), &reach), &cfv, out, ctx.prune.is_some().then_some(Pruned { skip: &skip, unknown: unknown.as_deref(), held: &held }), aux);
-        }
-    }
-}
-
-/// What a pruning iteration does not learn from at a decision: the skipped actions, the hands of unknown value (NaN in the
-/// node's values), and the entries (action x hands + hand, ascending) whose value from below is unknown.
-#[derive(Clone, Copy)]
-pub(super) struct Pruned<'a> {
-    pub skip: &'a [bool],
-    pub unknown: Option<&'a [bool]>,
-    pub held: &'a [usize],
-}
-
-/// `walk_k`'s regret and strategy-sum updates at a traverser's decision that is not locked: `down` its decoded regrets
-/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `pruned` what a pruning iteration leaves out.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, down: (Option<&mut [f32]>, &[f32]), cfv: &[f32], out: &[f32], pruned: Option<Pruned<'_>>, aux: Option<&mut Aux>) {
-    let (mut unpacked, reach) = down;
-    let step = ctx.step;
-    let n_act = a.actions.len();
-    let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-    let (skip, held) = (pruned.map(|p| p.skip), pruned.map_or(&[][..], |p| p.held));
-    // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
-    let both: Vec<bool>;
-    let mask = match (crate::tree::learn_mask(&a.extra), pruned.and_then(|p| p.unknown)) {
-        (Some(x), Some(y)) => {
-            both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
-            Some(&both[..])
-        }
-        (x, y) => x.or(y),
-    };
-    // A hand under a lock of Pio's plays its regrets as they are: no prediction beside them.
-    let still: Option<Vec<bool>> = a.frozen().filter(|_| a.strategy_lock().is_none()).map(<[bool]>::to_vec);
-    let regrets: &mut [f32] = match unpacked.as_deref_mut() {
-        Some(b) => b,
-        None => &mut a.regrets,
-    };
-    let kept: Vec<f32> = held.iter().map(|&i| regrets[i]).collect();
-    // A row's entries that a pruning iteration knows nothing about: their predictions stay too.
-    let known = |act: usize, h: usize| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err();
-    let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
-        Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
-        None => (None, None),
-    };
-    for (act, (rrow, crow)) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)).enumerate() {
-        if skip.is_some_and(|s| s[act]) {
-            continue;
-        }
-        // APCFR+: |r_t - r_t-1|^2 and |R_t+1 - R_t|^2 per hand (old R kept for the second).
-        let old = acc.is_some().then(|| Buf::copy_of(rrow));
-        match mask {
-            None if clip && inst == 1.0 => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    *x = (*x * coef + (c - v)).max(0.0);
-                }
-            }
-            None if inst == 1.0 => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    *x = *x * coef + (c - v);
-                }
-            }
-            None => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    let y = *x * coef + inst * (c - v);
-                    *x = if clip { y.max(0.0) } else { y };
-                }
-            }
-            Some(mask) => {
-                for (((x, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
-                    if !m {
-                        let coef = if *x > 0.0 { pos } else { neg };
-                        let y = *x * coef + inst * (c - v);
-                        *x = if clip { y.max(0.0) } else { y };
-                    }
-                }
-            }
-        }
-        if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
-            let m_old = &p[act * n..(act + 1) * n];
-            for h in (0..n).filter(|&h| pruned.is_none() || known(act, h)) {
-                let dr = (crow[h] - out[h]) - m_old[h];
-                let dq = rrow[h] - old[h];
-                a[h] += dr * dr;
-                a[n + h] += dq * dq;
-            }
-        }
-        if let Some(p) = pred.as_deref_mut() {
-            for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()).enumerate() {
-                if pruned.is_none() || known(act, h) {
-                    *m = c - v;
-                }
-            }
-            for h in still.iter().flat_map(|f| (0..n).filter(|&h| f[h])) {
-                p[act * n + h] = 0.0;
-            }
-        }
-    }
-    for (&i, &r) in held.iter().zip(&kept) {
-        regrets[i] = r;
-    }
-    let gamma = step.strat;
-    // A hand of unknown value does not reach the node: it adds nothing to its sums, which are discounted as every hand's are.
-    let update = |s: &mut [f32]| match crate::tree::learn_mask(&a.extra) {
-        None => {
-            for (x, &r) in s.iter_mut().zip(reach.iter()) {
-                *x = *x * gamma + r;
-            }
-        }
-        Some(mask) => {
-            for (srow, rrow) in s.chunks_exact_mut(n).zip(reach.chunks_exact(n)) {
-                for ((x, &r), &m) in srow.iter_mut().zip(rrow).zip(mask) {
-                    if !m {
-                        *x = *x * gamma + r;
-                    }
-                }
-            }
-        }
-    };
-    let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
-    if let Some(pk) = a.packed.as_deref_mut() {
-        pk.store_regrets(unpacked.as_deref().unwrap(), n);
-        if sums {
-            let mut ss = Buf::new(n_act * n);
-            pk.load_strat(&mut ss);
-            update(&mut ss);
-            pk.store_strat(&ss);
-        }
-    } else if sums && !a.strat_sum.is_empty() {
-        update(&mut a.strat_sum);
-    }
+    river::walk(g, node, trav, rt, ro, ctx, pay, out)
 }
 
 // ------------------------------------------------------------------ scale-invariant PRM+ (E2/E3)
@@ -793,7 +322,7 @@ pub(crate) fn equal_norm_shift(w: &mut [f64], norm: f64) -> f64 {
 
 /// Played strategy of a scale-invariant learner for every hand (action-major `n_act x n`):
 /// `z = normalise([q + m - gamma]+)` with `|[q + m - gamma]+|_2 = |q|_2`; a hand with `q = 0`
-/// plays uniformly (its `m` is ignored). `shift[h]` gets gamma (NaN for `q = 0`).
+/// plays uniformly (its `m` is ignored), one with a `q` too small to count beside `m` the best of its actions. `shift[h]` gets gamma (NaN for `q = 0`).
 fn si_strategy(q: &[f32], m: &[f32], n: usize, z: &mut [f32], shift: &mut [f32]) {
     let k = q.len() / n;
     let mut w = [0.0f64; 64];
@@ -821,8 +350,18 @@ fn si_strategy(q: &[f32], m: &[f32], n: usize, z: &mut [f32], shift: &mut [f32])
         for x in &w[..k] {
             tot += (x - g).max(0.0);
         }
-        for a in 0..k {
-            z[a * n + h] = ((w[a] - g).max(0.0) / tot) as f32;
+        if tot > 0.0 {
+            for a in 0..k {
+                z[a * n + h] = ((w[a] - g).max(0.0) / tot) as f32;
+            }
+        } else {
+            // Regrets so small beside the prediction that they round away: what the formula comes to is the best of the actions, shared by equals. (Until
+            // 2027-01-02 0 / 0 here, and the hand began again from nothing.)
+            let best = w[..k].iter().copied().fold(f64::MIN, f64::max);
+            let equals = w[..k].iter().filter(|&&expected| expected == best).count();
+            for action in 0..k {
+                z[action * n + h] = if w[action] == best { 1.0 / equals as f32 } else { 0.0 };
+            }
         }
         shift[h] = g as f32;
     }
@@ -857,14 +396,16 @@ struct Tilde<'a> {
     out: &'a mut [f32],
 }
 
-/// `walk_k` for the scale-invariant variants (`Si`). With IREG-PRM+ (`tl`), a second pass in the
+/// An action on the way through it: where its values go (and those of the second pass, if there is one), what follows it, its player's reach behind it.
+type BothRows<'a> = ((&'a mut [f32], &'a mut Option<&'a mut [f32]>), (&'a mut Node, &'a [f32]));
+
+/// The walk of the scale-invariant variants (`Si`). With IREG-PRM+ (`tl`), a second pass in the
 /// same walk values the traverser's actions when both players play `normalise(q)` (the
 /// extra-gradient prediction `m`); the main pass has both play their `z`.
 #[allow(clippy::too_many_arguments)]
 fn walk_si(
     g: &Tables,
     node: &mut Node,
-    aux: Option<&mut Aux>,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -878,7 +419,7 @@ fn walk_si(
     let own = matches!(node, Node::Action(a) if a.player == trav);
     let mut tl = tl;
     if !own && no_reach(reach_o) && tl.as_ref().is_none_or(|t| no_reach(t.reach)) {
-        // As `walk_k`: worth 0, but our decisions below still learn while we reach them.
+        // As in `street::nodes`: worth 0, but our decisions below still learn while we reach them.
         out.fill(0.0);
         if let Some(t) = tl.as_mut() {
             t.out.fill(0.0);
@@ -893,16 +434,15 @@ fn walk_si(
                 let nt = out.len();
                 let zeros = tl.as_ref().map(|t| t.reach);
                 let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
-                let ax = kids(aux, a.children.len());
-                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                let one = |child: &mut Node| {
                     let (mut row, mut row2) = (Buf::new(nt), Buf::new(nt));
                     let t = zeros.map(|reach| Tilde { reach, out: &mut row2 });
-                    walk_si(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
+                    walk_si(g, child, trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
                 };
                 if par {
-                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                    a.children.par_iter_mut().for_each(one);
                 } else {
-                    a.children.iter_mut().zip(ax).for_each(one);
+                    a.children.iter_mut().for_each(one);
                 }
                 return;
             }
@@ -931,12 +471,11 @@ fn walk_si(
             let mut cfv = Buf::new(k * n);
             let mut cfv2 = Buf::new(if dual { k * n } else { 0 });
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let ax = kids(aux, k);
             let ro2_all: Option<&[f32]> = tl.as_ref().map(|t| t.reach);
             let rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(n).map(Some).collect() } else { (0..k).map(|_| None).collect() };
             // Shared river subtrees (compact storage) as instances (`crate::rivers`).
-            let items: Vec<_> = cfv.chunks_mut(n).zip(rows2).zip(ax).collect();
-            ch.par_children_mut(items, |i, c, child, ((row, mut row2), mut a)| {
+            let items: Vec<_> = cfv.chunks_mut(n).zip(rows2).collect();
+            ch.par_children_mut(items, |i, c, child, (row, mut row2)| {
                     if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                         return;
                     }
@@ -952,7 +491,7 @@ fn walk_si(
                         (Some(o), Some(r)) => Some(Tilde { reach: r, out: o }),
                         _ => None,
                     };
-                    child.with(|child| walk_si(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, si, pay.deal(c), row, t));
+                    child.with(|child| walk_si(g, child, trav, &rt, &ro, ctx, si, pay.deal(c), row, t));
                     for &h in &g.card_hands[trav][c as usize] {
                         row[h as usize] = 0.0;
                         if let Some(r2) = row2.as_deref_mut() {
@@ -979,12 +518,6 @@ fn walk_si(
             let nt = out.len();
             let par = a.board.len() < crate::kernel::split_below();
             let dual = tl.is_some();
-            let mut aux = aux;
-            if let Some(x) = aux.as_deref_mut() {
-                if x.pred.len() != n_act * n {
-                    x.pred = vec![0.0; n_act * n];
-                }
-            }
             let mut unpacked = a.packed.as_ref().map(|pk| {
                 let mut b = Buf::new(n_act * n);
                 pk.load_regrets(&mut b);
@@ -1009,13 +542,18 @@ fn walk_si(
             // its prediction from its own last walk); the traverser's IREG z needs the children.
             let mut z = Buf::new(n_act * n);
             let mut shift = vec![f32::NAN; n];
-            let stored_m = aux.as_deref().filter(|_| si == Si::Iro || p != trav).map(|x| &x.pred[..]);
-            match stored_m {
-                Some(m) => {
-                    si_strategy(unpacked.as_deref().unwrap_or(&a.regrets[..]), m, n, &mut z, &mut shift);
+            // (Both rules predict: `iterate_with` has made the places.)
+            let remembered = ctx.k.remembered.as_ref().expect("a rule that predicts remembers");
+            {
+                let mut slot = remembered.slot(a.id);
+                let x = slot.get_or_insert_default();
+                x.fit(&ctx.step, n_act, n);
+                if si == Si::Iro || p != trav {
+                    si_strategy(unpacked.as_deref().unwrap_or(&a.regrets[..]), &x.prediction, n, &mut z, &mut shift);
                     lock_rows(&mut z);
+                } else {
+                    z.copy_from_slice(&tilde);
                 }
-                None => z.copy_from_slice(&tilde),
             }
             let base = if p == trav { reach_t } else { reach_o };
             let mut reach = Buf::copy_of(&z);
@@ -1041,9 +579,8 @@ fn walk_si(
             let mut cfv = Buf::new(n_act * nt);
             let mut cfv2 = Buf::new(if dual { n_act * nt } else { 0 });
             {
-                let mut ax = kids(aux.as_deref_mut().map(|x| &mut *x), n_act);
                 let mut rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(nt).map(Some).collect() } else { (0..n_act).map(|_| None).collect() };
-                let run = |(i, ((row, row2), ((child, r), x))): (usize, ((&mut [f32], &mut Option<&mut [f32]>), ((&mut Node, &[f32]), &mut Option<&mut Aux>)))| {
+                let run = |(i, ((row, row2), (child, r))): (usize, BothRows<'_>)| {
                     let r2: Option<&[f32]> = match &reach2 {
                         Some(r2) => Some(&r2[i * n..(i + 1) * n]),
                         None => ro2_same,
@@ -1053,15 +590,15 @@ fn walk_si(
                         _ => None,
                     };
                     if p == trav {
-                        walk_si(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, si, pay, row, t)
+                        walk_si(g, child, trav, r, reach_o, ctx, si, pay, row, t)
                     } else {
-                        walk_si(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, si, pay, row, t)
+                        walk_si(g, child, trav, reach_t, r, ctx, si, pay, row, t)
                     }
                 };
                 if par && n_act > 1 {
-                    cfv.par_chunks_mut(nt).zip(rows2.par_iter_mut()).zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(ax.par_iter_mut())).enumerate().for_each(run);
+                    cfv.par_chunks_mut(nt).zip(rows2.par_iter_mut()).zip(a.children.par_iter_mut().zip(reach.par_chunks(n))).enumerate().for_each(run);
                 } else {
-                    cfv.chunks_mut(nt).zip(rows2.iter_mut()).zip(a.children.iter_mut().zip(reach.chunks(n)).zip(ax.iter_mut())).enumerate().for_each(run);
+                    cfv.chunks_mut(nt).zip(rows2.iter_mut()).zip(a.children.iter_mut().zip(reach.chunks(n))).enumerate().for_each(run);
                 }
             }
             if p != trav {
@@ -1112,11 +649,10 @@ fn walk_si(
                 Some(b) => b,
                 None => &mut a.regrets,
             };
+            let mut slot = remembered.slot(a.id);
+            let prediction = &mut slot.as_deref_mut().expect("made on the way down").prediction;
             {
-                let m: &[f32] = match (si, aux.as_deref()) {
-                    (Si::Iro, Some(x)) => &x.pred,
-                    _ => &cfv2,
-                };
+                let m: &[f32] = if si == Si::Iro { prediction } else { &cfv2 };
                 for h in 0..n {
                     if mask.is_some_and(|m| m[h]) {
                         continue;
@@ -1124,13 +660,11 @@ fn walk_si(
                     si_update(regrets, &cfv, m, &z, shift[h], n, h);
                 }
             }
-            if let Some(x) = aux.as_deref_mut() {
-                x.pred.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
-                // (As in `update_k`: no prediction beside a held row.)
-                if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
-                    for row in x.pred.chunks_exact_mut(n) {
-                        row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);
-                    }
+            prediction.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
+            // (As in `street::learn::update`: no prediction beside a held row.)
+            if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
+                for row in prediction.chunks_exact_mut(n) {
+                    row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);
                 }
             }
             let sums = !ctx.k.opts.last_iterate && si == Si::Iro;
@@ -1256,7 +790,7 @@ mod tests {
         assert!(wrong.is_empty(), "without {free:?}, DCFR with the bonus {moved:?}\n{}", wrong.join("\n"));
     }
 
-    /// The generic walk with DCFR's step (forced through `walk_k` by a pruning that never
+    /// The generic walk with DCFR's step (forced by a pruning that never
     /// starts) gives `iterate`'s bits.
     #[test]
     fn generic_walk_with_dcfr_is_iterate() {
@@ -1341,9 +875,9 @@ mod tests {
         let (mut a, mut b) = (new(), new());
         for i in 0..400 {
             if i == 20 {
-                assert!(b.predictions().is_some());
+                assert!(b.kernel.remembered.is_some());
                 b.expand_isomorphic();
-                assert!(b.predictions().is_none(), "the old tree's predictions are kept");
+                assert!(b.kernel.remembered.is_none(), "the old tree's predictions are kept");
             }
             a.iterate();
             b.iterate();
@@ -1440,6 +974,17 @@ mod tests {
     }
 
     /// The equal-norm shift solves `sum max(w - g, 0)^2 = n^2`.
+    /// Regrets that round away beside the prediction leave a strategy, the best action (equals share), and no 0 / 0.
+    #[test]
+    fn tiny_regrets_beside_a_prediction_play_its_best_action() {
+        let (regrets, prediction) = ([1e-20, 1e-20, 0.0f32, 1e-20, 0.0, 0.0], [300.0, -5.0, 700.0, -5.0, 700.0, -9.0f32]);
+        let (mut played, mut shift) = ([9.0f32; 6], [9.0f32; 2]);
+        si_strategy(&regrets, &prediction, 2, &mut played, &mut shift);
+        // (Three actions of two hands: hand 0 expects 300, 700, 700, hand 1 -5, -5, -9.)
+        assert_eq!(played, [0.0, 0.5, 0.5, 0.5, 0.5, 0.0]);
+        assert!(shift.iter().all(|shift| shift.is_finite()));
+    }
+
     #[test]
     fn equal_norm_shift_is_exact() {
         let mut seed = 7u64;

@@ -2,6 +2,7 @@
 //! tasks (any machine), Metal against the twin bit for bit, and whole solves on Metal against the CPU (chip EV and
 //! ICM, antes, a dead small blind; fictitious play and CFR+).
 
+use theta_runtime::error::Error;
 use super::*;
 use crate::betting::{AnteType, HandSetup};
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
@@ -296,9 +297,9 @@ fn unwritten_or_broken_results_are_refused() {
     let mut out = vec![[0.25f32, 0.0]; batch.out_len];
     assert!(batch.unpack(&out).is_ok());
     out[7] = [theta_runtime::gpu_fault::UNWRITTEN; 2];
-    assert!(batch.unpack(&out).unwrap_err().contains("never written"));
+    assert!(batch.unpack(&out).unwrap_err().to_string().contains("never written"));
     out[7] = [0.0, f32::NAN];
-    assert!(batch.unpack(&out).unwrap_err().contains("not numbers"));
+    assert!(batch.unpack(&out).unwrap_err().to_string().contains("not numbers"));
     assert!(batch.unpack(&out[..3]).is_err());
 }
 
@@ -331,7 +332,7 @@ fn refusals_and_gpu_only() {
         Err(why) => assert!(
             decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap_err()
-                .contains(&why)
+                .to_string().contains(&why.to_string())
         ),
     }
 }
@@ -385,12 +386,12 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
     });
     let err = decide_refused(theta_runtime::device::Wanted::GpuOnly, &c, true, why.clone()).unwrap_err();
     assert!(
-        err.starts_with(DEVICE_REFUSED) && err.contains("bunching"),
+        err.to_string().starts_with(DEVICE_REFUSED) && err.to_string().contains("bunching"),
         "{err}"
     );
     assert!(decide(theta_runtime::device::Wanted::GpuOnly, &c, true, why).is_err());
     // A caller that skipped the decision is refused too.
-    assert!(s.use_gpu(false).unwrap_err().starts_with(DEVICE_REFUSED));
+    assert!(s.use_gpu(false).unwrap_err().to_string().starts_with(DEVICE_REFUSED));
     assert!(s.gpu().is_none());
 }
 
@@ -424,7 +425,7 @@ fn bunching_is_no_refusal() {
         Err(why) => assert!(
             decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap_err()
-                .contains(&why)
+                .to_string().contains(&why.to_string())
         ),
     }
     for (name, setup, _, model) in bunched_spots_all() {
@@ -649,7 +650,7 @@ pub(crate) fn twin_stands_in() -> bool {
 pub(crate) struct Twin;
 
 impl Backend for Twin {
-    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String> {
+    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, Error> {
         static TABLES: std::sync::OnceLock<DfTables> = std::sync::OnceLock::new();
         batch.check()?;
         Ok(reference(
@@ -864,8 +865,8 @@ fn a_gpu_failure_falls_back_or_fails_loudly() {
         let err = s.iterate(20).unwrap_err();
         inject(None);
         assert!(
-            err.starts_with(theta_runtime::device::DEVICE_REFUSED)
-                && err.contains("the GPU failed at iteration"),
+            err.to_string().starts_with(theta_runtime::device::DEVICE_REFUSED)
+                && err.to_string().contains("the GPU failed at iteration"),
             "{fault:?}: {err}"
         );
         assert_eq!(
@@ -906,7 +907,7 @@ fn metal_contexts_are_capped() {
     let batch = std::sync::Arc::new(Batch::pack(&as_jobs(&lists, &jobs)));
     let threads = metal::MAX_CONTEXTS + 1;
     let all_ran = std::sync::Arc::new(std::sync::Barrier::new(threads));
-    let results: Vec<Result<usize, String>> = std::thread::scope(|scope| {
+    let results: Vec<Result<usize, Error>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 let (batch, all_ran) = (batch.clone(), all_ran.clone());
@@ -923,7 +924,7 @@ fn metal_contexts_are_capped() {
     let ok = results.iter().filter(|r| r.is_ok()).count();
     assert_eq!(ok, metal::MAX_CONTEXTS, "{results:?}");
     let err = results.iter().find_map(|r| r.as_ref().err()).unwrap();
-    assert!(err.contains("contexts already in use"), "{err}");
+    assert!(err.to_string().contains("contexts already in use"), "{err}");
     assert_eq!(
         metal::live_contexts(),
         0,

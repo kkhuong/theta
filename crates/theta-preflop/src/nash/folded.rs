@@ -1,6 +1,7 @@
 //! The bunching effect in the enumerated engine's showdowns ([`crate::bunching`]): who folded on the way to each
 //! showdown, and the two-way ones' tables, kept up to the strategies (three-way: [`super::three_way`]). What the folders do to the decisions: [`super::tilt`].
 
+use theta_runtime::error::Error;
 use super::*;
 
 impl EndBunch {
@@ -92,18 +93,18 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
     });
     slots
         .into_iter()
-        .map(|s| s.into_inner().unwrap().ok_or_else(|| crate::interrupt::STOPPED.into()))
+        .map(|s| s.into_inner().unwrap().ok_or_else(crate::interrupt::stop_error))
         .collect()
 }
 
 /// The matchup table of each list of folded ranges.
-fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F]) -> Result<Vec<Arc<Vec<f64>>>, String> {
+fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F]) -> Result<Vec<Arc<Vec<f64>>>, Error> {
     let board = bunch::BoardTable::get()?;
     let results = two_way();
-    Ok(on_threads(jobs, |folds| {
+    on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
-    })?)
+    })
 }
 
 impl Solver {
@@ -127,7 +128,7 @@ impl Solver {
     /// Two-way showdowns after a third player put chips in and folded count that player as a folder too
     /// (their range: the raise or call frequency times the fold frequency). Three-way showdowns: the plain table and
     /// what the folders shift, measured ([`three_way`]).
-    pub fn set_bunching(&mut self, bunching: Bunching) -> Result<(), String> {
+    pub fn set_bunching(&mut self, bunching: Bunching) -> Result<(), Error> {
         if bunching == Bunching::Folded {
             bunch::BoardTable::get()?;
         }
@@ -140,14 +141,14 @@ impl Solver {
             g.on = false;
             g.failure = Some(why.clone());
             if g.strict {
-                return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED)));
+                return Err(theta_runtime::fault::said::gpu().error(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED)));
             }
         }
         Ok(())
     }
 
     /// Who folded on the way to each showdown, their tables still to be made ([`Self::refresh_bunching`]).
-    pub(super) fn set_folders(&mut self) -> Result<(), String> {
+    pub(super) fn set_folders(&mut self) -> Result<(), Error> {
         let bunching = self.bunching;
         let folders: Vec<Option<Folders>> = (0..self.nodes.len())
             .map(|i| {
@@ -195,7 +196,7 @@ impl Solver {
     }
 
     /// The showdowns' tables of the ranges they have (a file's), without touching what was counted with them.
-    pub(super) fn tables_of_the_folded(&mut self) -> Result<(), String> {
+    pub(super) fn tables_of_the_folded(&mut self) -> Result<(), Error> {
         let mut of: HashMap<Folders, usize> = HashMap::new();
         let mut jobs: Vec<Vec<Hands>> = Vec::new();
         let mut ends = Vec::new();
@@ -269,7 +270,7 @@ impl Solver {
 
     /// Brings the bunching effect up to the strategies as they are: the showdowns' tables ([`Self::refresh_tables`]) and
     /// the decisions' tilts ([`Self::refresh_tilts`]).
-    pub(super) fn refresh_bunching(&mut self) -> Result<(), String> {
+    pub(super) fn refresh_bunching(&mut self) -> Result<(), Error> {
         if self.bunching != Bunching::Folded {
             return Ok(());
         }
@@ -298,7 +299,7 @@ impl Solver {
     /// Rebuilds the bunching tables of the two-way showdowns whose folders' fold ranges changed since
     /// the last refresh, on [`crate::resources::threads`] threads (each table on one thread, so the
     /// numbers do not depend on the thread count).
-    fn refresh_tables(&mut self) -> Result<(), String> {
+    fn refresh_tables(&mut self) -> Result<(), Error> {
         // Ends with the same folders (the same fold actions on the way) share one table: one job per folder
         // set, then every end of the set takes the result.
         let mut jobs: Vec<(Folders, Vec<Hands>)> = Vec::new();

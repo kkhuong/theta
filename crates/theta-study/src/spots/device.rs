@@ -670,7 +670,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
         return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}gpu_only: {why}")));
     }
     spot.device.now = None;
-    // Every nodelock counts, whoever set it: a player model's and UPI's are not in `spot.kept.locked`.
+    // Every nodelock counts, whoever set it: a player model's and UPI's are not in `spot.kept.nodelocks`.
     if spot.device.class.is_some() && (spot.device.auto || spot.device.both.is_some()) && spot.engine.has_nodelocks()? {
         let requested = if spot.device.auto { Wanted::Auto } else { Wanted::Both };
         spot.device.now = Some(Box::new(choose_again(spot, requested)?));

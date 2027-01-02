@@ -1,0 +1,18 @@
+{
+  "name": "preflop_memory",
+  "description": "Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the postflop kernel only), so solve_on is \"cpu\" with the reason; fits says whether the RAM is enough.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "nash"
+    ],
+    "properties": {
+      "nash": {
+        "type": "object",
+        "description": "The nash operation's arguments (the game to build). Nothing is solved."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

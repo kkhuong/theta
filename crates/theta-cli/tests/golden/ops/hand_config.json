@@ -1,0 +1,31 @@
+{
+  "name": "hand_config",
+  "description": "HRC's \"Start Hand from Save File\" and its \"Hand Config\" save, without the wizard. With path (.hrcz, .hrcv or a hand config .json) or settings: the arguments of the nash operation that set up the same hand (stacks, blinds, equity model, engine, tree and postflop settings, abstraction; for a postflop calculation also subtree), with notes where the file does not say how its tree was made. With nash: the settings HRC's wizard stores for those arguments. save writes the settings as a hand config .json.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A saved hand (.hrcz, .hrcv) or a hand config (.json): its settings are turned into nash arguments."
+      },
+      "settings": {
+        "type": "object",
+        "description": "The same from a settings object itself (the content of settings.json: handdata, eqmodel, treeconfig, engine)."
+      },
+      "nash": {
+        "type": "object",
+        "description": "The other direction: arguments of the nash operation, turned into the settings HRC's wizard would store for them."
+      },
+      "save": {
+        "type": "string",
+        "description": "Write the settings to this file as HRC's \"Hand Config\" (.json), which HRC's \"Start Hand from Save File\" and its default hand config preference read."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the file if there is one; without it that is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

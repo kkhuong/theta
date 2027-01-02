@@ -272,7 +272,7 @@ eq('strategies only', [U.answerSays(study).map((w) => w.text), U.usedRows(study)
 eq('a 3-way solve', U.answerSays({}), []);
 // The page of a 2-way file opened after a solve does not keep that solve's accuracy line.
 const opens = readFileSync(path.join(jsDir, 'postflop.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];
-eq('opening a file takes the line away', /solveInfo = r;\s*accEl\.hidden = true;/.test(opens), true);
+eq('opening a file takes the line away', /solveInfo = opened;\s*accEl\.hidden = true;/.test(opens), true);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

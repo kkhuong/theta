@@ -19,7 +19,10 @@
 //! | turn | exact in a suit with 2+ board cards; ranks counted apart for suits that had 1 flop card | exact in a suit with 2+ board cards |
 //! | river | exact in a suit that had 2+ cards on the turn | exact in a suit with 3+ board cards, and the lower card of a suited hand in a suit that had 2 on the turn; the river card keeps its suit only if that suit had 2+ on the turn |
 
-use super::{check_ranges, has_prefix, iso, lookup, Ranges, StreetAbstraction};
+use theta_runtime::err;
+use super::BucketError;
+use theta_runtime::error::Error;
+use super::{check_ranges, check_prefix, iso, lookup, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
 use std::collections::HashMap;
@@ -89,15 +92,15 @@ impl Rule {
     /// The key of hole cards `combo` on `boards`, which continue `prefix`
     /// (`ou.a(long[], long)`); `prefix_order` is the suit order of the
     /// prefix.
-    fn key(self, prefix: &[CardSet], prefix_order: &[i32; 4], boards: &[CardSet], combo: u64) -> Result<Key, String> {
+    fn key(self, prefix: &[CardSet], prefix_order: &[i32; 4], boards: &[CardSet], combo: u64) -> Result<Key, Error> {
         if combo.count_ones() != 2 {
-            return Err("a hand is two cards".into());
+            return Err(err!("a hand is two cards"));
         }
         // The river of "relaxed" is not part of the canonical runout.
         let relaxed_river = matches!(self, Rule::RiverRelaxed | Rule::RiverRelaxedCanonical);
         let runout_end = if relaxed_river {
             if boards.len() < 4 {
-                return Err("the river rule needs all four boards".into());
+                return Err(BucketError::RuleNeedsRiver.into());
             }
             boards.len() - 1
         } else {
@@ -105,7 +108,7 @@ impl Rule {
         };
         let mut runout = 0i64;
         let mut order = *prefix_order;
-        let mut last = *prefix.last().ok_or("no board")?;
+        let mut last = *prefix.last().ok_or(BucketError::NoBoard)?;
         for &board in boards.iter().take(runout_end).skip(prefix.len()) {
             runout = 52 * runout + iso::canonical_with(&order, board ^ last).trailing_zeros() as i64;
             order = iso::refine_order(board, &order);
@@ -129,14 +132,14 @@ impl Rule {
             }
         }
         let combo = iso::canonical_with(&order, combo);
-        let board = |i: usize| iso::canonical_with(&order, boards[i]);
-        let n = boards.len();
+        let board = |street: usize| iso::canonical_with(&order, boards[street]);
+        let streets = boards.len();
         let (mut exact, mut a, mut b) = (0u64, 0u64, 0u64);
         match self {
             Rule::Strict => return Ok([runout, combo as i64, 0, 0]),
             Rule::FlopBalanced => {
-                if n != 2 {
-                    return Err("the flop rule needs the boards up to the flop".into());
+                if streets != 2 {
+                    return Err(BucketError::RuleNeedsFlop.into());
                 }
                 let flop = board(1);
                 split(combo, |card, remaining, rank| {
@@ -150,8 +153,8 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, 0])
             }
             Rule::FlopRelaxed => {
-                if n != 2 {
-                    return Err("the flop rule needs the boards up to the flop".into());
+                if streets != 2 {
+                    return Err(BucketError::RuleNeedsFlop.into());
                 }
                 let flop = board(1);
                 split(combo, |card, remaining, rank| {
@@ -167,8 +170,8 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, b as i64])
             }
             Rule::TurnBalanced => {
-                if n != 3 {
-                    return Err("the turn rule needs the boards up to the turn".into());
+                if streets != 3 {
+                    return Err(BucketError::RuleNeedsTurn.into());
                 }
                 let (flop, turn) = (board(1), board(2));
                 split(combo, |card, _, rank| {
@@ -183,8 +186,8 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, b as i64])
             }
             Rule::TurnRelaxed | Rule::RiverBalanced => {
-                if (self == Rule::TurnRelaxed && n != 3) || (self == Rule::RiverBalanced && n < 4) {
-                    return Err("the rule does not fit the number of boards".into());
+                if (self == Rule::TurnRelaxed && streets != 3) || (self == Rule::RiverBalanced && streets < 4) {
+                    return Err(BucketError::RuleForOtherBoards.into());
                 }
                 let turn = board(2);
                 split(combo, |card, _, rank| {
@@ -240,12 +243,12 @@ impl RuleAbstraction {
     /// `prefix`: the cumulative boards that are fixed, from `[0, flop]` on;
     /// `street`: 1 flop, 2 turn, 3 river, not before the last fixed board.
     /// (HRC's constructor takes `street + 1`.)
-    pub fn new(prefix: &[CardSet], street: usize, rule: Rule, ranges: &Ranges) -> Result<Self, String> {
+    pub fn new(prefix: &[CardSet], street: usize, rule: Rule, ranges: &Ranges) -> Result<Self, Error> {
         if prefix.len() < 2 || prefix[1].count_ones() != 3 {
-            return Err("a rule abstraction needs a fixed flop".into());
+            return Err(err!("a rule abstraction needs a fixed flop"));
         }
         if street > 3 {
-            return Err(format!("no street {street}"));
+            return Err(err!("no street {street}"));
         }
         check_ranges(ranges)?;
         let depth = (street + 2).saturating_sub(prefix.len()).max(1);
@@ -268,14 +271,14 @@ impl RuleAbstraction {
                             let next = found.len() as i32;
                             *entry = *found.entry(key).or_insert(next);
                         }
-                        Err(e) => error = Some(e),
+                        Err(why) => error = Some(why),
                     }
                 }
             }
             tables[index] = Some(table);
         });
-        if let Some(e) = error {
-            return Err(e);
+        if let Some(why) = error {
+            return Err(why);
         }
         // HRC numbers the keys in sorted order.
         let mut sorted: Vec<(Key, i32)> = found.into_iter().collect();
@@ -285,7 +288,7 @@ impl RuleAbstraction {
             position[provisional as usize] = i as i32;
         }
         for table in tables.iter_mut().flatten() {
-            for entry in table.iter_mut().filter(|e| **e >= 0) {
+            for entry in table.iter_mut().filter(|bucket| **bucket >= 0) {
                 *entry = position[*entry as usize];
             }
         }
@@ -295,7 +298,7 @@ impl RuleAbstraction {
             .iter()
             .map(|range| {
                 let range = range.as_ref()?;
-                let in_range: Vec<bool> = range.iter().map(|&w| w > 0.0).collect();
+                let in_range: Vec<bool> = range.iter().map(|&weight| weight > 0.0).collect();
                 let mut renumber = vec![-1i32; sorted.len()];
                 for table in tables.iter().flatten() {
                     for (combo, &bucket) in table.iter().enumerate() {
@@ -305,7 +308,7 @@ impl RuleAbstraction {
                     }
                 }
                 let mut count = 0;
-                for r in renumber.iter_mut().filter(|r| **r == 0) {
+                for r in renumber.iter_mut().filter(|number| **number == 0) {
                     *r = count as i32;
                     count += 1;
                 }
@@ -316,12 +319,10 @@ impl RuleAbstraction {
     }
 
     /// The table of the runout in `boards` (`ov.a(long[])` returning int).
-    fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, String> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
+    fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, Error> {
+        check_prefix(boards, &self.prefix)?;
         let index = runout_index(&self.prefix, self.depth, boards)?;
-        Ok(self.tables.get(index).ok_or("no such runout")?.as_ref())
+        Ok(self.tables.get(index).ok_or_else(|| err!("no such runout"))?.as_ref())
     }
 }
 
@@ -343,14 +344,14 @@ fn each_runout(boards: &mut Vec<CardSet>, cards: usize, visit: &mut impl FnMut(&
 }
 
 /// The cards dealt after the prefix, in base 52.
-fn runout_index(prefix: &[CardSet], depth: usize, boards: &[CardSet]) -> Result<usize, String> {
+fn runout_index(prefix: &[CardSet], depth: usize, boards: &[CardSet]) -> Result<usize, Error> {
     let mut index = 0;
     let mut last = prefix[prefix.len() - 1];
-    for i in 0..depth - 1 {
-        let board = *boards.get(prefix.len() + i).ok_or("the boards end before this street")?;
+    for later in 0..depth - 1 {
+        let board = *boards.get(prefix.len() + later).ok_or_else(|| err!("the boards end before this street"))?;
         let card = (last ^ board).trailing_zeros() as usize;
         if card >= 52 {
-            return Err("no card was dealt".into());
+            return Err(err!("no card was dealt"));
         }
         index = index * 52 + card;
         last = board;
@@ -360,7 +361,7 @@ fn runout_index(prefix: &[CardSet], depth: usize, boards: &[CardSet]) -> Result<
 
 impl StreetAbstraction for RuleAbstraction {
     fn heap_bytes(&self) -> usize {
-        let players = self.players.iter().flatten().map(|p| p.in_range.capacity() + p.renumber.capacity() * std::mem::size_of::<i32>());
+        let players = self.players.iter().flatten().map(|own| own.in_range.capacity() + own.renumber.capacity() * std::mem::size_of::<i32>());
         super::tables_bytes(&self.tables)
             + self.players.capacity() * std::mem::size_of::<Option<PlayerBuckets>>()
             + players.sum::<usize>()
@@ -375,7 +376,7 @@ impl StreetAbstraction for RuleAbstraction {
     }
 
     fn player_buckets(&self, player: usize) -> usize {
-        self.players.get(player).and_then(|p| p.as_ref()).map_or(0, |p| p.count)
+        self.players.get(player).and_then(|own| own.as_ref()).map_or(0, |p| p.count)
     }
 
     fn is_shared(&self) -> bool {
@@ -390,17 +391,15 @@ impl StreetAbstraction for RuleAbstraction {
         self.rule == Rule::RiverRelaxedCanonical
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
-        for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
-            let p = self.players.get(player).ok_or_else(|| format!("no player {player}"))?;
-            *o = match (p, if p.is_some() { self.table(boards)? } else { None }) {
-                (Some(p), Some(table)) => {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
+        check_prefix(boards, &self.prefix)?;
+        for (player, (out_bucket, &hand)) in out.iter_mut().zip(hands).enumerate() {
+            let own = self.players.get(player).ok_or(BucketError::NoPlayer(player))?;
+            *out_bucket = match (own, if own.is_some() { self.table(boards)? } else { None }) {
+                (Some(own), Some(table)) => {
                     let bucket = lookup(table, hand)?;
-                    if bucket >= 0 && p.in_range[hand as usize] {
-                        p.renumber[bucket as usize]
+                    if bucket >= 0 && own.in_range[hand as usize] {
+                        own.renumber[bucket as usize]
                     } else {
                         -1
                     }
@@ -411,15 +410,13 @@ impl StreetAbstraction for RuleAbstraction {
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
-        }
-        let Some(p) = self.players.get(player).ok_or_else(|| format!("no player {player}"))? else {
+    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
+        check_prefix(boards, &self.prefix)?;
+        let Some(own) = self.players.get(player).ok_or(BucketError::NoPlayer(player))? else {
             return Ok(None);
         };
         let Some(table) = self.table(boards)? else { return Ok(None) };
-        let bucket = |(combo, &b): (usize, &i32)| if b >= 0 && p.in_range[combo] { p.renumber[b as usize] } else { -1 };
+        let bucket = |(combo, &group): (usize, &i32)| if group >= 0 && own.in_range[combo] { own.renumber[group as usize] } else { -1 };
         Ok(Some(table.iter().enumerate().map(bucket).collect()))
     }
 }

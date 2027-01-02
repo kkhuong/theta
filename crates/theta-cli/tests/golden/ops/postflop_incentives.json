@@ -1,0 +1,48 @@
+{
+  "name": "postflop_incentives",
+  "description": "Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, show_incentives, clear_incentives): a bonus per action added while solving only, never to the EVs reported. Without a line: the list.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision, as postflop_node's line. Without one: list (or with clear, remove) every decision's incentives."
+      },
+      "incentives": {
+        "description": "A bonus per action in the spot's units (as postflop_node's EVs) per unit of the hand's matchup, added to that action's value while solving only (Pio's set_incentives_node); the EVs reported never include it. An array in postflop_node's action order, or an object by action name ({\"bet 75\": 0.5}; actions not named get 0).",
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        ]
+      },
+      "all_runouts": {
+        "type": "boolean",
+        "default": false,
+        "description": "The same incentives at this action line on every turn and river card (Pio's set_incentives_line)."
+      },
+      "clear": {
+        "type": "boolean",
+        "default": false,
+        "description": "Remove the incentives (of line, or of every decision: Pio's clear_incentives)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

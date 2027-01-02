@@ -1,0 +1,37 @@
+{
+  "name": "preflop_trust",
+  "description": "Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip EV) at each. Returns the points and the last level's solve as nash returns it. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hand"
+    ],
+    "properties": {
+      "hand": {
+        "type": "object",
+        "description": "nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}."
+      },
+      "trust": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "One level (default: hand.models.trust, else 1)."
+      },
+      "sweep": {
+        "description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.",
+        "type": [
+          "boolean",
+          "array"
+        ],
+        "minItems": 1,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

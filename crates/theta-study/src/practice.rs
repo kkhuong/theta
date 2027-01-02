@@ -456,7 +456,7 @@ pub fn round(args: &Value) -> Result<Output, String> {
         leaks.iter().take(10).map(|l| format!("  {:<36} {}/{} {} bb\n", l.key, l.misses, l.decisions, json!(l.loss_bb))).collect::<String>()
     );
     let mut out = Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text };
-    Quality::worst_of(items.iter().map(|i| (i.id.clone(), i.quality.clone()))).put(&mut out.json, &mut out.text);
+    Quality::worst_of(items.iter().map(|item| (item.id.clone(), item.quality.clone()))).put(&mut out.json, &mut out.text);
     Ok(out)
 }
 
@@ -500,7 +500,7 @@ pub fn grade(args: &Value) -> Result<Output, String> {
         loss_bb: counted.and_then(r3), ev_loss_bb: loss.and_then(r3), frequency: mix[pick].frequency,
         mix: mix.into_iter().enumerate().map(|(j, of)| Cost { of, cost_bb: if has_ev { r3((evs[best] - evs[j]).max(0.0)) } else { None }, best: j == best, picked: j == pick }).collect(),
         theta_does, ev_bb: hand_ev.and_then(r3), equity: item.answer.equity, eqr: item.answer.eqr, pot_odds: item.answer.pot_odds,
-        table: item.table, spot_label: item.spot_label, cards: item.cards, too_close: counted.is_some_and(|c| item.quality.too_close(c)),
+        table: item.table, spot_label: item.spot_label, cards: item.cards, too_close: counted.is_some_and(|loss| item.quality.too_close(loss)),
     };
     let mut out = Output { json: json!(graded), text };
     item.quality.put(&mut out.json, &mut out.text);

@@ -2,7 +2,10 @@
 //! its strategy (`NashDecisionNode` as a `DecisionNode`): the weight each
 //! hand arrives with, the EV of each action per hand, and the lock flags.
 
-use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, HandEvs, Hands, NodeKind, Solver, N};
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
+use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, Decision, HandEvs, Hands, Node, NodeKind, Solver, N};
 
 impl Solver {
     /// The weight of each hand class in `player`'s range at `node`
@@ -12,10 +15,10 @@ impl Solver {
         let mut reach = vec![1.0; N];
         // From the root down, as HRC multiplies.
         for (parent, child) in self.nodes.line_to(node) {
-            if let NodeKind::Decision(d) = &self.nodes[parent].kind {
-                if d.actor == player {
+            if let NodeKind::Decision(decision) = &self.nodes[parent].kind {
+                if decision.actor == player {
                     for h in 0..N {
-                        reach[h] *= d.own.strategy[child][h];
+                        reach[h] *= decision.own.strategy[child][h];
                     }
                 }
             }
@@ -23,19 +26,27 @@ impl Solver {
         reach
     }
 
+    /// The node `node`, if the tree has it.
+    pub(super) fn node_at(&self, node: usize) -> Result<&Node, NodeError> {
+        self.nodes.get(node).ok_or(NodeError::NoNode(node))
+    }
+
+    /// The decision `node`, or why it is none.
+    pub(crate) fn find_decision(&self, node: usize) -> Result<&Decision, NodeError> {
+        self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))
+    }
+
     /// The EV of each action of a decision for the acting player, per hand
     /// class: `[action][class]` (`NashDecisionNode.m1555_e` for each action;
     /// `m1554_d` is the same table read by class).
-    pub fn action_evs(&self, node: usize) -> Result<Vec<Hands>, String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
-        d.children.iter().map(|&child| self.hand_evs_at(child, d.actor)).collect()
+    pub fn action_evs(&self, node: usize) -> Result<Vec<Hands>, Error> {
+        let decision = self.find_decision(node)?;
+        decision.children.iter().map(|&child| self.hand_evs_at(child, decision.actor)).collect()
     }
 
     /// EV of `player` over all hands at a node (`NashNode.m2308_a`).
-    pub fn node_ev(&self, node: usize, player: usize) -> Result<f64, String> {
-        if node >= self.nodes.len() {
-            return Err("no such node".into());
-        }
+    pub fn node_ev(&self, node: usize, player: usize) -> Result<f64, Error> {
+        self.node_at(node)?;
         Ok(self.total_ev(node, player)?.ev)
     }
 
@@ -43,16 +54,14 @@ impl Solver {
     /// and the weight of each of those classes (`NashNode.m2310_a(player, of)`).
     /// With the same player twice this is what the solver iterates on;
     /// HRC's node plots also ask how one player's hand moves another's EV.
-    pub fn hand_evs_of(&self, node: usize, player: usize, of: usize) -> Result<(Hands, Hands), String> {
-        if node >= self.nodes.len() {
-            return Err("no such node".into());
-        }
+    pub fn hand_evs_of(&self, node: usize, player: usize, of: usize) -> Result<(Hands, Hands), Error> {
+        self.node_at(node)?;
         let mut evs = self.cross_evs(node, player, of)?;
         self.arrive(node, of, &mut [&mut evs]);
         Ok((evs.ev, evs.weight))
     }
 
-    fn cross_evs(&self, index: usize, player: usize, of: usize) -> Result<HandEvs, String> {
+    fn cross_evs(&self, index: usize, player: usize, of: usize) -> Result<HandEvs, Error> {
         let node = &self.nodes[index];
         let d = match &node.kind {
             NodeKind::End(end) => return Ok(end.hand_evs_cross(player, of, node.local(of))),
@@ -72,10 +81,8 @@ impl Solver {
 
     /// The weight of a node in `player`'s EV: how likely the hand is to get
     /// there (`NashNode.m2308_a(player).b_double`).
-    pub fn node_weight(&self, node: usize, player: usize) -> Result<f64, String> {
-        if node >= self.nodes.len() {
-            return Err("no such node".into());
-        }
+    pub fn node_weight(&self, node: usize, player: usize) -> Result<f64, Error> {
+        self.node_at(node)?;
         Ok(self.total_ev(node, player)?.weight * self.arrival(node))
     }
 
@@ -91,36 +98,36 @@ impl Solver {
     /// who acts there, if that player took with every hand the unlocked
     /// action that is best for him now (`NashDecisionNode.m2311_a(player,
     /// actor, false)`), and the weights of those classes.
-    pub fn response_evs(&self, node: usize, player: usize) -> Result<(Hands, Hands), String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
-        let of = d.actor;
-        let mut shown = Vec::with_capacity(d.children.len());
-        for &child in &d.children {
+    pub fn response_evs(&self, node: usize, player: usize) -> Result<(Hands, Hands), Error> {
+        let decision = self.find_decision(node)?;
+        let of = decision.actor;
+        let mut shown = Vec::with_capacity(decision.children.len());
+        for &child in &decision.children {
             shown.push(self.cross_evs(child, player, of)?);
         }
         let mut own = Vec::new();
         if player != of {
-            for &child in &d.children {
+            for &child in &decision.children {
                 own.push(self.cross_evs(child, of, of)?);
             }
         }
         let own = if player == of { &shown } else { &own };
         let mut ev = vec![0.0; N];
-        for h in 0..N {
+        for class in 0..N {
             let mut best = usize::MAX;
             let mut locked_share = 0.0;
-            for i in 0..shown.len() {
-                if !d.own.locked[i] {
-                    if best == usize::MAX || super::better(own[i].ev[h], own[best].ev[h]) {
-                        best = i;
+            for action in 0..shown.len() {
+                if !decision.own.locked[action] {
+                    if best == usize::MAX || super::better(own[action].ev[class], own[best].ev[class]) {
+                        best = action;
                     }
-                } else if d.own.strategy[i][h] != 0.0 {
-                    locked_share += d.own.strategy[i][h];
-                    ev[h] += d.own.strategy[i][h] * shown[i].ev[h];
+                } else if decision.own.strategy[action][class] != 0.0 {
+                    locked_share += decision.own.strategy[action][class];
+                    ev[class] += decision.own.strategy[action][class] * shown[action].ev[class];
                 }
             }
             if best != usize::MAX && locked_share < 1.0 {
-                ev[h] += (1.0 - locked_share) * shown[best].ev[h];
+                ev[class] += (1.0 - locked_share) * shown[best].ev[class];
             }
         }
         let source = most_informative(&shown.iter().collect::<Vec<_>>());
@@ -131,13 +138,13 @@ impl Solver {
 
     /// Sets or clears the lock flag of an action without touching its
     /// strategy (`DecisionNode.m1549_a`).
-    pub fn set_locked(&mut self, node: usize, action: usize, locked: bool) -> Result<(), String> {
-        match self.nodes.get_mut(node).map(|n| &mut n.kind) {
-            Some(NodeKind::Decision(d)) if action < d.own.locked.len() => {
-                d.own.locked[action] = locked;
+    pub fn set_locked(&mut self, node: usize, action: usize, locked: bool) -> Result<(), Error> {
+        match self.nodes.get_mut(node).map(|node| &mut node.kind) {
+            Some(NodeKind::Decision(decision)) if action < decision.own.locked.len() => {
+                decision.own.locked[action] = locked;
                 Ok(())
             }
-            _ => Err(format!("node {node} has no action {action}")),
+            _ => Err(NodeError::NoActionAt { node, action }.into()),
         }
     }
 
@@ -158,7 +165,7 @@ impl Solver {
     /// `strategy` has a frequency per action. The end nodes below take the
     /// change of the player's reach at once, as for a lock. HRC's node plots
     /// rebuild a range hand by hand with this.
-    pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
+    pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), Error> {
         self.put_class(node, class, strategy)?;
         self.strategies_set();
         self.refresh_tilts(node)?;
@@ -167,9 +174,9 @@ impl Solver {
 
     /// [`Self::set_class_strategy`] for every class in turn (`rows[class]`), the decisions' tilts brought up to date once, after the
     /// last: one refresh walks every decision below, which for 169 classes took nearly all of a plot's time.
-    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), String> {
+    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), Error> {
         if rows.len() != N {
-            return Err(format!("node {node}: a strategy for each of {N} classes"));
+            return Err(err!("node {node}: a strategy for each of {N} classes"));
         }
         let done = rows.iter().enumerate().try_for_each(|(class, row)| self.put_class(node, class, row.as_ref()));
         self.strategies_set();
@@ -178,18 +185,16 @@ impl Solver {
     }
 
     /// One class's strategy and the end nodes below, the tilts left as they are.
-    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
-        let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(format!("node {node} is not a decision")),
-        };
+    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), Error> {
+        let decision = self.find_decision(node)?;
+        let (actor, children) = (decision.actor, decision.children.clone());
         if strategy.len() != children.len() || class >= N {
-            return Err(format!("node {node} has {} actions", children.len()));
+            return Err(NodeError::ActionsAt { node, actions: children.len() }.into());
         }
         let reach = self.reach_classes(node, actor)[class];
-        let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        let moved = d.first_moved();
-        let before: Vec<f64> = d.own.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
+        let NodeKind::Decision(decision) = &mut self.nodes[node].kind else { unreachable!() };
+        let moved = decision.first_moved();
+        let before: Vec<f64> = decision.own.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
         for i in moved..children.len() {
             let mut delta = vec![0.0; N];
             delta[class] = reach * (strategy[i] - before[i]);
@@ -205,6 +210,6 @@ impl Solver {
 
     /// Whether an action of a decision is locked (`DecisionNode.m1547_a`).
     pub fn is_locked(&self, node: usize, action: usize) -> bool {
-        self.nodes.get(node).and_then(|n| n.decision()).is_some_and(|d| d.own.locked.get(action).copied().unwrap_or(false))
+        self.nodes.get(node).and_then(|node| node.decision()).is_some_and(|decision| decision.own.locked.get(action).copied().unwrap_or(false))
     }
 }

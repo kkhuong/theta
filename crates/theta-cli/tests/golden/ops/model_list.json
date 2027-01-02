@@ -1,0 +1,15 @@
+{
+  "name": "model_list",
+  "description": "Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) or estimated.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "dir": {
+        "type": "string",
+        "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

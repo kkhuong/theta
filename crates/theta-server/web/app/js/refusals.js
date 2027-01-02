@@ -71,6 +71,46 @@ function intoFields(scope, refused) {
     return false;
   });
 }
+/** The fields whose text the server has not read yet, each with what brings its answer. @type {Map<Element, () => Promise<unknown>>} */
+const unanswered = new Map();
+/**
+ * A field whose text the server reads: `ask` asks it and marks the field, `pause_ms` after the last edit, or at once when somebody presses what starts work: that
+ * waits for the answer (`guard`), or it would go by the text before. Returns what asks now, for a text that was put in.
+ * @param {HTMLInputElement | HTMLTextAreaElement} el @param {number} pause_ms @param {() => unknown} ask @param {() => unknown} [then] once the text that is there is read
+ */
+export function checkedByServer(el, pause_ms, ask, then) {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  let newest = 0;
+  const askNow = () => {
+    clearTimeout(timer);
+    const mine = ++newest;
+    const answer = (async () => { try { await ask(); } finally { if (mine === newest) { unanswered.delete(el); then?.(); } } })();
+    unanswered.set(el, () => answer);
+    return answer;
+  };
+  el.addEventListener('input', () => { clearTimeout(timer); newest++; unanswered.set(el, askNow); timer = setTimeout(askNow, pause_ms); });
+  return askNow;
+}
+/** @param {ParentNode} scope */
+const unansweredIn = (scope) => [...unanswered.keys()].filter((el) => scope.contains(el) && !el.closest('[hidden]'));
+/** Whether the server still reads a field of `scope`: what starts by itself waits for it too. @param {ParentNode} scope */
+export const isBeingRead = (scope) => unansweredIn(scope).length > 0;
+/** What was pressed last in a form and waits for the answers of its fields. @type {WeakMap<Element, () => unknown>} */
+const held = new WeakMap();
+/** Presses again once the server has read the fields of `scope`; not where they are gone by then. `button`: shows meanwhile that it was pressed.
+ *  @param {HTMLElement} scope @param {Element[]} fields @param {() => unknown} press @param {Element | null} button */
+async function afterAnswers(scope, fields, press, button) {
+  const isFirst = !held.has(scope);
+  held.set(scope, press);
+  button?.setAttribute('aria-busy', 'true');
+  for (let open = fields; open.length; open = unansweredIn(scope)) await Promise.allSettled(open.map((el) => unanswered.get(el)?.()));
+  button?.removeAttribute('aria-busy');
+  if (!isFirst) return;
+  const last = held.get(scope);
+  held.delete(scope);
+  if (fields.every((el) => scope.contains(el))) last?.();
+}
 /** Another page takes the place of the one in `main`. The old one keeps its marks: a question it still has on its way is refused as before. @param {Element} main */
 export function leavePage(main) {
   main.replaceChildren();
@@ -162,16 +202,24 @@ const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') 
 let say = () => {};
 /** @param {typeof say} show */
 export const showRefusalsBy = (show) => { say = show; };
-/** Stops what starts work while a field of its form is refused, and goes to that field. @param {Event} e @param {HTMLElement | null} from */
-function guard(e, from) {
+/** Stops what starts work while a field of its form is refused, and goes to that field; while the server still reads one, it waits. @param {Event} event @param {HTMLElement | null} from
+ *  @param {() => unknown} press does it again */
+function guard(event, from, press) {
   const scope = formOf(from);
   if (!scope) return;
+  const fields = unansweredIn(scope);
+  if (fields.length) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    afterAnswers(scope, fields, press, from?.closest('button') ?? [...scope.querySelectorAll('.primary')].find((shown) => !shown.closest('[hidden]')) ?? null);
+    return;
+  }
   try { readable(scope); } catch (why) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
+    event.preventDefault();
+    event.stopImmediatePropagation();
     /** The form's own line for what is wrong, the nearest to the button. @type {HTMLElement | null} */
     let line = null;
-    for (let p = from?.parentElement; p && !line; p = p === scope ? null : p.parentElement) line = [...p.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((x) => !x.closest('.fld')) ?? null;
+    for (let part = from?.parentElement; part && !line; part = part === scope ? null : part.parentElement) line = [...part.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((shown) => !shown.closest('.fld')) ?? null;
     say(why, line, scope);
   }
 }
@@ -190,8 +238,11 @@ globalThis.window?.addEventListener?.('error', (e) => untaken(e, e.error));
 globalThis.window?.addEventListener?.('unhandledrejection', (e) => untaken(e, e.reason));
 globalThis.document?.addEventListener?.('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button') : null;
-  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);
+  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b, () => b.click());
 }, true);
 globalThis.document?.addEventListener?.('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) guard(e, e.target instanceof HTMLElement && e.target.closest('dialog') ? e.target : document.getElementById('main'));
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+  const { key, code, metaKey, ctrlKey, shiftKey, target } = e;
+  const again = () => target?.dispatchEvent(new KeyboardEvent('keydown', { key, code, metaKey, ctrlKey, shiftKey, bubbles: true, cancelable: true }));
+  guard(e, target instanceof HTMLElement && target.closest('dialog') ? target : document.getElementById('main'), again);
 }, true);

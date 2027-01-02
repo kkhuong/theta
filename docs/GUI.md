@@ -45,7 +45,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     Fill the table from a hand history, and Set the strategy of a decision;
   - **closes at once** (option-only dialogs): Quick analyze, the Hand menu's exports, plots and runs' options, the
     flop report, turn cards, the quiz, Open, Run options, a frequency lock, the node menu's other dialogs, Generate
-    stacks, From VAULT, pick or load a structure, and every question or message (decided 2026-12-17).
+    stacks, a model from a hand database, pick or load a structure, and every question or message (decided 2026-12-17).
 - **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
   goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
   right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists
@@ -253,9 +253,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
   postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
   (postflop_why for the class against the check or call, or the fold: value, bluff, denial, called by better, split, costs and the gain
-  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). Above the grid a note says how exact the solution is at this very decision (`js/fromhere.js`, words in `js/fromheremodel.js`; postflop_accuracy_at), warns
+  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). Above the grid a note says how exact the solution is at this very decision (`js/fromhere.js`, words in `js/fromheremodel.js`; postflop_accuracy_at; asked once a decision is looked at for half a second, on a flop on a click, as it holds the spot), warns
   where almost nobody gets here (the marks of the rare spots before the flop), and on a turn or river has "Solve on from here" (postflop_solve_on): accuracy before and now, here and of the
-  whole hand, and the actions whose frequency moved. Above any answer that is not good (here, before the flop, 3-way, reports, My hands, Practice, Play's review) a note says so in
+  whole hand, and the actions whose frequency moved; in a hand above 1 % also that the hands that get here are that loose hand's (`ranges_text`). Above any answer that is not good (here, before the flop, 3-way, reports, My hands, Practice, Play's review) a note says so in
   everyday words with the button that helps (`js/qualitynote.js`, words in `js/qualitymodel.js`; the verdict is the server's: reference/quality.md); a good answer has none. The current card's "Try a size" (`js/othersizes.js`; postflop_other_sizes) takes other bet sizes for this decision and shows each action's
   frequency and EV with the sizes of the tree and with the new ones. The current card's Lock and
   the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
@@ -493,7 +493,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;
   postflop table: street × tendencies), every number with its evidence badge (teal `n 412` measured, grey `est`,
-  dashed `EQ` equilibrium; typing over a measured number makes it estimated), Copy, Delete, and "From VAULT…" (filters,
+  dashed `EQ` equilibrium; typing over a measured number makes it estimated), Copy, Delete, and "From a hand database…" (the program VAULT's) (filters,
   read-only, as a job). The Preflop setup has a Player models section (a model per seat, the hero, trust the read on /
   off with a 5 % slider); the side panel shows the decision's model numbers against what the seat plays and the
   equilibrium, and with trust the trust panel (Sweep runs `preflop_trust`). The Postflop side panel has a Play as model
@@ -513,11 +513,23 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
   before replacing a file and can also download a copy.
+- **What Theta works on** (`app/js/running.js`): a solve belongs to the server (`GET /api/jobs`), not to the page that began it. While something
+  runs, every page and every tab has "n running" in the top bar; its list has each one, whoever began it (another tab, the command line, an agent): what it solves (the server's `about`, pot and stacks in the page's unit), its time,
+  how far and how good it is, Show and Stop. A call somebody waits for has Stop alone: its answer goes to them. A page
+  that is opened or reloaded follows the solve its tab began (`postflop.job`, `multiway.job`, `preflop.current` in the tab's store; a new tab
+  takes the last tab's), with the form, the progress and Stop, and shows the answer. A page that is left stops watching, never the solve.
+  All of them watch by one loop (`follower.js`): a server that is away for a while ends nothing, the page says "Theta is not answering. Trying again…" for up to ten minutes
+  and goes on when it answers; a Stop it did not hear is told again.
+  A page's form and the solve it shows are one question, the one the server keeps, or the page says that the form has changed, also while it solves (`stale.js`,
+  `formandsolve.js`): Show fills the form, and asks first where what was typed was never solved; a page with a solve at work opens no file; opened from elsewhere, the
+  file is shown and the solve goes on in the list. A solve the server has no more (it was restarted) is said to be lost.
+- **Back** with a dialog open closes the dialog and stays on the page (`main.js`).
 - **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,
-  kinds (solved hands, spots, postflop, hand histories, other), Open (to the right page), Download, Import for hand
-  histories, and a drop zone that uploads.
+  kinds (preflop, spots, postflop with 3-way, hand histories, other: what the server reads in a `.theta` file, `fs/list`), Open (to the right
+  page), Download, Import for hand histories, `⋯` Rename (`F2`), Move and Delete (`Del`, always asks), and a drop zone that uploads. The work
+  folder (solves nobody saved, uploads) and the steps of ladders show with "Show Theta's own files" only.
 - **Import** page (`I`, `app/js/importer.js`): hand-history files (several, from this computer or the theta folder)
-  or pasted text, or a tracker database's rows (`tracker_import`: the SQL for a filter, then the rows); tournaments and
+  or pasted text (the import from a tracker, `tracker.js`, is hidden until it has read a real database: `trackerOffered`); tournaments and
   hands tables (sort, filters, pages of 400), the import log, Show history; **Quick analyze** (`review_hands`: prizes,
   KO bounty, warning and mistake thresholds, strict all-in) with a verdict per hand and the Nash range grid; Open in
   Preflop fills the spot form with the hand.

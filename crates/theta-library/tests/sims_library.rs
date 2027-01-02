@@ -392,14 +392,14 @@ fn index_entries_are_checked() {
     for name in ["exploitability", "stag"] {
         let mut bad = theta_record("x", 25.0, "", "x.theta");
         bad[name] = json!(1);
-        assert!(store::upsert(&lib, &bad).unwrap_err().starts_with(&format!("entry x: {name}: unknown field")));
+        assert!(store::upsert(&lib, &bad).unwrap_err().to_string().starts_with(&format!("entry x: {name}: unknown field")));
     }
     let mut bad = theta_record("x", 25.0, "", "x.theta");
     bad["players"] = json!("8");
-    assert!(store::upsert(&lib, &bad).unwrap_err().contains("players: \"8\" is no whole number: write 8"));
+    assert!(store::upsert(&lib, &bad).unwrap_err().to_string().contains("players: \"8\" is no whole number: write 8"));
     let mut bad = theta_record("x", 25.0, "", "x.theta");
     bad["grid"]["actions"][1].as_object_mut().unwrap().remove("shares");
-    assert!(store::upsert(&lib, &bad).unwrap_err().contains("missing field `shares`"));
+    assert!(store::upsert(&lib, &bad).unwrap_err().to_string().contains("missing field `shares`"));
     store::upsert(&lib, &theta_record("x", 25.0, "", "x.theta")).unwrap();
     store::upsert(&lib, &theta_record("x", 30.0, "", "x.theta")).unwrap();
     let (list, problems) = store::read_index(&lib).unwrap();

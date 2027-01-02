@@ -529,19 +529,15 @@ fn rename(answer: &mut Value, models: &Value) -> bool {
     other
 }
 
-/// The seats that play a model, by number, each with the model's name.
+/// The seats that play a model, by number and by name.
 pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     #[derive(Deserialize)]
     struct Note {
-        seats: std::collections::BTreeMap<String, Plays>,
+        seats: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
     }
-    #[derive(Deserialize)]
-    struct Plays {
-        model: String,
-    }
-    let note = solver.note.as_deref().and_then(|n| serde_json::from_str::<Note>(n).ok());
+    let note = solver.note.as_deref().and_then(|text| serde_json::from_str::<Note>(text).ok());
     let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
-    note.into_iter().flat_map(|n| n.seats).filter_map(|(seat, plays)| Some((names.iter().position(|n| *n == seat)?, plays.model))).collect()
+    note.into_iter().flat_map(|note| note.seats).filter_map(|(seat, _)| Some((names.iter().position(|name| *name == seat)?, seat))).collect()
 }
 
 /// The models block of a `nash` result: the seats, what each decision used and, with trust the

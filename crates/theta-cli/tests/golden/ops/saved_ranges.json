@@ -1,0 +1,26 @@
+{
+  "name": "saved_ranges",
+  "description": "List the named ranges of a ranges library file in HRC's format, and optionally add one.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string",
+        "description": "A ranges library file (HRC's rangesdata/custom.json, or an export of it)."
+      },
+      "add_name": {
+        "type": "string",
+        "description": "With add_range: save a range under this name; folders are spelled out with / (\"6max/UTG/open\")."
+      },
+      "add_range": {
+        "type": "string",
+        "description": "The range to save, in HRC notation."
+      }
+    },
+    "required": [
+      "file"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

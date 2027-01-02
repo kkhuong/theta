@@ -434,6 +434,8 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
     }
     let Kind { path, engine, save } = crate::parse(args)?;
     let monte_carlo = path.is_some() || engine.as_deref() == Some("monte_carlo");
+    // (Said once the session is there: what is wrong with the arguments, its own reader says.)
+    let stops = theta_study::mode::DefaultStops::of(args);
     let args = &match mode {
         Some(theta_study::mode::Mode::Fast) if !monte_carlo => {
             theta_study::mode::fast_args("nash", args)?
@@ -461,22 +463,24 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
     if let Some(m) = mode {
-        modes().lock().unwrap().insert(id.clone(), m);
+        modes().lock().unwrap().insert(id.clone(), (m, stops?));
     }
     Ok(id)
 }
 
-/// The study mode a session was created with (for the result's `accuracy`).
-fn modes() -> &'static Mutex<HashMap<String, theta_study::mode::Mode>> {
-    static MODES: OnceLock<Mutex<HashMap<String, theta_study::mode::Mode>>> = OnceLock::new();
+/// The study mode a session was created with, and where Default would stop its call (for the result's `accuracy`).
+type Asked = (theta_study::mode::Mode, theta_study::mode::DefaultStops);
+
+fn modes() -> &'static Mutex<HashMap<String, Asked>> {
+    static MODES: OnceLock<Mutex<HashMap<String, Asked>>> = OnceLock::new();
     MODES.get_or_init(Default::default)
 }
 
 /// Adds `mode` and `accuracy` to the hand a session shows, as `nash` has them, when it was created with a mode.
 fn describe_mode(id: &str, mut shown: Shown) -> Result<Shown, Error> {
-    let mode = modes().lock().unwrap().get(id).copied();
-    if let Some(m) = mode.filter(|_| shown.of_the_hand) {
-        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
+    let mode = modes().lock().unwrap().get(id).cloned();
+    if let Some((mode, stops)) = mode.filter(|_| shown.of_the_hand) {
+        theta_study::mode::describe("nash", mode, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
     }
     Ok(shown)
 }
@@ -578,7 +582,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|v| describe_mode(id, v)).map(|v| shared.said(v));
+        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown));
     }
     let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -587,7 +591,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|v| describe_mode(id, v)).map(|v| shared.said(v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -651,6 +655,8 @@ pub(crate) fn works() -> Vec<Work> {
         let status = shared.status.lock().unwrap();
         Work {
             kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
+            about: shared.asked.get().and_then(|question| running::about(&question.arguments)),
+            amounts: None,
             state: match status.state {
                 State::Building | State::Running => running::State::Running,
                 State::Idle => running::State::Idle,
@@ -815,9 +821,9 @@ impl Worker {
                 self.note();
                 return Ok((done - 1, true));
             }
-            self.solver.iterate(1).map_err(Broken)?;
+            self.solver.iterate(1).map_err(|why| Broken(why.into()))?;
             if done == count || exploit.is_none() || measured.elapsed().as_millis() >= 300 {
-                exploit = Some(max_exploit(&self.solver, self.factor).map_err(Broken)?);
+                exploit = Some(max_exploit(&self.solver, self.factor).map_err(|why| Broken(why.into()))?);
                 measured = Instant::now();
             }
             {

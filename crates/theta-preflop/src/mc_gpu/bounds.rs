@@ -40,6 +40,8 @@
     allow(dead_code)
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 
 // What holds by the constants alone. The scratch of a deal (`me`) in `cubecl_backend.rs`'s and `mc.metal`'s layout (the test
@@ -95,8 +97,8 @@ pub(super) struct Buffers {
     pub ctl: usize,
 }
 
-fn bad<T>(what: String) -> Result<T, String> {
-    Err(format!("the preflop Monte Carlo kernel's bounds: {what}"))
+fn bad<T>(what: String) -> Result<T, Error> {
+    Err(err!("the preflop Monte Carlo kernel's bounds: {what}"))
 }
 
 /// A plan whose tables passed: what a backend keeps beside the tables it uploaded.
@@ -189,7 +191,7 @@ fn updates(plan: &Plan) -> u32 {
 
 impl Proven {
     /// The plan's own part, for the tables made from this very `plan`.
-    pub fn of(plan: &Plan) -> Result<Proven, String> {
+    pub fn of(plan: &Plan) -> Result<Proven, Error> {
         plan.check()?;
         Ok(Proven {
             serial: plan.serial,
@@ -206,7 +208,7 @@ impl Proven {
 
     /// A launch against the tables proven: the snapshot, the products the kernel forms in 32 bits, and that `plan` still is what was
     /// uploaded.
-    pub fn admit(&self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<Admitted, String> {
+    pub fn admit(&self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<Admitted, Error> {
         if !self.is_of(plan) || self.shape != Sizes::of(plan) || self.tables != tables(plan) {
             return bad("the plan is not the one whose tables were uploaded".into());
         }
@@ -270,7 +272,7 @@ pub(super) struct Admitted {
 
 impl Admitted {
     /// The last step, on the lengths of the buffers as they were made.
-    pub fn fits(self, have: &Buffers) -> Result<Fits, String> {
+    pub fn fits(self, have: &Buffers) -> Result<Fits, Error> {
         let n = &self.need;
         for (what, need, have) in [
             ("nodes", n.nodes, have.nodes),

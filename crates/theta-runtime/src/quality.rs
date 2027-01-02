@@ -71,11 +71,11 @@ pub enum Verdict {
 
 impl Verdict {
     /// Of a number that is good up to `good` and rough up to `rough`; one that is no number: not measured.
-    fn within(x: f64, good: f64, rough: f64) -> Verdict {
-        match x {
-            x if !x.is_finite() => Verdict::NotMeasured,
-            x if x <= good => Verdict::Good,
-            x if x <= rough => Verdict::Rough,
+    fn within(number: f64, good: f64, rough: f64) -> Verdict {
+        match number {
+            number if !number.is_finite() => Verdict::NotMeasured,
+            number if number <= good => Verdict::Good,
+            number if number <= rough => Verdict::Rough,
             _ => Verdict::NotConverged,
         }
     }
@@ -200,7 +200,7 @@ impl Bounds {
         if at_most.pct <= rough_pct && self.at_most_bb.is_finite() {
             Some(at_most)
         } else {
-            Some(at_least).filter(|g| g.pct > rough_pct)
+            Some(at_least).filter(|gain| gain.pct > rough_pct)
         }
     }
 }
@@ -225,7 +225,7 @@ impl Known {
     /// A number that is none (NaN, infinite) is no measure.
     fn gain(&self) -> Result<Gain, &str> {
         match self {
-            Known::Gain(g) if g.pct.is_finite() => Ok(*g),
+            Known::Gain(gain) if gain.pct.is_finite() => Ok(*gain),
             Known::Gain(_) => Err("what a player could still win came out as no number"),
             Known::NotMeasured(why) => Err(why),
         }
@@ -291,16 +291,32 @@ pub struct Moved {
     pub still: bool,
     /// The decision.
     pub line: String,
+    /// It moved while the hands doubled to so many: later ones are not in it. None: nobody knows (a file from before this was kept).
+    #[serde(default)]
+    pub doubled_at: Option<u64>,
 }
 
 impl Moved {
+    /// Over which hands it moved (" from 17.5 to 35 million hands").
+    fn over(&self) -> String {
+        let Some(end) = self.doubled_at else { return String::new() };
+        let digits = |hands: f64| format!("{}", (hands * 10.0).round() / 10.0);
+        let (from, to) = (end as f64 / 2.0, end as f64);
+        if to >= 2e6 {
+            format!(" from {} to {} million hands", digits(from / 1e6), digits(to / 1e6))
+        } else {
+            format!(" from {:.0} to {to:.0} hands", from)
+        }
+    }
+
     /// `target_pp`: that of a settled hand.
-    pub fn at(line: &str, pp: f64, target_pp: f64, still: bool) -> Moved {
+    pub fn at(line: &str, pp: f64, target_pp: f64, still: bool, doubled_at: Option<u64>) -> Moved {
         Moved {
             pp,
             target_pp,
             still,
             line: line.into(),
+            doubled_at,
         }
     }
 }
@@ -358,12 +374,12 @@ impl NotGood {
     pub const NOT_SOLVED: &'static str =
         "nothing was solved yet: every hand takes every action equally often";
 
-    /// EVs against the player model `name`. Two solves that are both exact can differ by more than a tenth of the pot there: what a model does where the
+    /// EVs against the player model that `player` plays as (the seat: a model's name is the call's own, and no part of what was solved). Two solves that are both exact can differ by more than a tenth of the pot there: what a model does where the
     /// solution is indifferent is up to chance.
-    pub fn model(name: &str) -> NotGood {
+    pub fn model(player: &str) -> NotGood {
         NotGood::new(
             Problem::Model,
-            format!("how far the EVs against {name} are off is not measured"),
+            format!("how far the EVs against the player model of {player} are off is not measured"),
         )
     }
 
@@ -484,13 +500,13 @@ pub struct Quality {
 const MOST_PLACES: f64 = 6.0;
 
 /// How many places behind the point show two digits that count of `x`, which is not below 0.
-pub fn places(x: f64) -> usize {
-    (1.0 - x.log10().floor()).clamp(0.0, MOST_PLACES) as usize
+pub fn places(number: f64) -> usize {
+    (1.0 - number.log10().floor()).clamp(0.0, MOST_PLACES) as usize
 }
 
 /// A number with two digits that count, without zeros at its end.
-fn digits(x: f64) -> String {
-    let text = format!("{x:.*}", places(x));
+fn digits(number: f64) -> String {
+    let text = format!("{number:.*}", places(number));
     match text.contains('.') {
         true => text.trim_end_matches('0').trim_end_matches('.').into(),
         false => text,
@@ -498,28 +514,28 @@ fn digits(x: f64) -> String {
 }
 
 /// A measured share of the pot as people read it, in percent: two digits that count (the app's `potPct`, web/app/js/problem.js).
-pub fn pct(x: f64) -> String {
-    let x = x.max(0.0);
-    if x < 0.001 {
-        return if x == 0.0 {
+pub fn pct(number: f64) -> String {
+    let number = number.max(0.0);
+    if number < 0.001 {
+        return if number == 0.0 {
             "0%".into()
         } else {
             "<0.001%".into()
         };
     }
-    format!("{}%", digits(x))
+    format!("{}%", digits(number))
 }
 
 impl Quality {
-    pub fn of(m: Measured) -> Quality {
-        let gain = m.gain.gain();
+    pub fn of(measured: Measured) -> Quality {
+        let gain = measured.gain.gain();
         // (Why it is not measured is the first thing that is not good.)
         let why = gain.err().map(|why| NotGood::new(Problem::Unknown, why));
-        let not_good: Vec<NotGood> = why.into_iter().chain(m.not_good).collect();
-        let of_gain = gain.map_or(Verdict::NotMeasured, |g| {
-            Verdict::within(g.pct, g.good_pct, g.rough_pct)
+        let not_good: Vec<NotGood> = why.into_iter().chain(measured.not_good).collect();
+        let of_gain = gain.map_or(Verdict::NotMeasured, |gain| {
+            Verdict::within(gain.pct, gain.good_pct, gain.rough_pct)
         });
-        let of_moved = match &m.settled {
+        let of_moved = match &measured.settled {
             Settled::ByTheGain => Verdict::Good,
             Settled::Moved(moved) if moved.still => Verdict::Good,
             Settled::Moved(moved) => Verdict::within(moved.pp, moved.target_pp, ROUGH_MOVED_PP).max(Verdict::Rough),
@@ -530,7 +546,9 @@ impl Quality {
             .map(NotGood::at_best)
             .chain([of_gain, of_moved])
             .collect();
-        let not_later = not_good.iter().filter(|n| n.what != Problem::LaterStreets);
+        let not_later = not_good
+            .iter()
+            .filter(|problem| problem.what != Problem::LaterStreets);
         let of_the_rest = not_later.map(NotGood::at_best).chain([of_gain, of_moved]);
         let rest_is_good = of_the_rest.max() == Some(Verdict::Good);
         let verdict = match *parts.iter().max().expect("two at least") {
@@ -542,44 +560,45 @@ impl Quality {
         let known = !parts.contains(&Verdict::NotMeasured);
         let times = gain
             .ok()
-            .zip(m.pot_value)
-            .map(|(g, pot)| (m.one_player_pct.unwrap_or(g.pct).max(0.0), pot))
+            .zip(measured.pot_value)
+            .map(|(gain, pot)| (measured.one_player_pct.unwrap_or(gain.pct).max(0.0), pot))
             .map(|(gain, pot)| ABOUT_EQUAL_TIMES * gain / 100.0 * pot);
         let about_equal_ev = times
-            .filter(|x| known && x.is_finite())
-            .map(|x| x.max(m.ev_noise.unwrap_or(0.0)));
+            .filter(|apart| known && apart.is_finite())
+            .map(|apart| apart.max(measured.ev_noise.unwrap_or(0.0)));
         let mut not_good = if good { vec![] } else { not_good };
         // (Anywhere else the verdict says already that it is not finished.)
-        not_good.retain(|n| n.what != Problem::FewerHands || rest_is_good);
-        let to_do = m.to_do.filter(|_| !rest_is_good);
+        not_good.retain(|problem| problem.what != Problem::FewerHands || rest_is_good);
+        let to_do = measured.to_do.filter(|_| !rest_is_good);
 
         let mut said: Vec<String> = vec![];
-        if let Ok(g) = gain {
-            said.push(g.in_words());
+        if let Ok(gain) = gain {
+            said.push(gain.in_words());
         }
-        match &m.settled {
+        match &measured.settled {
             Settled::ByTheGain => {}
-            Settled::Moved(x) => said.push(format!(
-                "frequencies moved up to {:.0} points the last time the deals doubled",
-                x.pp
+            Settled::Moved(moved) => said.push(format!(
+                "frequencies moved up to {:.0} points{}",
+                moved.pp,
+                moved.over()
             )),
             Settled::NotMeasured => {
                 said.push("how far the frequencies still move is not measured".into())
             }
         }
-        if let Some(rule) = m.stop_rule.as_ref().filter(|rule| !rule.settled) {
+        if let Some(rule) = measured.stop_rule.as_ref().filter(|rule| !rule.settled) {
             said.push(format!("not settled yet: {}", rule.missing.join(", ")));
         }
-        if let Some(rule) = m.stop_rule.as_ref().filter(|rule| rule.settled) {
+        if let Some(rule) = measured.stop_rule.as_ref().filter(|rule| rule.settled) {
             said.extend(rule.still.iter().filter(|still| still.by == StillBy::Worth).map(|still| format!("settled: {}", still.text)));
         }
-        said.extend(not_good.iter().map(|n| n.text.clone()));
+        said.extend(not_good.iter().map(|problem| problem.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));
-        if let Some(t) = &to_do {
-            text.push_str(&format!(". {}", t.text));
+        if let Some(help) = &to_do {
+            text.push_str(&format!(". {}", help.text));
         }
-        let moved = match m.settled {
-            Settled::Moved(x) => Some(x),
+        let moved = match measured.settled {
+            Settled::Moved(moved) => Some(moved),
             _ => None,
         };
         Quality {
@@ -587,7 +606,7 @@ impl Quality {
             text,
             gain: gain.ok(),
             moved,
-            settled: m.stop_rule,
+            settled: measured.stop_rule,
             about_equal_ev,
             not_good,
             to_do,
@@ -607,10 +626,10 @@ impl Quality {
     /// strategies moved a session knows and a run from a file does not, and an `.hrcz` has no place for what was measured.
     pub fn take_out(answer: &mut Value) {
         match answer {
-            Value::Object(m) => {
-                m.remove("quality");
-                m.remove("quality.json");
-                m.values_mut().for_each(Quality::take_out);
+            Value::Object(fields) => {
+                fields.remove("quality");
+                fields.remove("quality.json");
+                fields.values_mut().for_each(Quality::take_out);
             }
             Value::Array(list) => list.iter_mut().for_each(Quality::take_out),
             _ => {}
@@ -629,11 +648,12 @@ impl Quality {
 
     /// Of an answer made of several, each with its name: the worst of them, which is named. Not measured where there is none.
     pub fn worst_of(parts: impl IntoIterator<Item = (String, Quality)>) -> Quality {
-        let held = |q: &Quality| q.gain.map_or(f64::INFINITY, |g| g.pct);
-        let Some((name, mut worst)) = parts
-            .into_iter()
-            .max_by(|(_, a), (_, b)| a.verdict.cmp(&b.verdict).then(held(a).total_cmp(&held(b))))
-        else {
+        let held = |quality: &Quality| quality.gain.map_or(f64::INFINITY, |gain| gain.pct);
+        let Some((name, mut worst)) = parts.into_iter().max_by(|(_, one), (_, other)| {
+            one.verdict
+                .cmp(&other.verdict)
+                .then(held(one).total_cmp(&held(other)))
+        }) else {
             return Quality::not_measured("there is no solve to measure");
         };
         worst.text = worst.text.replacen(
@@ -648,8 +668,8 @@ impl Quality {
     pub fn in_units(mut self, times: f64) -> Quality {
         self.about_equal_ev = self
             .about_equal_ev
-            .map(|x| x * times)
-            .filter(|x| x.is_finite());
+            .map(|apart| apart * times)
+            .filter(|apart| apart.is_finite());
         self
     }
 
@@ -659,7 +679,7 @@ impl Quality {
             _ if loss <= 0.0 => Told::Sure,
             _ if loss.is_nan() => Told::NotMeasured,
             None => Told::NotMeasured,
-            Some(x) if loss <= x => Told::AboutEqual,
+            Some(apart) if loss <= apart => Told::AboutEqual,
             Some(_) => Told::Sure,
         }
     }
@@ -762,7 +782,7 @@ mod tests {
         }
         let sampled = |moved: Option<f64>| {
             let settled = moved.map_or(Settled::NotMeasured, |pp| {
-                Settled::Moved(Moved::at("", pp, 3.0, pp <= 3.0))
+                Settled::Moved(Moved::at("", pp, 3.0, pp <= 3.0, None))
             });
             Quality::of(Measured {
                 settled,
@@ -794,7 +814,7 @@ mod tests {
         assert!(unknown.tell(0.2) == Told::NotMeasured && !unknown.too_close(0.2));
         // A gain of 0 against a model says nothing of the EVs.
         let model = Quality::of(Measured {
-            not_good: vec![NotGood::model("maniac")],
+            not_good: vec![NotGood::model("SB")],
             ..measured(0.0)
         });
         assert_eq!(
@@ -898,7 +918,7 @@ mod tests {
     fn good_before_the_flop_is_a_verdict_of_its_own() {
         let played_on = |gain: f64, moved: f64| {
             Quality::of(Measured {
-                settled: Settled::Moved(Moved::at("", moved, 1.5, moved <= 1.5)),
+                settled: Settled::Moved(Moved::at("", moved, 1.5, moved <= 1.5, None)),
                 not_good: vec![NotGood::new(Problem::LaterStreets, "so it is")],
                 to_do: Some(ToDo::solve_on_to(0.2)),
                 ..measured(gain)

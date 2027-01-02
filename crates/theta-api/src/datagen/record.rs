@@ -12,6 +12,8 @@
 //!
 //! Older forms are not read: a line or shard of one is refused by its version.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::blocks::{Blocks, Slot};
 use super::facts;
 use super::form::Spot;
@@ -80,9 +82,9 @@ const SEAL: &str = ",\"sha256\":\"";
 
 /// The record as its line, with its checksum: SHA-256 (hex) over the line without the `sha256` field, i.e. with
 /// `,"sha256":"..."` before the closing brace taken out.
-pub fn to_line(r: &Record) -> Result<String, String> {
-    let line = serde_json::to_string(&Record { sha256: String::new(), ..r.clone() }).map_err(|e| e.to_string())?;
-    let open = line.strip_suffix(&format!("{SEAL}\"}}")).ok_or("a record's last field is its checksum")?;
+pub fn to_line(r: &Record) -> Result<String, Error> {
+    let line = serde_json::to_string(&Record { sha256: String::new(), ..r.clone() })?;
+    let open = line.strip_suffix(&format!("{SEAL}\"}}")).ok_or_else(|| err!("a record's last field is its checksum"))?;
     Ok(seal(open))
 }
 
@@ -93,14 +95,14 @@ fn seal(open: &str) -> String {
 }
 
 /// Whether a line carries the checksum of its own text.
-pub fn check_seal(line: &str) -> Result<(), String> {
+pub fn check_seal(line: &str) -> Result<(), Error> {
     let line = line.trim_end();
-    let (open, rest) = line.rsplit_once(SEAL).ok_or("no checksum (sha256, the last field)")?;
+    let (open, rest) = line.rsplit_once(SEAL).ok_or_else(|| err!("no checksum (sha256, the last field)"))?;
     if rest.len() != 66 || !rest.ends_with("\"}") {
-        return Err("sha256 is not the last field of the line".into());
+        return Err(err!("sha256 is not the last field of the line"));
     }
     if seal(open) != line {
-        return Err("the line is not the one its checksum was made of".into());
+        return Err(err!("the line is not the one its checksum was made of"));
     }
     Ok(())
 }
@@ -140,6 +142,11 @@ pub enum Refusal {
     Invariant(String),
     /// Two combos that only a suit swap tells apart have different values.
     Twins(String),
+}
+
+/// A refusal of a kind, for what an error says: `.map_err(because(Refusal::Schema))`.
+pub(super) fn because<E: std::fmt::Display>(kind: fn(String) -> Refusal) -> impl Fn(E) -> Refusal {
+    move |why| kind(why.to_string())
 }
 
 impl Refusal {
@@ -246,12 +253,12 @@ pub fn read_line(line: &str) -> Result<(Box<Record>, Vec<String>), Refusal> {
     if let Some(w) = words.iter().find(|w| !w.as_str().is_some_and(known)) {
         return Err(Refusal::Unknown(format!("it requires {w}, which this build does not know")));
     }
-    check_seal(line).map_err(Refusal::Checksum)?;
+    check_seal(line).map_err(because(Refusal::Checksum))?;
     theta_runtime::poker::solved(&v["inputs"]).map_err(|e| Refusal::Unknown(e.into()))?;
     // A list of a newer form, or one with a setting this build has no name for, is another game than this build would read.
     if let Err(e) = super::form::List::parse(&v["inputs"]) {
         let newer = v["inputs"]["version"].as_u64().is_some_and(|n| n > theta_study::spots::resolved::VERSION as u64);
-        return Err(if newer || e.contains("unknown field") || e.contains("unknown variant") { Refusal::Unknown(format!("inputs: {e}")) } else { Refusal::Schema(format!("inputs: {e}")) });
+        return Err(if newer || e.to_string().contains("unknown field") || e.to_string().contains("unknown variant") { Refusal::Unknown(format!("inputs: {e}")) } else { Refusal::Schema(format!("inputs: {e}")) });
     }
     let r: Record = serde_json::from_value(v.clone()).map_err(|e| Refusal::Schema(e.to_string()))?;
     let mine = serde_json::to_value(&r).map_err(|e| Refusal::Schema(e.to_string()))?;
@@ -287,11 +294,11 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
     if let Some(m) = expect.mix.filter(|&m| m != r.mix) {
         return Err(Refusal::WrongMix(format!("mix {} where mix {m} was expected", r.mix)));
     }
-    let view = r.spot.view().map_err(Refusal::Schema)?;
+    let view = r.spot.view().map_err(because(Refusal::Schema))?;
     if r.schema != SCHEMA || r.requires != view.requires() {
         return Err(Refusal::Schema(format!("schema {}, requires {:?}: its spot asks for {:?}", r.schema, r.requires, view.requires())));
     }
-    view.filed_under(&r.tags).map_err(Refusal::WrongTags)?;
+    view.filed_under(&r.tags).map_err(because(Refusal::WrongTags))?;
     if r.mix_sha256 != mix.entry.sha256 {
         return Err(Refusal::WrongMix(format!("mix {} recipe {} (mixes.json: {})", r.mix, r.mix_sha256, mix.entry.sha256)));
     }
@@ -309,14 +316,14 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
     if let Some(b) = expect.block.filter(|&b| b != block) {
         return Err(Refusal::WrongBlock(format!("{} is in block {block}, expected block {b}", r.n)));
     }
-    let slot = Slot::new(blocks, block, r.slot, r.of).map_err(Refusal::WrongBlock)?;
+    let slot = Slot::new(blocks, block, r.slot, r.of).map_err(because(Refusal::WrongBlock))?;
     if !slot.owns(r.n) {
         return Err(Refusal::WrongBlock(format!("{} is not slot {} of {}", r.n, r.slot, r.of)));
     }
     if let Some((k, s)) = expect.slot.filter(|&ks| ks != (r.slot, r.of)) {
         return Err(Refusal::WrongBlock(format!("slot {} of {}, expected {k} of {s}", r.slot, r.of)));
     }
-    r.spot.check().map_err(Refusal::Schema)?;
+    r.spot.check().map_err(because(Refusal::Schema))?;
     let mut redrawn = false;
     {
         if !whole_commit(&r.code.git) {
@@ -339,7 +346,7 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
             Ok(_) => return Err(Refusal::RedrawMismatch(format!("the inputs of spot {} of mix {} are not what it draws", r.n, r.mix))),
             // A list of spots that is not on this machine: everything else is checked.
             Err(_) if !mix.draw.here() => {}
-            Err(e) => return Err(Refusal::RedrawMismatch(e)),
+            Err(why) => return Err(Refusal::RedrawMismatch(why.to_string())),
         }
     }
     let done = |failed: bool, unconverged: bool| Valid { mix: r.mix, n: r.n, failed, unconverged, redrawn, unknown_fields: vec![] };

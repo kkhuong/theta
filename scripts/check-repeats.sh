@@ -16,6 +16,7 @@
 #              counted: the index of a loop of about five lines, and the letters of a formula whose comment says `where b = bet, p = pot`
 # And one that is 0 in every crate, tests in src/ too:
 #   variable   a THETA_ variable read past the one table (crates/theta-runtime/src/environment.rs): give it a row there
+#   lost code  an error type with a code that is made a text of (scripts/lost-codes.mjs): .context(..) or ? keep the code
 # Fewer is fine: run --lower with the change, so that it stays. A number goes up only with a reason in the commit message; one that is higher than on
 # origin/main is shown ("note:", no fault). Not counted: tests, tuning
 # and the crates whose words are another program's (theta-pio, theta-hrc, theta-history). It counts lines, it doesn't judge them: the reader does.
@@ -116,7 +117,8 @@ X
     [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\na copied 30\nb copied 11\n' > "$T/n"; printf 'a lookup 2\na word 5\na copied 20\n' > "$T/l"
     [ "$(faults "$T/n" "$T/l" | cut -c1-5 | tr '\n' ' ')" = 'a: 3  b: 11 ' ] && [ "$(raised "$T/l" "$T/n" | grep -c .)" = 3 ] && echo "check-repeats compares: ok" || echo "check-repeats compares: wrong"
-    node scripts/one-letter.mjs --self-test ;;
+    node scripts/one-letter.mjs --self-test
+    node scripts/lost-codes.mjs --self-test ;;
   --found) counts ;;
   --lower)
     counts > "$T/n" || { echo "check-repeats: the copies or the letters could not be counted (scripts/check-copies.mjs --counts, scripts/one-letter.mjs --counts)" >&2; exit 2; }
@@ -124,7 +126,7 @@ X
   *)
     : > "$T/f"
     counts > "$T/n" || echo "the copies or the letters could not be counted (scripts/check-copies.mjs --counts, scripts/one-letter.mjs --counts; they need node)" > "$T/f"
-    { faults "$T/n" "$LIST"; variables crates/*/src; } >> "$T/f"; cat "$T/f"
+    { faults "$T/n" "$LIST"; variables crates/*/src; node scripts/lost-codes.mjs; } >> "$T/f"; cat "$T/f"
     git show "origin/main:./$LIST" > "$T/was" 2> /dev/null && raised "$T/was" "$LIST"
     [ ! -s "$T/f" ] ;;
 esac

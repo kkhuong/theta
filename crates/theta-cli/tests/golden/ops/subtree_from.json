@@ -1,0 +1,1494 @@
+{
+  "name": "subtree_from",
+  "description": "HRC's \"Create Postflop Calculation\": take a decision after the flop of a saved hand (.hrcz) and a board, and solve the hand from that street on in more detail. Each player starts with the range that reaches the decision on that board in the saved hand; the actions before the street are kept. Returns the new calculation like nash with subtree, plus the ranges and start actions it used.",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "path",
+      "node",
+      "board",
+      "postflop"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A .hrcz file: the solved hand (or postflop calculation) to start from."
+      },
+      "node": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "description": "The decision the new calculation starts at: its position among the decisions (0 = first) or its path, e.g. \"R250, C\" for the first decision on the flop after a raise and a call. It must be a decision after the flop; the new calculation covers its street from the street's first action on, as in HRC.",
+        "minimum": 0
+      },
+      "board": {
+        "type": "string",
+        "description": "The board on the decision's street: three cards for a flop decision, four for the turn, five for the river."
+      },
+      "round": {
+        "type": "integer",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5,
+        "description": "HRC's \"Round Range Weights\": decimals kept of each hand's weight in the ranges copied over; hands that round to 0 are dropped."
+      },
+      "runout": {
+        "type": "string",
+        "description": "As nash's subtree.runout."
+      },
+      "tree": {
+        "default": {
+          "type": "push_fold"
+        },
+        "description": "Which actions the tree offers. Default: push or fold. simple / general are HRC's preflop tree configurations; script is a tree-building script as HRC loads them (JavaScript, see \"Tree scripts\" in the README), which decides the postflop betting as well. A hand that is not all-in at the end is valued as if checked down. Sizings, comma separated: \"2.5bb\", \"3x\" (of the previous raise), \"90%\" (of the pot), \"all-in\"; \"2.5bb + 1bb\" adds 1bb per caller. More sizes make much larger trees.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "push_fold"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "source"
+            ],
+            "properties": {
+              "type": {
+                "const": "script"
+              },
+              "source": {
+                "type": "string",
+                "description": "The script text. It defines getSizingsPreflop(ctx), canFlatCallPreflop(ctx), getSizingsPostflop(ctx), hasNextStreetBetting(ctx) and optionally canFlatCallPostflop(ctx). The enumerated engine uses the preflop functions only. The script runs sandboxed: no files, network or process."
+              },
+              "settings": {
+                "type": "object",
+                "default": {},
+                "description": "Variables set after the script is read, as HRC applies settings: NAME = value."
+              },
+              "max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet before the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street before the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet before the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises before the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet before the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              },
+              "postflop_max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet after the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "postflop_max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street after the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "postflop_max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet after the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "postflop_bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises after the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "postflop_min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet after the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "simple"
+              },
+              "preflop_sizes": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  "all-in",
+                  "all-in",
+                  "all-in",
+                  "all-in"
+                ],
+                "description": "Sizings for opens, 3-bets, 4-bets and 5-bets; null or missing means all-in."
+              },
+              "preflop_allin_threshold": {
+                "type": "number",
+                "default": 40,
+                "minimum": 0,
+                "maximum": 100,
+                "title": "All-in Threshold %",
+                "description": "A raise of at least this percentage of the effective stack becomes all-in. 100 disables it."
+              },
+              "allowed_flats_per_raise": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "default": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "title": "Flats",
+                "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."
+              },
+              "allow_sb_complete": {
+                "type": "boolean",
+                "default": false,
+                "title": "Add SB complete",
+                "description": "Always allow the SB to complete, even if the limp limit has been reached."
+              },
+              "max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet before the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street before the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet before the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises before the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet before the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "general"
+              },
+              "sizes_open_others": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "2.3bb + 1.0bb"
+              },
+              "sizes_open_bu": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "2.3bb + 1.0bb"
+              },
+              "sizes_open_sb": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "3.5bb + 1.0bb"
+              },
+              "sizes_open_bb": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "3.5bb + 1.0bb"
+              },
+              "sizes_open_bb_vs_sb": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "3.0bb"
+              },
+              "sizes_3bet_ip": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "2.5x + 1.0x"
+              },
+              "sizes_3bet_oop": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "sizes_3bet_bb_vs_sb": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "2.5x"
+              },
+              "sizes_3bet_bb_vs_other": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "3.3x + 1.0x"
+              },
+              "sizes_3bet_sb_vs_bb": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "2.6x + 1.0x"
+              },
+              "sizes_3bet_sb_vs_other": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "3.3x + 1.0x"
+              },
+              "sizes_4bet_ip": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "90.0%, all-in"
+              },
+              "sizes_4bet_oop": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "120.0%, all-in"
+              },
+              "sizes_5bet_ip": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "90.0%, all-in"
+              },
+              "sizes_5bet_oop": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": "120.0%, all-in"
+              },
+              "preflop_allin_threshold": {
+                "type": "number",
+                "default": 40,
+                "minimum": 0,
+                "maximum": 100,
+                "title": "All-in Threshold %",
+                "description": "A raise of at least this percentage of the effective stack becomes all-in. 100 disables it."
+              },
+              "preflop_add_allin_spr": {
+                "type": "number",
+                "default": 7,
+                "title": "Add all-in SPR",
+                "description": "All-in is added as a size when the stack-to-pot ratio is below this. 0 disables it, a negative value always adds all-in."
+              },
+              "allowed_flats_per_raise": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "default": [
+                  0,
+                  1,
+                  1,
+                  1,
+                  0
+                ],
+                "title": "Allowed Flats",
+                "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."
+              },
+              "allow_cold_calls": {
+                "type": "boolean",
+                "default": false,
+                "title": "Cold calls",
+                "description": "A cold call is a call of a 3-bet or more by a player who has not entered the pot before."
+              },
+              "allow_flats_closing_action": {
+                "type": "boolean",
+                "default": true,
+                "title": "Closing flats",
+                "description": "Flat calls are always allowed if they close the action."
+              },
+              "allow_sb_complete": {
+                "type": "boolean",
+                "default": true,
+                "title": "Add SB complete",
+                "description": "Always allow the SB to complete, even if the limp limit has been reached."
+              },
+              "caller_extra": {
+                "type": "number",
+                "default": 0,
+                "minimum": 0,
+                "title": "Re-raises add the callers' money",
+                "description": "Not in HRC (GTOpen's caller_extra). A 3-bet or later raise adds this share of what the callers of the raise it faces have put in: 3x an open of 3 is 9, over two callers and 1 here 15. A call all-in for less counts for what it put in; limpers who did not call the raise are not callers. Unlike \"3x + 1x\" (a whole raise per caller) it counts what each caller really put in. 0: HRC's tree."
+              },
+              "seat_sizes": {
+                "type": "array",
+                "default": [],
+                "title": "Sizes by seat",
+                "description": "Not in HRC. A seat's own sizes, which win over the settings above in and out of position (null or missing: the defaults). seat 0 acts first before the flop; the big blind is the last seat.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "seat"
+                  ],
+                  "properties": {
+                    "seat": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Seat (0 = first to act)."
+                    },
+                    "open": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Opens (sizing notation)."
+                    },
+                    "threebet": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "3-bets."
+                    },
+                    "fourbet": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "4-bets and 5-bets."
+                    }
+                  }
+                }
+              },
+              "max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet before the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street before the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet before the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises before the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet before the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              }
+            }
+          }
+        ]
+      },
+      "postflop": {
+        "description": "Monte Carlo engine only: betting after the flop. off (default): a hand that is not all-in is checked down (HRC's \"Off - Postflop is checked down\"). basic is HRC's \"Simple - Basic settings to control Postflop betting\", general its \"Advanced - Detailed settings to control Postflop betting\"; their settings carry the names of HRC's script variables in lower case, most of them a pair [2-way, multiway]. Which hands share a strategy after the flop is set by abstraction.",
+        "default": {
+          "type": "off"
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "title": "Off",
+            "properties": {
+              "type": {
+                "const": "off"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "title": "Simple",
+            "properties": {
+              "type": {
+                "const": "basic"
+              },
+              "postflop_geo": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "default": [
+                  [
+                    66
+                  ],
+                  [
+                    66
+                  ]
+                ],
+                "title": "Geo Size %",
+                "description": "Main geometric sizing(s) as % of pot, used for every postflop decision unless another setting gives sizes. The solver picks a size close to it that gets the effective stacks all-in smoothly. A pair [2-way, multiway]."
+              },
+              "postflop_add_flop_bet_pot": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "default": [
+                  [],
+                  []
+                ],
+                "title": "Flop Sizing (Pot%): Bets",
+                "description": "Overrides the flop bet sizing; empty uses the geometric sizing. Sizes as % of pot. A pair [2-way, multiway]."
+              },
+              "postflop_add_flop_raise_pot": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "default": [
+                  [],
+                  []
+                ],
+                "title": "Flop Sizing (Pot%): Raises",
+                "description": "Overrides the flop raise sizing; empty uses the geometric sizing. Sizes as % of pot. A pair [2-way, multiway]."
+              },
+              "postflop_add_flop_cbet_pot": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "default": [
+                  [],
+                  []
+                ],
+                "title": "Flop Sizing (Pot%): C-Bets",
+                "description": "Overrides the sizing of flop continuation bets; empty uses the flop sizing. Sizes as % of pot. A pair [2-way, multiway]."
+              },
+              "postflop_add_flop_donk_pot": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "default": [
+                  [],
+                  []
+                ],
+                "title": "Flop Sizing (Pot%): Donks",
+                "description": "Overrides the sizing of flop donk bets; empty uses the flop sizing. Sizes as % of pot. A pair [2-way, multiway]."
+              },
+              "postflop_allow_donk": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "boolean"
+                },
+                "default": [
+                  false,
+                  false
+                ],
+                "title": "Donk Bets: always",
+                "description": "HRC's \"Donk Bets\" choice is these two flags together: Always = allow_donk true; Limited = allow_donk false and allow_donk_prev_aggression true (only players who bet or raised on an earlier street may donk); Never = both false. A donk bet is a bet made before the last aggressor of the previous street has acted on the current street. A pair [2-way, multiway]."
+              },
+              "postflop_allow_donk_prev_aggression": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "boolean"
+                },
+                "default": [
+                  true,
+                  true
+                ],
+                "title": "Donk Bets: after own aggression",
+                "description": "HRC's \"Donk Bets\" choice is these two flags together: Always = allow_donk true; Limited = allow_donk false and allow_donk_prev_aggression true (only players who bet or raised on an earlier street may donk); Never = both false. A donk bet is a bet made before the last aggressor of the previous street has acted on the current street. A pair [2-way, multiway]."
+              },
+              "postflop_add_allin_spr": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                },
+                "default": [
+                  5,
+                  5
+                ],
+                "title": "Add all-in SPR",
+                "description": "Adds all-in as a sizing if the stack-to-pot ratio is below the value. 0 disables it, a negative value always adds all-in. A pair [2-way, multiway]."
+              },
+              "postflop_max_bets_per_street": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": -1
+                },
+                "default": [
+                  -1,
+                  -1
+                ],
+                "title": "Bets per Street",
+                "description": "Maximum number of bets or raises on one street; once reached, players can only go all-in on that street. -1 is no limit (HRC's empty field). A pair [2-way, multiway]."
+              },
+              "postflop_max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet after the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "postflop_max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street after the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "postflop_max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet after the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "postflop_bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises after the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "postflop_min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet after the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              },
+              "postflop_force_checkdown_after": {
+                "type": "array",
+                "minItems": 9,
+                "maxItems": 9,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "default": [
+                  3,
+                  3,
+                  2,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "title": "Final Betting Round",
+                "description": "One entry per pot size: 2-way, 3-way, .. 10-way pots (players already all-in do not count). The last street on which betting actions are generated: 0 Preflop, 1 Flop, 2 Turn, 3 River; all later streets are checked down. HRC offers the entries up to the smaller of max_active and the number of players."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "title": "Advanced",
+            "properties": {
+              "type": {
+                "const": "general"
+              },
+              "postflop_flop_bet": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  "66%",
+                  "66%"
+                ],
+                "title": "Flop Bet",
+                "description": "Required: a valid sizing (\"-\" for none). Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_flop_raise": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Flop Raise",
+                "description": "null or empty defaults to the Flop Bet setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_flop_donk": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Flop Donk",
+                "description": "null or empty defaults to the Flop Bet setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_turn_bet": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Turn Bet",
+                "description": "null or empty defaults to the Flop Bet setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_turn_raise": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Turn Raise",
+                "description": "null or empty defaults to the Flop Raise setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_turn_donk": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Turn Donk",
+                "description": "null or empty defaults to the Flop Donk setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_river_bet": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "River Bet",
+                "description": "null or empty defaults to the Turn Bet setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_river_raise": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "River Raise",
+                "description": "null or empty defaults to the Turn Raise setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_river_donk": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "River Donk",
+                "description": "null or empty defaults to the Turn Donk setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_low_spr_threshold": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "default": [
+                  2.5,
+                  2.5
+                ],
+                "title": "Low SPR: SPR",
+                "description": "Spots with a stack-to-pot ratio up to this value use the low SPR sizes instead of the general ones; 0 disables them. HRC recommends only geometric sizes and all-in there. A pair [2-way, multiway]."
+              },
+              "postflop_low_spr_bet": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  "66g",
+                  "66g"
+                ],
+                "title": "Low SPR: Bet",
+                "description": "Required: a valid sizing. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_low_spr_raise": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": [
+                  null,
+                  null
+                ],
+                "title": "Low SPR: Raise",
+                "description": "null or empty defaults to the bets setting. Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing. A pair [2-way, multiway]."
+              },
+              "postflop_allow_donk": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "boolean"
+                },
+                "default": [
+                  false,
+                  false
+                ],
+                "title": "Donk Bets: always",
+                "description": "HRC's \"Donk Bets\" choice is these two flags together: Always = allow_donk true; Limited = allow_donk false and allow_donk_prev_aggression true (only players who bet or raised on an earlier street may donk); Never = both false. A donk bet is a bet made before the last aggressor of the previous street has acted on the current street. A pair [2-way, multiway]."
+              },
+              "postflop_allow_donk_prev_aggression": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "boolean"
+                },
+                "default": [
+                  true,
+                  true
+                ],
+                "title": "Donk Bets: after own aggression",
+                "description": "HRC's \"Donk Bets\" choice is these two flags together: Always = allow_donk true; Limited = allow_donk false and allow_donk_prev_aggression true (only players who bet or raised on an earlier street may donk); Never = both false. A donk bet is a bet made before the last aggressor of the previous street has acted on the current street. A pair [2-way, multiway]."
+              },
+              "postflop_add_allin_spr": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                },
+                "default": [
+                  5,
+                  5
+                ],
+                "title": "Add all-in SPR",
+                "description": "Adds all-in as a sizing if the stack-to-pot ratio is below the value. 0 disables it, a negative value always adds all-in. A pair [2-way, multiway]."
+              },
+              "postflop_max_bets_per_street": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": -1
+                },
+                "default": [
+                  -1,
+                  -1
+                ],
+                "title": "Bets per Street",
+                "description": "Maximum number of bets or raises on one street; once reached, players can only go all-in on that street. -1 is no limit (HRC's empty field). A pair [2-way, multiway]."
+              },
+              "postflop_max_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise by)",
+                "description": "Port only, not in HRC: the largest single bet after the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap."
+              },
+              "postflop_max_bet_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Max bet (raise to)",
+                "description": "Port only, not in HRC: the most a player may put in on one street after the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap."
+              },
+              "postflop_max_raises_per_street": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "default": null,
+                "title": "Max raises per street",
+                "description": "Port only, not in HRC: raises allowed after the opening bet after the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's \"bet and three raises\"). Every raise counts, an all-in for less too. null: no limit."
+              },
+              "postflop_bet_increment": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Bet increment",
+                "description": "Port only, not in HRC: bets and raises after the flop go in steps of this many chips:                     every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most                     the cap. An all-in for the exact stack stays. null: any amount."
+              },
+              "postflop_min_bet": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0,
+                "default": null,
+                "title": "Min bet",
+                "description": "Port only, not in HRC: the smallest bet after the flop, and the smallest raise over                     the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or                     straddle, a full raise). null: the usual minimum."
+              },
+              "postflop_force_checkdown_after": {
+                "type": "array",
+                "minItems": 9,
+                "maxItems": 9,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "default": [
+                  3,
+                  3,
+                  2,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "title": "Final Betting Round",
+                "description": "One entry per pot size: 2-way, 3-way, .. 10-way pots (players already all-in do not count). The last street on which betting actions are generated: 0 Preflop, 1 Flop, 2 Turn, 3 River; all later streets are checked down. HRC offers the entries up to the smaller of max_active and the number of players."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "title": "Realization (exact postflop)",
+            "description": "Monte Carlo engine, also with a tree script (its postflop functions are then not used): no betting after the flop in the tree; a pot that two players see the flop of with chips behind is valued by exact 2-way postflop solves (theta-postflop) on a weighted set of flops, with the ranges the preflop solution brings there. Each hand class gets its postflop EV minus its check-down EV (share of the pot); the solve runs again with these values, rounds times, then the final sampling. Pots of three or more players, and 2-way ends reached less often than min_frequency, take the mean table of the solved 2-way ends of the same kind (out of position or last to act, stack-to-pot class). Chip EV is exact; other equity models use the share of the pot in the model's units (linearised).",
+            "properties": {
+              "type": {
+                "const": "realization"
+              },
+              "flops": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 44,
+                "default": 8,
+                "description": "Flops per spot, drawn in proportion to their weight from the 44 flop classes of theta's referee set (44: all of them, weighted)."
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 2,
+                "description": "Times the tables are computed from the current preflop ranges (0: check-down)."
+              },
+              "round_iterations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Deals sampled before each table computation (default: iterations). The final sampling has iterations deals."
+              },
+              "bets": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Bet tree of the postflop solves, both players: sizes in % of the pot.",
+                "properties": {
+                  "flop": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "default": [
+                      33
+                    ]
+                  },
+                  "turn": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "default": [
+                      75
+                    ]
+                  },
+                  "river": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "default": [],
+                    "description": "Empty with allin: the river is check or all-in."
+                  },
+                  "raise": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "default": [],
+                    "description": "% of the pot after calling; empty: all-in is the only raise."
+                  },
+                  "donk": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "default": [],
+                    "description": "Leads of the player out of position into the previous street's aggressor (turn, river); empty: the street's bet sizes."
+                  },
+                  "allin": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "cap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 2,
+                    "description": "Bets and raises per street."
+                  }
+                }
+              },
+              "caps": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "min_bet": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "The smallest bet of the postflop solves, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind. Less than the big blind is refused. \"none\": neither, as every hand solved before 2026-12-30.",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              "target_pct": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "default": 2.0,
+                "description": "Each postflop solve stops at this exploitability (% of the pot) ..."
+              },
+              "accuracy_of": {
+                "type": "string",
+                "enum": [
+                  "largest gain",
+                  "mean gain"
+                ],
+                "default": "largest gain",
+                "description": "What target_pct is held against in each postflop solve for chips (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Under a tournament model (tournament) it is always the larger."
+              },
+              "max_iterations": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 60,
+                "description": "... or after this many iterations."
+              },
+              "min_frequency": {
+                "type": "number",
+                "minimum": 0,
+                "default": 0.002,
+                "description": "Ends reached in fewer deals than this share are not solved: they take the mean table of the solved ends with the same role (in or out of position) and stack-to-pot class."
+              },
+              "floor": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.002,
+                "description": "Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value."
+              },
+              "max_spots": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 16,
+                "description": "At most this many 2-way ends are solved per round, the most frequent; the others take the mean table of their kind."
+              },
+              "damping": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95,
+                "default": 0,
+                "description": "From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds."
+              },
+              "smooth": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0,
+                "description": "Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise."
+              },
+              "average": {
+                "type": "boolean",
+                "default": false,
+                "description": "Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence)."
+              },
+              "three_way": {
+                "type": "boolean",
+                "default": false,
+                "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the 2-way ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."
+              },
+              "tournament": {
+                "type": "boolean",
+                "default": false,
+                "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its terminals what the model says the stacks after the hand are worth (for FGS: the value of the next hands from there), so the risk of busting or losing stacks postflop costs prize money. Off: chip solves, their pot shares applied as shares of the pot's prize-money swing. No effect under chip EV."
+              },
+              "nodelocks_in_rounds": {
+                "type": "boolean",
+                "default": true,
+                "description": "With preflop nodelocks (locks, frequency_locks): put them on before the first round (after lock_after deals, then reset), so each flop is valued with the ranges of the nodelocked game. Off: the rounds play the game without the nodelocks, which go on for the final sampling only, so the flop values ignore them."
+              },
+              "cache_dir": {
+                "type": "string",
+                "description": "Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; \"\" for none)."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "title": "Leaf net (learned flop values, experimental)",
+            "description": "As realization, but each 2-way pot that sees a flop with chips behind is valued by theta's leaf net (a small neural net trained on theta's own exact single-flop solves of random spots; docs/reference/leafnet.md) instead of solves: instant, every 2-way end is valued; pots of three or more take the mean of the 2-way ends of their kind. Opt-in: the bucket model (basic) stays the default.",
+            "properties": {
+              "type": {
+                "const": "leafnet"
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 2,
+                "description": "Times the tables are computed from the current preflop ranges."
+              },
+              "round_iterations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Deals sampled before each table computation (default: iterations)."
+              },
+              "cache_dir": {
+                "type": "string",
+                "description": "Where round tables are cached (\"\" for none)."
+              },
+              "nodelocks_in_rounds": {
+                "type": "boolean",
+                "default": true,
+                "description": "With preflop nodelocks (locks, frequency_locks): put them on before the first round (after lock_after deals, then reset), so each flop is valued with the ranges of the nodelocked game. Off: the rounds play the game without the nodelocks, which go on for the final sampling only, so the flop values ignore them."
+              },
+              "average": {
+                "type": "boolean",
+                "default": false,
+                "description": "Each round's table is the average of the rounds so far (round r weighted r)."
+              },
+              "three_way": {
+                "type": "boolean",
+                "default": false,
+                "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the 2-way ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."
+              },
+              "icm": {
+                "type": "boolean",
+                "description": "Left out: the net for the equity model, so under payouts (icm, satellite, mtt_icm, fgs, bounties) the tournament leaf net, and under chip EV or where prize money is linear in chips (two players without other tables, or one prize; no bounties or fgs) the chip net; the answer names it (leaf_net) and warns how far it is off. true: the tournament net (refused under chip EV). false: the chip net also under payouts, which it does not know (31 % of the pot's prize money off in satellites). The tournament net values the 2-way ends, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."
+              }
+            }
+          }
+        ]
+      },
+      "check_nodes": {
+        "enum": [
+          "auto",
+          "plain",
+          "check_down",
+          "fold_tree",
+          "fold"
+        ],
+        "default": "auto",
+        "description": "What a player who may check or raise before the flop (a limped pot, say) is offered besides: nothing (plain); a fold after which the hand is checked down (check_down); a fold with normal play after it, offered once per hand (fold_tree); or a fold wherever it arises (fold). auto is HRC's choice: check_down, or fold_tree with bounties."
+      },
+      "max_active": {
+        "type": "integer",
+        "description": "Players allowed in a pot; default: as in the file.",
+        "minimum": 0
+      },
+      "abstraction": {
+        "type": [
+          "string",
+          "integer",
+          "array"
+        ],
+        "items": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minimum": 1,
+        "default": "default",
+        "description": "With betting after the flop: which hands share a strategy there. A number (\"512\") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three (\"1024,256,256\") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three (\"strict,balanced,ir\") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river."
+      },
+      "iterations": {
+        "type": "integer",
+        "default": 1000000,
+        "description": "Deals to sample.",
+        "minimum": 0
+      },
+      "threads": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed."
+      },
+      "sampling": {
+        "enum": [
+          "plain",
+          "explore",
+          "pruned"
+        ],
+        "default": "pruned",
+        "description": "Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or also skip some of the updating player's alternatives (pruned, HRC's default)."
+      },
+      "rng_state": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "For the random partial updates of cfr_plus.",
+        "minimum": 0
+      },
+      "full": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return the frequency of every hand class for every action, and the end nodes with final stacks and equities."
+      },
+      "save": {
+        "type": "string",
+        "description": "Write the solved hand to this file. Monte Carlo: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). Enumerated engine: .theta / no extension only, with every number of the solve: load shows it as this call does, without solving, and goes on from it."
+      },
+      "target_ci": {
+        "type": "number",
+        "description": "Monte Carlo: HRC's \"Until CI value is reached\". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci.",
+        "exclusiveMinimum": 0
+      },
+      "ci_interval": {
+        "type": "integer",
+        "default": 0,
+        "description": "With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds.",
+        "minimum": 0
+      },
+      "save_viewer": {
+        "type": "string",
+        "description": "Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

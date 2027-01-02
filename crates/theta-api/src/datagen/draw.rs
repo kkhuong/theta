@@ -13,6 +13,8 @@
 //! combo its own weight (1,326): its class's, and in a share of the spots a suit-dependent, per-combo noise on top,
 //! so exact combos matter. Both give a [`Spot`] with the draw's hidden choices ([`Provenance`]).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use serde::{Deserialize, Serialize};
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::realize::FLOPS44;
@@ -219,34 +221,34 @@ pub(super) fn class_range(rng: &mut IntRng, class_order: &[usize], width_bp: [u6
 
 impl DrawV1 {
     /// Checks the parameters once (the draw itself then cannot fail).
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         self.stakes.check()?;
         if self.version != "int-v1" {
-            return Err(format!("draw version {:?}: this build knows int-v1", self.version));
+            return Err(err!("draw version {:?}: this build knows int-v1", self.version));
         }
         let mut seen = [false; NUM_CLASSES];
         if self.class_order.len() != NUM_CLASSES || !self.class_order.iter().all(|&c| c < NUM_CLASSES && !std::mem::replace(&mut seen[c], true)) {
-            return Err("class_order is not a permutation of the 169 classes".into());
+            return Err(err!("class_order is not a permutation of the 169 classes"));
         }
         let ordered = |r: [u64; 2], max: u64| r[0] <= r[1] && r[1] <= max;
         if !ordered(self.width_bp, 10_000) || !ordered(self.cap_bp, 10_000) || self.mixed_from_bp > 10_000 {
-            return Err("width_bp / cap_bp / mixed_from_bp out of 0..=10,000".into());
+            return Err(err!("width_bp / cap_bp / mixed_from_bp out of 0..=10,000"));
         }
         if self.capped_permille.iter().any(|&c| c > 1000) || self.noise_permille > 1000 {
-            return Err("capped_permille / noise_permille above 1,000".into());
+            return Err(err!("capped_permille / noise_permille above 1,000"));
         }
         if self.spr_centi[0] == 0 || !ordered(self.spr_centi, 100_000) || self.pot_bb == 0 {
-            return Err("spr_centi must be 1..=100,000 and ordered; pot_bb above 0".into());
+            return Err(err!("spr_centi must be 1..=100,000 and ordered; pot_bb above 0"));
         }
         if let Some(t) = &self.tournament {
             if t.players[0] < 3 || t.players[1] > t.top_weights.len() as u64 || t.players[0] > t.players[1] {
-                return Err("tournament players must be 3.. and at most the number of top_weights".into());
+                return Err(err!("tournament players must be 3.. and at most the number of top_weights"));
             }
             if t.top_weights.contains(&0) || !(t.kind_permille[0] <= t.kind_permille[1] && t.kind_permille[1] <= t.kind_permille[2] && t.kind_permille[2] <= 1000) {
-                return Err("tournament top_weights must be positive and kind_permille ordered".into());
+                return Err(err!("tournament top_weights must be positive and kind_permille ordered"));
             }
             if t.average_centi[0] == 0 || t.average_centi[0] > t.average_centi[1] || t.spread_permille > 3000 {
-                return Err("tournament average_centi / spread_permille out of range".into());
+                return Err(err!("tournament average_centi / spread_permille out of range"));
             }
         }
         Ok(())
@@ -410,10 +412,10 @@ pub(super) fn pick_flop(rng: &mut IntRng) -> (usize, u64) {
 }
 
 impl DrawV2 {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         self.stakes.check()?;
         if self.version != "int-v2" {
-            return Err(format!("draw version {:?}: int-v2 expected", self.version));
+            return Err(err!("draw version {:?}: int-v2 expected", self.version));
         }
         let v1 = DrawV1 {
             stakes: self.stakes.clone(),
@@ -431,7 +433,7 @@ impl DrawV2 {
         };
         v1.check()?;
         if self.combo_noise_permille > 1000 || self.suit_offset_permille > 500 || self.combo_jitter_permille > 500 {
-            return Err("combo_noise_permille above 1,000 or suit_offset / combo_jitter above 500".into());
+            return Err(err!("combo_noise_permille above 1,000 or suit_offset / combo_jitter above 500"));
         }
         Ok(())
     }

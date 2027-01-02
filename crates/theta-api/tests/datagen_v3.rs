@@ -4,6 +4,7 @@
 
 mod datagen_common;
 
+use theta_runtime::error::Error;
 use datagen_common::*;
 use rayon::prelude::*;
 use serde_json::{json, Value};
@@ -93,14 +94,14 @@ fn the_v3_mixes_are_proposed_and_pin_their_data() {
     v["mixes"][4]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][4]["recipe"]));
     assert!(mixes::parse(&v.to_string())
         .unwrap_err()
-        .contains("ladders.json changed"));
+        .to_string().contains("ladders.json changed"));
     // A recipe of a draft's record form is refused.
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
     v["mixes"][6]["recipe"]["record_schema"] = json!(1);
     v["mixes"][6]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][6]["recipe"]));
     assert!(mixes::parse(&v.to_string())
         .unwrap_err()
-        .contains("record_schema"));
+        .to_string().contains("record_schema"));
 }
 
 fn fixture_numbers() -> Vec<u64> {
@@ -723,7 +724,7 @@ fn opts(work: &Path, mix: u32) -> Options {
     o
 }
 
-fn fake_solve(i: &Whole) -> Result<Solved, String> {
+fn fake_solve(i: &Whole) -> Result<Solved, Error> {
     Ok(fake_solved(i, 0.0, true))
 }
 
@@ -738,7 +739,7 @@ fn a_worker_refuses_the_proposed_v3_mixes_and_runs_one_only_when_allowed() {
         o.allow_proposed = false;
         let e =
             worker::run(&o, mixes::builtin(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-        assert!(e.contains("only proposed"), "mix {m}: {e}");
+        assert!(e.to_string().contains("only proposed"), "mix {m}: {e}");
     }
     // A trial of each mix (the ICM one with large fields too) writes lines that pass the validator.
     for m in [6u32, 7, 8] {
@@ -789,7 +790,7 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         o.max_spots = Some(4);
         worker::run(&o, mixes::builtin(), blocks(), &store, &fake_solve, "cpu").unwrap();
     }
-    let solve = |i: &Whole, _made_on: &str| -> Result<Solved, String> {
+    let solve = |i: &Whole, _made_on: &str| -> Result<Solved, Error> {
         assert!(
             i.beside.context.is_some(),
             "the re-solve reads the record's inputs"

@@ -36,9 +36,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
   const whyCache = new Map();
   const fromHere = createFromHere({
     handle, off: noSolveOn,
-    onSolved: async (r) => {
-      if (r.ending === 'put_in') for (const c of [runoutCache, studyCache, whyCache]) c.clear();
-      onSolvedOn(r);
+    onSolved: async (answer) => {
+      if (answer.ending === 'put_in') for (const cache of [runoutCache, studyCache, whyCache]) cache.clear();
+      onSolvedOn(answer);
       await screen.reread();
     },
   });
@@ -74,12 +74,12 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       bunching: bunching(), used,
     }),
     edit,
-    note: (n) => {
+    note: (node) => {
       const stopIt = solving();
       if (stopIt) return solvingOnNote(stopIt);
       // (A decision says it itself, with what can be done there; the first one is the whole hand's.)
-      const first = n?.type === 'decision' && n.path === 'r:0' ? qualityNote(n.raw.quality, { help: noSolveOn() ? null : solveOn }) : null;
-      const here = fromHere.note(n);
+      const first = node?.type === 'decision' && node.path === 'r:0' ? qualityNote(node.raw.quality, { help: noSolveOn() ? null : solveOn }) : null;
+      const here = fromHere.note(node);
       return first ? h('div', null, first, here) : here;
     },
     save,

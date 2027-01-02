@@ -21,13 +21,13 @@ impl Backend for Counted {
         "the twin in a test".into()
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), theta_runtime::error::Error> {
         plan.check()
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, theta_runtime::error::Error> {
         if self.deals.get() >= self.fail_at {
-            return Err("the device was lost (a test)".into());
+            return Err(theta_runtime::err!("the device was lost (a test)"));
         }
         self.deals.set(self.deals.get() + u64::from(launch.deals));
         Reference.run(plan, snap, launch)
@@ -357,7 +357,7 @@ fn fgs_at_the_automatic_depth_is_the_same_game_on_the_device() {
     };
     let (auto, future) = ev("gpu", None, 1);
     use theta_preflop::fgs::gpu;
-    match gpu::refusal().or_else(|| gpu::ready().err()) {
+    match gpu::refusal().or_else(|| gpu::ready().err().map(|why| why.to_string())) {
         None => {
             // Every future hand on the device, though `gpu` leaves so few to the CPU; in double-float their last digits may differ.
             let (strict, future) = ev("gpu_only", None, 1);

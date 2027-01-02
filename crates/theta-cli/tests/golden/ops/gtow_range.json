@@ -1,0 +1,41 @@
+{
+  "name": "gtow_range",
+  "description": "A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. Returns the 1326 weights, the per-class mean and range text; postflop_solve takes the same source as {\"gtow\": {..}} for a range.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "range"
+    ],
+    "properties": {
+      "range": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A GTO Wizard range: text (\"AA,AKs:0.5,AsKd:0.25\"), combos (1326 weights in GTO Wizard's order, which is theta's), or file (a saved kk/1 tree) with line (action codes joined by '-', \"\" the first decision) and actor (the player whose range it is).",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "combos": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string",
+            "default": ""
+          },
+          "actor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

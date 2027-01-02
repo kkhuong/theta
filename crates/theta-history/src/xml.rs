@@ -15,13 +15,16 @@
 //! Not reproduced: the JDK reads through an 8192-character buffer and also
 //! cuts text there; DTDs are refused.
 
+use crate::hand_error::HandError;
+use crate::jtext::Thrown;
+
 /// Why reading stopped.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stop {
     /// Not well-formed: Java's `SAXException`.
     Malformed(String),
     /// The handler failed: an exception that leaves the SAX parser.
-    Thrown(String),
+    Thrown(HandError),
 }
 
 /// Attributes of a start tag, by qualified name (`Attributes.getValue(String)`).
@@ -36,9 +39,9 @@ impl Attributes {
 
 /// `org.xml.sax.helpers.DefaultHandler`; an `Err` is an exception thrown by the handler.
 pub trait Handler {
-    fn start(&mut self, name: &str, attributes: &Attributes) -> Result<(), String>;
-    fn text(&mut self, text: &str) -> Result<(), String>;
-    fn end(&mut self, name: &str) -> Result<(), String>;
+    fn start(&mut self, name: &str, attributes: &Attributes) -> Thrown<()>;
+    fn text(&mut self, text: &str) -> Thrown<()>;
+    fn end(&mut self, name: &str) -> Thrown<()>;
 }
 
 fn malformed<T>(message: &str) -> Result<T, Stop> {
@@ -116,7 +119,7 @@ impl Reader<'_, '_> {
         Ok(self.chars[start..self.pos].iter().collect())
     }
 
-    fn thrown(result: Result<(), String>) -> Result<(), Stop> {
+    fn thrown(result: Thrown<()>) -> Result<(), Stop> {
         result.map_err(Stop::Thrown)
     }
 
@@ -461,19 +464,19 @@ mod tests {
     struct Log(Vec<String>);
 
     impl Handler for Log {
-        fn start(&mut self, name: &str, a: &Attributes) -> Result<(), String> {
+        fn start(&mut self, name: &str, a: &Attributes) -> Thrown<()> {
             let attrs: Vec<String> = a.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
             self.0.push(format!("<{name} {}>", attrs.join(",")));
             if name == "boom" {
-                return Err("boom".into());
+                return Err(HandError::CutOff);
             }
             Ok(())
         }
-        fn text(&mut self, text: &str) -> Result<(), String> {
+        fn text(&mut self, text: &str) -> Thrown<()> {
             self.0.push(format!("{text:?}"));
             Ok(())
         }
-        fn end(&mut self, name: &str) -> Result<(), String> {
+        fn end(&mut self, name: &str) -> Thrown<()> {
             self.0.push(format!("</{name}>"));
             Ok(())
         }
@@ -519,7 +522,7 @@ mod tests {
         assert!(matches!(run("x<a/>").1, Err(Stop::Malformed(_))));
         assert!(matches!(run("<a x='1' x='2'/>").1, Err(Stop::Malformed(_))));
         // The handler's failure comes first when it is first in the document.
-        assert_eq!(run("<a><boom/><b></a>").1, Err(Stop::Thrown("boom".into())));
+        assert_eq!(run("<a><boom/><b></a>").1, Err(Stop::Thrown(HandError::CutOff)));
         let (log, result) = run("<a>x<b></a>");
         assert!(matches!(result, Err(Stop::Malformed(_))));
         assert_eq!(log, ["<a >", "\"x\"", "<b >"]);

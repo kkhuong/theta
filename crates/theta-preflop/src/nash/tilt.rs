@@ -23,6 +23,7 @@
 //! Until 2026-12-24 the showdowns' weights carried the conditioning and the folds beside them did not: the last player folded
 //! too seldom (`results/preflop_fold_bias_2026-12-24`).
 
+use theta_runtime::error::Error;
 use super::folded::on_threads;
 use super::*;
 use crate::bunching::FolderModel;
@@ -90,7 +91,7 @@ impl Tilt {
     }
 
     /// The tilt of a decision with `n` actions, onto a tape or from it ([`super::state`]): what it was made from.
-    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize) -> Result<(), String> {
+    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize) -> Result<(), Error> {
         let mut there = u64::from(of.is_some());
         t.word(&mut there)?;
         if there == 0 {

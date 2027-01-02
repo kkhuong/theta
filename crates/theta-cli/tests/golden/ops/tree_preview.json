@@ -1,0 +1,29 @@
+{
+  "name": "tree_preview",
+  "description": "The \"Preview\" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. Every decision with its actions, each with HRC's Action label (F, X, C, B, R, 3B, ..), its amount in chips and in big blinds, the player and the street; the rows HRC lists under each node; and the number of decisions per street and of ends.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "nash"
+    ],
+    "properties": {
+      "nash": {
+        "type": "object",
+        "description": "Arguments of the nash operation. The hand (stacks, blinds, antes, straddle), equity (for the bounty rule of check_nodes), engine, max_active, check_nodes, tree and postflop decide the tree; everything else is checked and ignored."
+      },
+      "limit": {
+        "type": "integer",
+        "default": 200000,
+        "description": "Give up above this many decisions.",
+        "minimum": 0
+      },
+      "lines": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return every decision as one line, \"<actions so far>|<seat to act>|<action>;<action>;..\"."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

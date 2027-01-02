@@ -35,13 +35,16 @@ const NOT_WORDS = /\bNaN\b|\bundefined\b|\[object |panicked|^\s*[{[]|null, expec
 
 export const INTERNAL = { plain: 'Something went wrong inside Theta. This is a bug, not your settings.', fix: 'Try again. If it happens again, report it with the details.' };
 export const OFFLINE = { plain: 'Theta is not answering.', fix: 'Check that it is still running, then try again.' };
+/** The server did not answer: what it was working on may go on all the same. @param {unknown} error */
+export const isOffline = (error) => error instanceof Problem && error.code === 'offline';
 
 /** An error answer ({ error, code, plain, fix, field }: a refused call, a failed job, a live session's status) as a Problem.
  *  @param {any} answer (any: whatever a server or a proxy before it sent) @param {{ status?: number | null, fallback?: { plain: string, fix: string } }} [options] */
 export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
   const text = typeof answer?.error === 'string' ? answer.error.trim() : '';
   const more = { field: answer?.field || null, code: answer?.code || null, status, body: answer };
-  if (answer?.plain) return new Problem(answer.plain, { ...more, fix: answer.fix || '', details: text });
+  // (Of what is gone the technical text has the number alone.)
+  if (answer?.plain) return new Problem(answer.plain, { ...more, fix: answer.fix || '', details: answer.code === 'gone' ? '' : text });
   if (!text) return new Problem(fallback.plain, { ...more, fix: fallback.fix, details: status ? `HTTP ${status}` : '' });
   if (NOT_WORDS.test(text)) return new Problem(INTERNAL.plain, { ...more, fix: INTERNAL.fix, details: text });
   // Nobody described this one yet: its own text, as a sentence.
@@ -137,12 +140,12 @@ export function weakerBeside(r, digits = 2) {
   return w ? ` (${w.text})` : '';
 }
 
-/** A share of the pot, in percent: two digits that count. @param {number} x */
-export function potPct(x) {
-  if (!Number.isFinite(x)) return '–';
-  const v = Math.max(0, x);
-  if (v < 0.001) return '<0.001%';
-  return `${v >= 10 ? Math.round(v) : Number(v.toPrecision(2))}%`;
+/** A share of the pot, in percent: two digits that count. @param {number} pct */
+export function potPct(pct) {
+  if (!Number.isFinite(pct)) return '–';
+  const shown = Math.max(0, pct);
+  if (shown < 0.001) return '<0.001%';
+  return `${shown >= 10 ? Math.round(shown) : Number(shown.toPrecision(2))}%`;
 }
 
 /**

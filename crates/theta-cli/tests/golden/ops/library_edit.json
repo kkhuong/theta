@@ -1,0 +1,104 @@
+{
+  "name": "library_edit",
+  "description": "Organise a saved-ranges library or a structure library file as the bookmarks panel of HRC's range editor and its Structure Manager do: list the tree, new category, add, rename, delete, move (drag and drop), copy, cut and paste, import a ranges or structures file, export selected ranges or structures to a file.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file",
+      "kind"
+    ],
+    "properties": {
+      "file": {
+        "type": "string",
+        "description": "The library file (HRC's rangesdata/custom.json or structuredata/custom.json, or any file in that format). A missing file is an empty library \"Custom\"."
+      },
+      "kind": {
+        "enum": [
+          "ranges",
+          "structures"
+        ]
+      },
+      "action": {
+        "enum": [
+          "list",
+          "save",
+          "new_category",
+          "add",
+          "rename",
+          "delete",
+          "move",
+          "copy",
+          "cut",
+          "paste",
+          "import",
+          "export"
+        ],
+        "default": "list",
+        "description": "list: the tree with the address of every node. save: rewrite the file as HRC writes it. new_category: a folder (name, default \"New Category\") in the current folder. add: a range (name, range) or structure (structure, HRC's JSON form) in the current folder. rename: selected gets name. delete: items. move: items are dropped on, before or after target (drag and drop). copy / cut: items as HRC's clipboard text (returned as clipboard). paste: text into the current folder. import: the files from. export: items (none: the whole library) to the file to. The current folder is selected if that is a folder, the folder of selected if it is a range or structure, and the root without selected. Every change is written to file at once."
+      },
+      "selected": {
+        "type": "string",
+        "description": "Address of the selected node: \"\" the root, \"0.2\" a folder (third sub-folder of the first folder), \"0.2#1\" the second range or structure in it."
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Addresses of the nodes acted on."
+      },
+      "target": {
+        "type": "string",
+        "description": "move: address of the node dropped on."
+      },
+      "position": {
+        "enum": [
+          "on",
+          "before",
+          "after"
+        ],
+        "default": "on",
+        "description": "move: where relative to target."
+      },
+      "name": {
+        "type": "string",
+        "description": "A name of 1 to 100 characters. export of several ranges: the folder they are put under (default \"Custom Folder\"); with `gather`, the folder the structures are put under."
+      },
+      "gather": {
+        "type": "boolean",
+        "default": false,
+        "description": "export of structures: put all items under a folder called `name` (default \"Custom Folder\"). Without it only the first item is exported, as in HRC."
+      },
+      "range": {
+        "type": "string",
+        "description": "add (ranges): the range in HRC notation."
+      },
+      "structure": {
+        "type": "object",
+        "description": "add (structures): {\"name\", \"prizes\": {\"1\": 60, ..}, \"bountyType\", ..} as the structure operation returns it."
+      },
+      "text": {
+        "type": "string",
+        "description": "paste: the clipboard text (what copy returned, or for ranges a range in HRC notation)."
+      },
+      "from": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "import: the files to read (ranges: one)."
+      },
+      "to": {
+        "type": "string",
+        "description": "export: the file to write."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false,
+        "description": "export: replace the file if there is one."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

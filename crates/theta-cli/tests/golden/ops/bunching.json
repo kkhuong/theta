@@ -1,0 +1,55 @@
+{
+  "name": "bunching",
+  "description": "The \"Bunching\" tab of HRC's node dialog, for a saved Monte Carlo hand (.hrcz): hands are dealt to the players of the line that leads to a preflop action and kept while each acts as the solved strategy does with the hand. Returns per action how many samples matched, and the cards left unknown by rank (average count, and how often at least k of a rank remain) next to a deck without bunching.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A hand solved with the Monte Carlo engine: an .hrcz file, or a viewer save (.hrcv)."
+      },
+      "node": {
+        "type": "string",
+        "default": "",
+        "description": "A decision: its path (\"R250, C\") or its position among the decisions (\"3\"); empty for the first."
+      },
+      "action": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Index of an action of that decision: the line then ends with this action (HRC opens the panel on an action). Without it the line ends where the decision is reached."
+      },
+      "samples": {
+        "type": "integer",
+        "default": 1000000,
+        "minimum": 1,
+        "description": "Samples to draw (one press of HRC's button draws 9,999,999)."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "description": "The same seed gives the same numbers."
+      },
+      "threads": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "description": "Threads that sample, each with its own random stream derived from the seed (sample i belongs to stream i mod threads; the counters are summed). 0 uses every core; 1 is the run that reproduces HRC's classes."
+      },
+      "rng_state": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "Exact xoshiro256** state, to reproduce a run of HRC's classes."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}
