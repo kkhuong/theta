@@ -261,7 +261,7 @@ pub(super) fn values_both_before(
 
 /// `values_both` at the traverser's decision `a`, from its action rows (average values, best-response values): the
 /// average strategy `strat`, and the best action (a nodelocked hand's: its locked row). The one place a decision's best response is taken for
-/// `exploitability`, on every street (the measuring walk before 2027-01-01 called it on the river too).
+/// `exploitability`, on every street.
 pub(super) fn both_own(
     a: &ActionNode,
     strat: &[f32],
@@ -690,7 +690,7 @@ mod tests {
     }
 
     /// A rule that keeps no negative regrets drops those it finds at once, whoever left them there: a solve begun with DCFR and gone on with it (a file may be)
-    /// learns as if there had been none. As two players do; until 2027-01-02 the first round still counted them in full.
+    /// learns as if there had been none. As two players do.
     /// (Not the adaptive rules: how far a regret moved sets their next prediction, and the drop is such a move, with two players too.)
     #[test]
     fn a_rule_without_negative_regrets_drops_those_it_finds() {
