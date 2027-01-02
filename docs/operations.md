@@ -2771,7 +2771,7 @@ Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with se
 
 ## badugi_draw
 
-Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat.
+Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same deck: no card is in both hands, and nobody draws a card either held.
 
 `theta --json call badugi_draw '{..}'` · `POST /api/badugi_draw` · MCP tool `badugi_draw`
 
@@ -2780,6 +2780,8 @@ Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining
 | `cards` | string | yes |  | Four cards, e.g. "As2h3dKc". |
 | `discard` | string | yes |  | Cards to throw, e.g. "Kc". Empty stands pat. |
 | `seed` | integer | yes |  | Shuffle seed for the remaining deck. |
+| `other` | string |  |  | A second hand, whose cards are not in the deck. The answer has it as other. |
+| `other_discard` | string |  | `""` | Cards the second hand throws. |
 
 
 ## badugi_showdown
@@ -2871,7 +2873,7 @@ Heads-up Badugi Play: deal the next hand once this one is over. The button moves
 
 ## badugi_play_review
 
-Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none.
+Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
 
 `theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
 

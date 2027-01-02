@@ -790,11 +790,15 @@ fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     Ok(play_output(a.session, view))
 }
 
+/// The chips lost in the decisions that could be judged, how many those are, and how many are left out of the sum.
+fn added_up(r: &[theta_play::badugi::Reviewed]) -> (f64, usize, usize) {
+    let losses: Vec<f64> = r.iter().filter_map(|x| x.loss).collect();
+    (losses.iter().sum(), losses.len(), r.len() - losses.len())
+}
+
 fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     let r = with_play(a.session, |g| g.review())?;
-    let losses: Vec<f64> = r.iter().filter_map(|x| x.loss).collect();
-    let (total, judged) = (losses.iter().sum::<f64>(), losses.len());
-    let unjudged = r.len() - judged;
+    let (total, judged, unjudged) = added_up(&r);
     let list: Vec<Value> = r
         .iter()
         .map(|x| {
@@ -839,5 +843,24 @@ mod tests {
         let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
         let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
         assert_eq!(names, handled);
+    }
+
+    #[test]
+    fn a_review_says_how_many_decisions_its_sum_leaves_out() {
+        use theta_play::badugi::{JudgedBy, Reviewed, Verdict};
+        let one = |loss: Option<f64>| Reviewed {
+            street: theta_draw::rules::Street::PreDraw,
+            draw: false,
+            cards: String::new(),
+            action: String::new(),
+            source: JudgedBy::Nothing,
+            options: vec![],
+            loss,
+            error: 0.0,
+            verdict: Verdict::NotJudged,
+        };
+        let all = [one(Some(2.0)), one(None), one(Some(0.0)), one(Some(1.5))];
+        assert_eq!(super::added_up(&all), (3.5, 3, 1));
+        assert_eq!(super::added_up(&[one(None)]), (0.0, 0, 1));
     }
 }

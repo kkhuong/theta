@@ -196,7 +196,8 @@ draws and is not in `theta-api/tests/seeds_sources.txt`.
 | made-up inputs | the stacks that were made are what the hand holds | nothing needed |
 | training data | their own files name the seed (docs of datagen) | no saved spot |
 | names and keys | `id` | random on purpose |
-| Badugi deals and sampling | the cached Badugi blueprint (`<cache>/badugi/`) keeps its iteration count and generator state; Play sessions are not saved | a blueprint is only read for play; a file from another tree or bucketing is refused and trained again |
+| Badugi deals and sampling | a training (`state.bin`) keeps its passes and the generator's state; the chance that two hands share no card is fitted from a fixed seed; a strategy, the cached blueprint (`<cache>/badugi/`) included, and Play sessions keep nothing | a training: to the bit, as if it had never stopped; a strategy is only read, and one of another game or grouping of hands is refused |
+| the shared generator itself | nothing | SplitMix64 (`theta-runtime/src/split_mix.rs`): whoever draws from it is in a row of its own |
 | checks and tests | nothing | nothing |
 
 An `.hrcz` holds no seed: a hand from one is dealt on from seed 1. After `reset` `all` an opened hand starts from its seed as a new solve does (in an open session the deals before the reset are mixed in).
