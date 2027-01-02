@@ -49,6 +49,9 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+use crate::by_decision::ByDecision;
+use crate::street::learn::Memory;
+
 pub use crate::method::CfrVariant;
 
 /// Where the fast kernel splits work across threads: an action node is split across rayon
@@ -309,14 +312,13 @@ pub struct KernelStats {
     pub terminals: u64,
 }
 
-/// Kernel state kept between iterations: the options, the predictions of the predictive
-/// variants (a tree shaped like the game's, built on first use) and counters.
+/// Kernel state kept between iterations: the options, what the predictive variants remember of every decision (made on first use) and counters.
 #[derive(Default)]
 pub struct Kernel {
     pub opts: KernelOptions,
     /// `Game::set_regret_hold`: from this iteration on, positive regrets are not discounted (None: DCFR as published).
     pub(crate) hold_from: Option<u32>,
-    pub(crate) aux: Option<Aux>,
+    pub(crate) remembered: Option<ByDecision<Remembered>>,
     pub(crate) decisions: std::sync::atomic::AtomicU64,
     pub(crate) pruned: std::sync::atomic::AtomicU64,
     pub(crate) terminals: std::sync::atomic::AtomicU64,
@@ -335,22 +337,32 @@ impl Kernel {
 
     /// Bytes held beyond the game's own storage (predictions).
     pub fn extra_bytes(&self) -> usize {
-        fn go(a: &Aux) -> usize {
-            (a.pred.len() + a.acc.len()) * 4 + a.kids.iter().map(go).sum::<usize>()
-        }
-        self.aux.as_ref().map_or(0, go)
+        self.remembered.as_ref().map_or(0, |kept| kept.bytes(|x| 4 * (x.prediction.len() + x.misses_and_moves.len())))
     }
 }
 
-/// Per-node state beside the game tree (same shape): the predictions `m` of a decision
-/// (action-major, like `regrets`), and the children.
-#[derive(Default)]
-pub(crate) struct Aux {
-    pub pred: Vec<f32>,
-    /// Adaptive steps (APCFR+): per hand, the sum of `|r_t - r_t-1|^2`, then (second half) the
-    /// sum of `|R_t+1 - R_t|^2`.
-    pub acc: Vec<f32>,
-    pub kids: Vec<Aux>,
+/// What a rule that predicts remembers of a decision between rounds (`street::learn::Memory` says what the rows are).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Remembered {
+    pub prediction: Vec<f32>,
+    /// Empty unless the rule weighs its predictions.
+    pub misses_and_moves: Vec<f32>,
+}
+
+impl Remembered {
+    /// Rows for a decision of `actions` and `hands` where `step` has use for them: of zeros where there are none yet.
+    pub fn fit(&mut self, step: &Step, actions: usize, hands: usize) {
+        if step.predictive && self.prediction.len() != actions * hands {
+            self.prediction = vec![0.0; actions * hands];
+        }
+        if step.adaptive.is_some() && self.misses_and_moves.len() != 2 * hands {
+            self.misses_and_moves = vec![0.0; 2 * hands];
+        }
+    }
+
+    pub fn memory(&mut self) -> Memory<'_> {
+        Memory { prediction: &mut self.prediction, misses_and_moves: Some(&mut self.misses_and_moves[..]).filter(|sums| !sums.is_empty()) }
+    }
 }
 
 #[cfg(test)]

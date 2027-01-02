@@ -86,7 +86,7 @@ pub struct Game {
     stamp: u64,
     /// Options and state of the fast kernel (`set_cfr_variant`, `set_pruning`; default DCFR, no
     /// pruning: `iterate` is the plain kernel).
-    kernel: crate::kernel::Kernel,
+    pub(crate) kernel: crate::kernel::Kernel,
     /// Low-memory mode (`KernelOptions::last_iterate`, variants.rs): the strategy sums are freed.
     last_iterate: bool,
     /// Low-memory mode, regrets parked in the sums (`park_last_iterate`).
@@ -377,7 +377,7 @@ impl Game {
 
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
     /// own nodes and rows, as an unshared compact build has them; the river's node metadata again, about 1.45 GB on
-    /// the GTO Wizard-exact Ks7d2c flop) and number the decisions again (depth-first). For what needs the nodes
+    /// the GTO Wizard-exact Ks7d2c flop); the decisions keep their numbers. For what needs the nodes
     /// themselves: UPI commands, locks, the GPU's flattening, isomorphic expansion. A no-op without shared rivers.
     /// The numbers are the same; only memory changes.
     pub fn unshare_rivers(&mut self) {
@@ -393,7 +393,6 @@ impl Game {
             }
         }
         if go(&mut self.root) {
-            crate::tree::number_decisions(&mut self.root);
             relayout_fp8(&mut self.root);
             self.stamp = next_stamp();
         }
@@ -429,7 +428,6 @@ impl Game {
         if mirrored {
             self.unshare_rivers();
         } else if changed {
-            crate::tree::number_decisions(&mut self.root);
             self.stamp = next_stamp();
         }
         Ok(())
@@ -522,7 +520,7 @@ impl Game {
         }
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
-        self.kernel.aux = None;
+        self.kernel.remembered = None;
         self.strategies_of = None;
         self.iteration = 0;
         self.notes.from_the_start();
@@ -1199,10 +1197,7 @@ impl Game {
                 _ => 0,
             }
         }
-        fn predicted(x: &crate::kernel::Aux) -> usize {
-            size_of::<crate::kernel::Aux>() + 4 * (x.pred.len() + x.acc.len()) + x.kids.iter().map(predicted).sum::<usize>()
-        }
-        self.storage_bytes() + nodes(&self.root) + self.predictions().map_or(0, predicted) + self.trust_bytes()
+        self.storage_bytes() + nodes(&self.root) + self.kernel.extra_bytes() + self.trust_bytes()
     }
 
     /// Bytes of regrets and strategy sums actually held: 8 per entry in f32, 4 compressed.
@@ -1374,7 +1369,7 @@ impl Game {
         walk(&mut self.root, hero);
         self.restart_averaging(0);
         self.clear_trust_sums();
-        self.kernel.aux = None;
+        self.kernel.remembered = None;
         self.restart_pending = false;
         if parked {
             self.park_last_iterate();

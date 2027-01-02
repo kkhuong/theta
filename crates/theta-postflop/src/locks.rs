@@ -1,6 +1,7 @@
 //! Making a nodelock, and what nodelocks a game holds (for the choice of the device and the GPU kernels).
 
-use crate::kernel::Aux;
+use crate::by_decision::ByDecision;
+use crate::kernel::Remembered;
 use crate::solver::average;
 use crate::lock_error::LockError;
 use crate::tree::{Node, NodeLock};
@@ -95,14 +96,7 @@ pub fn lock_list_bytes(game: &Game) -> u64 {
 /// Whether there is such a lock.
 pub fn play_the_average(game: &mut Game) -> bool {
     let mut found = false;
-    // (The predictions' tree has a decision's or a deal's children where a solve has been, else none.)
-    fn walk_all(kids: &mut [Node], aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
-        let mut aux = aux.filter(|x| x.kids.len() == kids.len());
-        for (i, c) in kids.iter_mut().enumerate() {
-            walk(c, aux.as_deref_mut().map(|x| &mut x.kids[i]), hands, found);
-        }
-    }
-    fn walk(n: &mut Node, mut aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
+    fn walk(n: &mut Node, remembered: Option<&ByDecision<Remembered>>, hands: [usize; 2], found: &mut bool) {
         match n {
             Node::Action(a) => {
                 // The node itself, so its rows borrow as separate fields.
@@ -134,19 +128,18 @@ pub fn play_the_average(game: &mut Game) -> bool {
                         None if !a.strat_sum.is_empty() && a.regrets.len() == n_act * n => write(&mut a.regrets),
                         _ => {}
                     }
-                    if let Some(x) = aux.as_deref_mut().filter(|x| x.pred.len() == n_act * n) {
-                        held.iter().for_each(|&h| (0..n_act).for_each(|k| x.pred[k * n + h] = 0.0));
+                    let mut kept = remembered.map(|all| all.slot(a.id));
+                    if let Some(x) = kept.as_mut().and_then(|x| x.as_deref_mut()).filter(|x| x.prediction.len() == n_act * n) {
+                        held.iter().for_each(|&h| (0..n_act).for_each(|k| x.prediction[k * n + h] = 0.0));
                     }
                 }
-                walk_all(&mut a.children, aux, hands, found);
+                a.children.iter_mut().for_each(|c| walk(c, remembered, hands, found));
             }
-            Node::Chance(c) => walk_all(c.built_children_mut(), aux, hands, found),
+            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| walk(c, remembered, hands, found)),
             _ => {}
         }
     }
     let hands = [0, 1].map(|p| game.t.hands[p].len());
-    let mut aux = game.take_predictions();
-    walk(&mut game.root, aux.as_mut(), hands, &mut found);
-    game.set_predictions(aux);
+    walk(&mut game.root, game.kernel.remembered.as_ref(), hands, &mut found);
     found
 }

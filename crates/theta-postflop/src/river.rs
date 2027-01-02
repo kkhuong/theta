@@ -609,7 +609,7 @@ mod tests {
                                     walk_k(&g.t, &mut g.root, trav, rt, ro, k, pay, out)
                                 }
                                 (true, false) => node_by_node(|| {
-                                    walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out)
+                                    walk_k_nodes(&g.t, &mut g.root, trav, rt, ro, k, pay, out)
                                 }),
                             }
                             let mut more = vec![];

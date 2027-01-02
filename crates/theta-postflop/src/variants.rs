@@ -10,8 +10,9 @@ use rayon::prelude::*;
 use super::super::averaging::DEFAULT;
 use super::super::{Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
-use crate::kernel::{Aux, Kernel, KernelOptions, Step};
-use crate::street::learn::{update, Memory, Pruned};
+use crate::by_decision::ByDecision;
+use crate::kernel::{Kernel, KernelOptions, Remembered, Step};
+use crate::street::learn::{update, Pruned};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
@@ -64,8 +65,8 @@ impl Game {
         // Pruning is for the regret-matching variants only (the scale-invariant ones play a
         // shifted strategy).
         let prune = opts.prune.filter(|p| opts.variant.si().is_none() && t >= p.warmup && (p.revisit == 0 || t % p.revisit != 0));
-        if step.predictive && kernel.aux.is_none() {
-            kernel.aux = Some(Aux::default());
+        if step.predictive && kernel.remembered.is_none() {
+            kernel.remembered = Some(ByDecision::new(crate::tree::decisions(&self.root)));
         }
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
@@ -74,22 +75,18 @@ impl Game {
             None => PayKind::Chips(rake, self.rake_folds),
         };
         let pay = Pay::new(kind, &self.cfg.board);
-        let mut aux = kernel.aux.take();
-        {
-            let ctx = Ctx { step, prune, k: kernel };
-            for trav in 0..2 {
-                let mut out = vec![0.0f32; self.t.hands[trav].len()];
-                match opts.variant.si() {
-                    Some(si) => {
-                        let mut tl = (si == crate::kernel::Si::Ireg).then(|| vec![0.0f32; out.len()]);
-                        let t = tl.as_deref_mut().map(|o| Tilde { reach: &self.t.weights[1 - trav], out: o });
-                        walk_si(&self.t, &mut self.root, aux.as_mut(), trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, si, pay, &mut out, t)
-                    }
-                    None => walk_k(&self.t, &mut self.root, aux.as_mut(), trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
+        let ctx = Ctx { step, prune, k: kernel };
+        for trav in 0..2 {
+            let mut out = vec![0.0f32; self.t.hands[trav].len()];
+            match opts.variant.si() {
+                Some(si) => {
+                    let mut tl = (si == crate::kernel::Si::Ireg).then(|| vec![0.0f32; out.len()]);
+                    let t = tl.as_deref_mut().map(|o| Tilde { reach: &self.t.weights[1 - trav], out: o });
+                    walk_si(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, si, pay, &mut out, t)
                 }
+                None => walk_k(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
             }
         }
-        kernel.aux = aux;
         self.tie_suit_twins();
     }
 }
@@ -126,19 +123,6 @@ impl Game {
     #[doc(hidden)]
     pub fn prune_all_the_same(&mut self, p: crate::kernel::Pruning) {
         self.kernel.opts.prune = Some(p);
-    }
-
-    /// What the predictive variants keep between iterations (`save`).
-    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
-        self.kernel.aux.as_ref()
-    }
-
-    pub(crate) fn take_predictions(&mut self) -> Option<crate::kernel::Aux> {
-        self.kernel.aux.take()
-    }
-
-    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
-        self.kernel.aux = aux;
     }
 
     /// The options `iterate` uses.
@@ -326,20 +310,6 @@ impl Game {
     }
 }
 
-/// Children of `aux` matched to `k` children (resized on a shape change), or `None`s.
-fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
-    match aux {
-        Some(a) => {
-            if a.kids.len() != k {
-                a.kids.clear();
-                a.kids.resize_with(k, Aux::default);
-            }
-            a.kids.iter_mut().map(Some).collect()
-        }
-        None => (0..k).map(|_| None).collect(),
-    }
-}
-
 /// `walk_k` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
 /// split's CPU units: `solver::UnitWalker`).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -347,7 +317,7 @@ fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx::unpruned(k, t);
-    walk_k(g, node, None, trav, rt, ro, ctx, pay, out)
+    walk_k(g, node, trav, rt, ro, ctx, pay, out)
 }
 
 /// `fast::walk` with a variant's step: the one loop's (`street.rs`) unless the variant predicts, adapts or prunes.
@@ -355,7 +325,6 @@ pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32,
 fn walk_k(
     g: &Tables,
     node: &mut Node,
-    aux: Option<&mut Aux>,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -363,14 +332,14 @@ fn walk_k(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    let plain = aux.is_none() && ctx.k.opts.prune.is_none() && !ctx.step.predictive && ctx.step.adaptive.is_none();
+    let plain = ctx.k.opts.prune.is_none() && !ctx.step.predictive;
     // (The tests' reference keeps to the walk below.)
     #[cfg(test)]
     let plain = plain && !river::is_node_by_node();
     if plain {
         return river::walk_k(g, node, trav, reach_t, reach_o, ctx, pay, out);
     }
-    walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)
+    walk_k_nodes(g, node, trav, reach_t, reach_o, ctx, pay, out)
 }
 
 /// `walk_k` at one node (as `street::nodes`).
@@ -378,7 +347,6 @@ fn walk_k(
 pub(super) fn walk_k_nodes(
     g: &Tables,
     node: &mut Node,
-    aux: Option<&mut Aux>,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -400,15 +368,14 @@ pub(super) fn walk_k_nodes(
             Node::Action(a) => {
                 let nt = out.len();
                 let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
-                let ax = kids(aux, a.children.len());
-                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                let one = |child: &mut Node| {
                     let mut row = Buf::new(nt);
-                    walk_k_nodes(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, pay, &mut row);
+                    walk_k_nodes(g, child, trav, reach_t, reach_o, ctx, pay, &mut row);
                 };
                 if par {
-                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                    a.children.par_iter_mut().for_each(one);
                 } else {
-                    a.children.iter_mut().zip(ax).for_each(one);
+                    a.children.iter_mut().for_each(one);
                 }
                 return;
             }
@@ -434,10 +401,9 @@ pub(super) fn walk_k_nodes(
             let k = ch.cards.len();
             let mut cfv = Buf::new(k * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let ax = kids(aux, k);
             // Shared river subtrees (compact storage) as instances (`crate::rivers`), not built where the walk would
             // not enter.
-            ch.par_children_mut(cfv.chunks_mut(n).zip(ax).collect(), |i, c, child, (row, mut a)| {
+            ch.par_children_mut(cfv.chunks_mut(n).collect(), |i, c, child, row| {
                 if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                     return;
                 }
@@ -445,7 +411,7 @@ pub(super) fn walk_k_nodes(
                 if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
                     row.fill(0.0);
                 } else {
-                    child.with(|child| walk_k(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, pay.deal(c), row));
+                    child.with(|child| walk_k(g, child, trav, &rt, &ro, ctx, pay.deal(c), row));
                 }
                 for &h in &g.card_hands[trav][c as usize] {
                     row[h as usize] = 0.0;
@@ -464,15 +430,6 @@ pub(super) fn walk_k_nodes(
             let nt = out.len();
             let par = a.board.len() < crate::kernel::split_below();
             let step = ctx.step;
-            let mut aux = aux;
-            if let Some(x) = aux.as_deref_mut() {
-                if step.predictive && x.pred.len() != n_act * n {
-                    x.pred = vec![0.0; n_act * n];
-                }
-                if step.adaptive.is_some() && x.acc.len() != 2 * n {
-                    x.acc = vec![0.0; 2 * n];
-                }
-            }
             let mut unpacked = a.packed.as_ref().map(|pk| {
                 let mut b = Buf::new(n_act * n);
                 pk.load_regrets(&mut b);
@@ -481,26 +438,29 @@ pub(super) fn walk_k_nodes(
             let mut strat = Buf::new(n_act * n);
             {
                 let regrets: &[f32] = unpacked.as_deref().unwrap_or(&a.regrets[..]);
-                match aux.as_deref().filter(|_| step.predictive) {
-                    Some(x) => {
+                match ctx.k.remembered.as_ref().filter(|_| step.predictive) {
+                    Some(all) => {
+                        let mut slot = all.slot(a.id);
+                        let x = slot.get_or_insert_default();
+                        x.fit(&step, n_act, n);
                         // Optimistic regrets: this iteration's discount of R plus the prediction
                         // (with its own step: SAPCFR+ 1/3, APCFR+ adaptive per hand).
                         let mut q = Buf::new(n_act * n);
                         match step.adaptive {
                             None => {
-                                for ((q, &r), &m) in q.iter_mut().zip(regrets).zip(&x.pred) {
+                                for ((q, &r), &m) in q.iter_mut().zip(regrets).zip(&x.prediction) {
                                     *q = r * step.hat + m * step.pred;
                                 }
                             }
                             Some(amax) => {
                                 let w: Vec<f32> = (0..n)
                                     .map(|h| {
-                                        let (num, den) = (x.acc[h], x.acc[n + h]);
+                                        let (num, den) = (x.misses_and_moves[h], x.misses_and_moves[n + h]);
                                         let a = if den > 0.0 { (num / den).sqrt().min(amax) } else { amax };
                                         1.0 / (1.0 + a)
                                     })
                                     .collect();
-                                for (qrow, (rrow, mrow)) in q.chunks_exact_mut(n).zip(regrets.chunks_exact(n).zip(x.pred.chunks_exact(n))) {
+                                for (qrow, (rrow, mrow)) in q.chunks_exact_mut(n).zip(regrets.chunks_exact(n).zip(x.prediction.chunks_exact(n))) {
                                     for (((q, &r), &m), &w) in qrow.iter_mut().zip(rrow).zip(mrow).zip(&w) {
                                         *q = r * step.hat + m * w;
                                     }
@@ -556,30 +516,28 @@ pub(super) fn walk_k_nodes(
                 }
             }
             let mut cfv = Buf::new(n_act * nt);
-            let mut ax = kids(aux.as_deref_mut().map(|x| &mut *x), n_act);
-            let run = |(i, (row, ((child, r), x))): (usize, (&mut [f32], ((&mut Node, &[f32]), &mut Option<&mut Aux>)))| {
+            let run = |(i, (row, (child, r))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
                 if skip[i] {
                     row.fill(0.0);
                     return;
                 }
                 if p == trav {
-                    walk_k(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, pay, row)
+                    walk_k(g, child, trav, r, reach_o, ctx, pay, row)
                 } else {
-                    walk_k(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, pay, row)
+                    walk_k(g, child, trav, reach_t, r, ctx, pay, row)
                 }
             };
             if par && n_act > 1 {
                 cfv.par_chunks_mut(nt)
-                    .zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(ax.par_iter_mut()))
+                    .zip(a.children.par_iter_mut().zip(reach.par_chunks(n)))
                     .enumerate()
                     .for_each(run);
             } else {
                 cfv.chunks_mut(nt)
-                    .zip(a.children.iter_mut().zip(reach.chunks(n)).zip(ax.iter_mut()))
+                    .zip(a.children.iter_mut().zip(reach.chunks(n)))
                     .enumerate()
                     .for_each(run);
             }
-            drop(ax);
             if p != trav {
                 out.copy_from_slice(&cfv[..nt]);
                 for row in cfv[nt..].chunks_exact(nt) {
@@ -634,7 +592,8 @@ pub(super) fn walk_k_nodes(
             if a.locked {
                 return;
             }
-            let memory = aux.filter(|_| step.predictive).map(|x| Memory { prediction: &mut x.pred, misses_and_moves: Some(&mut x.acc[..]).filter(|sums| !sums.is_empty()) });
+            let mut slot = ctx.k.remembered.as_ref().filter(|_| step.predictive).map(|all| all.slot(a.id));
+            let memory = slot.as_mut().and_then(|x| x.as_deref_mut()).map(Remembered::memory);
             let pruned = ctx.prune.is_some().then_some(Pruned { skipped_actions: &skip, unknown_hands: unknown.as_deref(), unknown_entries: &held });
             update(a, (&step, ctx.keeps_sums()), (unpacked.as_deref_mut(), &reach), &cfv, out, memory, pruned);
         }
@@ -744,7 +703,6 @@ struct Tilde<'a> {
 fn walk_si(
     g: &Tables,
     node: &mut Node,
-    aux: Option<&mut Aux>,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -773,16 +731,15 @@ fn walk_si(
                 let nt = out.len();
                 let zeros = tl.as_ref().map(|t| t.reach);
                 let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
-                let ax = kids(aux, a.children.len());
-                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                let one = |child: &mut Node| {
                     let (mut row, mut row2) = (Buf::new(nt), Buf::new(nt));
                     let t = zeros.map(|reach| Tilde { reach, out: &mut row2 });
-                    walk_si(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
+                    walk_si(g, child, trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
                 };
                 if par {
-                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                    a.children.par_iter_mut().for_each(one);
                 } else {
-                    a.children.iter_mut().zip(ax).for_each(one);
+                    a.children.iter_mut().for_each(one);
                 }
                 return;
             }
@@ -811,12 +768,11 @@ fn walk_si(
             let mut cfv = Buf::new(k * n);
             let mut cfv2 = Buf::new(if dual { k * n } else { 0 });
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let ax = kids(aux, k);
             let ro2_all: Option<&[f32]> = tl.as_ref().map(|t| t.reach);
             let rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(n).map(Some).collect() } else { (0..k).map(|_| None).collect() };
             // Shared river subtrees (compact storage) as instances (`crate::rivers`).
-            let items: Vec<_> = cfv.chunks_mut(n).zip(rows2).zip(ax).collect();
-            ch.par_children_mut(items, |i, c, child, ((row, mut row2), mut a)| {
+            let items: Vec<_> = cfv.chunks_mut(n).zip(rows2).collect();
+            ch.par_children_mut(items, |i, c, child, (row, mut row2)| {
                     if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                         return;
                     }
@@ -832,7 +788,7 @@ fn walk_si(
                         (Some(o), Some(r)) => Some(Tilde { reach: r, out: o }),
                         _ => None,
                     };
-                    child.with(|child| walk_si(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, si, pay.deal(c), row, t));
+                    child.with(|child| walk_si(g, child, trav, &rt, &ro, ctx, si, pay.deal(c), row, t));
                     for &h in &g.card_hands[trav][c as usize] {
                         row[h as usize] = 0.0;
                         if let Some(r2) = row2.as_deref_mut() {
@@ -859,12 +815,6 @@ fn walk_si(
             let nt = out.len();
             let par = a.board.len() < crate::kernel::split_below();
             let dual = tl.is_some();
-            let mut aux = aux;
-            if let Some(x) = aux.as_deref_mut() {
-                if x.pred.len() != n_act * n {
-                    x.pred = vec![0.0; n_act * n];
-                }
-            }
             let mut unpacked = a.packed.as_ref().map(|pk| {
                 let mut b = Buf::new(n_act * n);
                 pk.load_regrets(&mut b);
@@ -889,13 +839,18 @@ fn walk_si(
             // its prediction from its own last walk); the traverser's IREG z needs the children.
             let mut z = Buf::new(n_act * n);
             let mut shift = vec![f32::NAN; n];
-            let stored_m = aux.as_deref().filter(|_| si == Si::Iro || p != trav).map(|x| &x.pred[..]);
-            match stored_m {
-                Some(m) => {
-                    si_strategy(unpacked.as_deref().unwrap_or(&a.regrets[..]), m, n, &mut z, &mut shift);
+            // (Both rules predict: `iterate_with` has made the places.)
+            let remembered = ctx.k.remembered.as_ref().expect("a rule that predicts remembers");
+            {
+                let mut slot = remembered.slot(a.id);
+                let x = slot.get_or_insert_default();
+                x.fit(&ctx.step, n_act, n);
+                if si == Si::Iro || p != trav {
+                    si_strategy(unpacked.as_deref().unwrap_or(&a.regrets[..]), &x.prediction, n, &mut z, &mut shift);
                     lock_rows(&mut z);
+                } else {
+                    z.copy_from_slice(&tilde);
                 }
-                None => z.copy_from_slice(&tilde),
             }
             let base = if p == trav { reach_t } else { reach_o };
             let mut reach = Buf::copy_of(&z);
@@ -921,9 +876,8 @@ fn walk_si(
             let mut cfv = Buf::new(n_act * nt);
             let mut cfv2 = Buf::new(if dual { n_act * nt } else { 0 });
             {
-                let mut ax = kids(aux.as_deref_mut().map(|x| &mut *x), n_act);
                 let mut rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(nt).map(Some).collect() } else { (0..n_act).map(|_| None).collect() };
-                let run = |(i, ((row, row2), ((child, r), x))): (usize, ((&mut [f32], &mut Option<&mut [f32]>), ((&mut Node, &[f32]), &mut Option<&mut Aux>)))| {
+                let run = |(i, ((row, row2), (child, r))): (usize, ((&mut [f32], &mut Option<&mut [f32]>), (&mut Node, &[f32])))| {
                     let r2: Option<&[f32]> = match &reach2 {
                         Some(r2) => Some(&r2[i * n..(i + 1) * n]),
                         None => ro2_same,
@@ -933,15 +887,15 @@ fn walk_si(
                         _ => None,
                     };
                     if p == trav {
-                        walk_si(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, si, pay, row, t)
+                        walk_si(g, child, trav, r, reach_o, ctx, si, pay, row, t)
                     } else {
-                        walk_si(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, si, pay, row, t)
+                        walk_si(g, child, trav, reach_t, r, ctx, si, pay, row, t)
                     }
                 };
                 if par && n_act > 1 {
-                    cfv.par_chunks_mut(nt).zip(rows2.par_iter_mut()).zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(ax.par_iter_mut())).enumerate().for_each(run);
+                    cfv.par_chunks_mut(nt).zip(rows2.par_iter_mut()).zip(a.children.par_iter_mut().zip(reach.par_chunks(n))).enumerate().for_each(run);
                 } else {
-                    cfv.chunks_mut(nt).zip(rows2.iter_mut()).zip(a.children.iter_mut().zip(reach.chunks(n)).zip(ax.iter_mut())).enumerate().for_each(run);
+                    cfv.chunks_mut(nt).zip(rows2.iter_mut()).zip(a.children.iter_mut().zip(reach.chunks(n))).enumerate().for_each(run);
                 }
             }
             if p != trav {
@@ -992,11 +946,10 @@ fn walk_si(
                 Some(b) => b,
                 None => &mut a.regrets,
             };
+            let mut slot = remembered.slot(a.id);
+            let prediction = &mut slot.as_deref_mut().expect("made on the way down").prediction;
             {
-                let m: &[f32] = match (si, aux.as_deref()) {
-                    (Si::Iro, Some(x)) => &x.pred,
-                    _ => &cfv2,
-                };
+                let m: &[f32] = if si == Si::Iro { prediction } else { &cfv2 };
                 for h in 0..n {
                     if mask.is_some_and(|m| m[h]) {
                         continue;
@@ -1004,13 +957,11 @@ fn walk_si(
                     si_update(regrets, &cfv, m, &z, shift[h], n, h);
                 }
             }
-            if let Some(x) = aux.as_deref_mut() {
-                x.pred.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
-                // (As in `street::learn::update`: no prediction beside a held row.)
-                if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
-                    for row in x.pred.chunks_exact_mut(n) {
-                        row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);
-                    }
+            prediction.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
+            // (As in `street::learn::update`: no prediction beside a held row.)
+            if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
+                for row in prediction.chunks_exact_mut(n) {
+                    row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);
                 }
             }
             let sums = !ctx.k.opts.last_iterate && si == Si::Iro;
@@ -1221,9 +1172,9 @@ mod tests {
         let (mut a, mut b) = (new(), new());
         for i in 0..400 {
             if i == 20 {
-                assert!(b.predictions().is_some());
+                assert!(b.kernel.remembered.is_some());
                 b.expand_isomorphic();
-                assert!(b.predictions().is_none(), "the old tree's predictions are kept");
+                assert!(b.kernel.remembered.is_none(), "the old tree's predictions are kept");
             }
             a.iterate();
             b.iterate();

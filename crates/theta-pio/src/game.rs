@@ -9,8 +9,8 @@
 //! dropped it before.
 
 use std::collections::HashMap;
-use std::sync::{RwLock, RwLockWriteGuard};
 
+use theta_postflop::by_decision::{ByDecision, Slot};
 use theta_postflop::solver::Game;
 use theta_postflop::tree::Node;
 
@@ -33,84 +33,10 @@ pub struct PioNode {
 }
 
 /// One decision's slot: `None` until something stores Pio state on it.
-pub type PioSlot = Option<Box<PioNode>>;
+pub type PioSlot = Slot<PioNode>;
 
-/// The decisions' Pio state, one slot per `ActionNode::id`. A slot is behind its own lock so the walks
-/// (which visit every decision once, on several threads) can each take the one of the decision they visit.
-///
-/// The lock is an `RwLock` taken for writing only (exclusive, as a mutex), not a `std::sync::Mutex`: on macOS
-/// std's `Mutex` is a pthread mutex that allocates a 64-byte block the first time it is locked, so a slot cost
-/// 24 + 64 bytes; the `RwLock` (std's queue lock there; futex on Linux, SRW on Windows) is 24 bytes and never
-/// allocates. That block per decision was the unexplained ~34 MB of the Pio walks' footprint on K72r (refactor
-/// phase 6: results/refactor_phase6_small_2026-12-17).
-#[derive(Default)]
-pub struct PioNodes {
-    slots: Vec<RwLock<PioSlot>>,
-}
-
-impl PioNodes {
-    /// `n` empty slots (decision ids `0..n`).
-    pub fn new(n: usize) -> PioNodes {
-        PioNodes {
-            slots: (0..n).map(|_| RwLock::new(None)).collect(),
-        }
-    }
-
-    /// The slot of decision `id`. Every decision of the stamped tree has one.
-    #[inline]
-    pub fn slot(&self, id: u32) -> RwLockWriteGuard<'_, PioSlot> {
-        let m = self
-            .slots
-            .get(id as usize)
-            .expect("a decision of this tree");
-        m.write().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Decision `id`'s state to read: its slot, or no state for an id this tree does not have (a state
-    /// of a rebuilt tree reads as empty, `PioGame::nodes`).
-    pub fn get(&self, id: u32) -> PioRef<'_> {
-        match self.slots.get(id as usize) {
-            Some(m) => PioRef::Slot(m.write().unwrap_or_else(|e| e.into_inner())),
-            None => PioRef::Empty,
-        }
-    }
-
-    /// Whether decision `id` holds `f` of its state (false for a slot that does not exist).
-    pub fn has(&self, id: u32, f: impl FnOnce(&PioNode) -> bool) -> bool {
-        self.slots.get(id as usize).is_some_and(|m| {
-            m.write()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_deref()
-                .is_some_and(f)
-        })
-    }
-
-    pub fn len(&self) -> usize {
-        self.slots.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
-    }
-}
-
-/// A decision's state to read (`PioNodes::get`): derefs to its slot.
-pub enum PioRef<'a> {
-    Slot(RwLockWriteGuard<'a, PioSlot>),
-    Empty,
-}
-
-static NO_STATE: PioSlot = None;
-
-impl std::ops::Deref for PioRef<'_> {
-    type Target = PioSlot;
-    fn deref(&self) -> &PioSlot {
-        match self {
-            PioRef::Slot(g) => g,
-            PioRef::Empty => &NO_STATE,
-        }
-    }
-}
+/// The decisions' Pio state.
+pub type PioNodes = ByDecision<PioNode>;
 
 /// Pio's node flags (`mark_node`, `kill_branch`).
 pub const FLAG_MARKED: u8 = 1;
@@ -153,28 +79,7 @@ impl From<Game> for PioGame {
     }
 }
 
-/// One more than the largest decision id of the tree.
-fn decision_slots(n: &Node) -> usize {
-    match n {
-        Node::Action(a) => a
-            .children
-            .iter()
-            .map(decision_slots)
-            .max()
-            .unwrap_or(0)
-            .max(a.id as usize + 1),
-        // Shared river subtrees (compact storage) number their decisions from 0: below the tree's.
-        Node::Chance(c) => c
-            .built_children()
-            .iter()
-            .map(decision_slots)
-            .max()
-            .unwrap_or(0),
-        _ => 0,
-    }
-}
-
-static EMPTY: PioNodes = PioNodes { slots: Vec::new() };
+static EMPTY: PioNodes = ByDecision::none();
 
 impl PioGame {
     pub fn new(game: Game) -> PioGame {
@@ -205,7 +110,7 @@ impl PioGame {
     pub fn parts(&mut self) -> (&mut Game, &PioNodes) {
         self.sync();
         if self.nodes.is_empty() {
-            self.nodes = PioNodes::new(decision_slots(&self.game.root));
+            self.nodes = PioNodes::new(theta_postflop::tree::decisions(&self.game.root));
         }
         (&mut self.game, &self.nodes)
     }

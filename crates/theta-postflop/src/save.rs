@@ -38,7 +38,8 @@ use theta_runtime::stored::FileError;
 use crate::other_game::{same_tree, OtherGame};
 use theta_runtime::err;
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
-use crate::kernel::Aux;
+use crate::by_decision::ByDecision;
+use crate::kernel::Remembered;
 use crate::method::{KeptIn, SolvedBy};
 use crate::solver::{positive_shares, Game};
 use crate::tree::{Node, NodeLock};
@@ -234,52 +235,10 @@ pub(crate) fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u1
     q
 }
 
-/// What the predictive variants keep at every decision, in the order of `decisions`; empty without any.
-fn predictions(game: &Game) -> Vec<Option<&Aux>> {
-    fn walk<'a>(node: &'a Node, aux: Option<&'a Aux>, out: &mut Vec<Option<&'a Aux>>) {
-        let kid = |i: usize| aux.and_then(|x| x.kids.get(i));
-        match node {
-            Node::Action(a) => {
-                out.push(aux.filter(|x| !x.pred.is_empty()));
-                a.children.iter().enumerate().for_each(|(i, c)| walk(c, kid(i), out));
-            }
-            // Shared river subtrees: the shape stands for every card's.
-            Node::Chance(c) => match c.shape() {
-                Some(shape) => (0..c.cards.len()).for_each(|i| walk(shape, kid(i), out)),
-                None => c.children().iter().enumerate().for_each(|(i, c)| walk(c, kid(i), out)),
-            },
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    if let Some(aux) = game.predictions() {
-        walk(&game.root, Some(aux), &mut out);
-    }
-    out
-}
-
-/// `Aux` for the whole tree from what the file holds per decision (in file order).
-fn aux_tree(node: &Node, held: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>)>) -> Aux {
-    match node {
-        Node::Action(a) => {
-            let (pred, acc) = held.next().unwrap_or_default();
-            Aux { pred, acc, kids: a.children.iter().map(|c| aux_tree(c, held)).collect() }
-        }
-        Node::Chance(c) => Aux {
-            kids: match c.shape() {
-                Some(shape) => (0..c.cards.len()).map(|_| aux_tree(shape, held)).collect(),
-                None => c.children().iter().map(|c| aux_tree(c, held)).collect(),
-            },
-            ..Default::default()
-        },
-        _ => Aux::default(),
-    }
-}
-
 /// A decision's rows of the free villain: regrets, sums.
 type Free<T> = Option<(T, T)>;
 
-fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, precision: Precision, out: &mut Vec<u8>) {
+fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Free<&[f32]>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
@@ -295,9 +254,9 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, pr
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    let aux = aux.filter(|_| kind != KIND_STRATEGY16);
-    let acc = aux.is_some_and(|x| !x.acc.is_empty());
-    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(aux.is_some()) << 2 | u32::from(acc) << 3 | u32::from(free.is_some()) << 4 | u32::from(a.frozen().is_some()) << 5);
+    let remembered = remembered.filter(|x| !x.prediction.is_empty() && kind != KIND_STRATEGY16);
+    let acc = remembered.is_some_and(|x| !x.misses_and_moves.is_empty());
+    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(remembered.is_some()) << 2 | u32::from(acc) << 3 | u32::from(free.is_some()) << 4 | u32::from(a.frozen().is_some()) << 5);
     match kind {
         KIND_F32 if a.packed.is_some() => {
             // 8-bit: the decoded regrets, and as the sums the decoded sums (storage compact_avg, `has_sums8`) or, with
@@ -352,9 +311,9 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, pr
         put_f32s(out, &lock.strategy);
         put_bits(out, &lock.mask);
     }
-    if let Some(x) = aux {
-        put_f32s(out, &x.pred);
-        put_f32s(out, &x.acc);
+    if let Some(x) = remembered {
+        put_f32s(out, &x.prediction);
+        put_f32s(out, &x.misses_and_moves);
     }
     match free {
         // (His average, as the record's own: the accuracy of a trusted read is measured against it.)
@@ -383,7 +342,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     if let Some((line, _)) = list.iter().find(|(_, a)| twice(a)) {
         return Err(err!("two bets have one name after the line '{line}': they differ by less than a millionth of a chip. Take one of the sizes out, or round the stacks"));
     }
-    let kept = predictions(game);
+    let remembered = game.kernel.remembered.as_ref();
     let free = game.trust_rows();
     let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.entries()))), options.chunk_bytes);
     let caller = Caller::of(&settings)?;
@@ -421,7 +380,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
     let mut tables = Tables::new(stored::header::begin(&mut w, &summary)?);
-    let row = |i: usize, out: &mut Vec<u8>| record(list[i].1, kept.get(i).copied().flatten(), free.get(i).copied().flatten(), options.precision, out);
+    let row = |i: usize, out: &mut Vec<u8>| {
+        let decision = list[i].1;
+        let kept = remembered.map(|all| all.get(decision.id));
+        record(decision, kept.as_ref().and_then(|x| x.as_deref()), free.get(i).copied().flatten(), options.precision, out)
+    };
     tables.write(&mut w, &groups, options.level, row, |i| Some(&list[i].0))?;
     let dir = tables.directory(&meta, &[])?;
     stored::header::end(&mut w, stored::header::TWO_PLAYERS, &summary, tables.offset, &dir, &game.notes.remarks)
@@ -935,7 +898,8 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     let mut chunk = 0usize;
     let mut failed: Option<Error> = None;
     let twins = game.tied_twins();
-    let mut kept: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
+    let remembered = ByDecision::new(crate::tree::decisions(&game.root));
+    let mut predicts = false;
     let mut free: Vec<Free<Vec<f32>>> = Vec::new();
     for_each_decision(game, &mut |a| {
         if failed.is_some() {
@@ -963,15 +927,18 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             d.pred.clear();
             d.acc.clear();
         }
-        kept.push((std::mem::take(&mut d.pred), std::mem::take(&mut d.acc)));
+        let kept = Remembered { prediction: std::mem::take(&mut d.pred), misses_and_moves: std::mem::take(&mut d.acc) };
+        if !kept.prediction.is_empty() {
+            predicts = true;
+            *remembered.slot(a.id) = Some(Box::new(kept));
+        }
         free.push(d.free.take());
         install_one(a, d, twins.as_deref());
     });
     if let Some(e) = failed {
         return Err(e);
     }
-    let aux = kept.iter().any(|x| !x.0.is_empty()).then(|| aux_tree(&game.root, &mut kept.into_iter()));
-    game.set_predictions(aux);
+    game.kernel.remembered = predicts.then_some(remembered);
     game.notes = theta_runtime::file_notes::Notes { strategy_only: index.only_strategies, ..theta_runtime::file_notes::Notes::read(&index.meta) };
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
     // (No file of ours holds a nodelock its reduced tree cannot; a changed one is written out in full, not read wrong.)

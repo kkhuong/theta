@@ -331,15 +331,6 @@ struct Ctx<'a> {
     pos_share: bool,
 }
 
-/// Decisions in `n`'s subtree (the cold part's count).
-fn count_decisions(n: &Node) -> u64 {
-    match n {
-        Node::Action(a) => 1 + a.children.iter().map(count_decisions).sum::<u64>(),
-        Node::Chance(c) => c.children().iter().map(count_decisions).sum(),
-        _ => 0,
-    }
-}
-
 /// Rows of `perm.len()` hands in `perm`'s frame: hand `h` takes hand `perm[h]`'s number.
 fn reframed(rows: Vec<f32>, perm: &[u32]) -> Vec<f32> {
     rows.chunks_exact(perm.len())
@@ -358,7 +349,7 @@ fn walk(
     depth: usize,
 ) {
     let Some(coarse) = coarse else {
-        ctx.counts.decisions.fetch_add(count_decisions(fine), Ordering::Relaxed);
+        ctx.counts.decisions.fetch_add(crate::tree::decisions(fine) as u64, Ordering::Relaxed);
         return;
     };
     match (fine, coarse) {
@@ -475,7 +466,7 @@ fn walk(
             }
         }
         (f, _) => {
-            ctx.counts.decisions.fetch_add(count_decisions(f), Ordering::Relaxed);
+            ctx.counts.decisions.fetch_add(crate::tree::decisions(f) as u64, Ordering::Relaxed);
         }
     }
 }

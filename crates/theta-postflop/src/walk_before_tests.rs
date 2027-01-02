@@ -582,7 +582,7 @@ fn update_before(
     cfv: &[f32],
     out: &[f32],
     pruned: Option<Pruned<'_>>,
-    aux: Option<&mut crate::kernel::Aux>,
+    aux: Option<&mut crate::kernel::Remembered>,
 ) {
     let (mut unpacked, reach) = down;
     let step = ctx.step;
@@ -619,8 +619,8 @@ fn update_before(
         |act: usize, h: usize| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err();
     let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
         Some(x) => (
-            Some(&mut x.pred[..]),
-            Some(&mut x.acc[..]).filter(|a| !a.is_empty()),
+            Some(&mut x.prediction[..]),
+            Some(&mut x.misses_and_moves[..]).filter(|a| !a.is_empty()),
         ),
         None => (None, None),
     };
@@ -734,7 +734,7 @@ mod tests {
     use crate::kernel::{CfrVariant, Kernel, KernelOptions};
     use crate::range::Range;
     use crate::solver::{BuildOptions, Game};
-    use crate::street::learn::{update, Memory};
+    use crate::street::learn::update;
     use crate::tree::{
         build_compact, build_without_sums, NodeExtra, NodeLock, StreetSizes, TreeConfig,
     };
@@ -1016,7 +1016,6 @@ mod tests {
                                     walk_k_nodes(
                                         &g.t,
                                         &mut g.root,
-                                        None,
                                         trav,
                                         ours,
                                         theirs,
@@ -1100,12 +1099,12 @@ mod tests {
                         unknown_entries: &held,
                     });
                     let step = made.ctx.step;
-                    let mut aux = crate::kernel::Aux::default();
+                    let mut aux = crate::kernel::Remembered::default();
                     if step.predictive {
-                        aux.pred = (0..n * n_act).map(|i| 8.0 * real(i, 44) - 4.0).collect();
+                        aux.prediction = (0..n * n_act).map(|i| 8.0 * real(i, 44) - 4.0).collect();
                     }
                     if step.adaptive.is_some() {
-                        aux.acc = (0..2 * n).map(|i| real(i, 66)).collect();
+                        aux.misses_and_moves = (0..2 * n).map(|i| real(i, 66)).collect();
                     }
                     let mut decoded = a.packed.as_ref().map(|packed| {
                         let mut row = Buf::new(n * n_act);
@@ -1113,11 +1112,7 @@ mod tests {
                         row
                     });
                     if !a.locked && new {
-                        let memory = step.predictive.then(|| Memory {
-                            prediction: &mut aux.pred,
-                            misses_and_moves: Some(&mut aux.acc[..])
-                                .filter(|sums| !sums.is_empty()),
-                        });
+                        let memory = step.predictive.then(|| aux.memory());
                         update(
                             &mut **a,
                             (&step, made.ctx.keeps_sums()),
@@ -1139,7 +1134,7 @@ mod tests {
                             step.predictive.then_some(&mut aux),
                         );
                     }
-                    kept.extend(aux.pred.iter().chain(&aux.acc).map(|x| (x + 0.0).to_bits()));
+                    kept.extend(aux.prediction.iter().chain(&aux.misses_and_moves).map(|x| (x + 0.0).to_bits()));
                     a.children
                         .iter_mut()
                         .for_each(|c| decisions(c, made, new, kept));
