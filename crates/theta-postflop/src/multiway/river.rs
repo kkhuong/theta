@@ -252,6 +252,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         decision: &mut ActionNode,
         _reach: street::Reaches<'_, N>,
         down: street::DownRows<'_>,
+        _skipped: street::Skipped,
         action_values: &mut [f32],
         hand_values: &mut [f32],
     ) {

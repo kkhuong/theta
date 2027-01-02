@@ -67,14 +67,72 @@ pub(crate) fn match_expected(
     regret_match_into(&expected, hands, strategy);
 }
 
+/// The actions of a decision that a round leaves out, a bit each. (From the 65th on none ever is.)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Skipped(u64);
+
+impl Skipped {
+    pub fn of(actions: impl Iterator<Item = bool>) -> Skipped {
+        let bit = |(action, skipped): (usize, bool)| u64::from(skipped) << action;
+        Skipped(
+            actions
+                .take(64)
+                .enumerate()
+                .map(bit)
+                .fold(0, |all, bit| all | bit),
+        )
+    }
+    #[inline(always)]
+    pub fn has(self, action: usize) -> bool {
+        action < 64 && self.0 >> action & 1 == 1
+    }
+    pub fn count(self) -> usize {
+        self.0.count_ones() as usize
+    }
+}
+
 /// What a pruning iteration does not learn from at a decision.
 #[derive(Clone, Copy)]
 pub(crate) struct Pruned<'a> {
-    pub skipped_actions: &'a [bool],
+    pub skipped_actions: Skipped,
     /// The hands of unknown value (NaN in the decision's values).
     pub unknown_hands: Option<&'a [bool]>,
     /// The entries (action x hands + hand, ascending) whose value from below is unknown.
     pub unknown_entries: &'a [usize],
+}
+
+/// What a pruning iteration does not know at a decision: the hands that play a skipped action (or one whose value from below is unknown), and the entries
+/// (as in `Pruned`) of unknown value that their hands do not play. The unknown values, NaNs in `action_values`, become 0.
+///
+/// Pruning ignores hands of ours that do not reach the decision: such a hand would play a skipped action here, so its value is not known this iteration.
+/// It goes up as a NaN and stops at the decision where the hand turns away (it plays that action with probability 0): the regret that would learn from it
+/// stays as it is, like a skipped action's. Until 2026-12-23 the hand got the mean value of the walked actions instead, and nine iterations in ten the
+/// decision above learned from that made-up number: solves with pruning stalled (results/reference_fuzz_2026-12-23: 0.8 % of the pot with dcfr).
+pub(crate) fn unknown_values(
+    strategy: &[f32],
+    skipped: Skipped,
+    action_values: &mut [f32],
+    hands: usize,
+) -> (Option<Vec<bool>>, Vec<usize>) {
+    let (mut unknown_hands, mut unknown_entries) = (vec![false; hands], vec![]);
+    for action in 0..action_values.len() / hands {
+        let skipped = skipped.has(action);
+        for (hand, unknown) in unknown_hands.iter_mut().enumerate() {
+            let i = action * hands + hand;
+            if skipped {
+                *unknown |= strategy[i] > 0.0;
+            } else if action_values[i].is_nan() {
+                action_values[i] = 0.0;
+                if strategy[i] > 0.0 {
+                    *unknown = true;
+                } else {
+                    unknown_entries.push(i);
+                }
+            }
+        }
+    }
+    let any = unknown_hands.contains(&true);
+    (any.then_some(unknown_hands), unknown_entries)
 }
 
 /// DCFR, which most solves run: a decision's value by hand, `hand_values`, from its actions' (`action_values`, a row of hands each), then its update. A
@@ -156,7 +214,7 @@ pub(crate) fn update<D: Decision>(
         .zip(action_values.chunks_exact(hands))
         .enumerate()
     {
-        if pruned.is_some_and(|p| p.skipped_actions[action]) {
+        if pruned.is_some_and(|p| p.skipped_actions.has(action)) {
             continue;
         }
         let before = misses_and_moves.is_some().then(|| Buf::copy_of(regrets));

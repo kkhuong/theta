@@ -17,7 +17,7 @@ pub(crate) use crate::solver::fast::Buf;
 
 pub(crate) mod learn;
 pub(crate) mod measure;
-pub(crate) use learn::{learn, learn_regrets, learn_sums, match_expected};
+pub(crate) use learn::{learn, learn_regrets, learn_sums, match_expected, Skipped};
 
 /// A decision's 16-bit (or 8-bit) rows.
 pub(crate) trait PackedRows {
@@ -157,12 +157,23 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
     ) {
         play(a, n, base, unpacked, strat, reach)
     }
-    /// A decision of the walker after its children (`learn`, and what the game adds to it).
+    /// The actions of a decision of the walker that this round leaves out (pruning; only where the walk goes node by node). Their values are 0.
+    fn skips(
+        &self,
+        _a: &<Self::Node as Node>::Decision,
+        _base: &[f32],
+        _strat: &[f32],
+        _unpacked: Option<&[f32]>,
+    ) -> Skipped {
+        Skipped::default()
+    }
+    /// A decision of the walker after its children (`learn`, and what the game adds to it). `skipped`: what `skips` said.
     fn update(
         &self,
         a: &mut <Self::Node as Node>::Decision,
         reach: Reaches<'_, N>,
         down: DownRows<'_>,
+        skipped: Skipped,
         cfv: &mut [f32],
         out: &mut [f32],
     );
@@ -384,13 +395,18 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
         &mut below,
     );
     let mut cfv = Buf::new(a.children().len() * nt);
-    let pair = if own {
-        g.together_now(a.children(), reach, &mut cfv, nt)
+    let (pair, skipped) = if own {
+        (
+            g.together_now(a.children(), reach, &mut cfv, nt),
+            g.skips(a, reach[me], &strat, decoded.as_deref()),
+        )
     } else {
-        None
+        (None, Skipped::default())
     };
     let one = |(i, (row, (child, r))): (usize, Action<'_, G::Node>)| {
-        if !is_of(pair, i) {
+        if skipped.has(i) {
+            row.fill(0.0);
+        } else if !is_of(pair, i) {
             let mut next = reach;
             next[p] = r;
             enter(g, child, next, row);
@@ -412,6 +428,7 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
             a,
             reach,
             (&strat, decoded.as_deref_mut(), &below),
+            skipped,
             &mut cfv,
             out,
         );
@@ -575,7 +592,7 @@ fn up<const N: usize, G: Game<N>>(
             let (st, re) = s.rows[strat..strat + 2 * len].split_at(len);
             let un = a.packed().is_some().then(|| &mut s.dec[dec..dec + len]);
             let reach = rows_of(g, &s.rows, std::array::from_fn(|p| reach[p]));
-            g.update(a, reach, (st, un, re), cfv, out);
+            g.update(a, reach, (st, un, re), Skipped::default(), cfv, out);
         }
         _ => sum_rows(cfv, out),
     }
