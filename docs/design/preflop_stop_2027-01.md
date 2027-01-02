@@ -58,5 +58,5 @@ Both games solved again with it, one seed, 4 threads, a program run for each dou
 | one | 0.015 / 0.012 / 0.005bb (8.9 / 7.3 / 3.6 points) | 560 million | 73 min, beside other work |
 | the other | 0.019 / 0.011 / 0.003bb (10.3 / 7.4 / 3.6 points) | 560 million | 45 min, partly beside other work |
 
-At 280 million only the worth kept them going, and by little: the gain of the first, measured well there, was 0.018 to
-0.057bb. So another run of such a game can stop at 280 million.
+At 280 million only the worth kept the first going, and by little: its gain, measured well there, was 0.018 to 0.057bb (the second was not measured there). So another run of such a game can
+stop at 280 million.
