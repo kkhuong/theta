@@ -122,3 +122,31 @@ fn saved_icm_spots_keep_their_units_when_loaded() {
     call("postflop_close", json!({"handle": "ev-units-save"}));
     call("postflop_close", json!({"handle": "ev-units-loaded"}));
 }
+
+/// Before the flop: nash says what its EVs are in bb as CSTE. Two players with 10bb, 20bb at another table, 50/30/20: 40bb in play over 100, by
+/// every unit the EVs are shown in; the table's own chips over its own equity (20 / 61.8) would be a fifth less.
+#[test]
+fn nash_writes_its_evs_as_cste() {
+    let mut args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20,
+        "equity": {"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": [2000]}});
+    let asked = |args: &Value| theta_api::call("nash", args).unwrap().json;
+    let units = asked(&args)["icm_units"].clone();
+    assert_eq!((units["chips_in_play"].as_f64(), units["prizes_left"].as_f64()), (Some(4000.0), Some(100.0)));
+    assert!((units["cste_bb_per_ev"].as_f64().unwrap() - 0.4).abs() < 1e-12, "{units}");
+    // Bounties are in the EVs, not in the prizes, as after the flop.
+    args["equity"]["bounty"] = json!({"type": "knockout", "amount": 10});
+    args["equity"]["other_bounty"] = json!(10);
+    assert_eq!(asked(&args)["icm_units"], units);
+    // Shown as a share of the table's equity, the EVs are other numbers and the same CSTE.
+    args["display"] = json!("table_equity");
+    let shown = asked(&args);
+    let of_the_table: f64 = shown["start_equity"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
+    assert!((of_the_table - 100.0).abs() < 1e-9, "{of_the_table}");
+    args["display"] = Value::Null;
+    let plain = asked(&args);
+    let worth = |answer: &Value| answer["start_equity"][0].as_f64().unwrap() * answer["icm_units"]["cste_bb_per_ev"].as_f64().unwrap();
+    assert!((worth(&shown) - worth(&plain)).abs() < 1e-9, "the same CSTE in every unit");
+    // Chips are chips.
+    args["equity"] = json!({"model": "chip_ev"});
+    assert!(asked(&args).get("icm_units").is_none());
+}

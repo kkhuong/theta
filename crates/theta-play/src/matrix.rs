@@ -369,7 +369,7 @@ impl MGame {
         if p == t {
             let mut vals = Vec::with_capacity(k);
             for (a, &c) in children.iter().enumerate() {
-                let r: Vec<f32> = rt.iter().enumerate().map(|(h, x)| x * s[a * np + h]).collect();
+                let r = after(rt, &s, a);
                 vals.push(self.walk(c, t, &r, ro, d));
             }
             let mut v = vec![0.0f32; np];
@@ -398,7 +398,7 @@ impl MGame {
         } else {
             let mut v = vec![0.0f32; self.mat.n[t]];
             for (a, &c) in children.iter().enumerate() {
-                let r: Vec<f32> = ro.iter().enumerate().map(|(h, x)| x * s[a * np + h]).collect();
+                let r = after(ro, &s, a);
                 let cv = self.walk(c, t, rt, &r, d);
                 for (x, y) in v.iter_mut().zip(cv) {
                     *x += y;
@@ -461,7 +461,7 @@ impl MGame {
         } else {
             let mut v = vec![0.0f32; self.mat.n[t]];
             for (a, &c) in children.iter().enumerate() {
-                let r: Vec<f32> = ro.iter().enumerate().map(|(h, x)| x * s[a * np + h]).collect();
+                let r = after(ro, &s, a);
                 for (x, y) in v.iter_mut().zip(self.values(c, t, &r, best)) {
                     *x += y;
                 }
@@ -471,17 +471,18 @@ impl MGame {
     }
 
     fn pair_weight(&self) -> f64 {
-        let wr = self.mat.mul(0, false, &self.init[1]);
-        wr.iter().zip(&self.init[0]).map(|(a, b)| (*a as f64) * (*b as f64)).sum()
+        self.over_hands(0, &self.mat.mul(0, false, &self.init[1]))
+    }
+
+    /// The sum of `values` over `t`'s hands at the root, each by its weight.
+    fn over_hands(&self, t: usize, values: &[f32]) -> f64 {
+        values.iter().zip(&self.init[t]).map(|(a, b)| (*a as f64) * (*b as f64)).sum()
     }
 
     /// Each player's expected value per hand pair (chips relative to the root).
     pub fn ev(&self) -> [f64; 2] {
         let n = self.pair_weight();
-        [0, 1].map(|t| {
-            let v = self.values(0, t, &self.init[1 - t], false);
-            v.iter().zip(&self.init[t]).map(|(a, b)| (*a as f64) * (*b as f64)).sum::<f64>() / n
-        })
+        [0, 1].map(|t| self.over_hands(t, &self.values(0, t, &self.init[1 - t], false)) / n)
     }
 
     /// What the average strategies give up now, in chips; the EVs (a second walk per player) only where the rule needs them.
@@ -500,16 +501,14 @@ impl MGame {
     /// `t`'s best-response value per hand pair against the other player's average strategies
     /// (chips relative to the root; locked nodes of `t` keep their strategy).
     pub fn best_response(&self, t: usize) -> f64 {
-        let n = self.pair_weight();
-        let v = self.values(0, t, &self.init[1 - t], true);
-        v.iter().zip(&self.init[t]).map(|(a, b)| (*a as f64) * (*b as f64)).sum::<f64>() / n
+        self.over_hands(t, &self.values(0, t, &self.init[1 - t], true)) / self.pair_weight()
     }
 
     /// Each hand's value (per opponent matchup) of `t` at node `i` given both reaches there.
     pub fn hand_values_at(&self, i: usize, t: usize, ro: &[f32]) -> Vec<f64> {
         let norm = self.mat.mul(t, false, ro);
         let v = self.values(i, t, ro, false);
-        v.iter().zip(&norm).map(|(x, n)| if *n > 0.0 { (*x / *n) as f64 } else { f64::NAN }).collect()
+        per_matchup(&v, &norm)
     }
 
     /// The strategy sum of a decision (setting it to a strategy makes that the average).
@@ -549,15 +548,18 @@ impl MGame {
         let p = self.nodes[i].player.expect("a decision");
         let r = self.reach(path);
         let norm = self.mat.mul(p, false, &r[1 - p]);
-        self.nodes[i]
-            .children
-            .iter()
-            .map(|&c| {
-                let v = self.values(c, p, &r[1 - p], false);
-                v.iter().zip(&norm).map(|(x, n)| if *n > 0.0 { (*x / *n) as f64 } else { f64::NAN }).collect()
-            })
-            .collect()
+        self.nodes[i].children.iter().map(|&c| per_matchup(&self.values(c, p, &r[1 - p], false), &norm)).collect()
     }
+}
+
+/// The reach once action `a` of the strategy `s` (`actions x hands`) is taken.
+fn after(reach: &[f32], s: &[f32], a: usize) -> Vec<f32> {
+    reach.iter().zip(&s[a * reach.len()..]).map(|(x, f)| x * f).collect()
+}
+
+/// Each hand's value per opponent hand it can meet (`norm`), NaN where there is none.
+fn per_matchup(values: &[f32], norm: &[f32]) -> Vec<f64> {
+    values.iter().zip(norm).map(|(x, n)| if *n > 0.0 { (*x / *n) as f64 } else { f64::NAN }).collect()
 }
 
 #[cfg(test)]

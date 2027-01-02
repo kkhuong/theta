@@ -1,133 +1,24 @@
-//! Review of an imported hand against push/fold Nash ranges: HRC's "Quick
-//! Analyze" (`C_bW_`, run per hand by `C_cr`/`C_ct`, shown through
-//! `ImportedHandRow`).
-//!
-//! The hero's first preflop decision is treated as push or fold (or call or
-//! fold facing a push, or overcall or fold). The hand is solved with the
-//! threshold solver of Future Game Simulation ([`super::ThresholdSolver`],
-//! plain ICM or ICM with knockout bounties at the end states), and the
-//! result is the range for the hero's decision and, per hand class, the
-//! equity of playing minus the equity of folding. "EQDiff" is that number
-//! for the hero's hand, negated if he folded: what his play gained over the
-//! alternative.
-//!
-//! HRC works in stages, and so does this port:
-//!
-//! 1. 50 iterations, then the result from the thresholds (`qG`: every
-//!    range is the top of one ranking).
-//! 2. If EQDiff is within 1.5 tolerances of the warning limit, 100 more.
-//! 3. If it is still within one tolerance, 350 more, and then the ranges of
-//!    the decision and of the decisions right behind it are replaced by the
-//!    hands that gain from playing, with exact card removal (`qJ`/`qK`,
-//!    [`Refined`]), and the result is read from that.
-//!
-//! Tolerances are 0.0015, 0.004 and 0.008 for a push, a call and an overcall.
+//! What each hand gains by playing at one decision of a push/fold hand: pushing, calling a push or overcalling, against folding
+//! ([`PushFoldHand`]). The hand is solved with the threshold solver of Future Game Simulation ([`super::ThresholdSolver`], plain ICM or ICM with
+//! knockout bounties at the end states), and read in one of two ways: from the thresholds, where every range is the top of one ranking (HRC's
+//! `qG`), or with the ranges of the decision and of those right behind it replaced by the hands that gain from playing, with exact card
+//! removal (`qJ`/`qK`, [`Refined`]).
 
 use super::{round_half_up, ranking, Calculator, PairTable, ThresholdSolver, TripleTable, N};
-use crate::betting::{ActionKind, HandSetup};
+use crate::betting::HandSetup;
 use crate::hands::class_weight;
-use crate::nash::{icm_value, Bounty};
+use crate::nash::Bounty;
 use crate::{preflop, preflop3};
 use std::cmp::Ordering;
 use std::sync::OnceLock;
-
-/// What HRC's "Quick Analyze Settings" dialog (`C_t`) and its preferences supply.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Settings {
-    /// Prizes from first place down.
-    pub payouts: Vec<f64>,
-    /// Knockout bounty on every player, in the unit of the prizes; 0 for none.
-    pub bounty: f64,
-    /// Hands whose effective stack is deeper than this many big blinds are skipped (HRC: 10).
-    pub max_effective_bb: f64,
-    /// HRC's "Strict all-in filter": skip hands in which anybody acted twice
-    /// before the flop or anything happened after it (HRC: on).
-    pub strict: bool,
-    /// Express EQDiff as a fraction of the prizes in play, HRC's "Table
-    /// Equity" display (its default); otherwise in the unit of the prizes.
-    pub normalize: bool,
-    /// EQDiff below this is a mistake (HRC: -0.2%, given here as -0.002).
-    pub mistake: f64,
-    /// EQDiff below this is a warning (HRC: +0.1%, 0.001).
-    pub warning: f64,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            payouts: vec![50.0, 30.0, 20.0],
-            bounty: 0.0,
-            max_effective_bb: 10.0,
-            strict: true,
-            normalize: true,
-            mistake: -0.002,
-            warning: 0.001,
-        }
-    }
-}
-
-/// How HRC colours a reviewed hand (`C_pm`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verdict {
-    Good,
-    Warning,
-    Mistake,
-}
 
 /// A decision's range and values (`qE`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeEv {
     /// Per hand class, how often the hand is played (pushed, called): 0 or 1.
     pub range: [f32; N],
-    /// Per hand class, equity of playing minus equity of folding, in the unit of [`Review::eq_diff`].
+    /// Per hand class, equity of playing minus equity of folding, in the unit of the prizes.
     pub ev: [f32; N],
-}
-
-/// The review of one hand (`C_pl`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Review {
-    /// The seats of the decision: the players who put chips in before the
-    /// hero and the hero, in action order. One seat: the hero decides
-    /// whether to push; two: whether to call the first one's push; three:
-    /// whether to overcall.
-    pub seats: Vec<usize>,
-    /// The hero's hand class.
-    pub hero_class: usize,
-    /// Whether the hero played (anything but a fold).
-    pub played: bool,
-    /// What the hero's play gained over the alternative. Infinite when the
-    /// hero had no decision to get wrong (big blind, nobody in before him).
-    pub eq_diff: f64,
-    pub verdict: Verdict,
-    /// The decision's range and values; `None` in the infinite case.
-    pub result: Option<RangeEv>,
-    /// Which stage produced the result: 1 to 3 (see the module text), 0 in the infinite case.
-    pub stage: u8,
-}
-
-/// A hand's review, or HRC's reason for not reviewing it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Outcome {
-    Reviewed(Review),
-    Skipped(String),
-}
-
-/// `Arrays.stream(double[]).sum()`: the JDK adds with Kahan compensation.
-fn java_stream_sum(values: &[f64]) -> f64 {
-    let (mut sum, mut compensation, mut simple) = (0.0f64, 0.0f64, 0.0f64);
-    for &v in values {
-        simple += v;
-        let tmp = v - compensation;
-        let next = sum + tmp;
-        compensation = (next - sum) - tmp;
-        sum = next;
-    }
-    let total = sum - compensation;
-    if total.is_nan() && simple.is_infinite() {
-        simple
-    } else {
-        total
-    }
 }
 
 /// `Float.compare`.
@@ -785,233 +676,70 @@ impl<'a> Refined<'a> {
     }
 }
 
-/// Tolerance of the staged search by number of players in the pot (`C_bW_.b_doubleArr`).
-const TOLERANCE: [f64; 3] = [0.0015, 0.004, 0.008];
-
-fn verdict(eq_diff: f64, settings: &Settings) -> Verdict {
-    if eq_diff < settings.mistake {
-        Verdict::Mistake
-    } else if eq_diff < settings.warning {
-        Verdict::Warning
-    } else {
-        Verdict::Good
-    }
+/// One push/fold hand, solved by thresholds, and what each hand class gains by playing at a decision of it. A decision is the seats that are in
+/// before it and the one that decides, in the order they act: one seat may push, the second call, the third overcall.
+pub struct PushFoldHand {
+    solver: ThresholdSolver<'static>,
 }
 
-/// What the review reads of an imported hand. theta-history parses the hand (`Hand`) and theta-study
-/// builds this from it (`theta_study::review::review_hand`); the engine does not know hand histories
-/// (refactor phase 4: was `review(&Hand, ..)`). Stacks and blinds are in hundredths of a chip.
-#[derive(Debug, Clone)]
-pub struct ReviewHand {
-    /// The hero's seat, if found.
-    pub hero: Option<usize>,
-    /// The kinds of the hero's preflop actions, in order.
-    pub hero_actions: Vec<ActionKind>,
-    /// Big blind, small blind, ante.
-    pub blinds: [i64; 3],
-    /// The hero's effective stack (`Hand::effective_stack`).
-    pub effective_stack: i64,
-    /// The hero's hole cards (`Seat::cards`; 0 if unknown).
-    pub hero_cards: u64,
-    /// Their hand class (`Seat::hand_class`).
-    pub hero_class: Option<usize>,
-    /// `Hand::is_push_fold` with the settings' `strict`.
-    pub push_fold: bool,
-    /// Every preflop action: (player, kind), in order.
-    pub preflop: Vec<(usize, ActionKind)>,
-    /// Players dealt in.
-    pub players: usize,
-    /// The hand as its history has it (`Hand::setup`), button included.
-    pub setup: HandSetup,
-    /// Stacks in seat order (`Hand::stacks`).
-    pub stacks: Vec<i64>,
-    pub skip_sb: bool,
-}
-
-/// Reviews one hand (`C_bW_.m305_a`).
-///
-/// `Err` is returned when the three-way equity table (`3wh.dat`) is
-/// missing, and for the hands on which HRC's own review dies with an
-/// exception and leaves the hand unreviewed (see the text of the error).
-pub fn review(hand: &ReviewHand, settings: &Settings) -> Result<Outcome, String> {
-    let skipped = |reason: &str| Ok(Outcome::Skipped(reason.to_string()));
-    let Some(hero) = hand.hero else { return skipped("Hero seat not found") };
-    let hero_actions = &hand.hero_actions;
-    if hero_actions.is_empty() {
-        return skipped("Hero does not have any decisions in this hand.");
-    }
-    let blinds = hand.blinds;
-    if hand.effective_stack as f64 / blinds[0] as f64 > settings.max_effective_bb {
-        return Ok(Outcome::Skipped(format!(
-            "Effective stacks are deeper than {:.2}BB",
-            settings.max_effective_bb
-        )));
-    }
-    if hand.hero_cards as i64 <= 0 {
-        return skipped("Unknown holecards");
-    }
-    if !hand.push_fold {
-        return skipped("Hand action is not push-or-fold.");
-    }
-    // The players in before the hero, and the hero, in the order they acted.
-    // The list ends with the hero's first action, the decision that is reviewed:
-    // a player before the hero may act again after him.
-    let preflop = &hand.preflop;
-    let until = preflop.iter().position(|a| a.0 == hero).map_or(preflop.len(), |p| p + 1);
-    let seats: Vec<usize> = preflop[..until]
-        .iter()
-        .filter(|a| (a.1 != ActionKind::Fold && a.0 < hero) || a.0 == hero)
-        .map(|a| a.0)
-        .collect();
-    if seats.len() > 3 {
-        return skipped("More than 3 active players");
-    }
-    let n = hand.players;
-    let hero_class = hand.hero_class.ok_or("the hero's cards are not two cards (HRC fails on this hand)")?;
-    let played = hero_actions[0] != ActionKind::Fold;
-    if seats.is_empty() || seats == [n - 1] {
-        return Ok(Outcome::Reviewed(Review {
-            seats,
-            hero_class,
-            played: true,
-            eq_diff: f64::INFINITY,
-            verdict: Verdict::Good,
-            result: None,
-            stage: 0,
-        }));
+impl PushFoldHand {
+    /// The hand of `setup` with prizes by plain ICM at its end, nothing searched yet.
+    pub fn new(setup: &HandSetup, payouts: &[f64], bounty: Option<&Bounty>) -> Result<Self, String> {
+        let end = Calculator::new(setup, payouts.to_vec(), 0, 0, None)?.end_equities(setup, 0, bounty, false)?;
+        Ok(PushFoldHand { solver: ThresholdSolver::new(setup, end, super::tables()?) })
     }
 
-    let mut sign = if played { 1.0 } else { -1.0 };
-    let setup = &hand.setup;
-    let bounty = (settings.bounty > 0.0).then_some(Bounty::Knockout(settings.bounty));
-    let calculator = Calculator::new(setup, settings.payouts.clone(), 0, 0, None)?;
-    let end = calculator.end_equities(setup, 0, bounty.as_ref(), false)?;
-    let mut solver = ThresholdSolver::new(setup, end, super::tables()?);
-    if settings.normalize {
-        let total = java_stream_sum(&icm_value(&settings.payouts, &setup.stacks, bounty.as_ref()));
-        sign *= 1.0 / total;
-    }
-    if seats.windows(2).any(|w| w[1] <= w[0]) {
-        return Err("a player acted twice before the hero's decision was complete; \
-                    HRC's review fails on such a hand (array index out of bounds) and leaves it unreviewed"
-            .to_string());
-    }
-
-    // The players before the first one in have folded; their decisions are not searched.
-    for i in 0..seats[0] {
-        solver.push_fixed[i] = true;
-        for jj in 0..solver.call_fixed[i].len() {
-            solver.call_fixed[i][jj] = true;
-            for kk in 0..solver.over_fixed[i][jj].len() {
-                solver.over_fixed[i][jj][kk] = true;
-            }
+    /// The seats before `first` have folded: their decisions are not searched.
+    pub fn folded_before(&mut self, first: usize) {
+        let solver = &mut self.solver;
+        for i in 0..first {
+            solver.push_fixed[i] = true;
+            solver.call_fixed[i].fill(true);
+            solver.over_fixed[i].iter_mut().for_each(|over| over.fill(true));
         }
     }
 
-    let no_value = || skipped("No valid EQDiff could be calculated.");
-    let limit = settings.warning.max(settings.mistake);
-    let tolerance = TOLERANCE[seats.len() - 1];
-    let scale = (sign as f32).abs();
-    let finish = |result: RangeEv, eq_diff: f64, stage: u8| {
-        let mut result = result;
-        for v in result.ev.iter_mut() {
-            *v *= scale;
+    /// Searches every threshold `times` more times.
+    pub fn iterate(&mut self, times: usize) {
+        for _ in 0..times {
+            self.solver.iterate();
         }
-        Ok(Outcome::Reviewed(Review {
-            seats: seats.clone(),
-            hero_class,
-            played,
-            eq_diff,
-            verdict: verdict(eq_diff, settings),
-            result: Some(result),
-            stage,
-        }))
-    };
-
-    for _ in 0..50 {
-        solver.iterate();
-    }
-    let mut stage = 1;
-    let mut result = solver.result(&seats);
-    let mut eq_diff = sign * result.ev[hero_class] as f64;
-    if eq_diff.is_nan() {
-        return no_value();
-    }
-    if eq_diff < limit + 1.5 * tolerance {
-        for _ in 0..100 {
-            solver.iterate();
-        }
-        stage = 2;
-        result = solver.result(&seats);
-        eq_diff = sign * result.ev[hero_class] as f64;
-        if eq_diff.is_nan() {
-            return no_value();
-        }
-    }
-    if !(eq_diff < limit + tolerance) {
-        return finish(result, eq_diff, stage);
     }
 
-    for _ in 0..350 {
-        solver.iterate();
+    /// The decision of `seats` by the thresholds: every range behind it is the top of one ranking (`qG`).
+    pub fn values(&self, seats: &[usize]) -> RangeEv {
+        self.solver.result(seats)
     }
-    let mut refined = Refined::new(&solver)?;
-    let first = seats[0];
-    refined.set_push(first, &solver.push_result(first).range);
-    if seats.len() == 1 {
-        for j in first + 1..n {
-            refined.set_call(first, j, &solver.call_result(first, j).range);
-        }
-    } else {
-        let second = seats[1];
-        refined.set_call(first, second, &solver.call_result(first, second).range);
-        if seats.len() == 2 {
-            for k in second + 1..n {
-                refined.set_overcall(first, second, k, &solver.overcall_result(first, second, k).range);
+
+    /// The same once the ranges of the decision and of those right behind it are the hands that gain from playing, with exact card removal
+    /// (`qJ`, `qK`). An error where the three-way table is missing.
+    pub fn exact_values(&self, seats: &[usize]) -> Result<RangeEv, String> {
+        let solver = &self.solver;
+        let mut refined = Refined::new(solver)?;
+        let (first, n) = (seats[0], solver.n);
+        refined.set_push(first, &solver.push_result(first).range);
+        if seats.len() == 1 {
+            for j in first + 1..n {
+                refined.set_call(first, j, &solver.call_result(first, j).range);
             }
         } else {
-            refined.set_overcall(first, second, seats[2], &solver.overcall_result(first, second, seats[2]).range);
+            let second = seats[1];
+            refined.set_call(first, second, &solver.call_result(first, second).range);
+            if seats.len() == 2 {
+                for k in second + 1..n {
+                    refined.set_overcall(first, second, k, &solver.overcall_result(first, second, k).range);
+                }
+            } else {
+                refined.set_overcall(first, second, seats[2], &solver.overcall_result(first, second, seats[2]).range);
+            }
         }
+        Ok(refined.result(seats))
     }
-    let result = refined.result(&seats);
-    let eq_diff = sign * result.ev[hero_class] as f64;
-    finish(result, eq_diff, 3)
-}
-
-/// Reviews every hand, on [`crate::resources::threads`] threads (`C_cr` with "Use Multi-Threading"); the
-/// reviews are independent, so the results do not depend on the threads.
-pub fn review_all(hands: &[ReviewHand], settings: &Settings) -> Vec<Result<Outcome, String>> {
-    let threads = crate::resources::threads().min(hands.len());
-    if threads <= 1 {
-        return hands.iter().map(|h| review(h, settings)).collect();
-    }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let slots: Vec<std::sync::Mutex<Option<Result<Outcome, String>>>> =
-        hands.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| {
-                crate::resources::as_worker(|| loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(hand) = hands.get(i) else { break };
-                    *slots[i].lock().unwrap() = Some(review(hand, settings));
-                })
-            });
-        }
-    });
-    slots.into_iter().map(|slot| slot.into_inner().unwrap().expect("every hand was reviewed")).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn stream_sum_is_compensated() {
-        // 0.1 ten times: the plain sum is 0.9999999999999999.
-        assert_eq!(java_stream_sum(&[0.1; 10]), 1.0);
-        assert_eq!(java_stream_sum(&[50.0, 30.0, 20.0]), 100.0);
-    }
 
     #[test]
     fn float_order() {

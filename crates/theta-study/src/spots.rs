@@ -16,7 +16,7 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
-mod by_frequency;
+pub(crate) mod by_frequency;
 mod call_value;
 mod rarely_played;
 pub mod as_model;
@@ -65,6 +65,9 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
+pub(crate) use lock::{rest_without_ev, share_rest};
+mod painted_lock;
+mod why_classes;
 mod notes;
 mod opening;
 mod pace;
@@ -261,6 +264,12 @@ impl Spot {
         } else {
             self.engine.rows(&format!("show_range {} {path}", if who == 0 { "OOP" } else { "IP" }))
         }
+    }
+
+    /// The weights with which `who`'s hands (1326) get to `path`. One that cannot be read is an error, not a range without a hand.
+    fn range_at(&mut self, path: &str, who: usize) -> Result<Vec<f64>, theta_runtime::error::Error> {
+        let range = self.range(who, path)?.into_iter().next().filter(|range| range.len() == NUM_COMBOS);
+        range.ok_or_else(|| theta_runtime::err!("{path}: the range cannot be read"))
     }
 
     /// `calc_ev`: chip EV per hand and its matchup weight.
@@ -701,7 +710,7 @@ impl SolveArgs {
 
     /// The bet sizes of `bets`: who acts first after the flop, then the other, by street.
     fn menus(&self) -> Result<[[theta_postflop::tree::StreetSizes; 3]; 2], String> {
-        let all = bets::menus(self.bets.as_ref(), &bets::two_players(self.seats.as_ref()), self.first_street())?;
+        let all = bets::menus(self.bets.as_ref(), &bets::two_players(self.seats.as_ref(), self.at_the_table()), self.first_street())?;
         Ok(all.try_into().unwrap_or_else(|_| unreachable!("two players have two menus")))
     }
 
@@ -1385,7 +1394,7 @@ impl SolveArgs {
                 return Err(format!("{k}: {} is below 0", x.unwrap_or_default()));
             }
         }
-        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &bets::two_players(self.seats.as_ref()), &Default::default()).map(drop)))?;
+        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &bets::two_players(self.seats.as_ref(), self.at_the_table()), &Default::default()).map(drop)))?;
         in_words("bets", self.menus().map(drop))?;
         in_words("allin_commit", allin_commit(self.allin_commit.as_ref()).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
@@ -1396,6 +1405,11 @@ impl SolveArgs {
 
     fn who_sits(&self) -> who_sits::WhoSits {
         who_sits::WhoSits { seats: self.seats.clone(), table: self.table.clone(), equity: self.equity.clone(), bunching: self.bunching.clone() }
+    }
+
+    /// How many were dealt in, as far as the folds or the table say it.
+    fn at_the_table(&self) -> Option<usize> {
+        icm::dealt_in(self.table.as_ref(), self.equity.as_ref(), self.bunching.as_ref())
     }
 }
 
@@ -1478,7 +1492,7 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
         return Ok((a.clone(), None));
     }
     let streets = &bets::STREETS[a.first_street()..];
-    let players = bets::two_players(a.seats.as_ref());
+    let players = bets::two_players(a.seats.as_ref(), a.at_the_table());
     let mut last = None;
     for (i, level) in crate::mode::SIMPLIFY_LEVELS.iter().enumerate() {
         let mut b = a.clone();
@@ -1939,10 +1953,17 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
     rows.as_ref().ok().and_then(|r| r.get(i)).filter(|r| r.len() == NUM_COMBOS).cloned()
 }
 
+/// The seats of an open spot's two players, OOP and IP, where its settings name them.
+pub(crate) fn seats_of(handle: &str) -> crate::worst_gain::Seats {
+    let spot = get(handle).ok()?;
+    let spot = spot.lock().unwrap();
+    bunching::two_seats(spot.kept.typed.as_deref())
+}
+
 /// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
 /// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
 /// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
-fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
+pub(crate) fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     let (mut s, mut w) = (0.0, 0.0);
     for &i in idx {
         if weights[i] > 0.0 && values[i].is_finite() {
@@ -2089,7 +2110,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
     let mut node = action::Node {
         json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
         combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
-        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
+        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, pot_swing: None, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
         locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
@@ -2202,6 +2223,11 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
             out["pot_value"] = json!(node.pot_value);
+            if let Some(payoffs) = &spot.payoffs {
+                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
+                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+                out["pot_swing"] = json!(node.pot_swing);
+            }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             node.to_call = invested[0].max(invested[1]) - invested[p];
             out["to_call"] = json!(node.to_call);

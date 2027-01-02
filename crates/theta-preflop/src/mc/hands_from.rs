@@ -91,15 +91,7 @@ impl<'a> HandsFrom<'a> {
                 .collect();
             (Dealing::Classes(branch), strategy)
         } else {
-            let mut ranges = Vec::with_capacity(n);
-            for player in 0..n {
-                let range = solver.reach_combos(node, player, &boards, buckets)?;
-                // The sum is HRC's test; the dealing needs a hand left on the decision's board.
-                if range.iter().sum::<f64>() <= 0.0 {
-                    return Err(unreachable.into());
-                }
-                ranges.push(Some(range));
-            }
+            let ranges = solver.ranges_to_deal(node, &boards, buckets, |_| unreachable.into())?;
             let mask = boards[d.street];
             let dealer = RangeDealer::with_mask(
                 Subtree {

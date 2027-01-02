@@ -555,6 +555,13 @@ the other way round) and identical to HRC on preflop nodes and in postflop calcu
 including turn and river nodes on a precomputed abstraction (store type 27, which becomes 63
 like the others; `subtree_hu_flop_ir_frequency_lock.json`).
 
+On the enumerated engine (push/fold; theta's own, HRC has none there) the same argument and step nodelock the actions with a target to those shares of
+the hands that get there. The hands are chosen by the rule of `postflop_lock`'s frequencies (`theta-study/src/preflop_lock.rs`): the range gives up as
+little EV as it can. The actions without a target stay free, -1 everywhere takes the nodelocks away, and there is no edge. Another action's nodelock
+stays while that leaves one free; else the answer's `warnings` say that it went. The EVs have to say which hands to choose first: nobody may gain more
+than 1 % of the pot by playing better, over the whole hand and from that decision on. With `lock_after` 0 (the default) the call solves until then; fewer iterations
+before it, or a step on a hand solved less, are refused.
+
 **Postflop calculation from a solved hand.** HRC's "Create Postflop Calculation": pick a decision
 after the flop of a solved hand and a board, and the wizard sets up the calculation by itself.
 `theta subtree-from` (operation `subtree_from`) does that for a saved hand:
@@ -1310,6 +1317,11 @@ next unit of HRC's tooltips) and `stack_info` (per seat `chips`, `blinds`, `adj_
 `m_factor`: the tooltip of the stack column). For a loaded hand the table equity is that of the
 file's `eqpre`, as in HRC.
 
+**`icm_units`** (`nash`, `load`; every model with a payout ladder): what writes the answer's EVs as chip-scaled tournament equity (CSTE), by the
+definition `postflop_node` uses: `chips_in_play` (this table's and the other tables'), `prizes_left` (places 1 to the players left, without
+bounties) and `cste_bb_per_ev`: an EV of the answer, in its unit, times this is big blinds. The EVs of a bounty tournament hold the bounties. None
+for a satellite with a target stack.
+
 **`steps`** (`nash`, `load`): what is done to a hand after its first run, in order. The
 operations keep no hand between calls, so a session is replayed; the enumerated engine and a
 seeded Monte Carlo run on one thread repeat exactly.
@@ -1321,7 +1333,8 @@ seeded Monte Carlo run on one thread repeat exactly.
 | `{"unlock": {"node", "action"}}` | Lock/Unlock Range | |
 | `{"set_strategy": {"node", "ranges", "lock"}}` | | one range per action (null: leave), each set and locked in turn; `lock: false` releases them again |
 | `{"best_response": {"node", "action"}}` | Best Response (Alt+B) | the hands whose EV is not below the first action's (`RangeWithEv.m2241_a(0)`), locked |
-| `{"frequency_lock": {..}}`, `{"reset": "sums"\|"all"}` | Frequency Lock, the two resets | Monte Carlo |
+| `{"frequency_lock": {..}}` | Frequency Lock | on the enumerated engine theta's own: shares of the hands that get there, nodelocked |
+| `{"reset": "sums"\|"all"}` | the two resets | Monte Carlo |
 | `{"prune": {"node", "action"}}` | Prune Action | Monte Carlo: the action and everything below it go. A decision left with one action disappears (the other action's node takes its place, at the root it becomes the root); otherwise the decision goes on with nothing learned, as in HRC |
 | `{"prune_children": {"node", "action"}}` | Prune Children | Monte Carlo, preflop: what follows the action is replaced by the end of the hand that the first action of every decision below leads to, and the action is locked as it is played |
 
@@ -1500,8 +1513,8 @@ out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of tw
 The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
 decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)
 there is nothing to solve a decision against: `"not_solved_yet"` in either engine. A spot dealt to and stopped counts by the same
-100,000 visits as any other. The numbers and the choice are in one place
-(`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
+100,000 visits as any other. The choice is in one place
+(`theta_study::rarespots::lines`: `RARE`, `LineReach::mark`; `SOLVED_VISITS` is `theta_preflop::mc::aimed`'s); a decision that is not rare has no mark, however few deals.
 
 **Why 100,000.** Against the exact engine, three players, chip EV and ICM, seeds 1 to 3: of the decisions with 10,000 to 30,000 visits 61 % and 39 % lose over
 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
@@ -1515,7 +1528,7 @@ decision that did not learn together with the others it says little: 3 chips whe
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
 taken at (`at`, a path) and how often the hands that got there took it. `mark_text` says what the mark means and `study.how` how to study the line (give that
 seat a player model that takes the action and solve again); the pages show both, so these words are written once. `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
-player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
+player-model flow takes. `crates/theta-study/src/rarespots/lines.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
 **Solving a rare spot** (`rare_spots`; which decisions: `crates/theta-study/src/rarespots.rs`, the deals: `crates/theta-preflop/src/mc/aimed.rs`). More deals of the whole hand hardly help: one in

@@ -5,7 +5,7 @@ use super::*;
 use std::time::{Duration, Instant};
 use theta_preflop::mc::aimed::{Aim, Aimed, Progress};
 use theta_preflop::mc::McSolver;
-use theta_preflop::rare::{RarePass, AIMED_DEALS, SOLVED_VISITS};
+use theta_preflop::mc::aimed::{AimedPass, AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::control::Control;
 use theta_runtime::error::Error;
 
@@ -235,14 +235,14 @@ fn status(learners: usize, done: f64, needs: Duration, passed: Duration) -> Stri
 /// What the answer says: `rare_pass`, the last pass over the hand (whenever it ran), and of this call `rare_spots`, with its lines in the text.
 pub(super) fn say(
     answer: Option<Answer>,
-    pass: Option<RarePass>,
+    pass: Option<AimedPass>,
     value: &mut Value,
     text: &mut String,
 ) {
     if let Some(pass) = pass {
         value["rare_pass"] = json!(pass);
         if answer.is_none() {
-            let RarePass {
+            let AimedPass {
                 seed,
                 deals_each,
                 finished,

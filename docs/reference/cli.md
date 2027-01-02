@@ -57,7 +57,7 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
                 [--save hand.hrcz]              the Monte Carlo engine, see below
                 [--save hand.theta]             either engine: opened by theta load without solving
     --board As9c7h --start 'R250, C' --range '..' --range '..'   with --engine mc --postflop: solve from the flop on
-    --frequency-lock '0|-1,0.3,-1'            with --engine mc: steer a decision's action frequencies
+    --frequency-lock '0|-1,0.3,-1'            steer a decision's action frequencies
     --export-html out.html [--export-node PATH] [--export-action 1] [--export-title ..]
     --export-csv out.csv --export-action 1    a decision's range as HRC's range view exports it
     --export-board As9c7h [--export-by-class] with --engine mc: the range of a decision after the flop, per combo

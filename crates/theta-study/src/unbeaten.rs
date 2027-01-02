@@ -2,12 +2,12 @@
 //! nuts on the river. It doesn't matter if we need to hit the fold rate"). One rule for every tool that moves hands to a target: the
 //! nodelock's fits, the exploit ladder, play as model, the app's own fill. A nodelock written for exact hands is not asked.
 
-use crate::eval::eval;
+use theta_postflop::eval::eval;
 
 /// Per hand of `mine` on a full `board`: can calling never lose? True where no hand the other player may hold (a weight above 0, no shared
 /// card) beats it, a tie counting as unbeaten; so always for the nuts. A hand that meets none of the other's hands: only where no two
 /// cards left in the deck beat it. Before the river every hand can still lose: all false.
-pub fn unbeaten(board: &[u8], mine: &[(u8, u8)], theirs: impl Iterator<Item = ((u8, u8), f64)>) -> Vec<bool> {
+pub(crate) fn unbeaten(board: &[u8], mine: &[(u8, u8)], theirs: impl Iterator<Item = ((u8, u8), f64)>) -> Vec<bool> {
     if board.len() != 5 {
         return vec![false; mine.len()];
     }
@@ -46,7 +46,7 @@ pub fn unbeaten(board: &[u8], mine: &[(u8, u8)], theirs: impl Iterator<Item = ((
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::parse_board;
+    use theta_postflop::cards::parse_board;
 
     fn all() -> Vec<(u8, u8)> {
         (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).collect()

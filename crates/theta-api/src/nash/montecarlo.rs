@@ -57,7 +57,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
     if lock.targets.iter().chain(&lock.edge).any(|x| !x.is_finite()) || lock.targets.iter().any(|&t| t > 1.0) {
         return Err("frequency targets are numbers up to 1, or negative for none".into());
     }
-    let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
+    let wanted = theta_study::preflop_lock::shares(&lock.wanted(), actions)?;
     let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.iter().map(|&e| edge_scale.inner(e)).collect() };
     decision.set_targets(&wanted, &edge)
 }
@@ -124,7 +124,7 @@ pub(crate) fn mc_lock_frequencies(
     if d.street == 0 {
         return Err("a board is for decisions after the flop".into());
     }
-    let cards = theta_preflop::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+    let cards = theta_preflop::cards::Board::given(board).map_err(|rule| format!("board: {rule}"))?;
     let buckets = solver.board_buckets(node, &cards.streets)?;
     let per_combo = combo_weights(range)?;
     // (What is not solved has no frequency to keep: it stays open, as `lock_current` leaves it.)
@@ -157,7 +157,7 @@ pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: u
     };
     let parsed = match parse_board(&text) {
         Err(NoBoard::Twice(_)) => return Err("board: a card is there twice".into()),
-        cards => cards.ok().and_then(|c| Board::of(&c)).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?,
+        _ => Board::given(&text).map_err(|rule| format!("board: {rule}"))?,
     };
     let fits = parsed.streets.len() >= own.streets.len() && own.streets.iter().zip(&parsed.streets).all(|(a, b)| a == b);
     if !fits {
@@ -275,9 +275,8 @@ pub(super) fn run_subtree(a: &McOptions, args: &SubtreeArgs, called: &Called) ->
     if called.rules.after == PostflopRules::Off {
         return Err("a subtree needs betting after the flop: give \"postflop\" (or a tree script)".into());
     }
-    let board = Board::parse(&args.board)
-        .filter(|b| b.streets.len() > 1)
-        .ok_or_else(|| format!("cannot read the board \"{}\": three to five cards, like \"As9c7h\"", args.board))?;
+    let board = Board::given(&args.board)
+        .map_err(|_| format!("cannot read the board \"{}\": three to five cards, like \"As9c7h\"", args.board))?;
     if args.ranges.len() != n {
         return Err(format!("{} ranges for {n} players; give one per seat (\"\" for any two cards)", args.ranges.len()));
     }
@@ -953,7 +952,7 @@ pub(super) fn report_monte_carlo(
     let indices: Vec<usize> = every.filter(|_| view.is_none()).collect();
     let stopped = theta_preflop::interrupt::asker();
     let full = a.full;
-    let lines = if view.is_none() { theta_preflop::rare::McLines::new(solver) } else { None };
+    let lines = if view.is_none() { theta_study::rarespots::lines::McLines::new(solver) } else { None };
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
         if stopped() {
             return Err(theta_preflop::interrupt::STOPPED.to_string());

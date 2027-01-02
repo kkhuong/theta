@@ -25,7 +25,7 @@
 #  12 desktop     the desktop app's lock file out of date (scripts/check-desktop-lock.sh)
 #  13 file-words  a word of a .theta file looked up by text outside the module that knows it (scripts/check-file-words.sh,
 #                 scripts/file_words_places.txt: the places that may, with the reason)
-#  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
+#  14 repeats     more values looked up by text, text choices, written-out lists of positions or names of one letter than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 #  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
@@ -247,10 +247,10 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
-# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-study `rarespots::lines`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
-# postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
+# postflop/exploit.rs (theta-study `spots::exploit::maths`; the operations and JSON stay), and theta-realize (theta-preflop
 # `realize`, its flop solve theta-postflop `realize`). Moved in phase 4: play/ (theta-play, with play/exact.rs),
 # models/corrections.rs, models/preflop.rs (theta-study `models`; the preflop_trust operation stays in models.rs),
 # the fitting of postflop/model.rs (theta-study `models::postflop`; the operation is postflop/as_model.rs).
@@ -424,8 +424,8 @@ say "== 13 file-words: a .theta file's words looked up by text (scripts/check-fi
 told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
-say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+say "== 14 repeats: text lookups, text choices, copied lists and names of one letter may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
+{ self_test 5 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
 told; N_REPEATS=$N
 
 # ---------------------------------------------------------------------------------------------

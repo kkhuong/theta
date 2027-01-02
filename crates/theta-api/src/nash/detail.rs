@@ -12,8 +12,10 @@
 //!   targets, frequencies and edges of a frequency lock (`ActionTreeLabelProvider`).
 
 use super::*;
+use theta_preflop::betting::BettingState;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
 use theta_preflop::mc::{Decision, McSolver};
+use theta_study::pot::Pots;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -48,7 +50,9 @@ pub(crate) fn detail_schema() -> Value {
             EQ only against one or two opponents; not for hands opened in the viewer. \
             table: the state of the hand by the engine's own betting, at the decision (\"table\") and after each action (the action's \"table\", \
             before the next street is dealt; and \"all_in\": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in \
-            on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), \
+            on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), at the decision pot_swing (what the pot is worth to the player to act, \
+            in the unit of the EVs: under a tournament model his equity with it won, less the average with it won by another player who is in; under fgs and \
+            continuation by ICM), bet (the largest), \
             then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; \
             null where nobody acts), still_to_act (the seats after him if nobody raises), raise (null where he cannot; else {least, all_in}: the least total he can raise to, and \
             his all-in, the whole stack or as much as anybody left can call)}, in the hand's chips, seats in the order \
@@ -141,6 +145,10 @@ pub(crate) struct Detail {
     pub eq: bool,
     pub table: bool,
     pub unit: Option<Unit>,
+    /// Under a payout ladder: what chip-scaled tournament equity is made of.
+    cste: Option<Cste>,
+    /// With `table`: how the pots are valued.
+    pots: Option<Pots>,
     /// Chip EV: how many of the hand's chips one of the caller's is ([`theta_preflop::grain`]); 1 under every other model.
     grain: theta_preflop::grain::Grain,
 }
@@ -154,6 +162,8 @@ impl Detail {
             eq: list.contains(&DetailArg::Eq),
             table: list.contains(&DetailArg::Table),
             unit: None,
+            cste: None,
+            pots: None,
             grain: Default::default(),
         }
     }
@@ -191,6 +201,10 @@ impl Detail {
         if matches!(model, EquityModel::ChipEv { .. }) {
             self.grain = setup.grain;
         }
+        if self.table {
+            self.pots = Some(Pots::of(model, setup)?);
+        }
+        self.cste = Cste::of(model, setup)?;
         let Some(display) = display else { return Ok(()) };
         if !["table_equity", "regular_prizes", "base"].contains(&display) {
             return Err("display must be table_equity, regular_prizes or base".into());
@@ -226,8 +240,14 @@ impl Detail {
 
     /// `unit` and `stack_info` of the result, and the table at its decisions.
     pub fn describe(&self, setup: &HandSetup, value: &mut Value) {
-        if self.table {
-            add_tables(setup, value);
+        if let Some(pots) = &self.pots {
+            add_tables(setup, value, |decisions| pots.swings(setup, decisions).into_iter().map(|swing| swing.map(|swing| self.shown(swing))).collect());
+        }
+        if let Some(cste) = &self.cste {
+            value["icm_units"] = json!({
+                "chips_in_play": cste.chips_in_play, "prizes_left": cste.basis.prizes_left,
+                "cste_bb_per_ev": cste.basis.chips_per_dollar() / self.factor(),
+            });
         }
         if let Some(unit) = &self.unit {
             value["unit"] = unit_json(unit, self.grain);
@@ -236,8 +256,37 @@ impl Detail {
     }
 }
 
+/// Chip-scaled tournament equity (CSTE) before the flop: prize money written as chips, by the one definition of `theta_preflop::evunits`. The EVs
+/// of a game with bounties hold the bounties; the prizes they are measured against don't, as after the flop.
+#[derive(Clone)]
+struct Cste {
+    /// In big blinds.
+    basis: theta_preflop::evunits::UnitsBasis,
+    /// The same in the caller's chips.
+    chips_in_play: f64,
+}
+
+impl Cste {
+    /// None: a model without a ladder, or one that pays nobody who is left.
+    fn of(model: &EquityModel, setup: &HandSetup) -> Result<Option<Cste>, String> {
+        let at_table = setup.grain.chips(setup.stacks.iter().sum());
+        let Some(parts) = theta_study::equity::chips_and_prizes(model, setup.grain, at_table, setup.players()) else { return Ok(None) };
+        let (chips, prizes) = parts?;
+        if prizes <= 0.0 {
+            return Ok(None);
+        }
+        // (No decision is looked at: no pot, no share of the table's equity.)
+        // (Whole units over whole units: the same number whatever the size of the chips.)
+        let big_blinds = setup.grain.units(chips) as f64 / setup.big_blind as f64;
+        let basis = theta_preflop::evunits::UnitsBasis::new(big_blinds, prizes, 0.0, 0.0)?;
+        Ok(Some(Cste { basis, chips_in_play: chips }))
+    }
+}
+
 /// The state of the hand at every decision of a result and after each of its actions ([`theta_preflop::table`]).
-fn add_tables(setup: &HandSetup, value: &mut Value) {
+/// `swings`: what the pots of decisions are worth to who acts there (`pot_swing`).
+fn add_tables(setup: &HandSetup, value: &mut Value, swings: impl Fn(&[(usize, &BettingState)]) -> Vec<Option<f64>>) {
+    let mut lines = vec![];
     let mut order: Vec<usize> = (0..setup.players()).collect();
     order.sort_by_key(|&seat| setup.postflop_place(seat));
     value["order_after_flop"] = json!(order);
@@ -254,6 +303,12 @@ fn add_tables(setup: &HandSetup, value: &mut Value) {
             action["all_in"] = json!(done.map(|a| a.all_in));
             action["table"] = json!(after.as_ref().map(Line::table));
         }
+        lines.extend(at.map(|at| (node, at)));
+    }
+    let decisions: Vec<(usize, &BettingState)> = lines.iter().filter_map(|(_, at)| Some((at.at.actor?, &at.at.state))).collect();
+    let swings = swings(&decisions);
+    for ((node, _), swing) in lines.iter_mut().zip(swings) {
+        node["table"]["pot_swing"] = json!(swing);
     }
 }
 
@@ -393,6 +448,7 @@ pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &m
 
 /// `eq` of a preflop decision (theta_study::eqr): EQ and EQR of the acting player's classes.
 fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[Vec<f64>], vs_first: Option<&[Vec<f64>]>, detail: &Detail) -> Result<Value, String> {
+    use theta_study::eqr::{node_eq, Decision};
     let Some((actor, street, children)) = tree.decision(index) else { return Ok(Value::Null) };
     if street != 0 {
         return Ok(Value::Null);
@@ -402,7 +458,8 @@ fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[V
     let first_is_fold = children.first().and_then(|&c| tree.path(c).get(depth)).is_some_and(|a| a.kind == theta_preflop::betting::ActionKind::Fold);
     let chip_ev = matches!(tree.valuation().model, EquityModel::ChipEv { .. });
     let reach = |seat: usize| -> Result<Vec<f64>, String> { theta_preflop::spot::class_reach(tree, index, seat) };
-    let e = theta_study::eqr::node_eq(tree.setup(), tree.path(index), actor, &reach, strategy, vs_first, first_is_fold, chip_ev)?;
+    let (setup, path) = (tree.setup(), tree.path(index));
+    let e = node_eq(&Decision { setup, path, actor, reach: &reach, strategy, ev_vs_first: vs_first, first_is_fold, chip_ev })?;
     let opt = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Value::Null, |v| json!(v));
     let row = |r: &[Option<f64>]| Value::Array(r.iter().map(|&x| opt(x)).collect());
     Ok(json!({
@@ -506,10 +563,7 @@ pub(crate) fn combo_node(
     let d = solver.stored(index).ok_or("not a decision")?;
     let street = d.street;
     let n = d.children.len();
-    let mut buckets = |at: usize, player: usize| -> Result<Vec<i32>, String> {
-        let shown = boards.get(..=at).ok_or_else(|| format!("the board has no cards for street {at}"))?;
-        set.combo_buckets(at, shown, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {at}"))
-    };
+    let mut buckets = |at: usize, player: usize| theta_preflop::abstraction::buckets_on(Some(set), boards, at, player);
     let weight = solver.combo_reach(index, d.actor, boards, &mut buckets)?;
     let bucket = buckets(street, d.actor)?;
     let dead = boards[street];
@@ -560,11 +614,11 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
+use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step};
 
 /// What a mark says of a decision of the Monte Carlo engine.
 pub(crate) struct Sampled<'a> {
-    /// As [`theta_preflop::rare::LineReach::mark`] takes it.
+    /// As [`theta_study::rarespots::lines::LineReach::mark`] takes it.
     solved: bool,
     /// Every hand has a strategy there.
     whole: bool,
@@ -641,19 +695,19 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
 
 /// Rare-line marks on the decisions of the enumerated engine's result (`nodes`, by `path`).
 pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut [Value], seats: &[String]) {
-    let by_path = theta_preflop::rare::exact_decisions(solver);
+    let by_path = theta_study::rarespots::lines::exact_decisions(solver);
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
-        let steps = theta_preflop::rare::exact_line(solver, at);
+        let steps = theta_study::rarespots::lines::exact_line(solver, at);
         mark_rare(node, &steps, None, seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, detail: &Detail, table: f64, nodes: &mut [Value], seats: &[String]) {
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_study::rarespots::lines::McLines, detail: &Detail, table: f64, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
@@ -677,7 +731,7 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, sampled: Sampl
             return;
         }
         let Some(child) = children[k] else { return };
-        steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
+        steps.push(Step { parent, actor: usize::from(*player), label: theta_study::rarespots::lines::step_label(&save.nodes[child].actions), strategy });
     }
     mark_rare(node, &steps, Some(sampled), seats, seats.len(), path_of);
 }
