@@ -6,7 +6,7 @@
 
 use rayon::prelude::*;
 
-use super::{all_come, fits, play_locked, rows_below, rows_of, sum_rows, take, value_rows};
+use super::{all_come, all_come_at, fits, play_locked, rows_of, sum_rows, take, value_rows};
 use super::{is_of, Begun, Buf, Deal, Decision, Game, Node, Reaches, Scratch, Used};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +40,9 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         deal_apart(self, deals, ask, rows, vals, split);
     }
 
-    /// The worth of `node` to the walker, `K` rows of his hands. His own reach is not read.
+    /// The worth of `node` to the walker, `K` rows of his hands, where every opponent comes: the caller has asked (`all_come`; else it is worth 0). Asked
+    /// once, because on a flop a second look at the reach behind every card is 1 % of a check. His own reach is not read.
+    #[inline(always)]
     fn measure<const K: usize>(
         &self,
         node: &Self::Node,
@@ -48,9 +50,6 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
         ask: [Worth; K],
         out: &mut [f32],
     ) {
-        if !all_come(&reach, self.walker()) {
-            return out.fill(0.0);
-        }
         if self.in_phases(node) && fits(node) {
             return self.street(node, reach, ask, out);
         }
@@ -94,7 +93,11 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
             each_row(&mut cfv, wide, after, split, |i, next, row| {
                 let mut there = reach;
                 there[p] = &below[i * n..(i + 1) * n];
-                self.measure(next, there, ask, row)
+                if all_come(&there, me) {
+                    self.measure(next, there, ask, row)
+                } else {
+                    row.fill(0.0)
+                }
             });
             sum_rows(&cfv, out);
         }
@@ -117,25 +120,26 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
             root,
         } = Begun::of(self, node, reach, wide);
         let mut later = Later {
-            met: Vec::with_capacity(DECISIONS),
+            met: Decisions::default(),
             ends: vec![],
             deals: vec![],
         };
         self.down::<K>(node, &mut s, &mut used, at, root, &mut later);
-        let Later { met, ends, deals } = later;
         let Scratch {
             rows, vals, jobs, ..
         } = &mut *s;
         self.value(jobs, rows, vals, split);
         if K > 1 {
-            ends.iter()
+            later
+                .ends
+                .iter()
                 .for_each(|&end| repeat::<K>(&mut vals[end..end + wide]));
         }
-        if !deals.is_empty() {
-            self.deal_measured(deals, ask, rows, vals, split);
+        if !later.deals.is_empty() {
+            self.deal_measured(std::mem::take(&mut later.deals), ask, rows, vals, split);
         }
         // Nothing is changed below a decision, so the way up is the list from its end: what is below comes before its parent.
-        for Met { a, n_act, cfv, out } in met.into_iter().rev() {
+        for &Met { a, n_act, cfv, out } in later.met.last_to_first() {
             let (out, cfv) = value_rows(vals, (out, wide), (cfv, n_act * wide));
             if a.player() == self.walker() {
                 worth(a, n_act, ask, cfv, out);
@@ -159,7 +163,7 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
     ) {
         let me = self.walker();
         let wide = K * self.hands(me);
-        if !all_come(&rows_of(self, &s.rows, at), me) {
+        if !all_come_at(self, &s.rows, at, me) {
             return s.vals[out..out + wide].fill(0.0);
         }
         if self.end(node, &s.rows, at, out, &mut s.jobs) {
@@ -193,12 +197,15 @@ pub(crate) trait Measured<const N: usize>: Game<N> {
             come_on_average(a, n, &above[at[p]..at[p] + n], &mut here[..n_act * n]);
             below = Some(to);
         }
-        for (i, row) in rows_below(pair, n_act, (cfv, wide)) {
+        for (i, child) in after.iter().enumerate() {
+            if is_of(pair, i) {
+                continue;
+            }
             let mut next = at;
             if let Some(below) = below {
                 next[p] = below + i * n;
             }
-            self.down::<K>(&after[i], s, used, next, row, later);
+            self.down::<K>(child, s, used, next, cfv + i * wide, later);
         }
     }
 }
@@ -260,22 +267,26 @@ pub(crate) fn worth<const K: usize, D: Decision>(
         st
     });
     for (k, out) in out.chunks_exact_mut(nt).enumerate() {
-        // (Action `i`'s values, as far as anybody reads them: to the end of `cfv`.)
-        let row = |i: usize| &cfv[(i * K + k) * nt..];
+        // (The values of each action under this question.)
+        let rows = || {
+            cfv.chunks_exact(K * nt)
+                .map(|all| &all[k * nt..(k + 1) * nt])
+        };
         match ask[k] {
             Worth::Played => {
                 let st = average.as_deref().expect("made above");
                 out.fill(0.0);
-                for (i, srow) in st.chunks_exact(nt).enumerate() {
-                    for ((o, &c), &s) in out.iter_mut().zip(row(i)).zip(srow) {
+                for (row, srow) in rows().zip(st.chunks_exact(nt)) {
+                    for ((o, &c), &s) in out.iter_mut().zip(row).zip(srow) {
                         *o += c * s;
                     }
                 }
             }
             Worth::Best => {
-                out.copy_from_slice(&row(0)[..nt]);
-                for i in 1..n_act {
-                    for (o, &c) in out.iter_mut().zip(row(i)) {
+                let mut rows_from = rows();
+                out.copy_from_slice(rows_from.next().expect("a decision has actions"));
+                for row in rows_from {
+                    for (o, &c) in out.iter_mut().zip(row) {
                         *o = theta_runtime::gains::max32(*o, c);
                     }
                 }
@@ -284,7 +295,10 @@ pub(crate) fn worth<const K: usize, D: Decision>(
                     let st = average.as_deref_mut().expect("made above");
                     play_locked(a, st);
                     for h in (0..nt).filter(|&h| a.fixed(h)) {
-                        out[h] = (0..n_act).map(|i| row(i)[h] * st[i * nt + h]).sum();
+                        out[h] = rows()
+                            .zip(st.chunks_exact(nt))
+                            .map(|(row, s)| row[h] * s[h])
+                            .sum();
                     }
                 }
             }
@@ -300,12 +314,44 @@ pub(crate) struct Met<'n, D> {
     out: usize,
 }
 
-/// Room for a street's decisions from the start: few streets have more.
-const DECISIONS: usize = 32;
+/// A street's decisions in the order of the way down. The first are kept in place: with few hands an allocation for every street shows in the time of a check.
+struct Decisions<'n, D> {
+    first: [Option<Met<'n, D>>; FIRST_DECISIONS],
+    more: Vec<Met<'n, D>>,
+    len: usize,
+}
+
+/// Few streets have more decisions.
+const FIRST_DECISIONS: usize = 24;
+
+impl<D> Default for Decisions<'_, D> {
+    fn default() -> Self {
+        Decisions {
+            first: [const { None }; FIRST_DECISIONS],
+            more: vec![],
+            len: 0,
+        }
+    }
+}
+
+impl<'n, D> Decisions<'n, D> {
+    fn push(&mut self, met: Met<'n, D>) {
+        match self.first.get_mut(self.len) {
+            Some(place) => *place = Some(met),
+            None => self.more.push(met),
+        }
+        self.len += 1;
+    }
+
+    fn last_to_first(&self) -> impl Iterator<Item = &Met<'n, D>> {
+        let kept = &self.first[..self.len.min(FIRST_DECISIONS)];
+        self.more.iter().rev().chain(kept.iter().rev().flatten())
+    }
+}
 
 /// What the way down leaves for later: the decisions, parents before what is below them; where an end's first row is to be repeated; the cards.
 pub(crate) struct Later<'n, const N: usize, T: Node> {
-    met: Vec<Met<'n, T::Decision>>,
+    met: Decisions<'n, T::Decision>,
     ends: Vec<usize>,
     deals: Vec<Deal<N, &'n T>>,
 }

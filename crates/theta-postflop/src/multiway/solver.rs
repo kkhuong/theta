@@ -62,6 +62,9 @@ pub struct Ctx {
     pub folds_settled: bool,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
+    /// Three players, a round of the solve: ends of a hand may be counted by the weights of pairs (`showdown/three_way.rs`). Off for tests that compare ways
+    /// to walk a tree to the bit: which ends go by pairs hangs on how many are met together, and their values differ in the last digits.
+    pub pairs: bool,
     /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
     /// (`Terminal::route`, worked out once here instead of at every evaluation).
     pub routes: Vec<Route>,
@@ -103,7 +106,7 @@ impl Ctx {
     }
 
     /// Terminal `t` for `trav` with these reaches.
-    fn terminal<'a>(&'a self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &'a [&'a [f32]], board: u64) -> Terminal<'a> {
+    pub(super) fn terminal<'a>(&'a self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &'a [&'a [f32]], board: u64) -> Terminal<'a> {
         let (strength, n_strength, order) = if t.river == u32::MAX {
             (&self.zero_strength[..], 1, Some(&self.natural[..]))
         } else {
@@ -207,13 +210,13 @@ pub struct Estimate {
 pub const UNIT_SECONDS: f64 = 2.9e-9;
 
 /// The prices of this file are set against iterations as they come in a solve, where hands drop out and ends share sweeps:
-/// results/multiway_walk_2027-01-01, "The estimate before a solve".
+/// results/multiway_walk_2027-01-01, "The estimate before a solve"; the two for three players: results/three_way_pairs_2027-01-01.
 ///
 /// An end with three players in under ICM and bounties (`showdown::semi`), in parts of the 2026-12-14 model.
-const SEMI_SCALE: f64 = 0.3;
+const SEMI_SCALE: f64 = 0.16;
 
 /// `showdown::fast` (chip EV, 2 or 3 players), for each card and hand.
-const CHIPS: f64 = 0.38;
+const CHIPS: f64 = 0.27;
 /// An end where the traverser's payoff is one number, in parts of a showdown.
 const FOLD: f64 = 0.4;
 
@@ -749,6 +752,7 @@ impl Game {
                 kept,
                 folds_settled,
                 bunching: None,
+                pairs: true,
                 routes: vec![],
                 routes_kind: kind,
                 apart: Default::default(),
