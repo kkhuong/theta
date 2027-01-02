@@ -1605,7 +1605,7 @@ export interface Answers {
       player: number;
       quality: {
         about_equal_ev: null | number;
-        gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+        gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
         moved?: { doubled_at: number; line: string; pp: number; still: boolean; target_pp: number; };
         not_good?: Array<{ line?: string; text: string; what: string; }>;
         text: string;
@@ -1653,7 +1653,7 @@ export interface Answers {
     pot_swings?: Array<null | number>;
     quality?: {
       about_equal_ev: null | number;
-      gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+      gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
       moved?: { doubled_at: number; line: string; pp: number; still: boolean; target_pp: number; };
       not_good?: Array<{ line?: string; text: string; what: string; }>;
       settled?: { deals: number; gain_at_least_bb: number; gain_at_most_bb: number; missing: Array<string>; settled: boolean; };
@@ -1896,8 +1896,8 @@ export interface Answers {
       players?: Array<number>;
       quality?: {
         about_equal_ev: null;
-        gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
-        not_good: Array<{ line: string; text: string; what: string; }>;
+        gain: null;
+        not_good: Array<{ line?: string; text: string; what: string; }>;
         text: string;
         to_do: { do: string; iterations: number; text: string; };
         verdict: string;
@@ -1911,8 +1911,8 @@ export interface Answers {
     }>;
     quality: {
       about_equal_ev: null;
-      gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
-      not_good: Array<{ line: string; text: string; what: string; }>;
+      gain: null;
+      not_good: Array<{ line?: string; text: string; what: string; }>;
       text: string;
       to_do: { do: string; iterations: number; text: string; };
       verdict: string;

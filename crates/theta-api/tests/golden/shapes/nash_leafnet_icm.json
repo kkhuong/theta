@@ -110,15 +110,21 @@
         "path": "string",
         "player": "number",
         "quality": {
-          "about_equal_ev": "number",
-          "gain": {
-            "bb": "number",
-            "bound": "string",
-            "good_pct": "number",
-            "of": "string",
-            "pct": "number",
-            "rough_pct": "number"
-          },
+          "about_equal_ev": [
+            "null",
+            "number"
+          ],
+          "gain": [
+            "null",
+            {
+              "bb": "number",
+              "bound": "string",
+              "good_pct": "number",
+              "of": "string",
+              "pct": "number",
+              "rough_pct": "number"
+            }
+          ],
           "moved?": {
             "doubled_at": "number",
             "line": "string",
@@ -128,7 +134,7 @@
           },
           "not_good": {
             "[]": {
-              "line": "string",
+              "line?": "string",
               "text": "string",
               "what": "string"
             }
@@ -167,15 +173,21 @@
       }
     },
     "quality": {
-      "about_equal_ev": "number",
-      "gain": {
-        "bb": "number",
-        "bound": "string",
-        "good_pct": "number",
-        "of": "string",
-        "pct": "number",
-        "rough_pct": "number"
-      },
+      "about_equal_ev": [
+        "null",
+        "number"
+      ],
+      "gain": [
+        "null",
+        {
+          "bb": "number",
+          "bound": "string",
+          "good_pct": "number",
+          "of": "string",
+          "pct": "number",
+          "rough_pct": "number"
+        }
+      ],
       "moved": {
         "doubled_at": "number",
         "line": "string",
@@ -185,7 +197,7 @@
       },
       "not_good": {
         "[]": {
-          "line": "string",
+          "line?": "string",
           "text": "string",
           "what": "string"
         }
