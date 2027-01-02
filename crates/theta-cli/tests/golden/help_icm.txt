@@ -10,5 +10,6 @@ Options:
       --stacks <STACKS>    Stacks in chips, comma separated
       --no-tune            Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --payouts <PAYOUTS>  Prizes from first place down, comma separated
+      --replace            Replace the files the command writes where there are some; without it an export asks first
   -h, --help               Print help
 --- stderr

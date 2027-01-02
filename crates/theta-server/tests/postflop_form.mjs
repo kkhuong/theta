@@ -71,14 +71,18 @@ eq('a file at 0.5/1', spotForm({ amounts: 'chips' }, solveSpotFields({ pot: 20, 
 eq('seats of six', ['LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'U7'].map((p) => seatOf(p, 6)), [0, 1, 2, 3, 4, 5, -1]);
 eq('dead small blind', ['HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => seatOf(p, 4, true)), [0, 1, 2, -1, 3]);
 eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]);
+{
+  // A heads-up hand after the flop, chip EV: nobody folded, so two were dealt in, and the spot says so.
+  const { foldArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+  const { NOBODY } = await import(pathToFileURL(path.join(jsDir, 'seats.js')).href);
+  const { fields } = flopSpotFields({ args: { big_blind: 2, small_blind: 1, equity: { model: 'chip_ev' } }, pot: 12, behind: [294, 294], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'SB', folded: NOBODY });
+  eq('heads-up after the flop', foldArgs(spotForm({}, fields)), { bunching: NOBODY, seats: { oop: 'BB', ip: 'BTN', players: 2 } });
+}
 for (const dead of [false, true]) for (let n = 2; n <= 8; n++) for (let s = 0; s < n; s++) eq(`place ${s} of ${n}`, seatOf(positionOf(s, n, dead), n, dead), s);
 
 // A 4-handed preflop spot (100-chip big blind, big blind ante) after BTN raises and BB calls, chips after the line.
 {
-  const spot = { board: 'Kh7d2c5s9h', pot: 9, stack: 20, oop_range: 'AA', ip_range: 'KK', rules: 'hrc' };
-  const said = (s, was = null) => { const f = spotForm(was, solveSpotFields(s).fields); return [U.sayBlinds(f, {}).rules ?? null, f]; };
-  const [rules, f] = said(spot);
-  eq('the rules of a file', [rules, said({ ...spot, rules: undefined }, f)[0]], ['hrc', null]);
+  const spot = { board: 'Kh7d2c5s9h', pot: 9, stack: 20, oop_range: 'AA', ip_range: 'KK' };
   eq('how finely a file counts chips', U.sayBlinds(spotForm(null, solveSpotFields({ ...spot, parts_of_a_chip: 100 }).fields), {}).parts_of_a_chip, 100);
 }
 const equity = { model: 'fgs', payouts: [50, 30, 20], depth_rules: 'auto', depth_3way: 1, next_level: { at_depth: 2, big_blind: 200, small_blind: 100, ante: 200 } };
@@ -138,6 +142,12 @@ eq('opened: the table and the ante', [limitArgs(opened).table, opened.ante, open
 const again = spotForm({}, solveSpotFields({ pot: form.pot, stack: form.stack, ...sent }).fields);
 eq('sent and opened again', U.sayBlinds(again, limitArgs(again)), sent);
 const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [] }, big_blind: 100, ante: 0 }).fields);
+// The two of a request that names them only for its folds: the first to act after the flop is out of position.
+for (const [name, in_pot, players, order] of [['heads-up', ['BTN', 'BB'], 2, ['BB', 'BTN']], ['heads-up, the button as the small blind', ['SB', 'BB'], 2, ['BB', 'SB']],
+  ['a full table, button and big blind', ['BTN', 'BB'], 8, ['BB', 'BTN']], ['a full table, the blinds', ['SB', 'BB'], 8, ['SB', 'BB']]]) {
+  const { fields } = solveSpotFields({ board: 'Kh7d2c', pot: 5, stack: 20, oop_range: 'QQ', ip_range: 'AA', bunching: { folded: [], in_pot, players } });
+  eq(`who is out of position: ${name}`, [fields.oopPos, fields.ipPos], order);
+}
 eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['800, 500', 'BB', 'SB', [1, 0]]);
 
 // What a request leaves out is what the server took for it, not the form's own sizes: a file of the program solved again asked

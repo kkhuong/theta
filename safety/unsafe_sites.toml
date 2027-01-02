@@ -89,12 +89,12 @@ asan = ["lends_a_borrowed_closure_to_deeper_calls", "a_panic_leaves_the_slot_as_
 
 [[site]]
 file = "crates/theta-pio/src/os.rs"
-item = ["process_memory", "process_memory::extern", "windows_memory_status", "windows_memory_status::extern", "windows_process_memory", "windows_process_memory::extern", "sysctl_uint", "sysctl_uint::extern", "cpu_cycles", "c_strerror", "c_strerror::extern"]
-sites = 16
-safety = "Each call passes a live buffer of the C struct's size (sizes asserted at compile time for the Windows structs) and NUL-terminated names; the counter reads (cntvct_el0, rdtsc) touch no memory; strerror's result is checked for null and copied at once; the extern declarations match the C headers (libproc.h, sys/sysctl.h, string.h, kernel32)."
+item = ["process_memory", "process_memory::extern", "windows_process_memory", "windows_process_memory::extern", "cpu_cycles", "c_strerror", "c_strerror::extern"]
+sites = 10
+safety = "Each call passes a live buffer of the C struct's size (sizes asserted at compile time for the Windows structs) and the counter reads (cntvct_el0, rdtsc) touch no memory; strerror's result is checked for null and copied at once; the extern declarations match the C headers (libproc.h, string.h, kernel32)."
 safe_variant = "none: OS calls and counter instructions have no safe form; UPI prints the C library's strerror text, which std's io::Error text differs from on Windows (refactor phase 6)"
 diff_test = "none: no second implementation; the tests check memory figures, a forward-moving counter and strerror's text against known values"
-miri = "none: sysctl, libproc, kernel32, strerror and inline assembly cannot run under Miri; the tests are marked ignore with that reason"
+miri = "none: libproc, kernel32, strerror and inline assembly cannot run under Miri; the tests are marked ignore with that reason"
 kani = "none: Kani cannot model foreign calls or inline assembly"
 asan = ["machine_and_process_memory", "cycle_counter_moves_forward", "error_text_is_the_c_library_s"]
 

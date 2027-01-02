@@ -57,7 +57,7 @@ struct AddBranch {
 }
 
 /// Why the deals of a `solve_branch` never run on the GPU.
-pub(super) const BRANCH_ON_CPU: &str = "the deals of a solve_branch run on the CPU only";
+pub(super) const BRANCH_ON_CPU: &str = "deals below one decision (solve_branch, rare_spots) run on the CPU only";
 
 /// See the fields of the same names in the operations' arguments.
 pub(super) struct MoreOptions {
@@ -96,9 +96,6 @@ impl MoreOptions {
         save_viewer: Option<String>,
         own: Option<OwnRules>,
     ) -> Result<Self, String> {
-        if target_ci.is_some_and(|t| !(t > 0.0)) {
-            return Err("target_ci must be a positive number".into());
-        }
         let add_branch = match add {
             None => None,
             Some(add) => {
@@ -145,49 +142,24 @@ impl MoreOptions {
     }
 }
 
-/// Index of the decision a selector names: its position among the decisions
-/// in the order they are listed, or its path.
-fn find_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    match selector {
-        Selector::Index(i) => decisions.get(*i).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            decisions
-                .iter()
-                .copied()
-                .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
-        }
-    }
+/// [`selection::decision`] for a selector given as text ([`Selector::typed`]).
+pub(crate) fn decision_named(solver: &dyn selection::Shape, text: &str) -> Result<usize, String> {
+    selection::decision(solver, &Selector::typed(text))
 }
 
-/// [`find_decision`] for a selector given as text: a number is the position
-/// among the decisions, anything else a path; the first decision if empty.
-pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, String> {
-    let text = text.trim();
-    let selector = match text.parse::<usize>() {
-        Ok(index) => Selector::Index(index),
-        Err(_) if text.is_empty() => Selector::Index(0),
-        Err(_) => Selector::Label(text.to_string()),
-    };
-    find_decision(solver, &selector)
-}
-
-/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
-/// (HRC mode rounds it, as HRC does).
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
 fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
     match setup.grain.rounded(chips) {
-        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+        Some(kept) => Err(format!(
             "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
             setup.grain.smallest()
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
 /// `"F"`, `"X"`, `"C"` or `"R500"` (the total raised to, in chips).
-fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
+pub(super) fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
     let text = strip(text).trim();
     let bad = || format!("cannot read the action \"{text}\": F, X, C, or R with the amount raised to, like R500");
     let mut chars = text.chars();
@@ -218,7 +190,7 @@ fn check_rules(solver: &McSolver, first: CheckNode) -> CheckRules {
 }
 
 fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String> {
-    let node = find_decision(solver, &add.node)?;
+    let node = selection::decision(solver, &add.node)?;
     let (kind, amount) = parse_action(&add.action, &solver.setup)?;
     let bounty = solver.valuation.model.has_bounty();
     let first = match (add.check, add.check_arg) {
@@ -244,7 +216,7 @@ fn sample_until(
     target: Option<f64>,
     interval: u64,
     phase: &str,
-    step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
 ) -> Result<(f64, bool), String> {
     let control = crate::control::current();
     let mut tell = |p: &theta_preflop::mc::Progress| {
@@ -275,30 +247,26 @@ pub(super) fn sample_more(
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    // Each chunk of a run on several threads needs random numbers of its own.
-    let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    let watched = crate::control::current().is_some();
     let mut ci = None;
-    if more.target_ci.is_some() || (watched && a.iterations > 0) {
-        let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            solver.sample_deals(deals, mc_threads(a), chunk_seed(chunk))?;
+    if more.target_ci.is_some() || a.iterations > 0 {
+        let mut stretch = theta_preflop::mc::Stretch::new(a.iterations, mc_threads(a), a.seed);
+        let mut step = |solver: &mut McSolver, deals: u64| {
+            let dealt = solver.deal_part(&mut stretch, deals)?;
             crate::control::chunk_done(solver);
-            Ok(())
+            Ok(dealt)
         };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step)?;
+        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &mut step)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
         }
-    } else {
-        sample(solver, a.iterations)?;
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
         sample(solver, add.iterations)?;
     }
     if let Some(branch) = &more.solve_branch {
-        let node = find_decision(solver, &branch.node)?;
+        let node = selection::decision(solver, &branch.node)?;
         if let Some(warning) = rarely_reached(solver, node)? {
             warnings.push(warning);
         }
@@ -312,17 +280,16 @@ pub(super) fn sample_more(
             // Ranges that seldom fit together: a stop is seen in the middle of a chunk too.
             prepared.stop_when(control.stopped());
         }
-        let cut_short = std::cell::Cell::new(false);
-        let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            let dealt = match mc_threads(a) {
-                None => solver.run_branch(&prepared, deals),
-                Some(t) => solver.run_branch_parallel(&prepared, deals, t, chunk_seed(chunk)),
+        let mut cut_short = false;
+        let mut generators = mc_threads(a).map(|threads| solver.branch_generators(&prepared, threads, a.seed));
+        let mut step = |solver: &mut McSolver, deals: u64| {
+            let dealt = match &mut generators {
+                None => solver.run_branch(&prepared, deals).map_err(Into::into),
+                Some(each) => solver.run_branch_on(&prepared, deals, each),
             }?;
-            if dealt < deals {
-                cut_short.set(true);
-            }
+            cut_short |= dealt < deals;
             crate::control::chunk_done(solver);
-            Ok(())
+            Ok(deals)
         };
         if more.target_ci.is_none() {
             // HRC's runner on a branch takes its first snapshot when it is set up, target or
@@ -330,11 +297,11 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step)?;
+            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &mut step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }
-        if cancelled || cut_short.get() {
+        if cancelled || cut_short {
             return Ok((ci, true, warnings));
         }
     }
@@ -578,7 +545,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let (street, board, path, reach): (usize, Board, Vec<theta_preflop::betting::Action>, Vec<Vec<f64>>) = if save.is_complete() {
         let abstraction = theta_save::setup::buckets(set.as_ref());
         let solver = crate::live::Solved::of(live.as_ref(), || save.solver(abstraction, Sampling::Pruned, Rng::new([1, 2, 3, 4])))?;
-        let node = find_decision(&solver, &a.node)?;
+        let node = selection::decision(&*solver, &a.node)?;
         let street = solver.nodes[node].decision().unwrap().street;
         let board = check_board(street)?;
         let mut buckets = |street: usize, player: usize| buckets_on(&board, street, player);
@@ -588,7 +555,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         // A viewer save: HRC's wizard runs on it too (`PostflopSetupWizard` takes either kind of
         // editor), as far as the file has the strategies the ranges need.
         let decisions = super::saved_line::decisions(&save);
-        let decision = super::saved_line::find(&decisions, &a.node)?;
+        let decision = super::saved_line::find(&theta_hrc::settings::hand_of(&save.settings)?.0, &decisions, &a.node)?;
         let board = check_board(decision.street)?;
         let line = super::saved_line::line_to(&save, decision.id)?;
         let mut buckets = |street: usize, player: usize| buckets_on(&board, street, player);
@@ -649,6 +616,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         reset: ResetArg::None,
         subtree: None,
         more: MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?,
+        rare_spots: None,
         export: None,
         estimate_only: None,
         view: detail::ViewOptions::default(),
@@ -669,7 +637,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
 pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, String> {
     use theta_save::Body;
     let more = &a.more;
-    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() {
+    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() || a.rare_spots.is_some() {
         return Err("this is a viewer save: it lacks part of the tree and the equities at its ends, \
                     so it can be looked at but not sampled, changed or saved again"
             .into());
@@ -731,7 +699,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                 let all = children.iter().flatten().copied().collect();
                 let d = theta_preflop::mc::Decision::from_saved((*player).into(), (*street).into(), all, data.kind, &values, &locked)
                     .map_err(|e| format!("the node after {label}: {e}"))?;
-                let per_bucket: Vec<Vec<f64>> = (0..data.buckets).map(|bucket| d.shown(bucket, setup.compat)).collect();
+                let per_bucket: Vec<Vec<f64>> = (0..data.buckets).map(|bucket| d.shown(bucket)).collect();
                 // The buckets are hand classes before the flop, and after it with the stand-in abstraction.
                 let classes = *street == 0 || (!subtree && !configured && data.buckets == NUM_CLASSES);
                 for (i, edge) in edges.iter().enumerate() {
@@ -763,9 +731,9 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
         if let (Some(tree), true) = (&tree, data.is_some()) {
             use super::detail::{combo_node, stored_node, Shown};
             let shown = Shown::Viewer { below_root: node.parent.is_some() };
-            stored_node(tree, setup.compat, id, &detail, !tree.is_subtree(), shown, &mut value)?;
+            stored_node(tree, id, &detail, !tree.is_subtree(), shown, &mut value)?;
             if let Some((set, boards)) = shown_on.as_ref().filter(|(_, boards)| boards.len() > usize::from(*street)) {
-                combo_node(tree, setup.compat, id, &detail, boards, set, &mut value)?;
+                combo_node(tree, id, &detail, boards, set, &mut value)?;
             }
         }
         nodes.push(value);

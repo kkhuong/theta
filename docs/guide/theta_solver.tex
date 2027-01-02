@@ -908,9 +908,7 @@ from both. The architecture follows from four goals.
 \item \textbf{One implementation per concept.} Cards, ranges, the hand evaluator, suit symmetry, equity, card removal
   (bunching) and payout maths exist once, in the foundation crates.
 \item \textbf{Theta's own internals; compatibility at the edges.} Engines never depend on the Pio or HRC crates.
-  HRC-exact behaviour is an explicit engine option (the \emph{compat rule}): engines and foundations take a
-  \code{Compat} value from their caller and never read the process-wide mode; only the edges (programs, server, API,
-  services, compatibility crates, tests) read \code{THETA\_COMPAT} and pass it in.
+  Theta plays by its own rules alone; where HRC is wrong, Theta differs, and the differences are listed.
 \item \textbf{Algorithms live in engines; the API only orchestrates.} Anything that solves, searches, samples or
   computes a strategy or an EV is callable without the API.
 \item \textbf{Dependencies point down.} A crate uses only crates of lower layers (Section~\ref{sec:layers}).
@@ -918,8 +916,8 @@ from both. The architecture follows from four goals.
   pinned by golden tests; changing one is a deliberate, documented change.
 \item \textbf{Portable.} x86\_64 and aarch64; macOS, Linux, Windows. Machine-dependent knobs come from the tuner.
 \item \textbf{Measured.} Engine changes keep or improve the benchmark suite; results are logged in \code{results/}.
-\item \textbf{Accurate, not bit-identical.} Outside the compatibility modes a speed change may move the last bits of
-  an answer, judged by an accuracy contract (Section~\ref{sec:contract}); compatibility modes stay exact.
+\item \textbf{Accurate, not bit-identical.} A speed change may move the last bits of
+  an answer, judged by an accuracy contract (Section~\ref{sec:contract}).
 \end{enumerate}
 
 \section{Layers and crates}\label{sec:layers}
@@ -980,7 +978,7 @@ Layer & Crate & Owns & Lines \\
 \midrule
 0 & theta-cards & cards, combos (1,326), 169 classes, ranges (HRC and Pio syntax), one 5--7-card evaluator, suit isomorphism, categories, equity, card removal & 3,969 \\
 0 & theta-payout & ICM by place (Malmuth--Harville), tournament ICM for any field size (DE-ICM), bounties (KO, PKO, mystery), satellite seats & 2,581 \\
-0 & theta-runtime & tuning, threads, memory budget, cancel and progress (\code{control}), the resource manager (\code{registry}), system information, OS calls, HRC mode (\code{compat}: the option engines take) & 2,934 \\
+0 & theta-runtime & tuning, threads, memory budget, cancel and progress (\code{control}), the resource manager (\code{registry}), system information, OS calls & 2,934 \\
 1 & theta-preflop & preflop trees and betting rules, equity tables, enumerated and Monte Carlo Nash, FGS, MTT and satellite spots, equity realization (EQR) values, Play's blueprint solver, decision grading & 22,883 \\
 1 & theta-postflop & exact postflop engine for 2 and 3 players: trees, arena storage, kernels, CFR variants, best response, locks, trust (RNR), WHY, exploit views, Metal GPU path, value-net hooks & 20,541 \\
 1 & theta-save & Theta's own save of a Monte Carlo hand (the \code{.theta} format) & 805 \\
@@ -1020,8 +1018,7 @@ Bounties and satellite seats are payout models of the same interface.
 under a memory budget (by default a quarter of the machine's memory; idle spots spill to a \code{.theta} file and come
 back on use), LRU limits on report caches and Play's blueprints, expiry for idle sessions, locks and finished jobs. A
 long-running server returns to its starting memory after hundreds of solves. \code{control} carries cancel flags and
-progress; \code{compat} defines the \code{Compat} option that engines take where HRC-exact behaviour is required, and
-the process-wide mode that only the edges read.
+progress.
 
 \section{Engines (layer 1)}\label{sec:engines}
 
@@ -1053,12 +1050,7 @@ the engine's tree, keyed by node id and stamped with the tree's identity, so the
 kernels honour (frozen hands, incentives, locks) is engine state with engine names. UPI output is pinned byte for byte.
 
 \paragraph{theta-hrc.} HRC's \code{.hrcz}/\code{.hrcv} containers and settings, conversions to and from Theta's
-\code{.theta}, the viewer and HRC's edits. It builds on theta-save; theta-save does not depend on it. HRC-exact
-behaviour inside the engines (34 sites, such as HRC's order of operations and its tables' last bits) is an explicit
-engine option, because engines may not depend on a compatibility crate: a \code{Compat} value on the hand
-(\code{HandSetup::compat}, copied into the betting state, valuation, FGS tables, Monte Carlo dealers and line
-statistics) or an argument (range parsing, equity tables, the bunching panel, tournament ICM). Caches filled in one
-mode are kept per mode, so both modes can run in one process, even at the same time.
+\code{.theta}, the viewer and HRC's edits. It builds on theta-save; theta-save does not depend on it.
 
 \paragraph{theta-script.} HRC's JavaScript tree-building scripts, run in a sandbox and turned into the preflop
 engine's custom betting rules.
@@ -1097,8 +1089,8 @@ compressed) would ship with the app and each solved hand (about 1\,MB compressed
 
 \paragraph{theta-api.} Every capability is an \emph{operation}: a name, a description, a JSON Schema for its
 arguments, validation, dispatch to a service or engine, and the JSON of its answer. The API keeps sessions (open
-spots through theta-study, live preflop sessions, jobs) and a disk solve cache keyed by the normalised arguments, Theta's version and the
-compatibility mode. It holds no solver state; an automated check rejects regrets, strategy sums or CFR loops in it.
+spots through theta-study, live preflop sessions, jobs) and a disk solve cache keyed by the normalised arguments and Theta's version.
+It holds no solver state; an automated check rejects regrets, strategy sums or CFR loops in it.
 
 \paragraph{One set of entry points.} The \code{theta} command, the HTTP API, a Model Context Protocol server and the
 web application all call the same operations, so every GUI action is scriptable. Figure~\ref{fig:flow} follows one
@@ -1146,7 +1138,7 @@ operations only and never re-implements solver rules; every call shape it makes 
 and time before allocating (heads-up memory: \S\ref{sec:estimate}; multiway CPU time within $\sim$30\pct). The memory
 limit defaults to what the machine can give without swapping; a heads-up solve takes the first storage whose estimate
 fits it (\S\ref{sec:compact}), and a solve that fits in none is refused before it starts. Solves are cached
-on disk under a SHA-256 key of the normalised arguments, Theta's version, the build and the compatibility mode;
+on disk under a SHA-256 key of the normalised arguments, Theta's version and the build;
 Monte Carlo seeds are part of the key.
 
 \paragraph{Native formats and data.} \code{.theta} files hold a JSON description of the settings, the tree, and
@@ -1172,8 +1164,8 @@ slower: \cmd{preflop_speed_2026-12-20}.
 \paragraph{Compatibility checks.} The enumerated and Monte Carlo preflop engines were compared with HRC on identical
 inputs: the same trees, end-state equities and per-class strategies after every iteration, with zero difference, for
 2--9 players, all equity models, preflop trees and postflop configurations (Monte Carlo on one thread from a fixed
-generator state). Exact agreement required reproducing Java's \code{exp}, \code{ln} and \code{pow} bit for bit. An
-environment switch (\code{THETA\_COMPAT=hrc}) keeps HRC's behaviour where it differs from Theta's corrected one.
+generator state). Exact agreement required reproducing Java's \code{exp}, \code{ln} and \code{pow} bit for bit. Where
+HRC is wrong, Theta's corrected answer is recorded with the name of the difference.
 
 \paragraph{Measurement conditions.} All measurements were taken on one Apple M3 Pro (5 performance and 6 efficiency
 cores, 14-core GPU, 18\,GB unified memory, macOS). Much of the work ran while the machine was shared with other jobs
@@ -1186,7 +1178,7 @@ software Vulkan adapters there.
 % ---- parts/p2b.tex
 \section{The accuracy contract}\label{sec:contract}
 
-A speed change outside the compatibility modes is judged by accuracy rather than identical bits:
+A speed change is judged by accuracy rather than identical bits:
 \begin{itemize}
 \item \textbf{Deterministic:} the same inputs, build, machine and thread count give the same bits.
 \item \textbf{Deterministic calculations} (equities, ICM, FGS end values, thresholds): EVs within $10^{-9}$ relative
@@ -1198,7 +1190,7 @@ A speed change outside the compatibility modes is judged by accuracy rather than
   error of each other, and the moved classes are logged; two further perturbations must land in the same band; and a
   change ships only for a speed-up of about 20\pct{} or more.
 \item \textbf{Precision where it decides:} sums that decide an answer stay f64 or compensated.
-\item \textbf{Exact where promised:} HRC mode, UPI output and file formats.
+\item \textbf{Exact where promised:} UPI output and file formats.
 \end{itemize}
 Refactoring moves (code moved, not changed) keep the same bits; that is how a move proves it changed nothing.
 
@@ -1211,7 +1203,7 @@ Refactoring moves (code moved, not changed) keep the same bits; that is how a mo
 Guardrail & What it checks \\
 \midrule
 Golden tests & every API operation (fixture inputs to normalised JSON), every CLI command's help, UPI scripts byte for byte, file formats, range texts; wall-clock values masked; numbers compared to nine significant digits \\
-\code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API (and no API file over 1,000 lines outside a short list); no engine or foundation reading the process-wide HRC mode (the compat rule); \code{unsafe} only in named modules, each block with a safety note and its tests run under Miri where Miri can; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
+\code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API (and no API file over 1,000 lines outside a short list); \code{unsafe} only in named modules, each block with a safety note and its tests run under Miri where Miri can; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
 \code{scripts/bench.sh} & the benchmark suite (postflop, reports, Play, saves, preflop tables, FGS, ICM, Monte Carlo, concurrent runs) with answer fingerprints; \code{compare} exact or within the contract's tolerances; \code{ab} runs base and new alternately under one lock \\
 \code{scripts/soak.sh} & memory of one long-running process over hundreds of solves, reports and Play hands \\
 theta-check & Theta's postflop answers against postflop-solver on fixed spots \\
@@ -1243,7 +1235,7 @@ Phase & Work & Status \\
 3 Compatibility & theta-pio (Pio code out of the engine), theta-hrc, theta-history & done \\
 4 Services & theta-study, theta-play, the resource manager; no solver code left in the API & done \\
 5 One GUI & the older views merged into one application & done \\
-6 Lock-in & \code{unsafe} fenced with Miri tests; the API audit (postflop sessions into theta-study, theta-api 24.6k to 19.2k lines); HRC mode as an explicit engine option (the compat rule); portability checks (7 targets); Pio's helpers into theta-pio; the 3-way estimate recalibrated; the Pio walks' lock memory; final benchmark; strict architecture check & done \\
+6 Lock-in & \code{unsafe} fenced with Miri tests; the API audit (postflop sessions into theta-study, theta-api 24.6k to 19.2k lines); portability checks (7 targets); Pio's helpers into theta-pio; the 3-way estimate recalibrated; the Pio walks' lock memory; final benchmark; strict architecture check & done \\
 \bottomrule
 \end{tabularx}
 \caption{Phases of the refactor. Architecture violations fell from 55 to 9 by the end of phase 4 and the HRC split,
@@ -2235,8 +2227,8 @@ additional boards that keep the seen cards and draw the rest from cards nobody h
 stays exact). The estimate is a Rao--Blackwellisation of the showdown value: unbiased, with the board's share of the variance
 divided by $k$. It was preferred to action-dependent baselines (VR-MCCFR~\cite{schmid2019vrmccfr}): HRC's update already
 evaluates every action of the updating player on the line, so sampled-action noise is the smaller term, and baselines would
-cost as much memory again as the regrets (about 1\,GB on the 8-max tree). $k=8$ is the default outside HRC-compatibility
-mode (Table~\ref{tab:mc}).
+cost as much memory again as the regrets (about 1\,GB on the 8-max tree). $k=8$ is the default
+(Table~\ref{tab:mc}).
 
 \begin{table}[t]
 \centering\small
@@ -2406,7 +2398,7 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 \section{Node locking and exploit ladders}\label{sec:ladder}
-\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
+\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-study \code{spots/ladder.rs} and \code{spots/leak.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
 
 \paragraph{Node locking.} \emph{Problem:} an equilibrium says how to play against a perfect opponent; a player wants to
 know how to play against \emph{this} opponent, who, say, never bluffs the river. \emph{How it works:} a lock fixes one
@@ -2424,7 +2416,7 @@ points), keeps the player's earlier decisions at theory so the leak does not lea
 \emph{composition}, not only frequency: for an over-fold, calls become folds starting with the lowest call EV. Each step
 is solved in turn, warm-started from the previous one, on a private exact copy of the spot (spilled to a file when
 memory is short); the result lists the reply per hand class, the EVs and the lines that change most on the street.
-Engine: \code{crates/theta-postflop/src/ladder.rs} (the lock of a step); service: theta-study \code{spots/ladder.rs};
+Service: theta-study \code{spots/ladder.rs}, the lock of a step \code{spots/leak.rs};
 operations \code{postflop\_ladder} and \code{postflop\_ladders}; command \code{theta postflop ladder}; in the app a
 fourth grid view, \emph{Ladder}, with one column per step. The method follows a node-locking procedure used with GTO Wizard (lock the whole node, lock the player's earlier node at theory, lock composition, ladders of $+5/+10/+20$).
 
@@ -2477,9 +2469,10 @@ iterations per level; no ante. Half trust keeps 0.41 of the 0.69 exploitative ga
 Theta cuts the opponent's range into pieces (single combos, or suit orbits on an isomorphic tree), walks the values once
 per piece, and assigns each (hand, piece, reply) contribution to one of eight parts by the reply, the sign of the gain,
 and whether the hand is ahead on all-in equity: value, denial, bluff, draw, lost, pays, bloat, raised. The parts sum
-exactly to EV(target) $-$ EV(base) of the average-strategy action EVs, later streets included (checked to $10^{-3}$ for
-every hand). The idea is GTOpen's WHY view; Theta uses the average strategy after each action rather than a fixed best
-reply. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
+exactly to what the target is worth to the hand over the base, later streets included (checked to $10^{-3}$ for every
+hand). The idea is GTOpen's WHY view. After each action a hand keeps its average strategy where that is worth as much as
+the best it can do (to 0.2\pct{} of the pot), and else plays the best reply to the opponent's whole range, one fixed reply
+for all pieces: its own play after an action it never takes was never trained. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
 
 \section{Real-time play with safe re-solving}\label{sec:play}
 \glance{answer an opponent's bet size that is not in the tree, in real time and without being exploitable.}{theta-play (the bot), with theta-postflop for the turn and river re-solves.}{off-tree bets answered at 0.04--0.11\pct{} of the pot of full-game exploitability, against 2.4--7.3\pct{} for translation or unsafe re-solving.}{resolve 50--1,600\,ms; the turn is still re-solved unsafely; the depth-limited flop loses 4--11\pct{} of the pot to a full tree.}{the resolve gadget.}
@@ -3157,7 +3150,7 @@ abstraction, re-solving and (DeepStack) neural value estimates; they answer ``ho
 player's study question about one spot.
 
 \paragraph{Compatibility, not imitation.} Theta reproduces Pio's UPI interface (\code{theta-upi}) and HRC's
-preflop model (exact agreement with HRC in HRC mode) for compatibility, and reuses techniques and some code of
+preflop model (exact agreement where HRC is right) for compatibility, and reuses techniques and some code of
 postflop-solver with credit. Its own engines use their own layout and algorithms (Part~\ref{part:arch}).
 
 \begin{table}[h]
@@ -3299,8 +3292,7 @@ tournament leaf net \code{leafnet\_fgs\_eval} (theta-api) and \code{leafnet\_tou
 \code{results/leafnet\_fgs\_2026-12-20/mac\_data.sh night}.
 \item Auto-tuning: \cmd{theta} \cmd{tune} \cmd{--thorough}; \cmd{THETA_TUNE=off} disables it, \cmd{THETA_CACHE=off} the solve cache.
 \end{itemize}
-Default solver settings: DCFR $(1.5, 0, 2)$, alternating updates; exploitability checked every 5--10 iterations; Monte Carlo runouts 8
-(1 in HRC-compatibility mode); bunching separable with 4M sampled deals; storage \code{auto} (f32, else 16-bit, else
+Default solver settings: DCFR $(1.5, 0, 2)$, alternating updates; exploitability checked every 5--10 iterations; Monte Carlo runouts 8; bunching separable with 4M sampled deals; storage \code{auto} (f32, else 16-bit, else
 compact, by the memory limit; compact levers only when needed); 16-bit storage with round-to-nearest unless
 \code{THETA\_STOCHASTIC\_ROUNDING} is set (on branch \code{theta-default-sr16}: the sums rounded stochastically by default); compact storage with
 stochastic rounding always; device \code{auto}; suit-isomorphic builds for API solves (on the GPU too); accuracy 0.5\pct{} of the pot and

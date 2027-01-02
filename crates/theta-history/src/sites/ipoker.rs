@@ -23,7 +23,6 @@ use crate::model::{Event, Hand, Seat, Tournament};
 use crate::xml::{self, Attributes, Handler, Stop};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 // ------------------------------------------------------------------ XML
 
@@ -391,9 +390,7 @@ impl Parser for IPokerXml {
                 Ok(None) => items.push(Err(
                     "not a tournament hand with a known hero, or malformed XML".into(),
                 )),
-                // HRC does not catch this: the whole file fails. Fixed, the hand is skipped
-                // with the reason (the import's log of rejected hands), and the rest is read.
-                Err(e) if compat::hrc() => return Err(Abort(e)),
+                // The reason goes to the import's log of rejected hands, and the rest is read.
                 Err(e) => items.push(Err(format!("unexpected hand, skipped: {e}"))),
             }
         }
@@ -415,9 +412,6 @@ pub(crate) struct IPokerText {
     board: Pattern,
     year_first: SimpleDateFormat,
     month_first: SimpleDateFormat,
-    /// The same with a 24-hour clock, as the files are written (fixed mode).
-    year_first_24: SimpleDateFormat,
-    month_first_24: SimpleDateFormat,
 }
 
 impl IPokerText {
@@ -440,11 +434,8 @@ impl IPokerText {
                 0,
             ),
             board: Pattern::new(r"\*{3} (FLOP|TURN|RIVER) \*{3} (\[[\w ]+\])", 0),
-            // Twelve-hour "hh" without AM/PM: HRC reads 12:xx as 00:xx.
-            year_first: SimpleDateFormat::new("yyyy-MM-dd hh:mm:ss"),
-            month_first: SimpleDateFormat::new("MM-dd-yyyy hh:mm:ss"),
-            year_first_24: SimpleDateFormat::new("yyyy-MM-dd HH:mm:ss"),
-            month_first_24: SimpleDateFormat::new("MM-dd-yyyy HH:mm:ss"),
+            year_first: SimpleDateFormat::new("yyyy-MM-dd HH:mm:ss"),
+            month_first: SimpleDateFormat::new("MM-dd-yyyy HH:mm:ss"),
         }
     }
 }
@@ -469,11 +460,10 @@ impl Parser for IPokerText {
         hand.id = m.group(3).map(str::to_string);
         let cost = buy_in(m.group(8))?;
         let stamp = m.group(4).unwrap_or("");
-        let format = match (stamp.find('-') == Some(4), compat::hrc()) {
-            (true, true) => &self.year_first,
-            (false, true) => &self.month_first,
-            (true, false) => &self.year_first_24,
-            (false, false) => &self.month_first_24,
+        let format = if stamp.find('-') == Some(4) {
+            &self.year_first
+        } else {
+            &self.month_first
         };
         let date = format
             .parse_plain(stamp)
@@ -523,14 +513,13 @@ impl Parser for IPokerText {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
-                // "Call Allin 405", "Raise (NF) Allin 2,200": HRC drops the word (no action is all-in).
-                let all_in = !compat::hrc()
-                    && line
-                        .get(m.end(2)..)
-                        .is_some_and(|r| r.starts_with(" Allin"));
+                // "Call Allin 405", "Raise (NF) Allin 2,200".
+                let all_in = line
+                    .get(m.end(2)..)
+                    .is_some_and(|r| r.starts_with(" Allin"));
                 if verb.starts_with("Check") {
                     hand.events
                         .push(action(player, ActionKind::Check, 0.0, false)?);
@@ -573,7 +562,7 @@ impl Parser for IPokerText {
                 hand.seats[player].cards = cards_suit_first(Some(&both))?;
             }
         }
-        // Fixed mode: "Call Allin X" (X the chips added) above the bet faced is a raise, and "Raise (NF) Allin X"
+        // "Call Allin X" (X the chips added) above the bet faced is a raise, and "Raise (NF) Allin X"
         // (a street total) to no more than the bet faced a call.
         let mut posts = Vec::new();
         let mut m = self.blind.matcher(text);

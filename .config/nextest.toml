@@ -1,5 +1,5 @@
 # cargo-nextest settings (https://nexte.st). Each test runs in its own process, so process-wide settings
-# (HRC mode, tuning overrides) cannot leak between tests.
+# (tuning overrides) cannot leak between tests.
 #
 #   cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast
 #   cargo test --profile fast-test --doc --workspace          (doctests: nextest does not run them)
@@ -64,8 +64,8 @@ test-group = 'mem-heavy'
 path = "junit.xml"
 
 # Windows trouble early (results/windows_kinds_2026-12-24): what touches paths, files, processes, sockets, clocks and the system's
-# texts, and every test that has failed only on Windows. CI's `windows-first` job and scripts/wine-tests.sh run it; the shards run
-# these tests again with the rest. Solver arithmetic is not here: the shards have it. Add a test here when it fails on Windows only, and name
+# texts, and every test that has failed only on Windows. CI's `windows-first` job and scripts/wine-tests.sh run it; the whole
+# suite on Windows has these tests too. Solver arithmetic is not here: the whole suite has it. Add a test here when it fails on Windows only, and name
 # its program (`binary`, or `kind(lib)` for a unit test): scripts/ci-part.mjs builds every program that this may choose a test of.
 [profile.windows-first]
 default-filter = """
@@ -85,3 +85,14 @@ status-level = "fail"
 
 [profile.windows-first.junit]
 path = "junit.xml"
+
+# The crates whose numbers the processor's instructions could touch, on a build for x86-64-v3 (AVX2, FMA): CI's `x86-64-v3` tests, in parts
+# made by scripts/ci-part.mjs. The programs' answers are compared by scripts/build-x86-v3.sh.
+[profile.x86-64-v3]
+default-filter = """
+package(theta-runtime) | package(theta-cards) | package(theta-payout) | package(theta-postflop) | package(theta-preflop) | package(theta-pio)
+"""
+test-threads = 4
+slow-timeout = { period = "120s" }
+failure-output = "final"
+status-level = "fail"

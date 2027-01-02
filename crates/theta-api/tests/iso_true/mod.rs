@@ -41,9 +41,9 @@ pub fn small_spot(board: &str, stacks: [i64; 3], equity: Value) -> Value {
 
 fn spot_with(board: &str, stacks: [i64; 3], equity: Value, ranges: [&str; 3]) -> Value {
     let streets = if board.replace(' ', "").len() == 6 {
-        json!({"flop": {"bet": [50], "raise": [], "allin": true}, "turn": {"bet": [], "raise": [], "allin": true}, "river": {"bet": [], "raise": [], "allin": false}})
+        json!({"flop": {"bet": [50, "a"], "raise": []}, "turn": {"bet": ["a"], "raise": []}, "river": {"bet": [], "raise": []}})
     } else {
-        json!({"bet": [50], "raise": [], "allin": true})
+        json!({"bet": [50, "a"], "raise": []})
     };
     let mut a = json!({"board": board, "pot": 10, "bets": streets, "cap": 1, "equity": equity, "threads": 4});
     let seated = a["equity"]["model"] == "fgs";

@@ -209,7 +209,7 @@ export async function changeAbstraction(ctx) {
       if (!wanted) throw new Error('Nothing to do: choose another bucket count.');
       const abstraction = wanted.join(',');
       status.textContent = 'Changing the abstraction…';
-      await call('change_abstraction', { path: work, abstraction, save: work });
+      await call('change_abstraction', { path: work, abstraction, save: work, overwrite: true });
       ctx.spot.args = { ...ctx.spot.args, abstraction };
       status.textContent = 'Reading the hand again…';
       await reopen(ctx, work);
@@ -243,7 +243,7 @@ export async function addPostflopData(ctx) {
       const work = await flushWork(ctx);
       pb.el.hidden = false;
       pb.set(null, 'Adding postflop strategy data…');
-      await runJob('add_postflop_data', { path: work, save: work }, (p) => pb.set(p.fraction ?? null, p.status || 'Adding postflop strategy data…')).promise;
+      await runJob('add_postflop_data', { path: work, save: work, overwrite: true }, (p) => pb.set(p.fraction ?? null, p.status || 'Adding postflop strategy data…')).promise;
       pb.set(null, 'Reading the hand again…');
       await reopen(ctx, work);
       toast('Postflop strategy data added');

@@ -115,25 +115,6 @@ impl RangeFolder {
         Gson::Obj(o)
     }
 
-    /// HRC's copy constructor `oK(oK)`: a deep copy without the ranges that
-    /// have no text.
-    pub fn copy_without_empty(&self) -> Self {
-        RangeFolder {
-            name: self.name.clone(),
-            folders: self
-                .folders
-                .iter()
-                .map(|f| f.copy_without_empty())
-                .collect(),
-            ranges: self
-                .ranges
-                .iter()
-                .filter(|r| r.range.as_deref().is_some_and(|t| !t.is_empty()))
-                .cloned()
-                .collect(),
-        }
-    }
-
     /// `getRangesCount`: ranges in this folder and below.
     pub fn ranges_count(&self) -> usize {
         self.ranges.len() + self.folders.iter().map(|f| f.ranges_count()).sum::<usize>()
@@ -216,10 +197,4 @@ pub fn read_library(path: &Path) -> Result<RangeFolder, String> {
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     parse_ranges(&text).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// Writes a ranges file (`writeRanges`).
-pub fn write_library(path: &Path, folder: &RangeFolder) -> Result<(), String> {
-    theta_runtime::files::write_whole(path, save_ranges(folder))
-        .map_err(|e| format!("{}: {e}", path.display()))
 }

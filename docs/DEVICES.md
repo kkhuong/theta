@@ -9,7 +9,6 @@ are in [results/device_choice_2026-12-25](../results/device_choice_2026-12-25/RE
 
 - **`separable` bunching** (2-way): `marginal` is close to it and 4 times faster, and runs on every GPU; `exact` does too.
 - **Pio's algorithms and `theta-upi`**: they reproduce Pio's own numbers, step by step.
-- **HRC mode, preflop**: it reproduces HRC's numbers to the last bit; a GPU's sums end in other last bits.
 - **Nodelocks in 16-bit storage, and on `compact` rivers**: a locked decision's rows must stay exact, and 16-bit and 8-bit rows are rounded again at
   every update. The same on the CPU.
 - **A hand that blocks nearly all of the other range** (under 0.1 % left at the root): the GPU keeps showdown sums in 32 bits and can lose what is left. The

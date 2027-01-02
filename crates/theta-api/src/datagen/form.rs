@@ -60,13 +60,6 @@ impl List {
         json!(self)
     }
 
-    pub fn rules(&self) -> &str {
-        match self {
-            List::Two(i) => i.rules(),
-            List::Many(i) => i.rules(),
-        }
-    }
-
     /// The list with one part of it changed.
     fn with(&self, change: impl FnOnce(&mut Value)) -> Result<List, String> {
         let mut v = self.json();
@@ -204,9 +197,6 @@ impl Spot {
     pub fn of(mix: &Mix, d: Drawn) -> Result<Spot, String> {
         let (s, e) = (&mix.solve, &mix.engine);
         d.check()?;
-        if theta_runtime::compat::name() != "fixed" {
-            return Err(format!("this process solves by {} rules (THETA_COMPAT): the data's spots are of the fixed ones", theta_runtime::compat::name()));
-        }
         if d.payoff.kind != mix.tags.payoff {
             return Err(format!("the spot pays {}, the mix is tagged {}", d.payoff.kind, mix.tags.payoff));
         }
@@ -339,9 +329,6 @@ impl Spot {
         if rule_of(r, n, &v.payoff).is_none() {
             return Err(format!("a stop at the {:?} of {n} players: not solved by this build", r.target.accuracy_of));
         }
-        if self.inputs.rules() != theta_runtime::compat::name() {
-            return Err(format!("the spot asks for {} rules, this process solves by {} (THETA_COMPAT)", self.inputs.rules(), theta_runtime::compat::name()));
-        }
         Ok(())
     }
 }
@@ -457,12 +444,9 @@ impl View {
             _ => at(list, "/bunching/method")?.as_str().ok_or("inputs.bunching.method: a word")?.to_string(),
         };
         let word = |path| Ok::<_, String>(at(list, path)?.as_str().unwrap_or("?"));
-        let (game, betting, rules) = (word("/poker_game")?, word("/betting")?, word("/rules")?);
+        let (game, betting) = (word("/poker_game")?, word("/betting")?);
         if (game, betting) != (theta_runtime::poker::GAME, theta_runtime::poker::BETTING) {
             unusual.push(format!("game_{betting}_{game}"));
-        }
-        if rules != "fixed" {
-            unusual.push(format!("rules_{rules}"));
         }
         let ante = at(list, "/ante")?.as_f64().zip(at(list, "/ante_type")?.as_str()).ok_or("inputs.ante, inputs.ante_type: a spot of the data says its ante and who pays it (0 for none)")?;
         if at(list, "/blinds_given")? != true {
@@ -527,7 +511,7 @@ mod tests {
     /// A list as resolved.rs writes it.
     fn list(players: usize) -> Value {
         let menu = json!({"bet": [50.0], "raise": [], "reraise": [], "donk": null, "allin": true});
-        json!({"version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": "fixed", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
+        json!({"version": 1, "poker_game": "holdem", "betting": "no_limit", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
             "tree": {"board": "Ks7d2c", "pot": 10.0, "stacks": vec![20.0; players], "bets": vec![vec![menu; 3]; players], "bets_and_raises_per_street": 1, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
                 "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": 1.0}, "runout_rules": []},
             "hands": vec![json!([[1.0, "AsAh AsAd"], [0.25, "QcJc"]]); players], "rake": null, "payoffs": null, "bunching": null})
@@ -559,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_list_without_a_field_it_needs_is_refused_by_name() {
-        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/rules", "/ante", "/ante_type", "/poker_game", "/betting"] {
+        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/ante", "/ante_type", "/poker_game", "/betting"] {
             let mut l = list(2);
             let (at, k) = path.rsplit_once('/').unwrap();
             l.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k);

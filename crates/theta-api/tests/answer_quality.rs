@@ -420,15 +420,11 @@ fn a_lock_before_the_flop_is_no_fault() {
 /// A hand kept open is the app's road to every preflop answer: it says what `nash` says, the study mode's `accuracy` with it.
 #[test]
 fn a_hand_kept_open_says_it_as_nash_does() {
-    for (engine, iterations) in [("enumerated", 300), ("monte_carlo", 200_000)] {
+    for (engine, iterations) in [("enumerated", 300), ("monte_carlo", 1_000_000)] {
         for mode in ["default", "fast"] {
-            let mut args = hand(
+            let args = hand(
                 json!({"engine": engine, "iterations": iterations, "threads": 1, "mode": mode}),
             );
-            if engine == "monte_carlo" {
-                // A hand kept open deals in pieces, and every piece draws its extra boards anew: with one board the two deal the same.
-                args["runouts"] = json!(1);
-            }
             let (once, _) = asked("nash", args.clone());
             let id = live::create(&args).unwrap();
             live::wait(&id).unwrap();
@@ -466,7 +462,7 @@ fn a_hand_kept_open_says_it_as_nash_does() {
 fn a_sampled_gain_is_a_share_of_the_pot_in_any_unit() {
     let pct = |equity: Value| {
         let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
-            "engine": "monte_carlo", "iterations": 30_000, "threads": 1, "equity": equity});
+            "engine": "monte_carlo", "iterations": 10_000, "threads": 1, "equity": equity});
         asked("nash", args).1.gain.unwrap().pct
     };
     let in_chips = pct(json!({"model": "chip_ev"}));

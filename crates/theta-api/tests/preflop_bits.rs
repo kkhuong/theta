@@ -80,13 +80,9 @@ fn theta_script_source() -> &'static str {
     "function getSizingsPreflop(ctx) { return [250, 100000]; }\nfunction canFlatCallPreflop(ctx) { return false; }\nfunction getSizingsPostflop(ctx) { return []; }\nfunction hasNextStreetBetting(ctx) { return false; }"
 }
 
-/// `cargo test` runs in HRC mode (.cargo/config.toml); the program's own rules are THETA_BITS_RULES=fixed.
 #[test]
 #[ignore]
 fn every_kind_of_solve() {
-    if std::env::var("THETA_BITS_RULES").is_ok_and(|r| r == "fixed") {
-        theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
-    }
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
     let d = theta_runtime::tempdir::TempDir::new("preflop-bits");

@@ -19,7 +19,7 @@ fn with(mut a: Value, more: Value) -> Value {
 fn many_ways(players: usize, board: &str) -> Value {
     let all = [("SB", 100, "KK,QQ,65s,AK"), ("BB", 100, "QQ,AK,KQ,JTs"), ("CO", 60, "AA,T9s,77,AQ"), ("BTN", 100, "77,KJs,22,A5s")];
     let players: Vec<Value> = all[..players].iter().map(|(name, stack, range)| json!({"name": name, "stack": stack, "range": range})).collect();
-    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 150, "check_every": 5, "threads": 1})
 }
 
@@ -132,6 +132,47 @@ fn a_hand_that_learns_is_dealt_the_same_hands() {
     };
     let (same, other) = (far(json!({})), far(json!({"seed": 8})));
     assert!(same.0.max(same.1) < 1e-3 && other.1 > 0.05, "{same:?} {other:?}");
+}
+
+/// A hand kept open is dealt in parts, a call in one go: one seed is one answer, to the bit, with the extra boards of its showdowns and play after the flop.
+/// (Its decisions are compared with the call's file: an open hand keeps them in single precision between two runs, as a file does.)
+#[test]
+fn an_open_hand_is_dealt_as_the_same_call_in_one_go() {
+    let dir = TempDir::new("seeds-open");
+    for (players, more) in [(3, json!({})), (2, json!({"tree": {"type": "general"}, "postflop": {"type": "basic"}}))] {
+        let mut hand = with(cards_alone(), json!({"stacks": vec![1500; players], "iterations": 200_000}));
+        hand.as_object_mut().unwrap().remove("locks");
+        let hand = with(hand, more);
+        let file = dir.join(format!("{players}.theta"));
+        let (once, open) = (call("nash", &with(hand.clone(), json!({"save": file}))), session(&hand));
+        let full = json!({"full": true});
+        let shown = live::result(&open, Some(&full)).unwrap()["result"].clone();
+        assert_eq!(once["ev"], shown["ev"], "{players} players");
+        let saved = call("load", &with(full, json!({"path": file})));
+        assert!(saved["nodes"].is_array());
+        assert_eq!(theta_runtime::recordings::first_difference(&saved["nodes"], &shown["nodes"], ""), None, "{players} players");
+        live::close(&open);
+    }
+}
+
+/// Stopped in the middle, saved, opened, run on: the deals the open hand goes on with.
+#[test]
+fn a_stopped_hand_goes_on_from_its_file() {
+    let dir = TempDir::new("seeds-stopped");
+    let file = dir.join("stopped.theta");
+    let (open, asked) = (session(&cards_alone()), 50_000_000);
+    live::run(&open, &json!({"threads": 1, "iterations": asked}), false).unwrap();
+    while live::status(&open).unwrap()["progress"].is_null() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(live::cancel(&open));
+    let stopped = live::wait(&open).unwrap()["last"].clone();
+    assert!(stopped["cancelled"] == json!(true) && (1..asked).contains(&stopped["deals"].as_u64().unwrap()), "{stopped}");
+    live::save(&open, &json!({"path": file})).unwrap();
+    let more = json!({"threads": 1, "iterations": 100_000});
+    let on = live::run(&open, &more, true).unwrap().unwrap()["result"]["ev"].clone();
+    assert_eq!(on, call("load", &with(more, json!({"path": file})))["ev"]);
+    live::close(&open);
 }
 
 /// The files of the program that draw random numbers, by the row of the list in docs/reference/saves.md they belong to. A new one fails here until somebody

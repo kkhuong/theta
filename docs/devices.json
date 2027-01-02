@@ -1219,20 +1219,6 @@
    ]
   },
   {
-   "what": "HRC mode",
-   "street": "preflop",
-   "two": "na",
-   "three": "na",
-   "four": "na",
-   "preflop": "no",
-   "cost": "6 players push/fold: 0.54 s; Theta's own mode 1.97 s, 0.62 s without bunching (M3 Pro)",
-   "changes": "CPU only",
-   "sources": [
-    "results/device_choice_2026-12-25/README.md"
-   ],
-   "why": "it reproduces HRC's numbers to the last bit"
-  },
-  {
    "what": "A hand that blocks nearly all of the other range (under 0.1 % left)",
    "street": "flop, turn, river",
    "two": "no",

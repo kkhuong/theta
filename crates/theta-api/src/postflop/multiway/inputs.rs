@@ -15,8 +15,9 @@ use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
-use theta_postflop::multiway::tree::{EndKey, TreeConfig};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{Build, Game};
+use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{EquityModel, Valuation};
@@ -24,7 +25,7 @@ use theta_study::spots::blinds::Blinds;
 use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, PotWorth, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
-pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=4;
+pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=MAX_PLAYERS;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -34,8 +35,6 @@ pub struct Inputs {
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
     poker_game: String,
     betting: String,
-    /// "fixed", or "hrc" (HRC's own bugs reproduced).
-    rules: String,
     /// Chips, as a two-player list's: what a chip is worth.
     small_blind: f64,
     big_blind: f64,
@@ -83,7 +82,6 @@ impl Inputs {
             version: resolved::VERSION,
             poker_game: theta_runtime::poker::GAME.into(),
             betting: theta_runtime::poker::BETTING.into(),
-            rules: if r.setup.compat.is_hrc() { "hrc" } else { "fixed" }.into(),
             small_blind: r.blinds.small,
             big_blind: r.blinds.big,
             blinds_given: r.blinds.named,
@@ -120,7 +118,7 @@ impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = resolved::read(v)?;
         theta_study::spots::blinds::of_a_file(list.ante)?;
-        resolved::board_and_rules(&list.tree.board, &list.rules)?;
+        resolved::board_of_a_file(&list.tree.board)?;
         resolved::some_hands(&list.hands, list.bunching.as_ref()).map_err(|(k, e)| format!("settings.inputs.{k}: {e}"))?;
         Ok(list)
     }
@@ -128,8 +126,7 @@ impl Inputs {
     /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
     pub fn of_call(args: &Value) -> Result<Inputs, String> {
         let (mut call, _) = crate::postflop::read_call(args)?;
-        let seats = call.seats.clone();
-        let (_, folds) = crate::postflop::who_folded(&mut call)?;
+        let crate::postflop::Before { folds, seats, .. } = crate::postflop::who_folded(&mut call)?;
         let parsed = super::parse_with(&call, &super::Beside { folds, seats, ..Default::default() })?;
         parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
         Ok(parsed.inputs)
@@ -142,13 +139,14 @@ impl Inputs {
     }
 
     /// The game of the list, ready for its first iteration: what `postflop_solve_multiway` solves, for programs that solve many. `compress`: as `Game::new_with`.
-    pub fn game(&self, algorithm: Algorithm, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+    pub fn game(&self, algorithm: CfrVariant, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
         let mut parsed = self.clone().build(true, true)?;
         let folded = self.folded()?;
         parsed.check_deals(folded.as_deref())?;
         let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
-        super::suits::written_out(&mut parsed, &ask, compress, max_memory)?;
-        let mut game = parsed.new_game(Kind::Fast, max_memory, compress)?;
+        let how = Build { evaluator: Kind::Fast, bunching: folded.is_some(), max_memory, compress };
+        super::suits::written_out(&mut parsed, &ask, &how)?;
+        let mut game = parsed.new_game(&how)?;
         game.algorithm = algorithm;
         super::count_folded(&mut game, folded.as_deref())?;
         Ok(game)
@@ -191,18 +189,9 @@ impl Inputs {
         (&self.tree.board, self.tree.pot)
     }
 
-    pub fn rules(&self) -> &str {
-        &self.rules
-    }
-
     /// How finely the chips are counted (without the parts a bet's step cuts a unit into).
     pub fn grain(&self) -> Option<Grain> {
         grain_and_parts(self.tree.parts_of_a_chip).map(|(grain, _)| grain)
-    }
-
-    /// As a two-player list's.
-    pub fn rules_of_payoffs(&self) -> Option<&str> {
-        self.payoffs.as_ref().map(|_| self.rules.as_str())
     }
 
     /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
@@ -226,7 +215,6 @@ impl Inputs {
         if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
         }
-        let rules = resolved::rules_of(&self.rules)?;
         let cfg = t.config(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
         let ranges = self.ranges().map_err(of("hands"))?;
         let rake = match &self.rake {
@@ -239,10 +227,10 @@ impl Inputs {
         };
         let blinds = self.blinds().map_err(of("small_blind, big_blind, ante, ante_type"))?;
         let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, blinds, rules).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
+            Some(t) => resolved::hand_of(t, blinds).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
             // Chips: the table is the pot's players, and its values need no blinds.
             None => Hand {
-                setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_compat(rules).with_grain(grain),
+                setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_grain(grain),
                 model: EquityModel::ChipEv { rake: None },
                 behind: cfg.stacks.clone(),
                 seats: (0..n).collect(),
@@ -362,7 +350,7 @@ mod tests {
         ] {
             let dir = theta_runtime::tempdir::TempDir::new("theta-list");
             let path = dir.path().join("a.theta");
-            let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
+            let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "cap": 1, "bunching": "none", "players": [
                 {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 2}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 3}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 0}], "table_stacks": [60, 40, 20, 35],
                 "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -372,7 +360,7 @@ mod tests {
             assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
             let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
             assert_eq!(json!(list.pot_worth().unwrap()), file.meta["settings"]["pot_worth"], "{what}");
-            let mut game = list.game(Algorithm::Dcfr, 2 << 30, Some(false)).unwrap();
+            let mut game = list.game(CfrVariant::Dcfr, 2 << 30, Some(false)).unwrap();
             assert_eq!(list.fingerprint(&game), file.meta["fingerprint"], "{what}");
             (0..20).for_each(|_| game.iterate());
             let ours = game.ev();

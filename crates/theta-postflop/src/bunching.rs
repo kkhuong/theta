@@ -79,7 +79,7 @@ impl GameBunching {
     pub(crate) fn twins_alike(&self, root: &[Card], sym: &[bool; 6], seats: &[crate::twins::Seat<'_>; 2]) -> Result<(), Error> {
         let boards: Vec<u64> = self.boards.keys().copied().collect();
         crate::twins::weights(root, sym, &boards, |board, twin, k| {
-            let swaps = [0, 1].map(|p| seats[p].swaps[k].as_deref().expect("checked by twins::swaps"));
+            let swaps = [0, 1].map(|p| seats[p].swaps[k].as_deref().expect("checked by twins::of_a_game"));
             self.boards.get(&twin).is_some_and(|w| self.boards[&board].same_swapped(w, crate::tree::SUIT_PAIRS[k], swaps))
         })
     }

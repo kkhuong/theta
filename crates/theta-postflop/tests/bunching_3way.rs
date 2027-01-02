@@ -8,8 +8,10 @@ use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Countin
 use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::{combo_cards_table, Kind};
-use theta_postflop::multiway::solver::{build_without_sums, Algorithm, Game};
-use theta_postflop::multiway::tree::{Node, StreetMenu, TreeConfig, UNIT};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{build_without_sums, Game};
+use theta_postflop::multiway::tree::{Node, TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
 
 struct Chips;
@@ -23,7 +25,7 @@ impl EndValue for Chips {
     }
 }
 
-fn game(board: &str, menus: [StreetMenu; 3], ranges: [&str; 3], iso: bool, sixteen: bool) -> Game {
+fn game(board: &str, menus: [StreetSizes; 3], ranges: [&str; 3], iso: bool, sixteen: bool) -> Game {
     let u = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks = vec![u(60.0); 3];
     let cfg = TreeConfig {
@@ -33,6 +35,7 @@ fn game(board: &str, menus: [StreetMenu; 3], ranges: [&str; 3], iso: bool, sixte
         menus: vec![menus; 3],
         cap: 1,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Default::default(),
         round_to: UNIT,
         chip: UNIT,
@@ -44,8 +47,8 @@ fn game(board: &str, menus: [StreetMenu; 3], ranges: [&str; 3], iso: bool, sixte
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 8 << 30, Some(sixteen)).unwrap()
 }
 
-fn menu(bet: &[f64]) -> StreetMenu {
-    StreetMenu { bet: bet.to_vec(), raise: vec![], allin: false }
+fn menu(bet: &[f64]) -> StreetSizes {
+    StreetSizes { bet: bet.to_vec(), raise: vec![], allin: false, ..Default::default() }
 }
 
 fn folds() -> Vec<Range> {
@@ -184,7 +187,7 @@ fn reduced_3way_answers_hold_on_the_full_tree() {
                         }
                         s => game(board, menus.clone(), ranges, iso, s == "16bit"),
                     };
-                    g.algorithm = Algorithm::parse("dcfr").unwrap();
+                    g.algorithm = CfrVariant::parse("dcfr").unwrap();
                     if on {
                         bunched(&mut g, board);
                     }

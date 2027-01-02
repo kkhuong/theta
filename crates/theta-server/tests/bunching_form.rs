@@ -17,7 +17,6 @@ fn the_form_sends_and_reads_back_the_bunching_setting() {
     };
     assert!(out.status.success(), "bunching form checks failed:\n{}", String::from_utf8_lossy(&out.stderr));
     // What the form sends, asked of the engine: the folded players each way in is solved with.
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let sent: Vec<(String, String, serde_json::Value)> = serde_json::from_slice(&out.stdout).expect("the form's requests");
     assert!(sent.len() >= 10);
     for (name, folded, mut args) in sent {
@@ -28,7 +27,13 @@ fn the_form_sends_and_reads_back_the_bunching_setting() {
             assert!(said.as_str().unwrap().starts_with(&format!("Folded: {folded}.")), "{name}: {said}");
         }
         args.as_object_mut().unwrap().extend(spot.as_object().unwrap().clone());
-        let r = theta_api::call("postflop_solve", &args).unwrap_or_else(|e| panic!("{name}: {e}")).json;
+        let answer = theta_api::call("postflop_solve", &args);
+        // (Positions that cannot be are sent, and refused: without them it would be another game.)
+        if name == "one seat twice" {
+            assert!(answer.unwrap_err().contains("two players in one seat"));
+            continue;
+        }
+        let r = answer.unwrap_or_else(|e| panic!("{name}: {e}")).json;
         let used = &r["run"]["bunching"];
         let seats: Vec<&str> = used["folded"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).collect();
         assert_eq!(seats.join(" "), folded, "{name}: {used}");

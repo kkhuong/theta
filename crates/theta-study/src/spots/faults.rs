@@ -52,7 +52,7 @@ pub(super) fn pot_or_stack(pot: f64) -> Fault {
 pub(super) fn board(text: &str, error: &str) -> String {
     let problem = match theta_postflop::cards::parse_board(text) {
         Err(NoBoard::Twice(_)) => "A card is on the board twice.".to_string(),
-        _ => format!("\"{}\" is not a board.", text.trim()),
+        _ => format!("\"{}\" is not a board. Write it like Kh7d2c.", text.trim()),
     };
     said::board(&problem).text(format!("board \"{text}\": {error}"))
 }
@@ -71,9 +71,8 @@ pub struct Skipped {
     pub why: String,
 }
 
-/// Sorts out a report's `flops` before the first is solved: one on which the players of `spot` cannot all hold a hand has
-/// no answer and is left out (it ended the report when its turn came, every flop before it solved for nothing, until
-/// 2026-12-24). An error when none is left.
+/// Sorts out a report's `flops` before the first is solved. One on which the players of `spot` cannot all hold a hand has
+/// no answer and is left out; so is one that is there already, which would count twice in every average and be solved twice. An error when none is left.
 pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealable, String> {
     let mut out = Dealable {
         flops: vec![],
@@ -91,8 +90,15 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
     let folded = super::bunching::folded_hands(a.bunching.as_ref())?;
     let n = flops.len();
     let mut refused = None;
+    let suits_alike = e.tree_inputs().1.iter().all(theta_postflop::bunching::suit_symmetric) && a.bunching.is_none();
     for (flop, weight) in flops {
         let board = theta_postflop::cards::parse_board(&flop)?;
+        let is_it = |other: &(String, f64)| theta_postflop::cards::parse_board(&other.0).is_ok_and(|b| crate::flopsets::same_flop(&b, &board, suits_alike));
+        if let Some((first, _)) = out.flops.iter().find(|f| is_it(f)) {
+            let why = format!("It is the same flop as {first} and counts once.");
+            out.skipped.push(Skipped { flop, weight, why });
+            continue;
+        }
         match e.check_deals_on(&board, &folded) {
             Ok(()) => out.flops.push((flop, weight)),
             Err(why) => {
@@ -115,13 +121,13 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
     }
 }
 
-/// "2 flops left out, no hands can be dealt on them: Kh7d2c, KsKd2c", from a report's `skipped_flops`.
+/// "2 flops left out: Kh7d2c, KsKd2c (Kh7d2c: ..)", from a report's `skipped_flops`.
 pub(crate) fn skipped_text(skipped: &[Skipped]) -> Option<String> {
     let names: Vec<&str> = skipped.iter().map(|f| f.flop.as_str()).collect();
     let first = &skipped.first()?.why;
     let (few, more) = names.split_at(names.len().min(12));
     Some(format!(
-        "{} flop{} left out, no hands can be dealt there: {}{} ({}: {first})",
+        "{} flop{} left out: {}{} ({}: {first})",
         names.len(),
         if names.len() == 1 { "" } else { "s" },
         few.join(", "),
@@ -145,11 +151,11 @@ mod tests {
                 "A card is on the board twice.",
                 "duplicate card Ks",
             ),
-            ("Ks7h2x", "\"Ks7h2x\" is not a board.", "bad card '2x'"),
+            ("Ks7h2x", "\"Ks7h2x\" is not a board. Write it like Kh7d2c.", "bad card '2x'"),
             (
                 "duplicate",
-                "\"duplicate\" is not a board.",
-                "bad board 'duplicate'",
+                "\"duplicate\" is not a board. Write it like Kh7d2c.",
+                "Write the board like Kh7d2c.",
             ),
         ] {
             let e = crate::spots::solve(&serde_json::json!({"board": board, "pot": 10, "ante": 0, "stack": 10, "oop_range": "AA", "ip_range": "KK", "bunching": "none", "device": "cpu"})).err().unwrap();

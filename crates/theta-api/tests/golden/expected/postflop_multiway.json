@@ -9,9 +9,9 @@
         "terminals": 67,
         "nodes": 115,
         "rivers": 1,
-        "bytes": 67004,
-        "memory_mb": 0.0638999939,
-        "memory_mb_compressed": 0.051361084,
+        "bytes": 67388,
+        "memory_mb": 0.0642662048,
+        "memory_mb_compressed": 0.0517272949,
         "memory_limit_mb": 4096.0,
         "fits_in_memory": true,
         "compressed": true,
@@ -29,9 +29,9 @@
           "terminals": 67,
           "nodes": 115,
           "rivers": 1,
-          "bytes": 67004,
-          "memory_mb": 0.0638999939,
-          "memory_mb_compressed": 0.051361084,
+          "bytes": 67388,
+          "memory_mb": 0.0642662048,
+          "memory_mb_compressed": 0.0517272949,
           "memory_limit_mb": 4096.0,
           "fits_in_memory": true,
           "compressed": true,
@@ -52,9 +52,9 @@
           {
             "name": "A",
             "ev": 8.72123294,
-            "best_response_gain": 0.104524261,
+            "best_response_gain": 0.104524232,
             "combos": 22.0,
-            "best_response_gain_pct_pot": 0.348414202
+            "best_response_gain_pct_pot": 0.348414106
           },
           {
             "name": "B",
@@ -75,7 +75,7 @@
         "iterations": 100,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.051361084,
+        "memory_mb": 0.0517272949,
         "compressed": true,
         "action_nodes": 48,
         "terminals": 67,
@@ -100,15 +100,15 @@
           {
             "iteration": 75,
             "seconds": "<masked>",
-            "max_gain": 0.224528349,
-            "max_gain_pct_pot": 0.748427831,
+            "max_gain": 0.224528364,
+            "max_gain_pct_pot": 0.748427879,
             "cpu_seconds": "<masked>"
           },
           {
             "iteration": 100,
             "seconds": "<masked>",
-            "max_gain": 0.104524261,
-            "max_gain_pct_pot": 0.348414202,
+            "max_gain": 0.104524232,
+            "max_gain_pct_pot": 0.348414106,
             "cpu_seconds": "<masked>"
           }
         ],
@@ -384,11 +384,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -455,11 +455,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -526,11 +526,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -593,11 +593,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -660,11 +660,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -720,7 +720,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -794,7 +794,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -861,7 +861,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -928,7 +928,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -995,7 +995,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1069,7 +1069,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.8% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1136,7 +1136,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.7% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1210,7 +1210,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1277,7 +1277,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1344,7 +1344,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1411,11 +1411,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1471,11 +1471,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1531,7 +1531,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1605,11 +1605,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1672,11 +1672,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1732,11 +1732,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1799,11 +1799,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -1866,7 +1866,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.4% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -1933,7 +1933,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2007,7 +2007,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2074,7 +2074,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2141,7 +2141,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2208,7 +2208,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2275,7 +2275,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2342,7 +2342,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2409,11 +2409,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -2469,11 +2469,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -2529,7 +2529,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.2% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2603,11 +2603,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -2670,11 +2670,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -2730,7 +2730,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2804,11 +2804,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -2864,7 +2864,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.5% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2931,7 +2931,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.2% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -2998,7 +2998,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.4% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -3065,11 +3065,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3125,11 +3125,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3185,7 +3185,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -3259,11 +3259,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3319,11 +3319,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3386,11 +3386,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3446,7 +3446,7 @@
               "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
@@ -3513,11 +3513,11 @@
               "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
               "gain": {
                 "of": "hand",
-                "pct": 0.348414202,
+                "pct": 0.348414106,
                 "good_pct": 0.3,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.313572782,
+              "about_equal_ev": 0.313572695,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on to 0.3% of the pot",
@@ -3532,11 +3532,11 @@
           "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot",
           "gain": {
             "of": "hand",
-            "pct": 0.348414202,
+            "pct": 0.348414106,
             "good_pct": 0.3,
             "rough_pct": 2.0
           },
-          "about_equal_ev": 0.313572782,
+          "about_equal_ev": 0.313572695,
           "to_do": {
             "do": "solve_on",
             "text": "Solve on to 0.3% of the pot",
@@ -3559,11 +3559,11 @@
             "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot",
             "gain": {
               "of": "hand",
-              "pct": 0.348414202,
+              "pct": 0.348414106,
               "good_pct": 0.3,
               "rough_pct": 2.0
             },
-            "about_equal_ev": 0.313572782,
+            "about_equal_ev": 0.313572695,
             "to_do": {
               "do": "solve_on",
               "text": "Solve on to 0.3% of the pot",
@@ -3574,9 +3574,9 @@
             {
               "name": "A",
               "ev": 8.72123294,
-              "best_response_gain": 0.104524261,
+              "best_response_gain": 0.104524232,
               "combos": 22.0,
-              "best_response_gain_pct_pot": 0.348414202
+              "best_response_gain_pct_pot": 0.348414106
             },
             {
               "name": "B",
@@ -3597,7 +3597,7 @@
           "iterations": 100,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.051361084,
+          "memory_mb": 0.0517272949,
           "compressed": true,
           "action_nodes": 48,
           "terminals": 67,
@@ -3622,15 +3622,15 @@
             {
               "iteration": 75,
               "seconds": "<masked>",
-              "max_gain": 0.224528349,
-              "max_gain_pct_pot": 0.748427831,
+              "max_gain": 0.224528364,
+              "max_gain_pct_pot": 0.748427879,
               "cpu_seconds": "<masked>"
             },
             {
               "iteration": 100,
               "seconds": "<masked>",
-              "max_gain": 0.104524261,
-              "max_gain_pct_pot": 0.348414202,
+              "max_gain": 0.104524232,
+              "max_gain_pct_pot": 0.348414106,
               "cpu_seconds": "<masked>"
             }
           ],
@@ -3906,11 +3906,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -3977,11 +3977,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -4048,11 +4048,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -4115,11 +4115,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -4182,11 +4182,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -4242,7 +4242,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4316,7 +4316,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4383,7 +4383,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4450,7 +4450,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4517,7 +4517,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4591,7 +4591,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.8% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4658,7 +4658,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.7% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4732,7 +4732,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4799,7 +4799,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4866,7 +4866,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -4933,11 +4933,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -4993,11 +4993,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5053,7 +5053,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5127,11 +5127,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5194,11 +5194,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5254,11 +5254,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5321,11 +5321,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5388,7 +5388,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.4% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5455,7 +5455,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.3% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5529,7 +5529,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5596,7 +5596,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5663,7 +5663,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5730,7 +5730,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5797,7 +5797,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5864,7 +5864,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -5931,11 +5931,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -5991,11 +5991,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6051,7 +6051,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.2% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6125,11 +6125,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6192,11 +6192,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6252,7 +6252,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6326,11 +6326,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6386,7 +6386,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.5% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6453,7 +6453,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.2% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6520,7 +6520,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.4% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6587,11 +6587,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6647,11 +6647,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6707,7 +6707,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here <0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -6781,11 +6781,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6841,11 +6841,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6908,11 +6908,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -6968,7 +6968,7 @@
                 "text": "quality: not measured: a player could still win 0.35% of the pot by playing otherwise; the hand comes here 0.1% of the time, and with three players nobody measures how well such a decision is solved. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
@@ -7035,11 +7035,11 @@
                 "text": "quality: rough: a player could still win 0.35% of the pot by playing otherwise. Solve on to 0.3% of the pot (that is the whole hand's: of this decision alone nobody measured it)",
                 "gain": {
                   "of": "hand",
-                  "pct": 0.348414202,
+                  "pct": 0.348414106,
                   "good_pct": 0.3,
                   "rough_pct": 2.0
                 },
-                "about_equal_ev": 0.313572782,
+                "about_equal_ev": 0.313572695,
                 "to_do": {
                   "do": "solve_on",
                   "text": "Solve on to 0.3% of the pot",
@@ -7094,7 +7094,7 @@
         "iterations": 40,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.059513092,
+        "memory_mb": 0.0598335266,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -10841,7 +10841,7 @@
           "iterations": 40,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.059513092,
+          "memory_mb": 0.0598335266,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,
@@ -14559,7 +14559,7 @@
         "iterations": 40,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.059513092,
+        "memory_mb": 0.0598335266,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -18252,7 +18252,7 @@
         },
         "file": "{TMP}/three.theta",
         "spot": {
-          "board": "Kc Qd 7h 4s 2c",
+          "board": "KcQd7h4s2c",
           "pot": 30.0,
           "players": [
             {
@@ -18273,10 +18273,10 @@
           ],
           "bets": {
             "bet": [
-              50
+              50,
+              "a"
             ],
-            "raise": [],
-            "allin": true
+            "raise": []
           },
           "small_blind": 1.0,
           "big_blind": 3.0,
@@ -18346,7 +18346,7 @@
           "iterations": 40,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.059513092,
+          "memory_mb": 0.0598335266,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,
@@ -22023,7 +22023,7 @@
           },
           "file": "{TMP}/three.theta",
           "spot": {
-            "board": "Kc Qd 7h 4s 2c",
+            "board": "KcQd7h4s2c",
             "pot": 30.0,
             "players": [
               {
@@ -22044,10 +22044,10 @@
             ],
             "bets": {
               "bet": [
-                50
+                50,
+                "a"
               ],
-              "raise": [],
-              "allin": true
+              "raise": []
             },
             "small_blind": 1.0,
             "big_blind": 3.0,
@@ -22104,7 +22104,7 @@
         "iterations": 50,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.059513092,
+        "memory_mb": 0.0598335266,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -25802,7 +25802,7 @@
         },
         "file": "{TMP}/three.theta",
         "spot": {
-          "board": "Kc Qd 7h 4s 2c",
+          "board": "KcQd7h4s2c",
           "pot": 30.0,
           "players": [
             {
@@ -25823,10 +25823,10 @@
           ],
           "bets": {
             "bet": [
-              50
+              50,
+              "a"
             ],
-            "raise": [],
-            "allin": true
+            "raise": []
           },
           "small_blind": 1.0,
           "big_blind": 3.0,
@@ -25896,7 +25896,7 @@
           "iterations": 50,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.059513092,
+          "memory_mb": 0.0598335266,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,
@@ -29578,7 +29578,7 @@
           },
           "file": "{TMP}/three.theta",
           "spot": {
-            "board": "Kc Qd 7h 4s 2c",
+            "board": "KcQd7h4s2c",
             "pot": 30.0,
             "players": [
               {
@@ -29599,10 +29599,10 @@
             ],
             "bets": {
               "bet": [
-                50
+                50,
+                "a"
               ],
-              "raise": [],
-              "allin": true
+              "raise": []
             },
             "small_blind": 1.0,
             "big_blind": 3.0,

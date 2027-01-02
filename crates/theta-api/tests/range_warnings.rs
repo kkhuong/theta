@@ -31,17 +31,17 @@ fn operations_return_range_warnings() {
     assert!(w.iter().any(|(r, m)| r == "AA, AA" && m.contains("given twice")), "{w:?}");
     assert!(w.iter().any(|(r, m)| r == "KK, Q" && m.contains("\"Q\" is not a hand")), "{w:?}");
 
-    // Locks and the steps of a calculation.
+    // Locks and the steps of a calculation: what is read, but oddly given. (A part that cannot be read is refused there: range_typos.rs.)
     let out = theta_api::call(
         "nash",
         &json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 20,
-                "locks": [{"node": "", "action": 0, "range": "22+, J"}],
+                "locks": [{"node": "", "action": 0, "range": "22+, KK"}],
                 "steps": [{"set_strategy": {"node": "", "ranges": ["AA, AA", null]}},
-                          {"lock": {"node": "", "action": 1, "range": "KQx"}}]}),
+                          {"lock": {"node": "", "action": 1, "range": "AK, AK"}}]}),
     )
     .unwrap();
     let ranges: Vec<String> = warned(&out.json).into_iter().map(|(r, _)| r).collect();
-    assert_eq!(ranges, ["22+, J", "AA, AA", "KQx"]);
+    assert_eq!(ranges, ["22+, KK", "AA, AA", "AK, AK"]);
 
     // A saved range that is added.
     let dir = TempDir::new("range-warnings");

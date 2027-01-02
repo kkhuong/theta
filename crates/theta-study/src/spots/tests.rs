@@ -46,33 +46,7 @@ fn classes() {
 }
 
 #[test]
-fn bet_lines() {
-    let b = Some(json!({"river": {"bet": "75,a"}, "oop": {"river": {"donk": [33]}}}));
-    let lines = bet_commands(&b, 5).unwrap();
-    assert!(lines.contains(&"set_bet_sizes oop,river,bet,75,a".to_string()), "{lines:?}");
-    assert!(lines.contains(&"set_bet_sizes oop,river,donk,33".to_string()));
-    assert!(lines.contains(&"set_bet_sizes ip,river,raise,60".to_string()));
-    assert_eq!(lines.len(), 5);
-    assert!(bet_commands(&Some(json!({"preflop": {}})), 3).is_err());
-    assert!(bet_commands(&Some(json!({"flop": {"bet": "x"}})), 3).is_err());
-}
-
-#[test]
-fn raise_level_lines() {
-    // Levels split by "|", or an array of lists: raise (level 1), then raise2, raise3, ...
-    for raise in [json!("33,55 | a"), json!([[33, 55], ["a"]]), json!([[33, 55], "a"])] {
-        let lines = bet_commands(&Some(json!({"river": {"bet": "50", "raise": raise}})), 5).unwrap();
-        assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55".to_string()), "{lines:?}");
-        assert!(lines.contains(&"set_bet_sizes oop,river,raise2,a".to_string()), "{lines:?}");
-        assert!(lines.contains(&"set_bet_sizes ip,river,raise2,a".to_string()), "{lines:?}");
-    }
-    // An empty level: no sized raise there.
-    let lines = bet_commands(&Some(json!({"ip": {"river": {"raise": "60 | | 25"}}})), 5).unwrap();
-    assert!(lines.ends_with(&["set_bet_sizes ip,river,raise,60".to_string(), "set_bet_sizes ip,river,raise2,".to_string(), "set_bet_sizes ip,river,raise3,25".to_string()]), "{lines:?}");
-    // A plain list stays one command (the old trees, byte for byte).
-    let lines = bet_commands(&Some(json!({"river": {"raise": [33, 55, "a"]}})), 5).unwrap();
-    assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55,a".to_string()) && !lines.iter().any(|l| l.contains("raise2")));
-    assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
+fn a_raise_list_by_level_is_cut_level_by_level() {
     assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
 }
 
@@ -363,7 +337,7 @@ fn the_automatic_variant_goes_with_every_storage() {
 /// A GPU run is refused for the model's nodelocks only where they are what does not fit.
 #[test]
 fn gpu_runs_count_a_models_nodelocks() {
-    let locks = theta_postflop::estimate::ModelLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
+    let locks = theta_postflop::estimate::DecisionLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
     let with = 1000.0 + 100.0 + 50.0 * crate::postflop::GPU_LOCK_LISTS as f64;
     assert_eq!(device::gpu_locks_refusal(1e9, &locks, with), None);
     assert!(device::gpu_locks_refusal(1e9, &locks, with - 1.0).unwrap().contains(&format!("about {with:.0} MB")));
@@ -530,7 +504,7 @@ fn a_last_iterate_above_its_target_says_so() {
     }
 }
 
-/// A mix nobody has solved in a test on a tree with matching suits solved once (`theta_postflop::support::untested`; there is none, so one is made up)
+/// A mix nobody has solved in a test on a tree with matching suits solved once (`theta_postflop::support::untested_for_two`; there is none, so one is made up)
 /// says so in the answer and when its file is opened; on a board without matching suits, and with every real mix, nothing is said.
 #[test]
 fn an_untested_mix_on_matching_suits_says_so() {

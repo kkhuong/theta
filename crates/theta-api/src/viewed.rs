@@ -7,7 +7,7 @@
 //! without children. What an export needs beyond that is missing; HRC ends
 //! in a `NullPointerException` there and this returns an error.
 
-use crate::nash::saved_line;
+use crate::nash::{saved_line, Selector};
 use theta_preflop::betting::{format_path, Action, HandSetup};
 use theta_preflop::cards::CardSet;
 use theta_preflop::hands::NUM_CLASSES;
@@ -76,18 +76,7 @@ impl<'a> ViewerTree<'a> {
     /// The decision a text names: its position among the decisions in the
     /// order they are listed, or its path; the first one if empty.
     pub(crate) fn decision_named(&self, text: &str) -> Result<usize, String> {
-        let text = text.trim();
-        let normal = |path: &str| path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "");
-        match text.parse::<usize>() {
-            Ok(index) => self.order.get(index).copied().ok_or_else(|| format!("there are only {} decisions", self.order.len())),
-            Err(_) if text.is_empty() => Ok(0),
-            Err(_) => self
-                .order
-                .iter()
-                .copied()
-                .find(|&id| normal(&format_path(&self.paths[id])) == normal(text))
-                .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
-        }
+        crate::nash::decision_of(&Selector::typed(text), &self.setup, self.order.iter().map(|&id| (id, &self.paths[id][..])))
     }
 
     /// The board of a postflop calculation, as cumulative card sets.
@@ -124,7 +113,8 @@ impl ViewerTree<'_> {
     pub(crate) fn range_nodes(&self, unit: theta_library::units::Unit) -> crate::library::RangeNodes<'_> {
         crate::library::RangeNodes {
             tree: self,
-            decisions: self.order.iter().map(|&id| (id, format_path(&self.paths[id]))).collect(),
+            setup: &self.setup,
+            decisions: self.order.iter().map(|&id| (id, &self.paths[id][..])).collect(),
             edge: Box::new(|node, action| format_path(&self.save.nodes[self.children[node][action]].actions)),
             unit,
             own: self.own.as_ref().map(|s| s.boards.clone()),
@@ -160,7 +150,7 @@ impl ExportTree for ViewerTree<'_> {
         self.decisions[node].as_ref().map(Decision::buckets)
     }
     fn played(&self, node: usize, bucket: usize) -> Vec<f64> {
-        self.decisions[node].as_ref().expect("a decision with a record").shown(bucket, self.setup.compat)
+        self.decisions[node].as_ref().expect("a decision with a record").shown(bucket)
     }
     fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
         let d = self.decisions[node].as_ref().ok_or("the file has no strategies for this decision")?;
@@ -202,6 +192,6 @@ impl SpotTree for ViewerTree<'_> {
         if d.street != 0 || d.buckets() != NUM_CLASSES {
             return Err("the export needs preflop strategies per hand class".into());
         }
-        Ok((0..NUM_CLASSES).map(|class| theta_preflop::mc::or_nothing(d.shown(class, self.setup.compat)[action])).collect())
+        Ok((0..NUM_CLASSES).map(|class| theta_preflop::mc::or_nothing(d.shown(class)[action])).collect())
     }
 }

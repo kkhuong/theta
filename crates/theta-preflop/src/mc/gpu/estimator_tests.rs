@@ -80,14 +80,7 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
     let players = s.setup.players();
     let rng = Rng::for_worker(seed, 0);
     let runouts = s.runouts_for(&rng);
-    let mut worker = Worker {
-        rng,
-        shared: false,
-        buffer: vec![0.0; 1024],
-        hands: vec![0; players],
-        runouts,
-        spare: None,
-    };
+    let mut worker = Worker { runouts, ..Worker::new(rng, false, players) };
     let mut m = Moments::new(layout.len(s.nodes.len()));
     type Frozen<'a> = (usize, &'a Decision, u64, f64, Vec<f64>, Vec<f64>);
     // The edges of a frequency target (and the spread of values that moves them) change with an update too.

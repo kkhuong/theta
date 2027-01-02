@@ -565,7 +565,7 @@ fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
 /// The class order of today's code: all-in equity against a random hand, strongest first (what `class_order`
 /// in a new mix is frozen from; ties keep the class index order).
 pub fn strength_order() -> Vec<usize> {
-    let strength = theta_preflop::realize::equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
+    let strength = theta_preflop::realize::equity_vs(&vec![1.0; NUM_CLASSES]);
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
     order

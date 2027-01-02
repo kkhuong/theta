@@ -152,6 +152,13 @@
             "pp": "number",
             "target_pp": "number"
           },
+          "not_good?": {
+            "[]": {
+              "line": "string",
+              "text": "string",
+              "what": "string"
+            }
+          },
           "text": "string",
           "to_do?": {
             "do": "string",

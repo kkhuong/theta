@@ -3,32 +3,24 @@
 //! cash-game variant `StarsCashHistoryWriter`, `nY`; driven by `C_et`).
 //!
 //! A hand is written from the setup, the dealt cards and the actions; pots
-//! and winners are worked out here, with HRC's pot rules. The text is
-//! HRC's character for character, including its quirks:
+//! and winners are worked out here. The layout of the text is HRC's; where
+//! HRC's text contradicts the hand, this follows the hand
+//! (docs/reference/hrc-differences.md, "Written hand histories"):
 //!
 //! - Players are named after their positions ("BU", "SB", ..) between a
 //!   prefix and a postfix, and seated in action order: seat 1 acts first.
-//! - A raise the tree marks as all-in although the player has chips left
-//!   (HRC caps an all-in at what an opponent can call) is written as an
-//!   ordinary raise, and lifted to the minimum raise if it is below it.
-//! - "Main pot" is the first pot in the lines of the showdown and the last
-//!   one in the summary; an odd chip of a split pot is credited to the last
-//!   of the tied players, while HRC's stacks give it to the first.
-//! - A player who cannot cover the ante is charged the full ante in the
-//!   writer's bookkeeping, so the blind he posts next is printed negative.
-//! - Bounty lines appear only after a showdown.
-//! - A player all-in from the ante "calls 0" (the tree gives him that
-//!   decision).
-//!
-//! These are HRC mode ([`theta_runtime::compat`]). Fixed, the writer follows the
-//! hand: an all-in raise is written as the whole stack going in (the part
-//! nobody can call comes back as an uncalled bet), the pots are named as
-//! PokerStars names them (main pot first, side pots in the order they were
-//! made, in the showdown and the summary alike, the side pots collected
-//! first), the odd chips go where the stacks put them (one each, from the worst
-//! position on), a short ante is all the player posts (and an all-in player's
-//! empty call is not written), and bounty lines follow any elimination.
-//! Hands with a straddle or a seat that never acts are refused in both modes.
+//! - A raise the tree marks as all-in (it caps an all-in at what an opponent
+//!   can call) is written as the whole stack going in; the part nobody can
+//!   call comes back as an uncalled bet.
+//! - The pots are named as PokerStars names them: main pot first, side pots
+//!   in the order they were made, in the showdown and the summary alike, the
+//!   side pots collected first.
+//! - The odd chips of a split pot go where the stacks put them: one each,
+//!   from the worst position on.
+//! - A short ante is all the player posts, and the empty call the tree gives
+//!   an all-in player is not written.
+//! - Bounty lines follow any elimination.
+//! - Hands with a straddle or a seat that never acts are refused.
 
 use std::fmt::Write;
 use theta_preflop::betting::{
@@ -39,7 +31,6 @@ use theta_preflop::eval::evaluate;
 use theta_preflop::grain::Grain;
 use theta_preflop::hands::combos;
 use theta_preflop::nash::Bounty;
-use theta_runtime::compat;
 
 /// Which of HRC's two formats to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,14 +291,7 @@ fn pots(
                 entry.rake = fee;
             }
         }
-        // HRC's stacks give all the odd chips to the first of the tied players, its pot record to the
-        // last; fixed, the record follows the stacks (`BettingState::shares`).
-        if compat::hrc() {
-            winners.iter().for_each(|&w| entry.won[w] += pot / ties as i64);
-            entry.won[winners[ties - 1]] += pot % ties as i64;
-        } else {
-            state.shares(pot, &winners).for_each(|(w, share)| entry.won[w] += share);
-        }
+        state.shares(pot, &winners).for_each(|(w, share)| entry.won[w] += share);
         result.push(entry);
     }
     for list in busted_by.iter_mut().flatten() {
@@ -344,8 +328,7 @@ impl Writer {
             return String::new();
         }
         let paid = amount.min(stacks[seat]);
-        // HRC deducts the whole amount, so a short ante leaves the stack negative.
-        stacks[seat] -= if compat::hrc() { amount } else { paid };
+        stacks[seat] -= paid;
         format!(
             "{}: posts {what} {}{}\n",
             names[seat],
@@ -386,20 +369,10 @@ impl Writer {
             }
             let p = action.player as usize;
             let everything = pos.state.bets[p] + pos.state.stacks[p];
-            if !compat::hrc() && action.kind == ActionKind::Raise && action.all_in {
+            if action.kind == ActionKind::Raise && action.all_in {
                 // The tree caps an all-in at what an opponent can call; the player puts in
                 // his whole stack and the rest comes back uncalled.
                 action.amount = everything;
-            } else if action.kind == ActionKind::Raise
-                && action.all_in
-                && action.amount < pos.state.stacks[p]
-            {
-                if action.amount < pos.min_raise {
-                    action.amount = pos.min_raise;
-                    action.all_in = pos.min_raise - pos.state.bets[p] >= pos.state.stacks[p];
-                } else {
-                    action.all_in = false;
-                }
             }
             if pos.state.unfolded_players().len() > 1 {
                 pos = apply(&pos, action)?;
@@ -543,9 +516,8 @@ impl Writer {
                     Self::board_line(hand.boards, street)
                 );
             }
-            // Fixed: a player with no chips left (all-in from the ante) "calls 0"; not written.
-            let empty = !compat::hrc()
-                && pos.state.stacks[action.player as usize] == 0
+            // A player with no chips left (all-in from the ante) "calls 0": not written.
+            let empty = pos.state.stacks[action.player as usize] == 0
                 && matches!(action.kind, ActionKind::Call | ActionKind::Check)
                 && action.amount == 0;
             if pos.state.unfolded_players().len() > 1 && !empty {
@@ -660,14 +632,8 @@ impl Writer {
                     spaced(table.cards[hand.hands[p]])
                 );
             }
-            // HRC: main pot first. Fixed: as PokerStars, the last side pot first.
-            let order: Vec<usize> = if compat::hrc() {
-                (0..pots.len()).collect()
-            } else {
-                (0..pots.len()).rev().collect()
-            };
-            for i in order {
-                let pot = &pots[i];
+            // As PokerStars, the last side pot first.
+            for (i, pot) in pots.iter().enumerate().rev() {
                 let label = if pots.len() == 1 {
                     "pot".to_string()
                 } else if i == 0 {
@@ -687,46 +653,44 @@ impl Writer {
                 }
             }
         }
-        if showdown || !compat::hrc() {
-            if let (Some(bounty), Format::Tournament) = (&self.bounty, self.format) {
-                let current = |p: usize| match bounty {
-                    Bounty::Knockout(amount) => *amount,
-                    Bounty::Progressive { bounties, .. } => bounties[p],
+        if let (Some(bounty), Format::Tournament) = (&self.bounty, self.format) {
+            let current = |p: usize| match bounty {
+                Bounty::Knockout(amount) => *amount,
+                Bounty::Progressive { bounties, .. } => bounties[p],
+            };
+            let paid_out = |p: usize| match bounty {
+                Bounty::Knockout(amount) => *amount,
+                Bounty::Progressive { bounties, factor } => bounties[p] * factor,
+            };
+            let mut own: Vec<f64> = (0..n).map(current).collect();
+            for p in 0..n {
+                let Some(winners) = &busted_by[p] else {
+                    continue;
                 };
-                let paid_out = |p: usize| match bounty {
-                    Bounty::Knockout(amount) => *amount,
-                    Bounty::Progressive { bounties, factor } => bounties[p] * factor,
-                };
-                let mut own: Vec<f64> = (0..n).map(current).collect();
-                for p in 0..n {
-                    let Some(winners) = &busted_by[p] else {
-                        continue;
-                    };
-                    if !(current(p) > 0.0) {
-                        continue;
-                    }
-                    let paid = paid_out(p) / winners.len() as f64;
-                    let kept = (current(p) - paid_out(p)) / winners.len() as f64;
-                    for &w in winners {
-                        let _ = write!(
+                if !(current(p) > 0.0) {
+                    continue;
+                }
+                let paid = paid_out(p) / winners.len() as f64;
+                let kept = (current(p) - paid_out(p)) / winners.len() as f64;
+                for &w in winners {
+                    let _ = write!(
+                        out,
+                        "{} wins ${} for{} the elimination of {}",
+                        names[w],
+                        java_two_decimals(paid),
+                        if winners.len() > 1 { " splitting" } else { "" },
+                        names[p]
+                    );
+                    if kept > 0.0 {
+                        own[w] += kept;
+                        let _ = writeln!(
                             out,
-                            "{} wins ${} for{} the elimination of {}",
-                            names[w],
-                            java_two_decimals(paid),
-                            if winners.len() > 1 { " splitting" } else { "" },
-                            names[p]
+                            " and their own bounty increases by ${} to ${}",
+                            java_two_decimals(kept),
+                            java_two_decimals(own[w])
                         );
-                        if kept > 0.0 {
-                            own[w] += kept;
-                            let _ = writeln!(
-                                out,
-                                " and their own bounty increases by ${} to ${}",
-                                java_two_decimals(kept),
-                                java_two_decimals(own[w])
-                            );
-                        } else {
-                            out.push('\n');
-                        }
+                    } else {
+                        out.push('\n');
                     }
                 }
             }
@@ -741,31 +705,13 @@ impl Writer {
                 self.amount(pots[0].rake)
             );
         } else {
-            if compat::hrc() {
-                // The last pot is called the main pot here, the first one in the showdown.
-                let last = pots.last().ok_or("a hand without a pot")?;
-                let _ = write!(
-                    out,
-                    "Total pot {total_pot} Main pot {}.",
-                    self.amount(last.total())
-                );
-                for i in (0..pots.len() - 1).rev() {
-                    let _ = write!(
-                        out,
-                        " Side pot-{} {}.",
-                        pots.len() - i - 1,
-                        self.amount(pots[i].total())
-                    );
-                }
-            } else {
-                let _ = write!(
-                    out,
-                    "Total pot {total_pot} Main pot {}.",
-                    self.amount(pots[0].total())
-                );
-                for (i, pot) in pots.iter().enumerate().skip(1) {
-                    let _ = write!(out, " Side pot-{i} {}.", self.amount(pot.total()));
-                }
+            let _ = write!(
+                out,
+                "Total pot {total_pot} Main pot {}.",
+                self.amount(pots[0].total())
+            );
+            for (i, pot) in pots.iter().enumerate().skip(1) {
+                let _ = write!(out, " Side pot-{i} {}.", self.amount(pot.total()));
             }
             let _ = writeln!(
                 out,

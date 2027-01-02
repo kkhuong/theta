@@ -11,8 +11,9 @@ use crate::{groups, line};
 use serde::{Deserialize, Deserializer, Serialize};
 use theta_runtime::gains::Rule;
 use serde_json::Value;
-use theta_preflop::abstraction::{sha256::Sha256, AbstractionSet};
-use theta_preflop::betting::{Action, AnteType, Compat, HandSetup, Rake as Raked, RakeType, Straddle};
+use theta_preflop::abstraction::AbstractionSet;
+use theta_runtime::sha256::Sha256;
+use theta_preflop::betting::{Action, AnteType, HandSetup, Rake as Raked, RakeType, Straddle};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::cards::Board;
 use theta_preflop::continuation::Options;
@@ -65,8 +66,6 @@ pub struct Inputs {
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
     pub poker_game: String,
     pub betting: String,
-    /// "fixed", or "hrc": HRC's own bugs reproduced.
-    pub rules: String,
     /// "monte_carlo" (what files hold), "fictitious_play" or "cfr_plus" (every deal enumerated).
     pub algorithm: String,
     pub table: Table,
@@ -295,7 +294,7 @@ pub struct FlopValues {
     pub nodelocks_in_rounds: bool,
     pub flops: usize,
     pub bets: FlopBets,
-    /// The smallest bet of the flop solves and with it no-limit's smallest raise, big blinds. Neither, as in every file from before the rule (2026-12-30):
+    /// The smallest bet of the flop solves, big blinds. None, as in every file from before the rule (2026-12-30):
     /// it is not written, and those versions of Theta open the file then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_bet: Option<f64>,
@@ -382,7 +381,6 @@ const ANTES: [(&str, AnteType); 3] = [("every_player", AnteType::Regular), ("big
 const STRADDLES: [(&str, Straddle); 4] = [("none", Straddle::Off), ("single", Straddle::Single), ("double", Straddle::Double), ("button", Straddle::Button)];
 const RAKES: [(&str, RakeType); 3] = [("every_pot", RakeType::Full), ("at_a_showdown", RakeType::NoFlopNoDrop), ("at_a_showdown_or_after_a_3bet", RakeType::GgNetwork)];
 const CHECKS: [(&str, CheckNode); 4] = [("none", CheckNode::Plain), ("fold_then_checked_down", CheckNode::CheckDown), ("fold_once", CheckNode::FoldTree), ("fold", CheckNode::Fold)];
-const RULES: [(&str, Compat); 2] = [("fixed", Compat::Fixed), ("hrc", Compat::Hrc)];
 
 fn name_of<T: PartialEq>(list: &[(&'static str, T)], value: &T, what: &str) -> Result<String, Error> {
     list.iter().find(|x| x.1 == *value).map(|x| x.0.into()).ok_or_else(|| err!("{what} without a name"))
@@ -444,7 +442,7 @@ fn street_caps(c: &Caps, units: &dyn Fn(&str, f64) -> Result<i64, Error>) -> Res
 
 fn table_of(setup: &HandSetup) -> Result<Table, Error> {
     // (Taken apart by name: a setting added to the hand does not compile until it is saved.)
-    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat: _, grain } = setup;
+    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, grain } = setup;
     let chips = |u: i64| grain.chips(u);
     Ok(Table {
         stacks: stacks.iter().map(|&u| chips(u)).collect(),
@@ -461,13 +459,13 @@ fn table_of(setup: &HandSetup) -> Result<Table, Error> {
     })
 }
 
-fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, Error> {
+fn setup_of(t: &Table) -> Result<HandSetup, Error> {
     let grain = Grain::of_parts(t.parts_of_a_chip).ok_or_else(|| err!("parts_of_a_chip: 100, 10000 or 1000000, not {}", t.parts_of_a_chip))?;
     // (The user's own numbers, a third of a chip too: played as the nearest whole part of a chip.)
     let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(err!("{what}: {x} chips cannot be")) };
     let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(err!("{what}: {x} chips are too many")) });
     let stacks = t.stacks.iter().map(|&x| units("stacks", x)).collect::<Result<Vec<_>, _>>()?;
-    let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_compat(rules).with_grain(grain);
+    let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_grain(grain);
     setup.ante_type = t.ante_type.as_ref().map_or(Ok(AnteType::Regular), |k| by_name(&ANTES, k, "ante_type"))?;
     setup.straddle = by_name(&STRADDLES, &t.straddle, "straddle")?;
     setup.splash = units("splash", t.splash)?;
@@ -797,7 +795,6 @@ impl Inputs {
             version: VERSION,
             poker_game: theta_runtime::poker::GAME.into(),
             betting: theta_runtime::poker::BETTING.into(),
-            rules: name_of(&RULES, &p.setup.compat, "rules")?,
             algorithm: algorithm.into(),
             table: table_of(p.setup)?,
             payoffs: payoffs_of(p.model, p.setup)?,
@@ -878,7 +875,7 @@ impl Inputs {
 
     /// The table and the payoffs, for the engine.
     pub fn hand(&self) -> Result<(HandSetup, EquityModel), Error> {
-        let setup = setup_of(&self.table, by_name(&RULES, &self.rules, "rules")?)?;
+        let setup = setup_of(&self.table)?;
         let model = model_of(&self.payoffs, &setup)?;
         Ok((setup, model))
     }
@@ -1168,8 +1165,7 @@ pub fn put_stale(settings: &mut Value, why: &str) {
 
 /// The last pass over the hand's rare spots; None: none.
 pub fn rare_pass(settings: &Value) -> Result<Option<RarePass>, Error> {
-    let said = settings.get(RARE_PASS).filter(|p| !p.is_null());
-    said.map(|p| RarePass::deserialize(p).context(RARE_PASS)).transpose()
+    settings.get(RARE_PASS).filter(|p| !p.is_null()).map(|p| RarePass::deserialize(p).context(RARE_PASS)).transpose()
 }
 
 pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
@@ -1286,30 +1282,26 @@ pub(crate) mod tests {
             (TreeRules::General(general), PostflopRules::General(Default::default())),
         ];
         for grain in Grain::ALL {
-            for compat in [Compat::Fixed, Compat::Hrc] {
-                for kind in [AnteType::Regular, AnteType::BigBlindAnteFirst, AnteType::BigBlindBlindFirst] {
-                    let mut setup = setup.clone().with_grain(grain).with_compat(compat);
-                    setup.ante_type = kind;
-                    for (i, model) in models.iter().enumerate() {
-                        let (before, after) = trees[i % 3].clone();
-                        let rules = Rules { before, after, players_in_a_pot: 3, check: CheckRules([CheckNode::FoldTree, CheckNode::Plain, CheckNode::Fold, CheckNode::CheckDown]) };
-                        let made = list(&setup, model, &rules);
-                        let text = serde_json::to_string(&made.to_value().unwrap()).unwrap();
-                        let back = Inputs::parse(&serde_json::from_str(&text).unwrap()).unwrap();
-                        assert_eq!(back, made);
-                        assert_eq!(back.hand().unwrap(), (setup.clone(), model.clone()));
-                        let r = back.rules(None).unwrap();
-                        assert_eq!((r.before, r.after, r.players_in_a_pot, r.check), (rules.before, rules.after, 3, rules.check));
-                    }
+            for kind in [AnteType::Regular, AnteType::BigBlindAnteFirst, AnteType::BigBlindBlindFirst] {
+                let mut setup = setup.clone().with_grain(grain);
+                setup.ante_type = kind;
+                for (i, model) in models.iter().enumerate() {
+                    let (before, after) = trees[i % 3].clone();
+                    let rules = Rules { before, after, players_in_a_pot: 3, check: CheckRules([CheckNode::FoldTree, CheckNode::Plain, CheckNode::Fold, CheckNode::CheckDown]) };
+                    let made = list(&setup, model, &rules);
+                    let text = serde_json::to_string(&made.to_value().unwrap()).unwrap();
+                    let back = Inputs::parse(&serde_json::from_str(&text).unwrap()).unwrap();
+                    assert_eq!(back, made);
+                    assert_eq!(back.hand().unwrap(), (setup.clone(), model.clone()));
+                    let r = back.rules(None).unwrap();
+                    assert_eq!((r.before, r.after, r.players_in_a_pot, r.check), (rules.before, rules.after, 3, rules.check));
                 }
             }
         }
         // As it is used, not "auto".
         let auto = EquityModel::MttIcm { payouts: vec![1.0], other_stacks: vec![10.0; 120], bounty: None, other_bounty: 0.0, method: MttMethod::Auto };
-        for (compat, method) in [(Compat::Fixed, "de"), (Compat::Hrc, "hrc")] {
-            let v = list(&setup.clone().with_compat(compat), &auto, &rules()).to_value().unwrap();
-            assert_eq!((&v["payoffs"]["method"], &v["payoffs"]["method_chosen"]), (&json!(method), &json!("auto")));
-        }
+        let v = list(&setup, &auto, &rules()).to_value().unwrap();
+        assert_eq!((&v["payoffs"]["method"], &v["payoffs"]["method_chosen"]), (&json!("de"), &json!("auto")));
     }
 
     /// The raised level's amounts stay as they were typed, as the table's do; a hand's weight that cannot be is refused; and the settings of a file are the ones it
@@ -1387,7 +1379,7 @@ pub(crate) mod tests {
         let mut newer = whole.clone();
         newer["version"] = json!(2);
         assert!(Inputs::parse(&newer).unwrap_err().to_string().contains("update Theta"));
-        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play")), ("/rules", json!("x"))] {
+        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play"))] {
             let mut v = whole.clone();
             *v.pointer_mut(place).unwrap() = bad;
             assert!(Inputs::parse(&v).is_err(), "{place}");

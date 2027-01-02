@@ -31,7 +31,7 @@ fn depths_from_0_to_20() {
         assert!(deep["ev"].as_array().unwrap().iter().all(|v| v.as_f64().unwrap() > 0.0), "{deep}");
     }
     let refused = nash(&stacks, json!({"model": "fgs", "payouts": payouts, "depth": 21})).unwrap_err();
-    assert!(refused.contains("between 0 and 20"), "{refused}");
+    assert!(refused.contains("must be at least 0 and at most 20, not 21"), "{refused}");
     // Depth rules may give 0 too.
     let ruled = nash(&stacks, json!({"model": "fgs", "payouts": payouts, "depth_rules": "2,10,0"})).unwrap();
     assert_eq!(ruled["ev"], icm["ev"]);
@@ -143,7 +143,7 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
 
 fn three_way(equity: Value) -> Value {
     json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "device": "cpu", "threads": 2,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50, "a"], "raise": []}, "cap": 2, "iterations": 20, "device": "cpu", "threads": 2,
         "players": [{"stack": 100, "range": "KK,AK,JTs", "seat": 2}, {"stack": 80, "range": "AA,KQ,98s", "seat": 3},
                     {"stack": 60, "range": "QQ,AQ,76s", "seat": 0}],
         "table_stacks": [60, 90, 100, 80], "big_blind": 10, "small_blind": 5, "ante": 0, "equity": equity,

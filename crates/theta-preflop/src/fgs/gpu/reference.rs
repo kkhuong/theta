@@ -60,7 +60,7 @@ fn made_up(n: usize, style: Style, seed: u64, forced: bool) -> ThresholdSolver<'
     }
     let bb = 200_000i64;
     let setup = HandSetup::new(vec![20 * bb; n], bb, bb / 2, 0);
-    let mut s = ThresholdSolver::new(&setup, end, tables(Compat::Fixed).unwrap());
+    let mut s = ThresholdSolver::new(&setup, end, tables().unwrap());
     if forced {
         for i in 0..n {
             // A seat with nothing left pushes everything.
@@ -337,7 +337,7 @@ fn made_up_hands_match_the_cpu() {
                 let (want, groups, shape) = packed(n, style, count, iterations);
                 let got = device
                     .run(
-                        tables(Compat::Fixed).unwrap(),
+                        tables().unwrap(),
                         &Batch {
                             shape: &shape,
                             groups: &groups,
@@ -530,8 +530,7 @@ fn busts_and_short_blinds_match_the_cpu() {
                     } else {
                         BB
                     };
-                    let mut setup = HandSetup::new(stacks.to_vec(), BB, BB / 2, ante)
-                        .with_compat(Compat::Fixed);
+                    let mut setup = HandSetup::new(stacks.to_vec(), BB, BB / 2, ante);
                     (setup.ante_type, setup.moving_button) = (ante_type, moving);
                     let solve = || {
                         let c =
@@ -616,7 +615,7 @@ fn the_prize_range_holds_where_subnormal_numbers_are_zero() {
                 groups: &groups,
             };
             let got = d
-                .run(tables(Compat::Fixed).unwrap(), &batch, &rounds(50))
+                .run(tables().unwrap(), &batch, &rounds(50))
                 .unwrap();
             for (a, b) in want.iter().zip(&got) {
                 assert!(b.is_finite());

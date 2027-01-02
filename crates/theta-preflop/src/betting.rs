@@ -12,8 +12,10 @@
 
 use std::fmt;
 
+use theta_runtime::error::Error;
+use theta_runtime::rules::TDA_RAISES;
+
 pub use crate::grain::Grain;
-pub use theta_runtime::compat::Compat;
 
 /// How antes are posted (`kz`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,9 +62,6 @@ pub struct HandSetup {
     pub moving_button: bool,
     /// Bet caps of a live cash game (not in HRC; none by default).
     pub caps: crate::tree::caps::BetCaps,
-    /// HRC mode for everything solved on this hand (fixed by default): the caller's explicit choice,
-    /// never the process-wide mode (`theta_runtime::compat`, refactor phase 6).
-    pub compat: Compat,
     /// How finely this hand's chips are counted ([`crate::grain`]). The play and the strategies do not depend on it; it says
     /// what one of the caller's chips is in the amounts above.
     pub grain: Grain,
@@ -72,7 +71,7 @@ pub struct HandSetup {
 /// they were for every hand that hundredths hold.
 impl fmt::Debug for HandSetup {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = self;
+        let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, grain } = self;
         let mut out = f.debug_struct("HandSetup");
         out.field("stacks", stacks)
             .field("big_blind", big_blind)
@@ -83,8 +82,7 @@ impl fmt::Debug for HandSetup {
             .field("splash", splash)
             .field("skip_sb", skip_sb)
             .field("moving_button", moving_button)
-            .field("caps", caps)
-            .field("compat", compat);
+            .field("caps", caps);
         if *grain != Grain::ONE {
             out.field("grain", grain);
         }
@@ -105,7 +103,6 @@ impl HandSetup {
             skip_sb: false,
             moving_button: false,
             caps: Default::default(),
-            compat: Compat::Fixed,
             grain: Grain::ONE,
         }
     }
@@ -113,12 +110,6 @@ impl HandSetup {
     /// The same amounts counted in `grain`.
     pub fn with_grain(mut self, grain: Grain) -> Self {
         self.grain = grain;
-        self
-    }
-
-    /// The same hand in mode `compat`.
-    pub fn with_compat(mut self, compat: Compat) -> Self {
-        self.compat = compat;
         self
     }
 
@@ -168,21 +159,7 @@ impl HandSetup {
     }
 }
 
-/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first
-/// one left of the button. The small blind; the big blind heads-up (the small blind is the button) and with a dead
-/// small blind. The one place this rule is written: everything that needs who is out of position asks here.
-pub fn first_after_flop(n: usize, skip_sb: bool) -> usize {
-    if n == 2 || skip_sb {
-        n - 1
-    } else {
-        n - 2
-    }
-}
-
-/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
-pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
-    (seat + n - first_after_flop(n, skip_sb)) % n
-}
+pub use crate::positions::{first_after_flop, postflop_place};
 
 /// The largest bet of a street and the size of its last full raise, from the bets and raises made (totals): TDA rules 45
 /// and 49A (decided by the owner 2026-12-24). `first`: the bet the street opens with (the blind or straddle; 0 after the
@@ -191,11 +168,6 @@ pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
 /// whether one all-in or several short ones together put it there.
 fn last_full_raise(first: i64, least: i64, raises: &[i64]) -> (i64, i64) {
     raises.iter().fold((first, least), |(level, full), &to| (level.max(to), full.max(to - level)))
-}
-
-/// Whether a hand's short all-ins follow the TDA rules (else HRC's).
-fn by_tda(state: &BettingState) -> bool {
-    theta_runtime::rules::TDA_RAISES && !state.compat.is_hrc()
 }
 
 /// The least raise of seat `a`, who has chips for one, after the actions `here` of the street; None: only call or fold. `tda`: by the TDA
@@ -261,6 +233,87 @@ impl fmt::Display for Action {
     }
 }
 
+impl Action {
+    /// The same action of the same player at one decision: the amounts are equal, or both are all-ins. One all-in can go by two amounts, the whole
+    /// stack or what can be called (`[Position::raise_to]`), and no decision has two all-ins. Every comparison of actions that may come from
+    /// different hands (a file, an older program, somebody's line) goes through this or [`Named`].
+    pub fn is(&self, other: &Action) -> bool {
+        let at = |a: &Action| (a.street, a.player, a.kind);
+        at(self) == at(other) && (self.amount == other.amount || (self.kind == ActionKind::Raise && self.all_in && other.all_in))
+    }
+
+    /// Whether this action, after `before` and `then`, is an all-in that `text` names by another amount.
+    fn is_all_in_named(&self, setup: &HandSetup, before: &[Action], then: &[Action], text: &str) -> bool {
+        let typed = || text.strip_prefix('R')?.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| setup.grain.units(x));
+        let (true, ActionKind::Raise, Some(total)) = (self.all_in, self.kind, typed()) else { return false };
+        let made_at = before.iter().chain(then).try_fold(Position::new(setup), |pos, &a| pos.replay(a).ok()).and_then(|pos| pos.on_street(self.street).ok());
+        made_at.is_some_and(|pos| pos.actor == Some(usize::from(self.player)) && pos.all_in_names().contains(&total))
+    }
+}
+
+/// Actions named by text ("R250, C150", with or without brackets), to be looked up in a tree.
+pub struct Named(Vec<String>);
+
+/// One of the things a name is looked up among: `item` is reached by the actions `named`, which follow those in `before`.
+#[derive(Clone, Copy)]
+pub struct Candidate<'a, T> {
+    pub item: T,
+    pub before: &'a [Action],
+    pub named: &'a [Action],
+}
+
+impl<'a, T> Candidate<'a, T> {
+    /// A node, named by all its actions from the start of the hand.
+    pub fn node(item: T, path: &'a [Action]) -> Self {
+        Candidate { item, before: &[], named: path }
+    }
+}
+
+/// How a text has to agree with an action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Match {
+    /// The very text a result writes.
+    Text,
+    /// The same, or an all-in under any of its amounts ([`Position::all_in_names`]).
+    AnyAllIn,
+}
+
+impl Named {
+    pub fn new(text: &str) -> Named {
+        let plain: String = text.chars().filter(|c| !c.is_whitespace() && !"[]".contains(*c)).collect();
+        Named(plain.split(',').filter(|t| !t.is_empty()).map(String::from).collect())
+    }
+
+    /// The candidate with this name. The very text comes first; else an all-in may be named by any amount from what can be called up to the whole stack.
+    pub fn find<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        self.best_match(setup, candidates.filter(|c| self.is_as_long_as(c.named)))
+    }
+
+    /// The same for the way down to the named decision: the node of `children` the name goes on with. Begin at the root itself: what a
+    /// postflop calculation starts with is part of the name.
+    pub fn next<'a, T>(&self, setup: &HandSetup, children: impl Iterator<Item = (T, &'a [Action])> + Clone) -> Option<T> {
+        self.best_match(setup, children.map(|(child, path)| Candidate::node(child, path)))
+    }
+
+    fn best_match<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        let matching = |how| candidates.clone().find(|c| self.begins_with(setup, c, how));
+        matching(Match::Text).or_else(|| matching(Match::AnyAllIn)).map(|c| c.item)
+    }
+
+    /// Whether the name has as many actions as `path`. It compares no action: [`Self::next`] has done that on the way to `path`.
+    pub fn is_as_long_as(&self, path: &[Action]) -> bool {
+        self.0.len() == path.len()
+    }
+
+    fn begins_with<T>(&self, setup: &HandSetup, candidate: &Candidate<T>, how: Match) -> bool {
+        let Candidate { before, named, .. } = candidate;
+        named.len() <= self.0.len()
+            && named.iter().zip(&self.0).enumerate().all(|(i, (action, text))| {
+                action.to_string() == *text || (how == Match::AnyAllIn && action.is_all_in_named(setup, before, &named[..i], text))
+            })
+    }
+}
+
 /// Formats an action sequence like Java's `List.toString`: `[R1000, C900]`.
 pub fn format_path(actions: &[Action]) -> String {
     let parts: Vec<String> = actions.iter().map(|a| a.to_string()).collect();
@@ -282,6 +335,8 @@ pub struct BettingState {
     /// Players who checked, called or raised.
     pub acted: u32,
     pub folded: u32,
+    /// Players who raised all-in ([`Self::is_all_in`]).
+    raised_all_in: u32,
     /// 0 preflop, 1 flop, 2 turn, 3 river.
     pub street: u8,
     /// Bets and raises on this street; preflop the blinds count as the first.
@@ -290,8 +345,6 @@ pub struct BettingState {
     pub calls: u32,
     /// [`HandSetup::skip_sb`]: who is in the worst position.
     pub skip_sb: bool,
-    /// The hand's mode ([`HandSetup::compat`]), for the pots at its end ([`end_state`]).
-    pub compat: Compat,
 }
 
 impl BettingState {
@@ -347,7 +400,7 @@ impl BettingState {
             }
             Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
         }
-        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb, compat: setup.compat }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, raised_all_in: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb }
     }
 
     pub fn players(&self) -> usize {
@@ -362,13 +415,15 @@ impl BettingState {
         self.acted & (1 << seat) != 0
     }
 
+    /// Whether a player has nothing more to decide: his whole stack is in, or he raised all-in and keeps a rest that nobody left could call
+    /// ([`Position::raise_to`]). Ask here, never whether his stack is 0. (Who only calls, with chips behind, is not all-in.)
     pub fn is_all_in(&self, seat: usize) -> bool {
-        self.stacks[seat] == 0
+        self.stacks[seat] == 0 || self.raised_all_in & (1 << seat) != 0
     }
 
-    /// Players still in the hand who have chips left.
+    /// Players still in the hand who are not all-in.
     pub fn live_players(&self) -> usize {
-        (0..self.players()).filter(|&i| !self.is_folded(i) && self.stacks[i] > 0).count()
+        (0..self.players()).filter(|&i| !self.is_folded(i) && !self.is_all_in(i)).count()
     }
 
     pub fn max_bet(&self) -> i64 {
@@ -417,6 +472,18 @@ impl BettingState {
         winners.into_iter().zip(theta_cards::pots::chop(pot, ties))
     }
 
+    /// The chips after the actions of a path, which is a legal one (`lC.a(List)`).
+    pub fn after(setup: &HandSetup, path: &[Action]) -> BettingState {
+        let mut state = BettingState::new(setup);
+        for action in path {
+            while action.street > state.street {
+                state = state.next_street();
+            }
+            state = state.apply(*action);
+        }
+        state
+    }
+
     pub(crate) fn apply(&self, action: Action) -> BettingState {
         let p = action.player as usize;
         assert!(!self.is_folded(p), "player already folded");
@@ -440,6 +507,7 @@ impl BettingState {
                 s.acted |= 1 << p;
                 s.raises += 1;
                 s.calls = 0;
+                s.raised_all_in |= u32::from(action.all_in) << p;
             }
         }
         assert!(s.stacks[p] >= 0, "remaining chips below zero");
@@ -462,7 +530,8 @@ pub struct Position<'a> {
     pub actor: Option<usize>,
     /// Smallest legal raise (total bet), or -1 if the actor cannot raise.
     pub min_raise: i64,
-    /// Largest useful raise: all-in, capped by what any opponent can call.
+    /// Largest useful raise: all-in, capped by what any opponent can call. A raise to this much or more is an all-in
+    /// ([`Self::all_in_names`]).
     pub max_raise: i64,
 }
 
@@ -515,11 +584,9 @@ impl<'a> Position<'a> {
             let max_bet = state.max_bet();
             let cap = state.max_opponent_total(a);
             max_raise = total.min(cap);
-            // Somebody must be able to call more than the largest bet. HRC only asks that their whole stack is not that
-            // bet, and offers a "raise" below it into opponents who are all shorter (behind a straddle).
-            let callable = if state.compat.is_hrc() { max_bet != cap } else { cap > max_bet };
-            if total > max_bet && callable && state.live_players() != 1 {
-                min_raise = least_raise(setup, &state, here, a, by_tda(&state)).unwrap_or(-1);
+            // Somebody must be able to call more than the largest bet.
+            if total > max_bet && cap > max_bet && state.live_players() != 1 {
+                min_raise = least_raise(setup, &state, here, a, TDA_RAISES).unwrap_or(-1);
             }
         }
         Position { setup, state, actions, last_raise, street_start, actor, min_raise, max_raise }
@@ -554,6 +621,17 @@ impl<'a> Position<'a> {
         total.max(self.min_raise).min(self.max_raise)
     }
 
+    /// The amounts one all-in of the player to act can go by: from what can be called ([`Self::max_raise`]) to his whole stack.
+    pub fn all_in_names(&self) -> std::ops::RangeInclusive<i64> {
+        self.max_raise..=self.whole_stack()
+    }
+
+    /// What the player to act has, his bet on this street included.
+    fn whole_stack(&self) -> i64 {
+        let a = self.actor.expect("no player to act");
+        self.state.bets[a] + self.state.stacks[a]
+    }
+
     pub fn can_check(&self) -> bool {
         let a = self.actor.expect("no player to act");
         if self.state.street > 0 {
@@ -582,18 +660,23 @@ impl<'a> Position<'a> {
         Self::build(self.setup, state, actions, last_raise, self.street_start)
     }
 
-    /// Follows an action recorded elsewhere (a saved tree, a hand history),
-    /// dealing the streets in between, and checks that it is what the
-    /// player could do here. A raise may be one the other rule for short all-ins allows (HRC's, or in HRC mode the TDA's): files
-    /// made by HRC, or by theta's own mode, have them.
-    pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
+    /// The same position once the streets up to `street` are dealt.
+    pub fn on_street(&self, street: u8) -> Result<Position<'a>, Error> {
         let mut pos = self.clone();
-        while action.street > pos.state.street {
+        while street > pos.state.street {
             if pos.actor.is_some() {
-                return Err(format!("{action} comes before the betting of street {} is over", pos.state.street));
+                return Err(Error::new(format!("comes before the betting of street {} is over", pos.state.street)));
             }
             pos = pos.next_street();
         }
+        Ok(pos)
+    }
+
+    /// Follows an action recorded elsewhere (a saved tree, a hand history),
+    /// dealing the streets in between, and checks that it is what the
+    /// player could do here. A raise may be one the other rule for short all-ins allows (HRC's): files made by HRC have them.
+    pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
+        let pos = self.on_street(action.street).map_err(|e| format!("{action} {e}"))?;
         if pos.actor != Some(action.player as usize) || action.street != pos.state.street {
             return Err(format!("{action} by player {} is out of turn", action.player));
         }
@@ -642,14 +725,14 @@ impl<'a> Position<'a> {
         self.apply(self.action(ActionKind::Call, amount, amount >= self.state.stacks[a]))
     }
 
-    /// The same position with the least raise by the other rule for short all-ins: HRC's, or the TDA's where the hand has HRC's.
+    /// The same position with the least raise by the other rule for short all-ins: HRC's.
     fn by_other_rule(&self) -> Position<'a> {
         let mut pos = self.clone();
         // As `build` asks: chips to raise with, and somebody to call them.
         if let Some(a) = self.actor {
             let (total, max_bet, cap) = (self.state.stacks[a] + self.state.bets[a], self.state.max_bet(), self.state.max_opponent_total(a));
             if total > max_bet && cap > max_bet && self.state.live_players() != 1 {
-                pos.min_raise = least_raise(self.setup, &self.state, &self.actions[self.street_start..], a, !by_tda(&self.state)).unwrap_or(-1);
+                pos.min_raise = least_raise(self.setup, &self.state, &self.actions[self.street_start..], a, !TDA_RAISES).unwrap_or(-1);
             }
         }
         pos
@@ -664,6 +747,9 @@ impl<'a> Position<'a> {
     /// rule for short all-ins allows stays as it is, where the hand's own would lift it to the least raise or not have it. Trees
     /// are built by [`Self::raise_to`] alone.
     pub fn raise_as_given(&self, total: i64) -> Position<'a> {
+        if self.may_have_raised() && self.whole_stack() == total {
+            return self.apply(self.action(ActionKind::Raise, total, true));
+        }
         let other = self.by_other_rule();
         // A size neither rule allows is moved into the range of the hand's own.
         if other.can_raise() && (!self.can_raise() || (other.min_raise..self.min_raise).contains(&total)) {
@@ -673,22 +759,10 @@ impl<'a> Position<'a> {
         }
     }
 
-    /// Raises to `total`, clamped to the legal range.
+    /// Raises to `total`, clamped to the legal range. An all-in is what can be called: the whole stack, or what the deepest opponent has.
     pub fn raise_to(&self, total: i64) -> Position<'a> {
-        let a = self.actor.expect("no player to act");
-        let mut to = total.max(self.min_raise);
-        let all_in;
-        if to >= self.state.bets[a] + self.state.stacks[a] {
-            all_in = true;
-            to = self.state.bets[a] + self.state.stacks[a];
-        } else {
-            let cap = self.state.max_opponent_total(a);
-            all_in = to >= cap;
-            if all_in {
-                to = cap;
-            }
-        }
-        self.apply(self.action(ActionKind::Raise, to, all_in))
+        let to = total.max(self.min_raise);
+        self.apply(self.action(ActionKind::Raise, to.min(self.max_raise), to >= self.max_raise))
     }
 }
 
@@ -768,29 +842,19 @@ impl std::hash::Hash for EndState {
 /// pot is raked separately, and what a pot does not divide into goes a unit each
 /// to the tied winners from the worst position on ([`theta_cards::pots::chop`]).
 ///
-/// In HRC mode (the hand's [`BettingState::compat`]) all of that goes to the tied winner with
-/// the smallest investment (the highest seat among equals), and a bet nobody called is part of the pot
-/// when rake is taken, as in HRC, so an uncontested pot (raked under `Full`,
-/// and under `GgNetwork` after a re-raise) and a pot won by the bigger stack
-/// pay rake on the uncalled chips too. Otherwise the chips that nobody
-/// matched go back to their owner first, and only the contested pot is raked.
+/// The chips that nobody matched go back to their owner first, and only the contested pot is raked.
 pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Action]) -> EndState {
     let n = final_state.players();
     let unfolded = final_state.unfolded_players();
     assert_eq!(ranks.len(), unfolded.len());
-    // All bets go to the pot. HRC returns an uncalled bet only through the
-    // "invested above the top pot" rule at the end.
     let mut invested: Vec<i64> = (0..n).map(|i| final_state.committed[i] + final_state.bets[i]).collect();
     let mut start_stacks = final_state.stacks.clone();
-    if !final_state.compat.is_hrc() {
-        // The uncalled part of the biggest investment goes back before the
-        // pots are built, so that no rake is taken on it.
-        if let Some(top) = (0..n).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
-            let second = (0..n).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
-            if invested[top] > second {
-                start_stacks[top] += invested[top] - second;
-                invested[top] = second;
-            }
+    // The uncalled part of the biggest investment goes back before the pots are built, so that no rake is taken on it.
+    if let Some(top) = (0..n).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
+        let second = (0..n).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
+        if invested[top] > second {
+            start_stacks[top] += invested[top] - second;
+            invested[top] = second;
         }
     }
     let final_stacks = &start_stacks;
@@ -847,12 +911,7 @@ pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>,
                 raked += fee;
             }
         }
-        if final_state.compat.is_hrc() {
-            winners.iter().for_each(|&w| stacks[w] += pot / ties as i64);
-            stacks[order[i].player] += pot % ties as i64;
-        } else {
-            final_state.shares(pot, &winners).for_each(|(w, share)| stacks[w] += share);
-        }
+        final_state.shares(pot, &winners).for_each(|(w, share)| stacks[w] += share);
     }
     for p in 0..n {
         if invested[p] > level {
@@ -931,12 +990,12 @@ mod tests {
     }
 
     /// What a split pot leaves over goes a unit each to the tied players from the worst position on: small blind, big blind, then from the first seat to
-    /// the button; heads-up and after a dead small blind the big blind first. In HRC mode one player gets all of it.
+    /// the button; heads-up and after a dead small blind the big blind first.
     #[test]
     fn odd_units_go_round_from_the_worst_position() {
         // Everybody all-in for the same but for `splash`, which makes the pot no multiple; what each has more than an even share, by seat (BTN, SB, BB last).
-        let more = |players: usize, splash: i64, skip_sb: bool, compat: Compat| {
-            let mut setup = HandSetup::new(vec![1_000; players], 100, 50, 0).with_compat(compat);
+        let more = |players: usize, splash: i64, skip_sb: bool| {
+            let mut setup = HandSetup::new(vec![1_000; players], 100, 50, 0);
             (setup.splash, setup.skip_sb) = (splash, skip_sb);
             let pos = play(&setup, &format!("r{}", " c".repeat(players - 1)));
             let end = end_state(&pos.state, &vec![7; players], None, &pos.actions);
@@ -952,11 +1011,10 @@ mod tests {
             (2, 1, false, vec![0, 1]),
             (3, 2, true, vec![1, 0, 1]),
         ] {
-            assert_eq!(more(players, splash, skip_sb, Compat::Fixed), want, "{players} players, {splash} over, dead small blind {skip_sb}");
+            assert_eq!(more(players, splash, skip_sb), want, "{players} players, {splash} over, dead small blind {skip_sb}");
         }
-        assert_eq!(more(3, 2, false, Compat::Hrc), [0, 0, 2]);
         // Of two pots each goes round by itself: 301 of the button's 300 in and the splash, by three; the other 2 x 700 by the blinds.
-        let mut setup = HandSetup::new(vec![301, 1_000, 1_001], 100, 50, 0).with_compat(Compat::Fixed);
+        let mut setup = HandSetup::new(vec![301, 1_000, 1_001], 100, 50, 0);
         setup.splash = 1;
         let pos = play(&setup, "r r c");
         let end = end_state(&pos.state, &[7, 7, 7], None, &pos.actions);
@@ -965,7 +1023,7 @@ mod tests {
 
     #[test]
     fn heads_up_push_fold() {
-        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let start = Position::new(&setup);
         assert_eq!(start.actor, Some(0));
         assert_eq!((start.min_raise, start.max_raise), (20_000, 100_000));
@@ -991,7 +1049,7 @@ mod tests {
     #[test]
     fn side_pots_and_uncalled_chips() {
         // BU 300, SB 1000, BB 600 in chips; blinds 50/100.
-        let setup = HandSetup::new(vec![30_000, 100_000, 60_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![30_000, 100_000, 60_000], 10_000, 5_000, 0);
         let pos = play(&setup, "r r c");
         assert_eq!(format_path(&pos.actions), "[R300, R600, C500]");
         let ends = end_states(&pos, None);
@@ -1007,31 +1065,112 @@ mod tests {
         }
     }
 
+    /// An all-in goes by one name, what can be called, also where that is less than the least raise (9bb of 11 over 7bb all-in). A line or a file
+    /// with the whole stack (Theta's until 2027-01-01, HRC's) is replayed as it is, and its money is the same.
+    #[test]
+    fn an_all_in_is_named_by_what_can_be_called() {
+        let setup = HandSetup::new(vec![70_000, 150_000, 110_000, 90_000], 10_000, 5_000, 0);
+        let small_blind = Position::new(&setup).raise_to(70_000).fold();
+        assert!(small_blind.min_raise > small_blind.max_raise);
+        let new = small_blind.raise_to(small_blind.max_raise);
+        let old = small_blind.raise_as_given(110_000);
+        let named = |p: &Position| p.last_raise().map(|a| (a.amount, a.all_in)).unwrap();
+        assert_eq!((named(&new), named(&old)), ((90_000, true), (110_000, true)));
+        for pos in [&new, &old] {
+            assert_eq!(small_blind.replay(*pos.last_raise().unwrap()).unwrap().state, pos.state);
+        }
+        for (a, b) in [(new.fold(), old.fold()), (new.call(), old.call())] {
+            assert_eq!((a.actor, b.actor), (None, None));
+            assert_eq!(end_states(&a, None), end_states(&b, None));
+        }
+        // One action, whichever name it has, and no other raise.
+        let (new, old) = (new.actions, old.actions);
+        let other = Action { amount: 85_000, all_in: false, ..new[2] };
+        assert!(new[2].is(&old[2]) && old[2].is(&new[2]) && !new[2].is(&other) && !new[2].is(&new[1]));
+        let find = |paths: &[&[Action]], text: &str| Named::new(text).find(&setup, paths.iter().enumerate().map(|(i, p)| Candidate::node(i, p)));
+        for text in ["[R700, F, R900]", "R700,F,R1000", "R700, F, R1100"] {
+            assert_eq!((find(&[&new[..2], &new], text), find(&[&old], text)), (Some(1), Some(0)), "{text}");
+            assert_eq!(Named::new(text.trim_end_matches(']')).next(&setup, [(7, &old[..])].into_iter()), Some(7));
+        }
+        for text in ["R700, F, R850", "R700, F, R1101", "R700, F", "R700, F, C", "R900, F, R900", ""] {
+            assert_eq!(find(&[&new, &old], text), None, "{text}");
+        }
+        assert_eq!(find(&[&new, &old], "R700, F, R1100"), Some(1), "the very name comes first");
+        let last = |text: &str| Named::new(text).find(&setup, std::iter::once(Candidate { item: (), before: &old[..2], named: &old[2..] }));
+        assert!(last("R900").is_some() && last("R850").is_none());
+    }
+
+    /// Random hands of 2 to 6 players, each played twice: an all-in goes by what can be called, or by the whole stack (as HRC names it). Who acts,
+    /// who is all-in, how many are not, what can be done and what a call costs is the same, and so is the money at the end.
+    #[test]
+    fn who_is_all_in_does_not_depend_on_the_name_of_the_all_in() {
+        let mut seed = 11u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let mut rests = 0;
+        for _ in 0..3_000 {
+            let players = 2 + next(5) as usize;
+            let stacks = (0..players).map(|_| 5_000 + 5_000 * next(40) as i64).collect();
+            let setup = HandSetup::new(stacks, 10_000, 5_000, [0, 1_000][next(2) as usize]);
+            let (mut called, mut whole) = (Position::new(&setup), Position::new(&setup));
+            loop {
+                let facts = |pos: &Position| {
+                    let all_in: Vec<bool> = (0..players).map(|p| pos.state.is_all_in(p)).collect();
+                    let can = pos.actor.map(|_| (pos.can_check(), pos.can_raise(), pos.call().actions.last().unwrap().amount));
+                    (pos.actor, all_in, pos.state.live_players(), can, pos.state.street)
+                };
+                assert_eq!(facts(&called), facts(&whole), "{setup:?} {} {}", format_path(&called.actions), format_path(&whole.actions));
+                if called.actor.is_none() {
+                    if called.state.street == 3 || called.state.unfolded_players().len() < 2 {
+                        break;
+                    }
+                    (called, whole) = (called.next_street(), whole.next_street());
+                    continue;
+                }
+                (called, whole) = match next(6) {
+                    0 if !called.can_check() => (called.fold(), whole.fold()),
+                    1 | 2 if called.can_raise() => {
+                        rests += u32::from(called.max_raise < called.whole_stack());
+                        (called.raise_to(called.max_raise), whole.raise_as_given(whole.whole_stack()))
+                    }
+                    3 if called.can_raise() && called.min_raise < called.max_raise => (called.raise_to(called.min_raise), whole.raise_to(whole.min_raise)),
+                    _ if called.can_check() => (called.check(), whole.check()),
+                    _ => (called.call(), whole.call()),
+                };
+            }
+            // (The tables of a showdown end at three.)
+            if called.state.unfolded_players().len() <= 3 {
+                assert_eq!(end_states(&called, None), end_states(&whole, None), "{setup:?} {}", format_path(&called.actions));
+            }
+        }
+        assert!(rests > 500, "{rests} all-ins with a rest behind");
+    }
+
     /// TDA rule 49A (2026): several short all-ins that together make a full raise reopen the betting only for those who face
     /// one. HJ to 2bb, CO all-in 2.5bb, BTN calls, SB all-in 3.2bb, HJ calls: the BTN owes 0.7bb, less than the 1bb
-    /// of the last full raise. HRC measures the second all-in against the 2bb and lets the BTN raise.
+    /// of the last full raise. (HRC lets the BTN raise.)
     #[test]
     fn short_all_ins_reopen_only_for_who_faces_a_full_raise() {
-        for (compat, button_may, least) in [(Compat::Fixed, false, 42_000), (Compat::Hrc, true, 44_000)] {
-            let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0).with_compat(compat);
+            let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0);
             let raised = Position::new(&setup).raise_to(20_000).raise_to(25_000);
-            assert_eq!(raised.min_raise, if button_may { 30_000 } else { 35_000 }, "the least is the bet and the last full raise");
+            assert_eq!(raised.min_raise, 35_000, "the least is the bet and the last full raise");
             let jam = raised.call().raise_to(32_000);
-            assert_eq!((jam.actor, jam.min_raise), (Some(4), least), "the big blind has not acted");
+            assert_eq!((jam.actor, jam.min_raise), (Some(4), 42_000), "the big blind has not acted");
             let hj = jam.fold();
-            assert_eq!((hj.actor, hj.min_raise), (Some(0), least), "HJ faces 1.2bb");
+            assert_eq!((hj.actor, hj.min_raise), (Some(0), 42_000), "HJ faces 1.2bb");
             let btn = hj.call();
-            assert_eq!((btn.actor, btn.can_raise()), (Some(2), button_may), "BTN faces 0.7bb");
+            assert_eq!((btn.actor, btn.can_raise()), (Some(2), false), "BTN faces 0.7bb");
             // HJ raises in full instead: that opens it for the BTN again.
             let raised = hj.raise_to(60_000);
             assert_eq!((raised.actor, raised.can_raise()), (Some(2), true));
-        }
     }
 
     /// One all-in for less than a full raise: who has acted may call or fold; two that add up to one open it again.
     #[test]
     fn one_short_all_in_does_not_reopen() {
-        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0);
         let pos = Position::new(&setup).raise_to(20_000).call().raise_to(25_000);
         assert_eq!((pos.actor, pos.min_raise), (Some(3), 35_000));
         for actor in [0, 1] {
@@ -1045,13 +1184,13 @@ mod tests {
     #[test]
     fn raises_made_by_hrcs_rule_are_replayed_as_they_are() {
         let raise = |player: u8, amount: i64| Action { street: 0, player, kind: ActionKind::Raise, amount, all_in: false, grain: Default::default() };
-        let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0);
         let btn = Position::new(&setup).raise_to(20_000).raise_to(25_000).call().raise_to(32_000).fold().call();
         assert_eq!((btn.actor, btn.can_raise(), btn.may_have_raised()), (Some(2), false, true));
         let hj = btn.replay(raise(2, 80_000)).unwrap();
         assert_eq!((hj.actor, hj.state.bets[2], hj.min_raise), (Some(0), 80_000, 128_000), "from there on by the TDA");
         // UTG all-in 1.5bb: HRC's least raise is to 2bb, the TDA's to 2.5bb.
-        let setup = HandSetup::new(vec![15_000, 500_000, 500_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![15_000, 500_000, 500_000, 500_000], 10_000, 5_000, 0);
         let pos = Position::new(&setup).raise_to(15_000);
         assert_eq!(pos.min_raise, 25_000);
         for (to, stands) in [(20_000, true), (22_500, true), (25_000, true), (40_000, true), (18_000, false)] {
@@ -1059,12 +1198,8 @@ mod tests {
             assert_eq!(pos.raise_as_given(to).state.bets[1], if stands { to } else { 25_000 });
         }
         assert_eq!(pos.raise_to(20_000).state.bets[1], 25_000, "a tree's own size is lifted");
-        // The other way round, in HRC mode: the TDA's least raise over 2 / 2.5 / 3.2bb is to 4.2bb, HRC's to 4.4bb.
-        let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Hrc);
-        let pos = Position::new(&setup).raise_to(20_000).raise_to(25_000).call().raise_to(32_000);
-        assert_eq!((pos.min_raise, pos.replay(raise(4, 42_000)).is_ok(), pos.replay(raise(4, 41_000)).is_ok()), (44_000, true, false));
         // Who called a full raise and is not raised again has nothing to re-raise by either rule.
-        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0);
         let pos = Position::new(&setup).raise_to(20_000).call().raise_to(25_000).fold();
         assert!(!pos.may_have_raised() && pos.replay(raise(0, 60_000)).is_err());
     }
@@ -1072,7 +1207,7 @@ mod tests {
     /// The examples of the TDA's Illustration Addendum (2026 rules, version 1.1), blinds 50/100 unless said.
     #[test]
     fn the_tda_examples() {
-        let hand = |stacks: &[i64], bb: i64| HandSetup::new(stacks.iter().map(|s| s * 100).collect(), bb * 100, bb * 50, 0).with_compat(Compat::Fixed);
+        let hand = |stacks: &[i64], bb: i64| HandSetup::new(stacks.iter().map(|s| s * 100).collect(), bb * 100, bb * 50, 0);
         // Everyone limps in to the flop (seats in preflop order, the small blind first after it).
         fn flop(setup: &HandSetup) -> Position<'_> {
             let mut pos = Position::new(setup);
@@ -1121,7 +1256,7 @@ mod tests {
 
     #[test]
     fn antes_and_rake() {
-        let mut setup = HandSetup::new(vec![50_000, 50_000, 50_000], 10_000, 5_000, 1_000).with_compat(crate::betting::Compat::Hrc);
+        let mut setup = HandSetup::new(vec![50_000, 50_000, 50_000], 10_000, 5_000, 1_000);
         let s = BettingState::new(&setup);
         assert_eq!(s.committed, [1_000; 3]);
         assert_eq!(s.bets, [0, 5_000, 10_000]);
@@ -1132,7 +1267,7 @@ mod tests {
         // A big blind with 1.5bb behind at a 1bb blind + 1bb ante (theta's default order since 2026-12-16 is
         // blind first, the API's bb_blind_first): blind first posts a live 1bb blind and 0.5bb of dead ante; ante
         // first posts the whole 1bb ante and 0.5bb of blind.
-        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000);
         short.ante_type = AnteType::BigBlindBlindFirst;
         let s = BettingState::new(&short);
         assert_eq!((s.bets[2], s.dead, s.stacks[2]), (10_000, 5_000, 0));
@@ -1140,18 +1275,16 @@ mod tests {
         let s = BettingState::new(&short);
         assert_eq!((s.bets[2], s.dead, s.stacks[2]), (5_000, 10_000, 0));
 
-        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let rake = Rake { fraction: 0.05, cap: 3_000, kind: RakeType::NoFlopNoDrop };
         // No showdown: no rake. Showdown: 5% of 2000 chips, capped at 30.
         assert_eq!(end_states(&play(&setup, "r f"), Some(&rake))[0].stacks, [110_000, 90_000]);
         assert_eq!(end_states(&play(&setup, "r c"), Some(&rake))[1].stacks, [197_000, 0]);
-        // HRC quirk: an uncalled bet counts towards the raked pot. The shove of
-        // 1000 into a fold is raked as a pot of 1100 (5% = 55, capped at 30),
-        // not as the 200 that were actually contested.
+        // The shove of 1000 into a fold: raked are the 200 that were contested.
         let full = Rake { kind: RakeType::Full, ..rake };
-        assert_eq!(end_states(&play(&setup, "r f"), Some(&full))[0].stacks, [107_000, 90_000]);
+        assert_eq!(end_states(&play(&setup, "r f"), Some(&full))[0].stacks, [109_000, 90_000]);
         let uncapped = Rake { cap: 300_000, ..full };
-        assert_eq!(end_states(&play(&setup, "r f"), Some(&uncapped))[0].stacks, [104_500, 90_000]);
-        assert_eq!(end_states(&play(&setup, "f x"), Some(&uncapped))[0].stacks, [95_000, 104_250]);
+        assert_eq!(end_states(&play(&setup, "r f"), Some(&uncapped))[0].stacks, [109_000, 90_000]);
+        assert_eq!(end_states(&play(&setup, "f x"), Some(&uncapped))[0].stacks, [95_000, 104_500]);
     }
 }

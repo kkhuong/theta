@@ -8,7 +8,6 @@
 //! HF_ENDPOINT overrides https://huggingface.co (the tests' mock server).
 
 use super::arrays::b64_encode;
-use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -106,19 +105,7 @@ pub fn safe_path(p: &str) -> Result<(), String> {
 
 /// SHA-256 (hex) and size of a file, streamed.
 pub fn file_sha256(path: &Path) -> Result<(String, u64), String> {
-    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    let mut size = 0u64;
-    loop {
-        let k = f.read(&mut buf).map_err(|e| e.to_string())?;
-        if k == 0 {
-            break;
-        }
-        h.update(&buf[..k]);
-        size += k as u64;
-    }
-    Ok((h.finalize().iter().map(|b| format!("{b:02x}")).collect(), size))
+    theta_runtime::sha256::hex_of_file(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 // ---------------------------------------------------------------------------------------------------------------

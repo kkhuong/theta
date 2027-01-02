@@ -234,7 +234,7 @@ impl Engine {
     /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
     pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
         let pool = self.solve_pool(threads)?;
-        self.game(|g| pool.install(theta_runtime::files::carry(|| f(g))))
+        self.game(|g| pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| f(g)))))
     }
 
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
@@ -427,6 +427,11 @@ impl Engine {
     /// Bet menus that vary by runout and line (`TreeConfig::runout`) for the next `build_tree`.
     pub fn set_runout(&mut self, r: theta_postflop::tree::RunoutSizes) {
         self.session.tree_config_mut().runout = r;
+    }
+
+    /// Every player's bet sizes ([player][street]) for the next `build_tree`.
+    pub fn set_sizes(&mut self, sizes: [[theta_postflop::tree::StreetSizes; 3]; 2]) {
+        self.session.tree_config_mut().sizes = sizes;
     }
 
     /// The menus set so far ([player][street]: `bets`).
@@ -891,10 +896,10 @@ impl Engine {
         })?
     }
 
-    /// The WHY split at `path` (theta-postflop `why`): `groups` labels the opponent's hands in
+    /// The WHY split at `path` (`crate::why::split`): `groups` labels the opponent's hands in
     /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
     /// each of those hands' 1326 index.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhySplit, Vec<usize>), String> {
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(crate::why::split::WhySplit, Vec<usize>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game_at(path, |g| {
@@ -904,7 +909,7 @@ impl Engine {
                     _ => return Err("nobody acts here".to_string()),
                 };
                 let opp: Vec<u16> = g.t.hands[1 - p].iter().map(|&(a, b)| groups[tp::cards::combo_index(a, b)]).collect();
-                let view = g.why(path, base, target, &opp)?;
+                let view = crate::why::split::split(g, path, base, target, &opp)?;
                 let index = g.t.hands[p].iter().map(|&(a, b)| tp::cards::combo_index(a, b)).collect();
                 Ok((view, index))
             })

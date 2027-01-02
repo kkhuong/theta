@@ -430,14 +430,8 @@ impl McSolver {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let every_hand = self.dealer.is_none() && street == 0;
         let plays_on = self.plays_on();
-        let mut worker = Worker {
-            rng: rng.clone(),
-            shared: false,
-            buffer: Vec::new(),
-            hands: vec![0; if every_hand { n - 1 } else { n }],
-            runouts: None,
-            spare: None,
-        };
+        let dealt_hands = if every_hand { n - 1 } else { n };
+        let mut worker = Worker::new(rng.clone(), false, dealt_hands);
         let deal = Deal {
             buckets: [None, None, None, None],
             hands: vec![0; n],

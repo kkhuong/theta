@@ -264,7 +264,7 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
     if (!ok) return;
     try {
       const path = await fileOut(input.value.trim() || name);
-      await fs.write(path, area.value, true);
+      await fs.write(path, area.value);
       toast(`Saved ${path}`);
     } catch (e) { toast(e, 'error'); }
   };

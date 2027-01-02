@@ -91,27 +91,15 @@ pub fn resolve_threads_for(w: crate::tuning::Workload, requested: usize) -> usiz
 /// Runs `f` on this thread with a budget of `requested` threads (0: no new budget, so an outer
 /// budget stays in force, and without one each part takes its own default, [`threads_for`]).
 pub fn with_threads<R>(requested: usize, f: impl FnOnce() -> R) -> R {
-    struct Restore(usize);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            BUDGET.with(|b| b.set(self.0));
-        }
-    }
     let n = if requested == 0 { budget() } else { requested };
-    let _restore = Restore(BUDGET.with(|b| b.replace(n)));
+    let _for_now = crate::scoped::for_now(&BUDGET, n);
     f()
 }
 
 /// Runs `f` on this thread with no thread budget, whatever the caller's (the calibration of
 /// `theta tune`, which tries thread counts itself).
 pub fn without_budget<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(usize);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            BUDGET.with(|b| b.set(self.0));
-        }
-    }
-    let _restore = Restore(BUDGET.with(|b| b.replace(0)));
+    let _for_now = crate::scoped::for_now(&BUDGET, 0);
     f()
 }
 

@@ -73,12 +73,15 @@ export function preflopSims({ edit, classic, flop }) {
       return { token: a.token, kind, amount, frequency: a.frequency, strategy: a.strategy, ev: a.ev, evAvg: a.evAvg, locked: !!node.actions[i].locked };
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
+    const bbPerEv = evScale(args.stacks.map((s) => s / chip), view.result?.start_equity);
     const made = preflopNode({
       unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
+      scale: bbPerEv, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
     made.shown = node;
+    made.named = view.result?.seats || seats;
+    made.evUnit = { each: bbPerEv, name: 'bb' };
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
     return made;
   }
@@ -164,12 +167,16 @@ export function preflopSims({ edit, classic, flop }) {
       if (!nd.shown) return null;
       const failed = which() === 'main' && solver.current?.state === 'failed' && solver.current.error;
       const help = notSampledOn(args) || which() !== 'main' ? null : solver.goOn;
-      const quality = solver.busy() && which() === 'main' ? solvingOnNote(solver.cancel) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo', marked: !!nd.shown.mark });
+      // (A rare spot that is being solved says so itself: rarenote.js.)
+      const quality = solver.busy() && which() === 'main' ? (solver.current?.aiming ? null : solvingOnNote(solver.cancel)) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo', marked: !!nd.shown.mark });
       const good = solver.busy() ? '' : goodText(nd.shown.quality);
-      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, good ? h('p', { class: 'small muted' }, good) : null, rareNote(nd.shown, nd.seats, nd.labelAt)].filter(Boolean);
+      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, good ? h('p', { class: 'small muted' }, good) : null, rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, unit: nd.evUnit })].filter(Boolean);
       return notes.length ? h('div', null, notes) : null;
     },
-    onNode: (nd) => store.set('preflop.simPath', nd.path),
+    onNode: (nd) => {
+      store.set('preflop.simPath', nd.path);
+      if (which() === 'main') solver.opened(nd.shown);
+    },
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
       { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
@@ -276,8 +283,8 @@ export function preflopSims({ edit, classic, flop }) {
   screen.el.classList.add('sp-pre');
   // The chip EV solve finishing (or moving on): show it where it was asked for. The hand solved on: its new numbers.
   const off = solver.on((what) => {
-    if (what === 'state' && solver.busy()) screen.refresh();
-    if (what === 'result') reopen();
+    if (which() === 'main' && what === 'state' && (solver.busy() || solver.current?.aiming)) screen.refresh();
+    if (which() === 'main' && what === 'result') reopen();
     if (what !== 'compare' || mode === 'icm') return;
     if (compareReady() && mode === 'cev' && evLabel() === 'EV') reopen();
     else screen.refresh();

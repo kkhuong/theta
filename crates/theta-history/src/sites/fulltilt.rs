@@ -10,14 +10,11 @@ use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 pub(crate) struct FullTilt {
     head: Pattern,
     blind: Pattern,
     ante: Pattern,
-    /// The ante pattern without HRC's slip: `(\d)+` captures the last digit only.
-    ante_whole: Pattern,
     seat: Pattern,
     dealt: Pattern,
     action: Pattern,
@@ -40,8 +37,7 @@ impl FullTilt {
                 r".*?\s+([^:\t\n\x0B\f\r]+?) posts the (small|big) blind of ([\d\,]+)\s",
                 f,
             ),
-            ante: Pattern::new(r".*? antes (\d)+\s", f),
-            ante_whole: Pattern::new(r".*? antes ([\d\,]+)\s", f),
+            ante: Pattern::new(r".*? antes ([\d\,]+)\s", f),
             seat: Pattern::new(
                 r".*?(Seat (\d{1,2}): ([^:\t\n\x0B\f\r]+?) \(([\d\,]+)\))(.*)",
                 f,
@@ -109,12 +105,7 @@ impl Parser for FullTilt {
             m.region(m.end(1), m.end(0));
         }
 
-        let mut m = if compat::hrc() {
-            &self.ante
-        } else {
-            &self.ante_whole
-        }
-        .matcher(text);
+        let mut m = self.ante.matcher(text);
         let mut ante: f64 = 0.0;
         while m.looking_at() {
             ante = ante.max(decimal(m.group(1))?);
@@ -140,14 +131,8 @@ impl Parser for FullTilt {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                // HRC takes "an amount is present" for "is all in"; fixed, the flag is the
-                // optional ", and is all in" the line ends with.
-                let flag = if compat::hrc() {
-                    m.group(3).is_some()
-                } else {
-                    line.ends_with(", and is all in")
-                };
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let flag = line.ends_with(", and is all in");
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {

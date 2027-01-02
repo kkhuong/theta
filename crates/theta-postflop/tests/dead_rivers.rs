@@ -600,9 +600,9 @@ fn head_starts_read_a_reduced_tree_through_its_mirrors() {
     }
 }
 
-/// `attach_from` onto the full tree from a suit-reduced one: a player model's nodelock on a built card stands on its
+/// `attach_from` onto the full tree from a suit-reduced one: a nodelock of `lock_decisions` on a built card stands on its
 /// left-out twin with the hands' suits swapped. The model plays by how many of a hand's cards match the last card's
-/// suit, so a row copied without the swap is another one; the full tree locked by the model itself has the answer.
+/// suit, so a row copied without the swap is another one; the full tree locked by itself has the answer.
 #[test]
 fn a_reduced_trees_nodelocks_reach_the_left_out_cards_with_the_suits_swapped() {
     for board in ["Ks7s2c4c", "Ks7s2s4d"] {
@@ -616,15 +616,15 @@ fn a_reduced_trees_nodelocks_reach_the_left_out_cards_with_the_suits_swapped() {
         };
         let lock = |g: &mut Game| {
             let (hands, turn_card) = (g.t.hands[0].clone(), g.cfg.board[3]);
-            let model = |n: &theta_postflop::solver::model_lock::ModelNode, st: &[f32], _: &[f32]| {
+            let answer = |d: &theta_postflop::solver::decisions::SolvedDecision| {
                 // The river card dealt on the way, else the turn card.
-                let dealt = n.path.split(':').rev().find_map(|x| parse_card(x).filter(|_| x.len() == 2));
+                let dealt = d.path.split(':').rev().find_map(|x| parse_card(x).filter(|_| x.len() == 2));
                 let last = dealt.unwrap_or(turn_card);
                 let same = |h: usize| [hands[h].0, hands[h].1].iter().filter(|&&c| c & 3 == last & 3).count();
                 let k = hands.len();
-                (Some((0..st.len()).map(|i| (1 + same(i % k) * (1 + i / k)) as f32).collect()), ())
+                (Some((0..d.strategy.len()).map(|i| (1 + same(i % k) * (1 + i / k)) as f32).collect()), ())
             };
-            g.lock_player_with(0, &|_| false, &model).unwrap();
+            g.lock_decisions(0, &|_| false, &answer).unwrap();
         };
         let (mut reduced, mut own, mut copied) = (make(true), make(false), make(false));
         lock(&mut reduced);

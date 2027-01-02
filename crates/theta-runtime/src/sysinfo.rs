@@ -432,7 +432,7 @@ fn parse_video_controllers(text: &str) -> Vec<GpuHardware> {
     out
 }
 
-/// `MemTotal` and `MemAvailable` of a `/proc/meminfo` text, in bytes.
+/// `MemTotal` and `MemAvailable` (`MemFree` where a kernel from before 2014 has no such line) of a `/proc/meminfo` text, in bytes.
 pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
     let field = |name: &str| {
         text.lines().find_map(|line| {
@@ -441,7 +441,7 @@ pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
             Some(kb * 1024)
         })
     };
-    (field("MemTotal"), field("MemAvailable"))
+    (field("MemTotal"), field("MemAvailable").or_else(|| field("MemFree")))
 }
 
 /// A cgroup memory limit file (`memory.max` or `memory.limit_in_bytes`): None for no limit
@@ -637,7 +637,13 @@ mod tests {
     fn meminfo() {
         let text = "MemTotal:       16303428 kB\nMemFree:         1234 kB\nMemAvailable:    8151714 kB\n";
         assert_eq!(parse_meminfo(text), (Some(16303428 * 1024), Some(8151714 * 1024)));
-        assert_eq!(parse_meminfo("MemFree: 1 kB\n"), (None, None));
+        assert_eq!(parse_meminfo("MemFree: 1 kB\n"), (None, Some(1024)));
+    }
+
+    #[test]
+    fn free_memory_of_a_kernel_without_mem_available() {
+        assert_eq!(parse_meminfo("MemTotal: 8 kB\nMemFree: 2 kB\nBuffers: 1 kB\n"), (Some(8192), Some(2048)));
+        assert_eq!(parse_meminfo("MemTotal: 8 kB\nMemFree: 2 kB\nMemAvailable: 5 kB\n").1, Some(5120));
     }
 
     #[test]

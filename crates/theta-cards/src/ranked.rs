@@ -8,7 +8,6 @@ use std::sync::OnceLock;
 
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::range::Range;
-use theta_runtime::compat::Compat;
 
 /// Position of each class in HRC's `sklansky.range` (`HandRanking.b_intArr`
 /// of the ranking `rF.a()`).
@@ -107,7 +106,7 @@ impl RankedFiller {
     /// weight that makes up the rest. HRC limits the share to 0..1 before;
     /// above 1 its loop runs off the list (`ArrayIndexOutOfBoundsException`),
     /// which is `None` here.
-    pub fn top(&self, share: f32, compat: Compat) -> Option<Range> {
+    pub fn top(&self, share: f32) -> Option<Range> {
         let mut out = [0.0f32; NUM_CLASSES];
         let target = share * 1326.0f32;
         let mut combos = 0.0f32;
@@ -121,17 +120,13 @@ impl RankedFiller {
             out[class] = 1.0;
             i += 1;
         }
-        // HRC tests two rounding cases first, both `Math.abs(..) < 0.0F` and so never true
-        // (and the second divides by the target instead of 1326): in HRC mode
-        // (`compat`) the class at the boundary always gets the fraction. Otherwise a
+        // The class at the boundary gets the fraction, but a
         // share within a millionth of all hands of the classes taken so far leaves it out, and
         // one within a millionth of those and this class takes it in full.
         let class = self.order[i];
         let weight = class_weight(class);
         const CLOSE: f32 = 1e-6;
-        out[class] = if compat.is_hrc() {
-            (target - combos) / weight
-        } else if (share - combos / 1326.0).abs() < CLOSE {
+        out[class] = if (share - combos / 1326.0).abs() < CLOSE {
             0.0
         } else if (share - (combos + weight) / 1326.0).abs() < CLOSE {
             1.0

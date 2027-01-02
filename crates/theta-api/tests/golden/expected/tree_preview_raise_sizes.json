@@ -697,7 +697,7 @@
     },
     {
       "op": "tree_preview",
-      "error": "tree: caller_extra is a share, 0 or more"
+      "error": "nash.tree.caller_extra must be at least 0, not -1"
     },
     {
       "op": "tree_preview",

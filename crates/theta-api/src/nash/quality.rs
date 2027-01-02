@@ -73,7 +73,8 @@ struct Entry {
     #[serde(rename = "type")]
     kind: Kind,
     path: String,
-    mark: Option<serde::de::IgnoredAny>,
+    /// Of a rare decision ([`theta_preflop::rare`]).
+    mark: Option<Mark>,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -480,7 +481,7 @@ pub(super) fn of_enumerated(
     for (entry, node) in decisions(nodes) {
         node["quality"] = json!(of(entry
             .mark
-            .map(|_| rare_words::not_good(Mark::RareLine, TooLittle::Work, &entry.path))
+            .map(|mark| rare_words::not_good(mark, TooLittle::Work, &entry.path))
             .into_iter()
             .collect()));
     }

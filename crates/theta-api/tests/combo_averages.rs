@@ -106,7 +106,7 @@ fn the_study_tables_fit_the_range() {
 #[test]
 fn three_players_too() {
     let players = json!([{"name": "BB", "stack": 20, "range": "AA,KQs"}, {"name": "CO", "stack": 20, "range": "AK,QQ"}, {"name": "BTN", "stack": 20, "range": "AQ,JJ"}]);
-    let r = call("postflop_solve_multiway", json!({"board": "As7d2c9h4s", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}},
+    let r = call("postflop_solve_multiway", json!({"board": "As7d2c9h4s", "pot": 9, "ante": 0, "players": players, "bets": {"river": {"bet": [50, "a"], "raise": []}},
                                                     "cap": 1, "iterations": 100, "threads": 1, "detail_depth": 1}));
     let node = &r["nodes"][0];
     let (evs, weights) = (node["hand_ev"].as_object().unwrap(), node["ev_weight"].as_object().unwrap());

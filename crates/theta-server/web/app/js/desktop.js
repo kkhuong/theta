@@ -7,7 +7,7 @@
 //   isDesktop()                       the page runs in the desktop app
 //   ready()                           { sims_dir, platform, pending, recent } once per page load
 //   openPanel()                       the system's Open panel: a path or null
-//   savePanel({ kind, format, name }) the system's Save panel: a path (its extension the format's) or null
+//   savePanel({ kind, format, name }) the system's Save panel: { path (its extension the format's), asked: the panel asked about this very file } or null
 //   autosavePath({ kind, format, name }) a new file in the Sims folder
 //   setEdited(bool)                   the unsaved-changes mark (macOS: the dot in the close button)
 //   mark(part, bool), edited()        what is not saved, by part (the mark shows while any is)

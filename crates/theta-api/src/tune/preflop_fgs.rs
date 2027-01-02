@@ -22,7 +22,6 @@ use std::sync::Arc;
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::fgs::gpu;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
-use theta_runtime::compat::Compat;
 use theta_runtime::device::{Choice, Decision, Source};
 
 /// The largest gap of an end equity, as a share of the prize pool (ARCHITECTURE.md principle 8: ICM within 1e-12; FGS results
@@ -53,8 +52,7 @@ fn hand(players: usize, depth: usize) -> (HandSetup, EquityModel) {
         BB,
         BB / 2,
         BB,
-    )
-    .with_compat(Compat::Fixed);
+    );
     setup.ante_type = AnteType::BigBlindAnteFirst;
     (
         setup,
@@ -134,7 +132,7 @@ pub(super) fn fgs_classes(
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
     } else {
-        gpu::refusal(Compat::Fixed).or_else(|| gpu::ready().err())
+        gpu::refusal().or_else(|| gpu::ready().err())
     };
     if let Some(why) = skip {
         detail.insert(
@@ -300,7 +298,7 @@ mod tests {
         let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
         fgs_classes(&mut s, false, &mut table, &mut costs, &mut detail).unwrap();
         assert_eq!(table["preflop.fgs/*"], "cpu");
-        if gpu::refusal(Compat::Fixed).is_some() || gpu::ready().is_err() {
+        if gpu::refusal().is_some() || gpu::ready().is_err() {
             assert_eq!(table.len(), 1);
             assert!(detail["preflop.fgs/*"]["note"]
                 .as_str()

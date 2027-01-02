@@ -422,16 +422,23 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -475,16 +482,23 @@
             "reached_text": "41.9%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -535,10 +549,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -590,10 +604,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -654,10 +668,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -709,10 +723,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -817,28 +831,28 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 3014,
-            "$sha": "6a90c209d303ddca",
-            "$head": "# quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n4"
+            "$string_len": 3021,
+            "$sha": "e4650963bdeaeaa4",
+            "$head": "# quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-"
           }
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "all_seats",
-            "pct": 26.2669494,
+            "pct": 25.7477819,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
-            "bb": 0.394004241,
+            "bb": 0.386216729,
             "bound": "at_least"
           },
           "about_equal_ev": null,
           "not_good": [
             {
               "what": "decision",
-              "text": "too few deals came by at [C50, R250] and 3 more",
-              "line": "[C50, R250]"
+              "text": "too few deals came by at the first decision and 5 more",
+              "line": "[]"
             }
           ],
           "to_do": {
@@ -881,9 +895,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "653e6ac2b4afd783",
+        "$sha": "031febc2e8cbdcfe",
         "$head": [
-          "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -959,16 +973,23 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -1012,16 +1033,23 @@
             "reached_text": "41.9%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -1072,10 +1100,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -1127,10 +1155,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -1191,10 +1219,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -1246,10 +1274,10 @@
               "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 26.2669494,
+                "pct": 25.7477819,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.394004241,
+                "bb": 0.386216729,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -1351,21 +1379,21 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "all_seats",
-            "pct": 26.2669494,
+            "pct": 25.7477819,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
-            "bb": 0.394004241,
+            "bb": 0.386216729,
             "bound": "at_least"
           },
           "about_equal_ev": null,
           "not_good": [
             {
               "what": "decision",
-              "text": "too few deals came by at [C50, R250] and 3 more",
-              "line": "[C50, R250]"
+              "text": "too few deals came by at the first decision and 5 more",
+              "line": "[]"
             }
           ],
           "to_do": {
@@ -1408,9 +1436,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "653e6ac2b4afd783",
+        "$sha": "031febc2e8cbdcfe",
         "$head": [
-          "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -1765,6 +1793,7 @@
             ],
             "unsolved": {
               "share": 1.0,
+              "why": "at most one deal has reached them here",
               "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
             },
             "frequency_lock": {
@@ -1783,6 +1812,7 @@
             },
             "reached": 1.0,
             "reached_text": "100.0%",
+            "solvable": true,
             "quality": {
               "verdict": "not_measured",
               "text": "quality: not measured: how far the frequencies still move is not measured; nothing was solved yet: every hand takes every action equally often. The end of a run measures it: let it finish, or solve on if the hand was changed since",
@@ -2105,16 +2135,23 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 290000 more deals",
@@ -2150,16 +2187,23 @@
             "reached_text": "50.5%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 290000 more deals",
@@ -2195,16 +2239,23 @@
             "reached_text": "16.1%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 290000 more deals",
@@ -2235,13 +2286,13 @@
             "reached_text": "2.6%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2287,13 +2338,13 @@
             "reached_text": "28.6%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2334,16 +2385,23 @@
             "reached_text": "7.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 19.5399026,
+                "pct": 16.3556653,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.293098539,
+                "bb": 0.245334979,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250, R2000]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 290000 more deals",
@@ -2435,21 +2493,21 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 290000 more deals",
           "gain": {
             "of": "all_seats",
-            "pct": 19.5399026,
+            "pct": 16.3556653,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
-            "bb": 0.293098539,
+            "bb": 0.245334979,
             "bound": "at_least"
           },
           "about_equal_ev": null,
           "not_good": [
             {
               "what": "decision",
-              "text": "too few deals came by at [C50, R250, R2000] and 1 more",
-              "line": "[C50, R250, R2000]"
+              "text": "too few deals came by at the first decision and 5 more",
+              "line": "[]"
             }
           ],
           "to_do": {
@@ -2492,9 +2550,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "586a66a9cd8b31f1",
+        "$sha": "cf8c594be85db0f9",
         "$head": [
-          "quality: not converged: all players together could still win at least 0.29bb, 20% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
+          "quality: not converged: all players together could still win at least 0.25bb, 16% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 290000 more deals",
           "SB    start  2000.0000  ev  1989.1719  (-10.8281)",
           "BB    start  2000.0000  ev  2010.8281  (+10.8281)",
           "",
@@ -2570,16 +2628,23 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -2623,16 +2688,23 @@
             "reached_text": "41.9%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 270000 more deals",
@@ -2680,13 +2752,13 @@
             "reached_text": "13.8%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2735,13 +2807,13 @@
             "reached_text": "3.2%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2799,13 +2871,13 @@
             "reached_text": "31.1%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2854,13 +2926,13 @@
             "reached_text": "9.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 24.3331059,
+                "pct": 27.2137949,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.364996588,
+                "bb": 0.408206924,
                 "bound": "at_least"
               },
               "about_equal_ev": null,
@@ -2963,21 +3035,21 @@
         "stale": "dealt below one decision only: the players' EVs are from before; deal over the whole tree",
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "all_seats",
-            "pct": 24.3331059,
+            "pct": 27.2137949,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
-            "bb": 0.364996588,
+            "bb": 0.408206924,
             "bound": "at_least"
           },
           "about_equal_ev": null,
           "not_good": [
             {
               "what": "decision",
-              "text": "too few deals came by at [C50, R250] and 3 more",
-              "line": "[C50, R250]"
+              "text": "too few deals came by at the first decision and 5 more",
+              "line": "[]"
             }
           ],
           "to_do": {
@@ -3020,9 +3092,9 @@
       },
       "text": {
         "$text_lines": 33,
-        "$sha": "45e81ac08d701434",
+        "$sha": "8514f58babdab226",
         "$head": [
-          "quality: not converged: all players together could still win at least 0.36bb, 24% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: all players together could still win at least 0.41bb, 27% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",

@@ -5,6 +5,7 @@ import { changedOf, readSettings } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { averagingLabel, bunchingLabel } from './postflopform.js';
 import { contextOf, preflopSettings } from './preflopsettings.js';
+import { passText } from './rarespots.js';
 import { weakerBeside } from './problem.js';
 import { STOP_RULES } from './stoprule.js';
 import { NO_MIN_BET } from './amounts.js';
@@ -56,6 +57,13 @@ export function fileNotes(r) {
   const file = r?.file_info;
   // (The storage's note is among a 3-way file's notes too.)
   return [...new Set([r?.storage_note, r?.last_iterate_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
+}
+/** What the page knows of an opened spot (`info`) once it is solved again: nothing that was said of the file, its notes, its warnings and
+ *  what it holds. Of a spot solved here all stays. @param {Any} info @returns {Any} */
+export function solvedOverFile(info) {
+  if (!info?.file_info) return info;
+  const { file_info: _file, warnings: _warnings, ...kept } = info;
+  return kept;
 }
 /** What an opened file holds, where that is less than a solve ('' it is all there). @param {Any} r */
 export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
@@ -115,6 +123,8 @@ export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
   const how = mc ? [did.deals != null ? `${n(did.deals)} deals` : '', did.ci != null && Number.isFinite(did.ci) ? `CI ${n(did.ci, 2)}` : '']
     : [did.iterations != null ? `${n(did.iterations)} iterations` : '', ex != null ? `largest exploitability ${n(ex, ex < 0.01 ? 4 : 3)} ${result.unit?.symbol || ''}`.trim() : ''];
   rows.push(['Accuracy', [...how, did.stopped ? 'stopped early' : ''].filter(Boolean).join(', '), '']);
+  const { rare_pass: pass } = result;
+  if (pass) rows.push(['Rare spots', passText(pass), `After the solve: ${n(pass.deals_each)} deals for each`]);
   rows.push(['Payouts', payoutsText(args.equity, { table_stacks: args.stacks || [] }, bb), '']);
   const b = mc ? 'dealt' : result.bunching || args.bunching;
   if (b) rows.push(['Bunching', b === 'none' ? 'Off' : 'On', /** @type {Record<string, string>} */ ({ dealt: 'Every seat is dealt a hand', folded: 'The hands of the players who folded leave the deck in 2-way showdowns', none: 'Only the live hands leave the deck' })[b] || '']);

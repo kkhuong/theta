@@ -26,7 +26,6 @@ before the variable. *Read*: once (the first use decides for the process), or ea
 | `THETA_TUNING_FILE` | a path | `tuning.json` in the user's settings folder | the file of this machine's measured settings | each time |
 | `THETA_TUNE_THREADS` | a whole number | every core | the most threads a calibration uses | each time |
 | `THETA_TUNE_BACKGROUND_WAIT` | a whole number | 600 | seconds a calibration in the background waits for a quiet machine | each time |
-| `THETA_COMPAT` | `fixed`, `hrc` | `fixed` | `hrc`: HRC's bugs are reproduced, to compare with it; the first use decides for the process | each time |
 | `THETA_DEVICE` | `cpu`, `gpu`, `gpu_only`, `both` | `auto`: as measured on this machine | the device of a solve that names none | once |
 | `THETA_BATCH_DEVICE` | `cpu`, `both` | as measured on this machine | the device of a report's flops: `both`, a GPU worker beside the CPU's | once |
 | `THETA_DEVICE_WARNINGS` | `on`, `off` (`1`, `0`) | on | `off`: nothing is said where a GPU is there and the CPU solved | each time |

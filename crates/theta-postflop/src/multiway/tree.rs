@@ -3,7 +3,8 @@
 //! Amounts are integers in hundredths of a chip ("units"), as in theta-preflop. Players are numbered in
 //! postflop action order (0 acts first on every street). The tree follows the HU engine's sizing
 //! (theta-postflop `tree.rs`): a bet is a % of the pot, a raise a % of the pot after calling, a size
-//! leaving less than `allin_threshold` x the pot behind becomes all-in, `cap` bets and raises per street.
+//! leaving less than `allin_threshold` x the pot behind becomes all-in, `cap` bets and raises per street; the menus are its
+//! [`StreetSizes`], and one function says what of them is offered (`crate::betting_rules::Turn::plays`).
 //! On top of that, live-game caps (`Caps`, theta-preflop `tree/caps.rs` semantics): max bet / raise
 //! increment, max street total, raises after the opening bet, bet increment, min bet.
 //!
@@ -21,22 +22,13 @@ use crate::lock_error::LockError;
 use std::fmt;
 use theta_runtime::err;
 use super::scratch::Buf;
-use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Play, Seat, Turn, Wagers};
+use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Offer, Play, Seat, Turn, Wagers};
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
+use crate::street_sizes::StreetSizes;
 
 pub const UNIT: i64 = 100;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct StreetMenu {
-    /// Bets when nobody has bet on this street, % of the pot.
-    pub bet: Vec<f64>,
-    /// Raises, % of the pot after calling.
-    pub raise: Vec<f64>,
-    /// Always offer an all-in (bet or raise).
-    pub allin: bool,
-}
 
 /// Live-game caps, in units (see theta-preflop `tree/caps.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -49,7 +41,7 @@ pub struct Caps {
     pub max_raises: Option<u32>,
     /// Bet and raise totals are multiples of this.
     pub bet_increment: Option<i64>,
-    /// Smallest bet, and smallest raise increment.
+    /// Smallest bet.
     pub min_bet: Option<i64>,
 }
 
@@ -67,10 +59,12 @@ pub struct TreeConfig {
     /// Chips behind per player at the start (units), action order.
     pub stacks: Vec<i64>,
     /// `menus[player][street]`, street 0 = flop .. 2 = river.
-    pub menus: Vec<[StreetMenu; 3]>,
+    pub menus: Vec<[StreetSizes; 3]>,
     /// Bets + raises per street.
     pub cap: u32,
     pub allin_threshold: f64,
+    /// As the 2-way tree's (`crate::tree::TreeConfig::allin_commit`).
+    pub allin_commit: [f64; 3],
     pub caps: Caps,
     /// Bet totals are rounded to a multiple of this, and it is the smallest bet and raise (units; default one chip, as the HU engine).
     pub round_to: i64,
@@ -110,8 +104,6 @@ impl TreeConfig {
             max_bet: self.caps.max_bet,
             max_total: self.caps.max_bet_total,
             capped: !self.caps.is_off(),
-            any_raise: false,
-            no_call: None,
         }
     }
 }
@@ -121,11 +113,7 @@ pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
     let mut without = cfg.clone();
     without.caps.min_bet = None;
     cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).any(|street| {
-        let menu = |p: usize, bets: u32| {
-            let m = &cfg.menus[p][street];
-            (if bets == 0 { &m.bet[..] } else { &m.raise[..] }, m.allin)
-        };
-        plays_differ(cfg, [&cfg.limits(), &without.limits()], &cfg.stacks, cfg.pot, &menu)
+        plays_differ(cfg, [&cfg.limits(), &without.limits()], &cfg.stacks, cfg.pot, &|p| &cfg.menus[p][street])
     })
 }
 
@@ -138,7 +126,11 @@ impl Chips<i64> for TreeConfig {
 
     /// (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
     fn near_all_in(&self, behind: i64, pot: i64) -> bool {
-        behind < (self.allin_threshold * pot as f64).round() as i64
+        behind < self.part(pot, self.allin_threshold)
+    }
+
+    fn part(&self, of: i64, share: f64) -> i64 {
+        (share * of as f64).round() as i64
     }
 
     fn whole(&self, x: i64) -> i64 {
@@ -190,6 +182,7 @@ pub struct ActionNode {
     pub strat_sum: Row<f32>,
     /// Pot (units) when the decision is made, for display.
     pub pot: i64,
+    pub folded: Folded,
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
@@ -570,6 +563,32 @@ impl Node {
         }
     }
 
+    /// Whether `player` has folded on the way here (`false` at an end: its payoffs know).
+    pub fn has_folded(&self, player: usize) -> bool {
+        match self {
+            Node::Action(a) => a.folded.has(player),
+            Node::Chance(c) => c.folded.has(player),
+            Node::Terminal(_) => false,
+        }
+    }
+
+    /// The payoffs (`TerminalNode::pay`) of the first end below.
+    pub fn first_pay(&self) -> u32 {
+        match self {
+            Node::Terminal(t) => t.pay,
+            _ => self.children()[0].first_pay(),
+        }
+    }
+
+    /// The work of a walk below it (`solver::alloc`'s measure; 0 at an end, which is never shared out).
+    pub fn work(&self) -> u64 {
+        match self {
+            Node::Action(a) => a.work,
+            Node::Chance(c) => c.work,
+            Node::Terminal(_) => 0,
+        }
+    }
+
     pub fn children_mut(&mut self) -> &mut [Node] {
         match self {
             Node::Action(a) => &mut a.children,
@@ -626,6 +645,16 @@ pub fn child_of(node: &Node, tok: &str, line: &str, chip: i64) -> Result<usize, 
     }
 }
 
+/// The players who have folded, a bit each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Folded(u16);
+
+impl Folded {
+    pub fn has(self, player: usize) -> bool {
+        self.0 >> player & 1 != 0
+    }
+}
+
 pub struct ChanceNode {
     /// Cards dealt (one child each), in order.
     pub cards: Seq<Card>,
@@ -633,8 +662,10 @@ pub struct ChanceNode {
     /// Isomorphic cards not solved: (card, index of its representative in `cards`, suit swap).
     pub iso: Seq<(Card, u32, u8)>,
     pub work: u64,
+    pub folded: Folded,
 }
 
+#[derive(Clone, Copy)]
 pub struct TerminalNode {
     /// Index into `Game::payoffs`.
     pub pay: u32,
@@ -664,12 +695,19 @@ struct State {
     seats: Vec<Seat<i64>>,
     wagers: Wagers<i64>,
     to_act: usize,
+    /// Who made the last bet or raise of this street, and of the street before.
+    aggressor: Option<usize>,
+    last_aggressor: Option<usize>,
 }
 
 impl State {
     /// Players not folded.
     fn live(&self) -> usize {
         self.seats.iter().filter(|x| !x.folded).count()
+    }
+
+    fn folded(&self) -> Folded {
+        Folded(self.seats.iter().enumerate().fold(0, |bits, (p, x)| bits | (x.folded as u16) << p))
     }
 }
 
@@ -697,10 +735,13 @@ pub struct Builder<'a> {
     nodes: NodeArena,
 }
 
+/// Most players of a tree.
+pub const MAX_PLAYERS: usize = 4;
+
 pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, Error> {
     let n = cfg.players();
-    if !(2..=4).contains(&n) {
-        return Err("2 to 4 players".into());
+    if !(2..=MAX_PLAYERS).contains(&n) {
+        return Err(err!("2 to {MAX_PLAYERS} players"));
     }
     if cfg.menus.len() != n || cfg.sit_out.len() != n {
         return Err("one bet menu per player".into());
@@ -709,7 +750,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, Error> {
     crate::betting_rules::check_limits([cfg.caps.max_bet.map(chips), cfg.caps.max_bet_total.map(chips)], chips(cfg.round_to.max(1)))?;
     let most = cfg.stacks.iter().copied().max().unwrap_or(0) as f64;
     let step = cfg.round_to.max(1).max(cfg.caps.min_bet.unwrap_or(0)) as f64;
-    crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(|m| m.raise.iter().copied()), most_wagers(cfg.cap, cfg.caps.max_raises))?;
+    crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(StreetSizes::raises), most_wagers(cfg.cap, cfg.caps.max_raises))?;
     let mut b = Builder {
         cfg,
         limits: cfg.limits(),
@@ -723,7 +764,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, Error> {
         limit: node_limit,
         nodes: NodeArena::with_capacity(0),
     };
-    let s = State { board: cfg.board.clone(), seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), to_act: 0 };
+    let s = State { board: cfg.board.clone(), seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), to_act: 0, aggressor: None, last_aggressor: None };
     let root = b.street_start(s)?;
     Ok(Built { root, ends: b.ends, rivers: b.rivers, action_nodes: b.action_nodes, terminals: b.terminals })
 }
@@ -807,10 +848,11 @@ impl<'a> Builder<'a> {
         for &c in &cards {
             let mut t = s.clone();
             t.board.push(c);
+            (t.last_aggressor, t.aggressor) = (s.aggressor, None);
             children.push(self.street_start(t)?);
         }
         let children = children.finish();
-        Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0 })))
+        Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0, folded: s.folded() })))
     }
 
     fn action(&mut self, s: State) -> Result<Node, Error> {
@@ -819,16 +861,15 @@ impl<'a> Builder<'a> {
             return Err(err!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
         }
         let p = s.to_act;
-        let menu = &self.cfg.menus[p][s.board.len() - 3];
+        let street = s.board.len() - 3;
         let pot_now = self.cfg.pot + self.invested(&s).iter().sum::<i64>();
         // (A player who sits out folds at the first decision, so there is no second.)
-        let mut actions = if self.cfg.sit_out[p] {
+        let actions = if self.cfg.sit_out[p] {
             vec![Act::Fold]
         } else {
-            Turn::new(&s.seats, p, s.wagers, &self.limits, pot_now).plays(self.cfg, &menu.bet, &menu.raise, menu.allin)
+            let offer = Offer { sizes: &self.cfg.menus[p][street], more_sizes: &[], last_aggressor: s.last_aggressor, allin_commit: self.cfg.allin_commit[street] };
+            Turn::new(&s.seats, p, s.wagers, &self.limits, pot_now).plays(self.cfg, &offer)
         };
-        // Smallest first, whatever the menu's order.
-        actions.sort_by_key(|a| if let Act::Bet(t) = a { *t } else { 0 });
         let body = self.nodes.reserve::<ActionNode>();
         let acts = self.nodes.seq(actions.iter().copied());
         let mut children = self.nodes.reserve_seq::<Node>(actions.len());
@@ -843,6 +884,7 @@ impl<'a> Builder<'a> {
             regrets: Row::new(),
             strat_sum: Row::new(),
             pot: pot_now,
+            folded: s.folded(),
             work: 0,
             lock: None,
             packed: None,
@@ -855,7 +897,10 @@ impl<'a> Builder<'a> {
     /// After an action: the next player, or the street or the hand ends.
     fn after(&mut self, s: &State, a: Act) -> Result<Node, Error> {
         let mut t = s.clone();
-        act(&mut t.seats, s.to_act, a, &mut t.wagers, &self.limits);
+        act(&mut t.seats, s.to_act, a, &mut t.wagers);
+        if let Act::Bet(_) = a {
+            t.aggressor = Some(s.to_act);
+        }
         if t.live() == 1 {
             return self.end(&t);
         }
@@ -874,7 +919,6 @@ impl<'a> Builder<'a> {
 /// them. Units.
 pub struct LineChips<'a> {
     cfg: &'a TreeConfig,
-    limits: Limits<i64>,
     seats: Vec<Seat<i64>>,
     wagers: Wagers<i64>,
     /// What each player had when this street began.
@@ -883,12 +927,12 @@ pub struct LineChips<'a> {
 
 impl<'a> LineChips<'a> {
     pub fn new(cfg: &'a TreeConfig) -> Self {
-        LineChips { cfg, limits: cfg.limits(), seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), had: cfg.stacks.clone() }
+        LineChips { cfg, seats: cfg.stacks.iter().map(|&x| Seat::new(x)).collect(), wagers: Wagers::default(), had: cfg.stacks.clone() }
     }
 
     /// `player`, who acts at a node, does `a`.
     pub fn act(&mut self, player: usize, a: Act) {
-        act(&mut self.seats, player, a, &mut self.wagers, &self.limits);
+        act(&mut self.seats, player, a, &mut self.wagers);
     }
 
     /// A card is dealt.
@@ -921,7 +965,7 @@ impl<'a> LineChips<'a> {
 
     pub fn to_call(&self, player: usize) -> i64 {
         let mut seats = self.seats.clone();
-        act(&mut seats, player, Act::Call, &mut self.wagers.clone(), &self.limits);
+        act(&mut seats, player, Act::Call, &mut self.wagers.clone());
         self.seats[player].behind - seats[player].behind
     }
 
@@ -972,8 +1016,8 @@ mod packed_rounding_tests {
     /// (3-A) opens nothing.
     #[test]
     fn short_all_ins_reopen_by_what_a_player_faces() {
-        use super::{build, find_mut, Act, Caps, StreetMenu, TreeConfig};
-        let menu = StreetMenu { bet: vec![25.0], raise: vec![1.0], allin: true };
+        use super::{build, find_mut, Act, Caps, StreetSizes, TreeConfig};
+        let menu = StreetSizes { bet: vec![25.0], raise: vec![1.0], allin: true, ..Default::default() };
         let cfg = TreeConfig {
             board: vec![0, 5, 10, 15, 20],
             pot: 40_000,
@@ -981,6 +1025,7 @@ mod packed_rounding_tests {
             menus: vec![[menu.clone(), menu.clone(), menu]; 4],
             cap: 9,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: 100,
             chip: super::UNIT,
@@ -1004,7 +1049,7 @@ mod packed_rounding_tests {
     /// 2026-12-26 the smallest bet was one of the caller's chips.
     #[test]
     fn small_bets_are_the_same_in_blinds_and_in_chips() {
-        use super::{build, Act, Caps, Node, StreetMenu, TreeConfig};
+        use super::{build, Act, Caps, Node, StreetSizes, TreeConfig};
         fn walk(n: &Node, one: i64, out: &mut Vec<Vec<i64>>) {
             match n {
                 Node::Action(a) => {
@@ -1017,7 +1062,7 @@ mod packed_rounding_tests {
         }
         // `blind`: units of a big blind; `chip`: of one of the caller's chips.
         let tree = |blind: i64, chip: i64, pct: f64, threshold: f64, min_bet: bool| {
-            let menu = StreetMenu { bet: vec![pct], raise: vec![pct, 40.0], allin: true };
+            let menu = StreetSizes { bet: vec![pct], raise: vec![pct, 40.0], allin: true, ..Default::default() };
             let cfg = TreeConfig {
                 board: vec![0, 5, 10, 15, 20],
                 pot: blind * 19 / 2,
@@ -1025,6 +1070,7 @@ mod packed_rounding_tests {
                 menus: vec![[menu.clone(), menu.clone(), menu]; 3],
                 cap: 3,
                 allin_threshold: threshold,
+                allin_commit: [0.0; 3],
                 caps: Caps { min_bet: min_bet.then_some(blind), ..Caps::default() },
                 round_to: blind / 20,
                 chip,

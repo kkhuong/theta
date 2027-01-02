@@ -1,6 +1,6 @@
 {
   "case": "nash_eq_eqr",
-  "about": "nash with detail eq (EQ / EQR of preflop decisions, theta_preflop::eqr) as the GUI asks: heads-up push/fold chip EV, 3-handed chip EV (EQ against two ranges), 3-handed ICM (EQ only, EQR not defined), a small Monte Carlo tree",
+  "about": "nash with detail eq (EQ / EQR of preflop decisions) as the GUI asks: heads-up push/fold chip EV, 3-handed chip EV (EQ against two ranges), 3-handed ICM (EQ only, EQR not defined), a small Monte Carlo tree",
   "steps": [
     {
       "op": "nash",
@@ -1079,13 +1079,13 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by here. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
-                "pct": 8.30053005,
+                "pct": 7.63297608,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
-                "bb": 0.124507951,
+                "bb": 0.114494641,
                 "bound": "at_least"
               },
               "moved": {
@@ -1094,6 +1094,13 @@
                 "line": "[]"
               },
               "about_equal_ev": 1.51145546,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 180000 more deals",
@@ -1190,13 +1197,13 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
           "gain": {
             "of": "all_seats",
-            "pct": 8.30053005,
+            "pct": 7.63297608,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
-            "bb": 0.124507951,
+            "bb": 0.114494641,
             "bound": "at_least"
           },
           "moved": {
@@ -1208,8 +1215,8 @@
           "not_good": [
             {
               "what": "decision",
-              "text": "too few deals came by at [R2.5, R20]",
-              "line": "[R2.5, R20]"
+              "text": "too few deals came by at the first decision and 2 more",
+              "line": "[]"
             }
           ],
           "to_do": {
@@ -1220,7 +1227,7 @@
         }
       },
       "text": [
-        "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+        "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

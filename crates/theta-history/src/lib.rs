@@ -11,7 +11,8 @@
 //! The port is checked against HRC itself: `re/harness/history.sh` runs
 //! HRC's own classes on the sample files in `tests/data/history/`, and
 //! `tests/history_fixtures.rs` compares every field, including which hands
-//! are rejected.
+//! are rejected. Where HRC misreads a hand, the port reads what the text says
+//! (docs/reference/hrc-differences.md, "Hand histories").
 //!
 //! Like HRC, the import only knows no-limit hold'em tournaments, and what it
 //! keeps of a hand is what a preflop calculation needs: stacks in action

@@ -168,22 +168,17 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
 
 impl Index {
     fn read(file: &Path) -> Result<Index, String> {
-        let index: Index = read_json(file)?;
+        Index::of(file, &std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?)
+    }
+
+    fn of(file: &Path, held: &[u8]) -> Result<Index, String> {
+        let index: Index = serde_json::from_slice(held).map_err(|e| format!("{}: {e}", file.display()))?;
         if index.format == INDEX_FORMAT { Ok(index) } else { Err(format!("{}: not a theta library index ({INDEX_FORMAT})", file.display())) }
     }
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T, String> {
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
-}
-
-fn write_json(file: &Path, v: &impl Serialize) -> Result<(), String> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n";
-    theta_runtime::files::write_whole(file, text).map_err(|e| format!("{}: {e}", file.display()))
+fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
+    Ok((serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n").into_bytes())
 }
 
 /// Adds an entry to a library folder's index, or replaces the entry of the same id. The record is
@@ -191,25 +186,33 @@ fn write_json(file: &Path, v: &impl Serialize) -> Result<(), String> {
 pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
     entry_of(record, dir)?;
     let file = dir.join(INDEX);
-    let mut index = if file.is_file() {
-        Index::read(&file)?
-    } else {
-        Index { format: INDEX_FORMAT.into(), name: Some("Theta library".into()), entries: vec![], others: Default::default() }
-    };
-    match index.entries.iter_mut().find(|r| r["id"] == record["id"]) {
-        Some(old) => *old = record.clone(),
-        None => index.entries.push(record.clone()),
-    }
-    write_json(&file, &index)
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    theta_runtime::files::change(&file, |old| {
+        let mut index = match old {
+            Some(old) => Index::of(&file, old)?,
+            None => Index { format: INDEX_FORMAT.into(), name: Some("Theta library".into()), entries: vec![], others: Default::default() },
+        };
+        match index.entries.iter_mut().find(|r| r["id"] == record["id"]) {
+            Some(old) => *old = record.clone(),
+            None => index.entries.push(record.clone()),
+        }
+        Ok((Some(pretty(&index)?), ()))
+    })
 }
 
 /// The favourites of a library folder. A bad one never loses the others.
 pub fn favourites(dir: &Path) -> Favourites {
     let file = dir.join(FAVOURITES);
-    if !file.exists() {
-        return Favourites::default();
+    match std::fs::read(&file) {
+        Ok(bytes) => favourites_in(&file, Some(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => favourites_in(&file, None),
+        Err(e) => Favourites { ids: vec![], problem: Some(format!("the favourites cannot be read: {}: {e}", file.display())), unreadable: true },
     }
-    match read_json::<FavouritesFile<Value>>(&file) {
+}
+
+fn favourites_in(file: &Path, held: Option<&[u8]>) -> Favourites {
+    let Some(held) = held else { return Favourites::default() };
+    match serde_json::from_slice::<FavouritesFile<Value>>(held).map_err(|e| format!("{}: {e}", file.display())) {
         Ok(FavouritesFile { ids, .. }) => {
             let all = ids.len();
             let ids: Vec<String> = ids.into_iter().filter_map(|id| Some(id.as_str()?.to_string())).collect();
@@ -221,28 +224,25 @@ pub fn favourites(dir: &Path) -> Favourites {
     }
 }
 
-/// Renames a file that cannot be read, so that the one written in its place loses nothing; the new name.
-fn put_aside(file: &Path) -> Result<PathBuf, String> {
-    let aside = theta_runtime::files::beside_unreadable(file);
-    theta_runtime::files::replace(file, &aside).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
-    Ok(aside)
-}
 
 /// Marks or unmarks a favourite; returns the favourites.
 pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Favourites, String> {
     let id = &pack::normalise_id(id);
-    let Favourites { mut ids, mut problem, unreadable } = favourites(dir);
-    if unreadable {
-        let aside = put_aside(&dir.join(FAVOURITES))?;
-        problem = problem.map(|p| format!("{p}. The file is kept as {}, and a new one is begun", aside.display()));
-    }
-    ids.retain(|x| pack::normalise_id(x) != *id);
-    if on {
-        ids.insert(0, id.to_string());
-    }
-    let kept = FavouritesFile { format: FAVOURITES_FORMAT.into(), ids };
-    write_json(&dir.join(FAVOURITES), &kept)?;
-    Ok(Favourites { ids: kept.ids, problem, unreadable: false })
+    let file = dir.join(FAVOURITES);
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    theta_runtime::files::change(&file, |old| {
+        let Favourites { mut ids, mut problem, unreadable } = favourites_in(&file, old);
+        if let Some(old) = old.filter(|_| unreadable) {
+            let aside = theta_runtime::files::put_aside(&file, old).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
+            problem = problem.map(|p| format!("{p}. The file is kept as {}, and a new one is begun", aside.display()));
+        }
+        ids.retain(|x| pack::normalise_id(x) != *id);
+        if on {
+            ids.insert(0, id.to_string());
+        }
+        let kept = FavouritesFile { format: FAVOURITES_FORMAT.into(), ids };
+        Ok((Some(pretty(&kept)?), Favourites { ids: kept.ids, problem, unreadable: false }))
+    })
 }
 
 /// A pack read from a file with its entries (what a cache keeps of a file).

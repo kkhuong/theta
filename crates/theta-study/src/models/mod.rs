@@ -90,17 +90,7 @@ pub fn dir(given: Option<&str>) -> Result<PathBuf, String> {
     if let Some(p) = theta_runtime::environment::MODELS_DIR.get() {
         return Ok(p);
     }
-    let home = || std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let base = if cfg!(target_os = "macos") {
-        home().map(|h| h.join("Library/Application Support/theta"))
-    } else if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("theta"))
-    } else if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()) {
-        Some(PathBuf::from(x).join("theta"))
-    } else {
-        home().map(|h| h.join(".config/theta"))
-    };
-    Ok(base.ok_or("no home directory: give dir or set THETA_MODELS_DIR")?.join("models"))
+    Ok(theta_runtime::cache::config_dir().ok_or("no home directory: give dir or set THETA_MODELS_DIR")?.join("models"))
 }
 
 fn check_name(name: &str) -> Result<(), String> {

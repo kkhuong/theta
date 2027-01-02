@@ -14,6 +14,8 @@ Options:
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --pot <POT>
           
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --stack <STACK>
           Effective stack behind
       --small-blind <SMALL_BLIND>

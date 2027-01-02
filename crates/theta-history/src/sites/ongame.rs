@@ -125,7 +125,7 @@ impl Parser for Ongame {
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
                 let all_in = m.group(7).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {

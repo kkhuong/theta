@@ -225,26 +225,26 @@ mod three {
     use super::super::checks3::*;
     use super::super::solve::Variant;
     use crate::multiway::showdown::Kind;
-    use crate::multiway::solver::Algorithm;
+    use crate::method::CfrVariant;
 
     fn paths() -> Vec<Path3> {
         let mut v = vec![];
         for kind in [Kind::Fast, Kind::General] {
             for algorithm in [
-                Algorithm::Dcfr,
-                Algorithm::CfrPlus,
-                Algorithm::Linear,
-                Algorithm::Vanilla,
+                CfrVariant::Dcfr,
+                CfrVariant::CfrPlus,
+                CfrVariant::Linear,
+                CfrVariant::Vanilla,
             ] {
                 v.push(Path3 { algorithm, kind });
             }
         }
         v.push(Path3 {
-            algorithm: Algorithm::DcfrPlus,
+            algorithm: CfrVariant::DcfrPlus,
             kind: Kind::Fast,
         });
         v.push(Path3 {
-            algorithm: Algorithm::PcfrPlus,
+            algorithm: CfrVariant::PcfrPlus,
             kind: Kind::Fast,
         });
         v
@@ -303,7 +303,7 @@ mod three {
             let o = run3(
                 &spot,
                 Path3 {
-                    algorithm: Algorithm::Dcfr,
+                    algorithm: CfrVariant::Dcfr,
                     kind: Kind::Fast,
                 },
                 0.0015,
@@ -346,7 +346,7 @@ mod three {
         let o = run3(
             &spot,
             Path3 {
-                algorithm: Algorithm::Dcfr,
+                algorithm: CfrVariant::Dcfr,
                 kind: Kind::Fast,
             },
             0.0015,

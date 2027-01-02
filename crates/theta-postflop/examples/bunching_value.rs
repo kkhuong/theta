@@ -584,10 +584,10 @@ fn run(args: &[String]) {
     };
     let lock_with_s = |b: &mut Game, p: usize| -> usize {
         let l = b
-            .lock_player_with(
+            .lock_decisions(
                 p,
                 &|_| false,
-                &|n, _avg, _reach| match s.strategy_at(n.path) {
+                &|d| match s.strategy_at(d.path) {
                     Ok((pl, row)) if pl == p => (Some(row), ()),
                     _ => (None, ()),
                 },
@@ -768,8 +768,8 @@ fn methods(args: &[String]) {
             let mut lost = [0.0f64; 2];
             for p in 0..2 {
                 let mut g = load(bun, truth);
-                let l = g.lock_player_with(p, &|_| false, &|n, _avg, _reach| match s
-                    .strategy_at(n.path)
+                let l = g.lock_decisions(p, &|_| false, &|d| match s
+                    .strategy_at(d.path)
                 {
                     Ok((pl, row)) if pl == p => (Some(row), ()),
                     _ => (None, ()),

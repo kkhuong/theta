@@ -22,6 +22,9 @@ struct S {
     bets: u32,
     /// The largest raise increment of the street.
     step: i64,
+    /// Who bet or raised last, on this street and on the one before.
+    last: Option<usize>,
+    prev: Option<usize>,
 }
 
 fn left(cfg: &TreeConfig, s: &S, p: usize) -> i64 {
@@ -66,12 +69,23 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     let min_to = (high + least).min(all_in);
     let share = |pct: f64, of: i64| pct / 100.0 * of as f64;
     let wanted: Vec<f64> = if facing == 0 {
-        menu.bet
+        // A donk bet: the last aggressor of the street before has chips and has not acted on this one.
+        let donk = s.bets == 0 && s.prev.is_some_and(|q| q != p && !s.spoke[q] && left(cfg, s, q) > 0);
+        let sizes = match &menu.donk {
+            Some(sizes) if donk => sizes,
+            _ => &menu.bet,
+        };
+        sizes
             .iter()
             .map(|&x| s.street[p] as f64 + share(x, pot))
             .collect()
     } else {
-        menu.raise
+        // The opening bet is raised by `raise`, every later one by its own list, the last of them again and again.
+        let sizes = match (s.bets as usize, menu.reraise.as_slice()) {
+            (_, []) | (1, _) => &menu.raise,
+            (bets, later) => later.get(bets - 2).unwrap_or(&later[later.len() - 1]),
+        };
+        sizes
             .iter()
             .map(|&x| high as f64 + share(x, pot + facing))
             .collect()
@@ -123,6 +137,13 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
                 *t = top;
             }
         }
+        // Or it puts in so much of what can be called.
+        let share = cfg.allin_commit[s.cards - 3];
+        for t in out.iter_mut().filter(|_| share > 0.0) {
+            if *t - s.street[p] >= (share * (top - s.street[p]) as f64).round() as i64 {
+                *t = top;
+            }
+        }
     }
     out.retain(|&t| t > high);
     out.sort_unstable();
@@ -146,6 +167,8 @@ pub fn check(cfg: &TreeConfig, rg: &RefGame3) -> Result<(), Error> {
             cards: cfg.board.len(),
             bets: 0,
             step: 0,
+            last: None,
+            prev: None,
         },
         "",
     )
@@ -184,6 +207,7 @@ fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<
             *x = 0;
         }
         t.cards += 1;
+        (t.prev, t.last) = (s.last, None);
         street(
             cfg,
             rg,
@@ -258,6 +282,7 @@ fn act(
                 t.street[p] = *x;
                 t.bets += 1;
                 t.step = t.step.max(x - high);
+                t.last = Some(p);
                 for o in 0..n {
                     t.owes[o] = o != p && !t.folded[o] && left(cfg, &t, o) > 0;
                 }

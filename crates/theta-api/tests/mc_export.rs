@@ -18,7 +18,7 @@ fn exports_of_a_seeded_run() {
         "stacks": input["stacks"].as_array().unwrap().iter().map(chips).collect::<Vec<f64>>(),
         "big_blind": chips(&input["blinds"][0]), "small_blind": chips(&input["blinds"][1]), "ante": 0,
         "tree": {"type": input["tree"]["script"]}, "check_nodes": "fold_tree",
-        "iterations": input["iterations"], "rng_state": input["seed"],
+        "iterations": input["iterations"], "rng_state": input["seed"], "runouts": 1,
     });
     let has_template = theta_library::export::template().is_ok();
     let mut compared = 0;

@@ -4,10 +4,13 @@
 //! (`sims`: theta's own library folder, the user's reference packs read in place, search).
 
 pub mod archive;
+/// Bubble factors: what losing an all-in costs against what winning it gains.
+pub mod bubble;
 pub mod export;
 pub mod gtow;
 pub mod jfmt;
 pub mod organize;
+pub mod own_file;
 pub mod ranges;
 pub mod sims;
 pub mod spot;

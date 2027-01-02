@@ -177,7 +177,7 @@
                 "kind": "string"
               }
             },
-            "draw": {
+            "draw?": {
               "[]": {
                 "amount": "number",
                 "kind": "string"
@@ -231,7 +231,7 @@
                   "kind": "string"
                 }
               },
-              "draw": {
+              "draw?": {
                 "[]": {
                   "amount": "number",
                   "kind": "string"

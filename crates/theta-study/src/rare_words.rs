@@ -23,11 +23,15 @@ pub fn in_short(mark: Mark, too_little: TooLittle) -> String {
     .into()
 }
 
-/// The same in full sentences, for the note of a sampled or counted hand before the flop.
-pub fn in_full(mark: Mark) -> &'static str {
-    match mark {
-        Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
-        Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
+/// The same in full sentences, for the note of a hand that comes to the decision `reached` of the time. `too_little`: what its solver would do
+/// too little of.
+pub fn in_full(mark: Mark, reached: f64, too_little: TooLittle) -> &'static str {
+    match (mark, too_little) {
+        (Mark::NotSolvedYet, _) if reached == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+        (Mark::NotSolvedYet, TooLittle::Deals) => "Too few deals came by to solve it: the numbers here are not a strategy.",
+        (Mark::NotSolvedYet, TooLittle::Work) => "Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy.",
+        (Mark::RareLine, TooLittle::Deals) => "This spot itself is solved, but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
+        (Mark::RareLine, TooLittle::Work) => "This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
     }
 }
 

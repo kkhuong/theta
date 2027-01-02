@@ -7,7 +7,7 @@ export interface Arguments {
   icm: { payouts: Array<number>; stacks: Array<number>; };
   eval: { cards: string; };
   nash: {
-    abstraction?: string;
+    abstraction?: string | number | Array<number>;
     add_branch?: {
       action: string;
       check_nodes?: "auto" | "plain" | "check_down" | "fold_tree" | "fold";
@@ -151,7 +151,7 @@ export interface Arguments {
     check_nodes?: "auto" | "plain" | "check_down" | "fold_tree" | "fold";
     ci_interval?: number;
     detail?: Array<"evs" | "reach" | "locks" | "eq" | "table">;
-    device?: "auto" | "cpu" | "gpu" | "gpu_only";
+    device?: "auto" | "cpu" | "gpu" | "both" | "gpu_only";
     display?: "table_equity" | "regular_prizes" | "base";
     engine?: "enumerated" | "monte_carlo";
     equity?: { model: "chip_ev"; rake?: { cap: number; fraction: number; type?: "no_flop_no_drop" | "gg_network" | "full"; }; } | {
@@ -189,6 +189,7 @@ export interface Arguments {
       file?: string;
       format?: "html" | "csv";
       node?: string;
+      overwrite?: boolean;
       title?: string;
     };
     frequency_locks?: Array<{ edge?: Array<number>; node: number | string; targets: Array<number>; }>;
@@ -202,6 +203,7 @@ export interface Arguments {
       node?: string;
       nodes?: Array<string>;
       output?: string;
+      overwrite?: boolean;
       pretty?: boolean;
       scope?: "all" | "depth" | "through" | "selected";
       threshold?: number;
@@ -215,8 +217,9 @@ export interface Arguments {
     models?: { dir?: string; equilibrium_iterations?: number; hero?: string; seats?: Record<string, string | Record<string, unknown> | null>; trust?: number; };
     moving_button?: boolean;
     nodes?: { depth?: number; open?: Array<string | number>; selected?: string | number; };
+    overwrite?: boolean;
     parts_of_a_chip?: 100 | 10000 | 1000000;
-    pio_export?: { node: string | number; output?: string; };
+    pio_export?: { node: string | number; output?: string; overwrite?: boolean; };
     plots?: Array<{ action: number | string; node: number | string; type: "hot_cold"; } | { action: number | string; node: number | string; type: "range_vs_players"; } | { action: number | string; node: number | string; response_action: number | string; response_node: number | string; type: "range_vs_best_response"; } | { action: number | string; equity_action: number | string; equity_node: number | string; hands: Array<string>; node: number | string; type: "range_vs_hands"; }>;
     postflop?: { type: "off"; } | {
       postflop_add_allin_spr?: Array<number>;
@@ -289,8 +292,8 @@ export interface Arguments {
       three_way?: boolean;
       type: "leafnet";
     };
+    rare_spots?: "all" | "time" | { node: number | string; };
     rng_state?: Array<number>;
-    rules?: "fixed" | "hrc";
     runouts?: number;
     sampling?: "plain" | "explore" | "pruned";
     save?: string;
@@ -364,7 +367,7 @@ export interface Arguments {
       type: "general";
     };
   };
-  convert: { input: string; level?: number; output: string; precision?: "f32" | "strategy16"; threads?: number; };
+  convert: { input: string; level?: number; output: string; overwrite?: boolean; precision?: "f32" | "strategy16"; threads?: number; };
   load: {
     add_branch?: {
       action: string;
@@ -511,6 +514,7 @@ export interface Arguments {
       file?: string;
       format?: "html" | "csv";
       node?: string;
+      overwrite?: boolean;
       title?: string;
     };
     full?: boolean;
@@ -518,7 +522,9 @@ export interface Arguments {
     lazy?: boolean;
     node?: number;
     nodes?: { depth?: number; open?: Array<string | number>; selected?: string | number; };
+    overwrite?: boolean;
     path: string;
+    rare_spots?: "all" | "time" | { node: number | string; };
     raw?: boolean;
     reset?: "none" | "sums" | "all";
     rng_state?: Array<number>;
@@ -534,7 +540,7 @@ export interface Arguments {
     threads?: number;
   };
   subtree_from: {
-    abstraction?: string;
+    abstraction?: string | number | Array<number>;
     board: string;
     check_nodes?: "auto" | "plain" | "check_down" | "fold_tree" | "fold";
     ci_interval?: number;
@@ -542,6 +548,7 @@ export interface Arguments {
     iterations?: number;
     max_active?: number;
     node: number | string;
+    overwrite?: boolean;
     path: string;
     postflop: { type: "off"; } | {
       postflop_add_allin_spr?: Array<number>;
@@ -707,6 +714,7 @@ export interface Arguments {
     from?: string;
     hands?: number;
     output?: string;
+    overwrite?: boolean;
     path: string;
     postfix?: string;
     prefix?: string;
@@ -715,7 +723,7 @@ export interface Arguments {
     threads?: number;
     tournament?: number;
   };
-  pio_export: { all?: boolean; node?: string | number; output?: string; path: string; };
+  pio_export: { all?: boolean; node?: string | number; output?: string; overwrite?: boolean; path: string; };
   line_stats: {
     board?: string;
     display?: "table_equity" | "regular_prizes" | "base";
@@ -774,6 +782,7 @@ export interface Arguments {
     node?: string;
     nodes?: Array<string>;
     output?: string;
+    overwrite?: boolean;
     path: string;
     pretty?: boolean;
     scope?: "all" | "depth" | "through" | "selected";
@@ -808,19 +817,24 @@ export interface Arguments {
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
     bets?: {
-      flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-      ip?: {
-        flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-      };
-      oop?: {
-        flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-      };
-      river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-      turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
+      bet?: string | number | Array<number | string>;
+      donk?: string | number | Array<number | string>;
+      flop?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      raise?: string | number | Array<number | string | Array<unknown>>;
+      river?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      turn?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
     };
     big_blind?: number;
     board: string;
@@ -888,11 +902,11 @@ export interface Arguments {
     memory_mb?: number;
     mode?: "default" | "fast";
     oop_range: string | { gtow: { actor?: string; combos?: Array<number>; file?: string; line?: string; text?: string; }; } | { combos: Array<number>; };
+    overwrite?: boolean;
     parts_of_a_chip?: 100 | 10000 | 1000000;
     pot: number;
     prune?: boolean;
     rake?: { cap?: number; fraction: number; type?: "no_flop_no_drop" | "gg_network" | "full"; };
-    rules?: "fixed" | "hrc";
     runout_bets?: Array<Record<string, unknown>> | Record<string, unknown>;
     save?: string;
     save_precision?: "f32" | "strategy16";
@@ -944,7 +958,14 @@ export interface Arguments {
   };
   postflop_locks: { combos?: boolean; handle: string; line?: string; };
   postflop_incentives: { all_runouts?: boolean; clear?: boolean; handle: string; incentives?: Array<number> | Record<string, number>; line?: string; };
-  postflop_save: { ante?: number; ante_type?: "regular" | "bb_ante_first" | "bb_blind_first"; handle: string; precision?: "f32" | "strategy16"; save: string; };
+  postflop_save: {
+    ante?: number;
+    ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
+    handle: string;
+    overwrite?: boolean;
+    precision?: "f32" | "strategy16";
+    save: string;
+  };
   postflop_load: {
     contents?: "strategy";
     device?: "auto" | "cpu" | "gpu" | "gpu_only" | "both";
@@ -956,35 +977,114 @@ export interface Arguments {
   };
   postflop_close: { handle: string; };
   postflop_solve_multiway: {
+    algorithm?: "dcfr" | "dcfr-g3" | "dcfr-g4" | "cfr+" | "dcfr+" | "vanilla" | "mccfr" | string;
+    allin_commit?: number | { flop?: number; river?: number; turn?: number; };
     allin_threshold?: number;
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
-    bets?: Record<string, unknown>;
+    bets?: {
+      bet?: string | number | Array<number | string>;
+      donk?: string | number | Array<number | string>;
+      flop?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      raise?: string | number | Array<number | string | Array<unknown>>;
+      river?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      turn?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+    };
     big_blind?: number;
     board: string;
-    bunching?: Record<string, unknown> | string;
+    bunching?: {
+      by_default?: boolean;
+      counting?: unknown;
+      dead_sb?: boolean;
+      default?: "8max";
+      depth_bb?: number;
+      folded?: Array<{ range: unknown; seat?: string; }>;
+      from_gtow?: { file: string; line: string; };
+      from_preflop?: { action?: number; file: string; node?: unknown; };
+      in_pot?: Array<string>;
+      left_out?: Array<string>;
+      limped?: boolean;
+      method?: "marginal" | "separable" | "exact" | "none";
+      players?: number;
+      raiser?: string;
+      read_from?: Record<string, unknown>;
+      reason?: string;
+      three_bettor?: string;
+    } | string;
     cache?: boolean;
     cap?: number;
-    caps?: Record<string, unknown>;
+    caps?: { bet_increment?: number; max_bet?: number; max_bet_total?: number; max_raises_per_street?: number; min_bet?: number | string; };
     cash?: string;
+    check_every?: number;
+    compress?: unknown;
+    detail_depth?: number;
     device?: "cpu" | "gpu" | "gpu_only" | "auto";
-    equity?: Record<string, unknown>;
+    equity?: { model: "chip_ev"; rake?: { cap: number; fraction: number; type?: "no_flop_no_drop" | "gg_network" | "full"; }; } | {
+      bounty?: { amount: number; type: "knockout"; } | { bounties: Array<number>; factor?: number; type: "progressive"; };
+      extra?: Array<number>;
+      milestone?: { target: number; };
+      model: "satellite";
+      other_bounty?: number;
+      other_stacks?: Array<number>;
+      seat_value: number;
+      seats: number;
+    } | {
+      bounty?: { amount: number; type: "knockout"; } | { bounties: Array<number>; factor?: number; type: "progressive"; };
+      method?: "auto" | "hrc" | "de";
+      model: "mtt_icm";
+      other_bounty?: number;
+      other_stacks: Array<number>;
+      payouts: Array<number>;
+    } | { max_active?: number; model: "continuation"; payouts: Array<number>; players?: number; steps?: number; } | {
+      bounty?: { amount: number; type: "knockout"; } | { bounties: Array<number>; factor?: number; type: "progressive"; };
+      depth?: number;
+      depth_3way?: number;
+      depth_rules?: string;
+      model: "fgs";
+      next_level?: { ante: number; at_depth: number; big_blind: number; small_blind: number; };
+      payouts: Array<number>;
+    } | { bounty?: { amount: number; type: "knockout"; } | { bounties: Array<number>; factor?: number; type: "progressive"; }; model: "icm"; payouts: Array<number>; };
     estimate_only?: boolean;
+    evaluator?: "fast" | "general" | "brute";
     folded_invested?: Array<number>;
+    hand_evs?: boolean;
+    isomorphism?: boolean;
     iterations?: number;
     lines?: Array<string>;
-    locks?: Array<Record<string, unknown>>;
+    locks?: Array<{ combos?: string | Array<number>; line?: string; player: string | number; strategy: Record<string, string | Array<number>>; until_iteration?: number; }>;
+    low_memory?: boolean;
+    mccfr_samples?: number;
     memory_limit_mb?: number;
     moving_button?: boolean;
     others?: Array<number>;
+    overwrite?: boolean;
     parts_of_a_chip?: 100 | 10000 | 1000000;
-    players: Array<Record<string, unknown>>;
+    players: Array<{
+      invested?: number;
+      name?: string;
+      range: string | { gtow: { actor?: string; combos?: Array<number>; file?: string; line?: string; text?: string; }; };
+      seat?: number;
+      sit_out?: boolean;
+      stack: number;
+    }>;
     pot: number;
-    rake?: Record<string, unknown>;
+    rake?: { cap?: number; fraction?: number; };
     round_to?: number;
-    rules?: "fixed" | "hrc";
     save?: string;
     save_precision?: "f32" | "strategy16";
+    save_settings?: Record<string, unknown>;
     seats?: {
       dead_sb?: boolean;
       depth_bb?: number;
@@ -998,6 +1098,8 @@ export interface Arguments {
       three_bettor?: "U9" | "U8" | "U7" | "LJ" | "HJ" | "CO" | "BTN" | "SB" | "BB";
     };
     small_blind?: number;
+    spike_grace?: number;
+    spike_guard?: boolean;
     table_stacks?: Array<number>;
     target_exploitability?: number;
     threads?: number;
@@ -1011,6 +1113,7 @@ export interface Arguments {
     iterations?: number;
     lines?: Array<string>;
     memory_limit_mb?: number;
+    overwrite?: boolean;
     save?: string;
     save_precision?: "f32" | "strategy16";
     target_exploitability?: number;
@@ -1018,11 +1121,11 @@ export interface Arguments {
   };
   gtow_range: { range: { actor?: string; combos?: Array<number>; file?: string; line?: string; text?: string; }; };
   upi: { commands: string | Array<string>; handle?: string; keep?: boolean; };
-  hand_config: { nash?: Record<string, unknown>; path?: string; save?: string; settings?: Record<string, unknown>; };
+  hand_config: { nash?: Record<string, unknown>; overwrite?: boolean; path?: string; save?: string; settings?: Record<string, unknown>; };
   rename_hand: { check?: boolean; name: string; overwrite?: boolean; path: string; };
   duplicate_hand: { overwrite?: boolean; path: string; to?: string; };
-  add_postflop_data: { check?: boolean; path: string; save?: string; };
-  change_abstraction: { abstraction?: string | number | Array<unknown>; check?: boolean; path: string; save?: string; };
+  add_postflop_data: { check?: boolean; overwrite?: boolean; path: string; save?: string; };
+  change_abstraction: { abstraction?: string | number | Array<number>; check?: boolean; overwrite?: boolean; path: string; save?: string; };
   fgs_depth: { depth?: number; enabled?: boolean; players: number; rules?: string; };
   bubble_export: {
     ante?: number;
@@ -1056,6 +1159,7 @@ export interface Arguments {
     file?: string;
     format?: "bf_csv" | "rp_csv" | "json";
     moving_button?: boolean;
+    overwrite?: boolean;
     path?: string;
     skip_sb?: boolean;
     small_blind?: number;
@@ -1069,6 +1173,7 @@ export interface Arguments {
     items?: Array<string>;
     kind: "ranges" | "structures";
     name?: string;
+    overwrite?: boolean;
     position?: "on" | "before" | "after";
     range?: string;
     selected?: string;
@@ -1218,7 +1323,13 @@ export interface Arguments {
     turn_class?: "overcard" | "pairs_top" | "pairs_lower" | "flush" | "straight" | "blank";
     turn_line?: string;
   };
-  report_queue: { action: "add" | "list" | "remove" | "stop" | "result" | "estimate"; args?: Record<string, unknown>; id?: number; label?: string; summary?: boolean; };
+  report_queue: {
+    action: "add" | "list" | "remove" | "stop" | "result" | "estimate" | "arguments";
+    args?: Record<string, unknown>;
+    id?: number;
+    label?: string;
+    summary?: boolean;
+  };
   postflop_report_save: {
     flop: Record<string, unknown>;
     overwrite?: boolean;
@@ -1264,7 +1375,7 @@ export interface Arguments {
     save_to?: string;
     steps?: Array<number>;
   };
-  postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; remove?: boolean; };
+  postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; overwrite?: boolean; remove?: boolean; };
   postflop_accuracy_at: { file?: string; handle?: string; line: string; };
   postflop_solve_on: { accuracy?: number; handle: string; line: string; max_iterations?: number; };
   postflop_other_sizes: { accuracy?: number; handle: string; line: string; max_iterations?: number; sizes: Array<number>; };
@@ -1445,8 +1556,11 @@ export interface Answers {
         pot: number;
         range: { eq: number; eqr: null | number; ev: null | number; };
       };
+      gain?: number;
+      gain_text?: string;
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
       mark?: string;
+      mark_text?: string;
       path: string;
       player: number;
       quality: {
@@ -1462,10 +1576,11 @@ export interface Answers {
       reached: number;
       reached_text: string;
       seat: string;
+      solvable?: boolean;
       street?: number;
-      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     plots?: Array<{
@@ -1627,7 +1742,7 @@ export interface Answers {
       quality?: {
         about_equal_ev: null;
         gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
-        not_good?: Array<{ line?: string; text: string; what: string; }>;
+        not_good: Array<{ line?: string; text: string; what: string; }>;
         text: string;
         to_do: { do: string; iterations?: number; text: string; };
         verdict: string;
@@ -1636,9 +1751,10 @@ export interface Answers {
       reached?: number;
       reached_text?: string;
       seat?: string;
+      solvable?: boolean;
       street?: number;
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     quality?: {
@@ -1715,7 +1831,7 @@ export interface Answers {
       total: { bytes: number; size: string; };
     };
     nodes: Array<{
-      actions?: Array<{ action: string; frequency: number; range: string; strategy: Array<null | number>; }>;
+      actions?: Array<{ action: string; frequency: null | number; range: string; strategy: Array<null | number>; }>;
       buckets?: number;
       equity?: Array<Array<number>>;
       path: string;
@@ -1733,7 +1849,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     quality: {
@@ -2769,7 +2885,7 @@ export interface Answers {
     smallest_bet: number;
     spot: {
       ante: number;
-      bets: { allin: boolean; bet: Array<number>; raise: Array<never>; };
+      bets: { bet: Array<number | string>; raise: Array<never>; };
       big_blind: number;
       board: string;
       bunching: { by_default: boolean; counting: string; default: string; depth_bb: number; in_pot: Array<string>; method: string; };
@@ -3096,6 +3212,7 @@ export interface Answers {
       bets: Array<number>;
       folded: Array<boolean>;
       pot: number;
+      raise: { all_in: number; least: number; };
       stacks: Array<number>;
       still_to_act: Array<number>;
       then: string;
@@ -3329,7 +3446,6 @@ export interface Answers {
       caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
       chip_unit: number;
       effective_stack: number;
-      mode: string;
       payoffs: { model: string; };
       players: number;
       pot: number;
@@ -3535,7 +3651,7 @@ export interface Answers {
         units: string;
         who: {
           bluff: Array<{ amount: number; kind: string; }>;
-          draw: Array<{ amount: number; kind: string; }>;
+          draw?: Array<{ amount: number; kind: string; }>;
           pays: Array<{ amount: number; kind: string; }>;
           raised: Array<{ amount: number; kind: string; }>;
         };
@@ -3556,7 +3672,7 @@ export interface Answers {
         units: string;
         who: {
           bluff: Array<{ amount: number; kind: string; }>;
-          draw: Array<{ amount: number; kind: string; }>;
+          draw?: Array<{ amount: number; kind: string; }>;
           pays: Array<{ amount: number; kind: string; }>;
           raised: Array<{ amount: number; kind: string; }>;
         };
@@ -4013,7 +4129,6 @@ export interface Answers {
       caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
       chip_unit: number;
       effective_stack: number;
-      mode: string;
       payoffs: { model: string; };
       players: number;
       pot: number;
@@ -4246,7 +4361,7 @@ export interface Answers {
     actions: Array<{ best_frequency: number; label: string; solved_frequency: number; token: string; }>;
     grid: Record<string, { best_ev: number; combos: number; gain: number; strategy: Array<number>; }>;
     handle: string;
-    hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; }>;
+    hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; worth: Array<number>; }>;
     note: string;
     path: string;
     player: string;
@@ -4562,6 +4677,7 @@ export interface Answers {
       exploitability_pct: number;
       gain: { ip: number; oop: number; };
       mark: null;
+      mark_text: null;
       pot: number;
       pot_value: number;
       reached: number;
@@ -4592,6 +4708,7 @@ export interface Answers {
       exploitability_pct: number;
       gain: { ip: number; oop: number; };
       mark: null;
+      mark_text: null;
       pot: number;
       pot_value: number;
       reached: number;
@@ -4604,6 +4721,7 @@ export interface Answers {
       exploitability_pct: number;
       gain: { ip: number; oop: number; };
       mark: null;
+      mark_text: null;
       pot: number;
       pot_value: number;
       reached: number;
@@ -4701,6 +4819,7 @@ export interface Answers {
       exploitability_pct: number;
       gain: { ip: number; oop: number; };
       mark: null;
+      mark_text: null;
       pot: number;
       pot_value: number;
       reached: number;
@@ -6029,6 +6148,7 @@ export interface Answers {
         actions: Array<{ action: string; frequency: number; range: string; }>;
         led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
         mark?: string;
+        mark_text?: string;
         path: string;
         player: number;
         quality: {
@@ -6041,7 +6161,7 @@ export interface Answers {
         reached: number;
         reached_text: string;
         seat: string;
-        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
       quality: {

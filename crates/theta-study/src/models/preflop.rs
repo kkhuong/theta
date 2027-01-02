@@ -196,6 +196,7 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
         return Ok(());
     }
     // 1. the equilibrium, on a copy
+    theta_preflop::interrupt::phase("equilibrium")?;
     let mut eq = solver.clone();
     eq.iterate(a.equilibrium_iterations.unwrap_or(iterations).max(1))?;
     // 2-3. the reads, top-down so that each decision knows how the read reaches it

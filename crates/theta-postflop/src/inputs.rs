@@ -97,6 +97,22 @@ pub struct RunoutRule {
     pub bets: [Option<Menu>; 2],
 }
 
+/// Whether a list is of 3 and more players from before 2027-01-01, when they had a menu of their own. (One of the two words missing is a damaged file, and
+/// named as that.)
+fn of_the_old_menus(v: &Value) -> bool {
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Old {
+        allin_commit: Option<Value>,
+        bets: Vec<Vec<serde_json::Map<String, Value>>>,
+    }
+    #[derive(Deserialize)]
+    struct List {
+        tree: Old,
+    }
+    List::deserialize(v).is_ok_and(|l| l.tree.allin_commit.is_none() && l.tree.bets.iter().flatten().next().is_some_and(|menu| !menu.contains_key("reraise")))
+}
+
 /// A list of inputs read from a file: its version first, as a newer list may hold fields this one has no name for.
 pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
     if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
@@ -104,6 +120,9 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
         return Err(theta_runtime::fault::said::file_version(Some(newer)).error(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
     theta_runtime::poker::solved(v)?;
+    if of_the_old_menus(v) {
+        return Err(theta_runtime::fault::said::earlier_theta("the bet sizes of 3 and more players in the form of two", "solve the spot again"));
+    }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(format!("what the spot is built from: {e}")).caused_by(e))
 }
 
@@ -144,12 +163,13 @@ pub fn range_of(hands: &Hands) -> Result<Range, Error> {
 
 // ---------------------------------------------------------------- the tree
 
-fn menu(s: &pt::StreetSizes) -> Menu {
+/// (Taken apart by name: a size added to the menu does not compile until it is saved.)
+pub(crate) fn menu(s: &pt::StreetSizes) -> Menu {
     let pt::StreetSizes { bet, raise, reraise, donk, allin } = s.clone();
     Menu { bet, raise, reraise, donk, allin }
 }
 
-fn sizes(m: &Menu) -> pt::StreetSizes {
+pub(crate) fn sizes(m: &Menu) -> pt::StreetSizes {
     let Menu { bet, raise, reraise, donk, allin } = m.clone();
     pt::StreetSizes { bet, raise, reraise, donk, allin }
 }
@@ -241,17 +261,14 @@ pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
         return Err(TreeError::UnitTooFine(t.chip_unit));
     }
     // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
-    let menus = || t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
-    let all = |m: &pt::StreetSizes| [&m.bet, &m.raise].into_iter().chain(&m.reraise).chain(&m.donk).flatten().copied().collect::<Vec<f64>>();
-    if let Some(x) = menus().flat_map(all).find(|x| !(*x > 0.0 && x.is_finite())) {
+    let mut menus = t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
+    if let Some(x) = menus.find_map(pt::StreetSizes::impossible) {
         return Err(TreeError::Size(x));
     }
     if !good(t.allin_threshold) {
         return Err(TreeError::AllinThreshold(t.allin_threshold));
     }
-    if !t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0) {
-        return Err(TreeError::AllinCommit(t.allin_commit));
-    }
+    check_commit(t.allin_commit)?;
     let c = &t.caps;
     for (name, cap) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
         if let Some(x) = cap.filter(|x| !(*x > 0.0 && x.is_finite())) {
@@ -259,6 +276,11 @@ pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
         }
     }
     Ok(())
+}
+
+/// Refuses shares of the chips behind (`allin_commit`) that cannot be.
+pub(crate) fn check_commit(shares: [f64; 3]) -> Result<(), TreeError> {
+    if shares.iter().all(|x| (0.0..=1.0).contains(x)) { Ok(()) } else { Err(TreeError::AllinCommit(shares)) }
 }
 
 // ---------------------------------------------------------------- the game

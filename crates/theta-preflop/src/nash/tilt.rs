@@ -41,8 +41,8 @@ pub(super) struct Tilt {
 }
 
 impl Tilt {
-    fn new(single: Arc<Hands>, ranges: Vec<Hands>, compat: Compat) -> Self {
-        let (results, p) = (two_way(compat), prior());
+    fn new(single: Arc<Hands>, ranges: Vec<Hands>) -> Self {
+        let (results, p) = (two_way(), prior());
         let ratio = |with: f64, plain: f64| if plain > EPS { with / plain } else { 1.0 };
         let mut class = Vec::with_capacity(ranges.len());
         let mut share = Vec::with_capacity(ranges.len());
@@ -90,7 +90,7 @@ impl Tilt {
     }
 
     /// The tilt of a decision with `n` actions, onto a tape or from it ([`super::state`]): what it was made from.
-    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize, compat: Compat) -> Result<(), String> {
+    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize) -> Result<(), String> {
         let mut there = u64::from(of.is_some());
         t.word(&mut there)?;
         if there == 0 {
@@ -104,7 +104,7 @@ impl Tilt {
         t.floats(&mut single)?;
         ranges.iter_mut().try_for_each(|r| t.floats(r))?;
         if !was {
-            *of = Some(Arc::new(Tilt::new(Arc::new(single), ranges, compat)));
+            *of = Some(Arc::new(Tilt::new(Arc::new(single), ranges)));
         }
         Ok(())
     }
@@ -227,9 +227,9 @@ impl Solver {
     /// Computes the tilts at and below a node again where the folders before a decision or its actor's ranges moved by more
     /// than [`BUNCHING_REFRESH`] in some class. A player who put chips in and folded is no folder here: the weights of three
     /// ranges have them.
-    pub(super) fn refresh_tilts(&mut self, from: usize) {
+    pub(super) fn refresh_tilts(&mut self, from: usize) -> Result<(), theta_runtime::error::Error> {
         if self.bunching != Bunching::Folded {
-            return;
+            return Ok(());
         }
         #[cfg(test)]
         REFRESHES.with(|r| r.set(r.get() + 1));
@@ -255,16 +255,16 @@ impl Solver {
                 }
             }
         }
-        let compat = self.setup.compat;
         let done = on_threads(&jobs, |(_, single, ranges)| {
-            Arc::new(Tilt::new(single.clone(), ranges.clone(), compat))
-        });
+            Arc::new(Tilt::new(single.clone(), ranges.clone()))
+        })?;
         for ((index, ..), tilt) in jobs.iter().zip(done) {
             let NodeKind::Decision(d) = &mut self.nodes[*index].kind else {
                 unreachable!()
             };
             d.tilt = Some(tilt);
         }
+        Ok(())
     }
 
     fn walk_to(&self, index: usize, but: Option<usize>) -> Walk {

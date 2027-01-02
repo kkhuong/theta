@@ -9,7 +9,6 @@
 use std::time::Instant;
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
-use theta_preflop::compat::Compat;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
 
@@ -19,8 +18,7 @@ fn main() {
         .map(|x| x.parse().unwrap())
         .collect();
     let (n, active, sizes, flats, bb, its) = (a[0], a[1], a[2], a[3], a[4], a[5]);
-    let mut setup = HandSetup::new(vec![bb as i64 * 10_000; n], 10_000, 5_000, 10_000)
-        .with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(vec![bb as i64 * 10_000; n], 10_000, 5_000, 10_000);
     setup.ante_type = AnteType::BigBlindBlindFirst;
     let all = ["2.2bb", "3x", "2.3x"];
     let rules = if sizes == 0 {

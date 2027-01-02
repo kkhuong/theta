@@ -13,71 +13,14 @@
     clippy::multiple_unsafe_ops_per_block
 )]
 
-/// Bytes of physical RAM and memory the OS can hand out.
-///
-/// The edge build calls `GlobalMemoryStatusEx` and reads `ullTotalPhys` and
-/// `ullAvailPhys` (standby cache included). Windows does that. Linux reads
-/// `MemAvailable`, or `MemFree` when that key is absent. macOS cannot use the
-/// free-page list alone (the kernel keeps it near `vm.page_free_target`, under Pio's
-/// 142 MB margin): it reads theta's figure, free + purgeable + the file-backed pages
-/// above the kernel's file-cache floor (`theta_runtime::sysinfo::mac_available`, since
-/// 2026-12-18; hiros read the "memory free percentage" `kern.memorystatus_level`,
-/// which counts inactive anonymous memory that the kernel would compress first).
-// One `cfg` block per platform: the `return` keeps each correct whichever block follows it.
-#[allow(clippy::needless_return)]
+/// Bytes of physical RAM and of memory that can be used now: Theta's own figures, those a solve plans with (0: this system does not say).
+/// Windows' are Pio's (`GlobalMemoryStatusEx`: `ullTotalPhys`, `ullAvailPhys`). In a container with a memory limit they are the container's: by the
+/// machine's, `rebuild_tree` and `add_all_flops` start what does not fit in the container.
 pub(crate) fn host_memory() -> (u64, u64) {
-    #[cfg(target_os = "windows")]
-    {
-        return windows_memory_status().unwrap_or((0, 0));
-    }
-    #[cfg(target_os = "macos")]
-    {
-        // Available: theta's own figure (theta_runtime::sysinfo::mac_available, 2026-12-18): what macOS gives without
-        // compressing or swapping. hiros's `kern.memorystatus_level` share of the total counted inactive anonymous
-        // memory too (13.7 GB "available" when a solve past 7.5 GB already compressed and swapped,
-        // results/arena_storage_2026-12-18).
-        let total = sysctl_uint(c"hw.memsize").unwrap_or(0);
-        let page = sysctl_uint(c"hw.pagesize").unwrap_or(4096);
-        let avail = theta_runtime::sysinfo::available_memory().unwrap_or_else(|| {
-            sysctl_uint(c"vm.page_free_count")
-                .unwrap_or(0)
-                .saturating_mul(page)
-        });
-        return (total, avail);
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-        let mut total = 0u64;
-        let mut avail = 0u64;
-        let mut free = 0u64;
-        let mut saw_avail = false;
-        for line in text.lines() {
-            let (key, rest) = line.split_once(':').unwrap_or(("", ""));
-            let kb = rest
-                .split_whitespace()
-                .next()
-                .and_then(|n| n.parse::<u64>().ok())
-                .unwrap_or(0);
-            match key {
-                "MemTotal" => total = kb.saturating_mul(1024),
-                "MemAvailable" => {
-                    avail = kb.saturating_mul(1024);
-                    saw_avail = true;
-                }
-                "MemFree" => free = kb.saturating_mul(1024),
-                _ => {}
-            }
-        }
-        if !saw_avail {
-            avail = free;
-        }
-        return (total, avail);
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        (0, 0)
-    }
+    (
+        theta_runtime::sysinfo::total_memory().unwrap_or(0),
+        theta_runtime::sysinfo::available_memory().unwrap_or(0),
+    )
 }
 
 /// Resident, peak, and non-resident commit, in bytes.
@@ -157,46 +100,6 @@ pub(crate) fn process_memory() -> Option<(u64, u64, u64)> {
     None
 }
 
-/// `GlobalMemoryStatusEx`. `(ullTotalPhys, ullAvailPhys)`.
-#[cfg(target_os = "windows")]
-fn windows_memory_status() -> Option<(u64, u64)> {
-    #[repr(C)]
-    struct MemoryStatusEx {
-        length: u32,
-        memory_load: u32,
-        total_phys: u64,
-        avail_phys: u64,
-        total_page_file: u64,
-        avail_page_file: u64,
-        total_virtual: u64,
-        avail_virtual: u64,
-        avail_extended_virtual: u64,
-    }
-    #[link(name = "kernel32")]
-    // SAFETY: kernel32's `GlobalMemoryStatusEx(LPMEMORYSTATUSEX) -> BOOL`; `MemoryStatusEx` is `MEMORYSTATUSEX` (size asserted).
-    extern "system" {
-        fn GlobalMemoryStatusEx(buf: *mut MemoryStatusEx) -> i32;
-    }
-    const _: () = assert!(std::mem::size_of::<MemoryStatusEx>() == 0x40);
-    let mut status = MemoryStatusEx {
-        length: std::mem::size_of::<MemoryStatusEx>() as u32,
-        memory_load: 0,
-        total_phys: 0,
-        avail_phys: 0,
-        total_page_file: 0,
-        avail_page_file: 0,
-        total_virtual: 0,
-        avail_virtual: 0,
-        avail_extended_virtual: 0,
-    };
-    // SAFETY: `status` is a `MEMORYSTATUSEX` (layout and size asserted above) with its `dwLength` set, as the
-    // call requires; it writes only into that struct.
-    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-        return None;
-    }
-    Some((status.total_phys, status.avail_phys))
-}
-
 /// `K32GetProcessMemoryInfo` with `PROCESS_MEMORY_COUNTERS_EX` (`cb == 0x50`
 /// on 64-bit). Resident, peak, then private commit that is not resident.
 #[cfg(target_os = "windows")]
@@ -256,69 +159,6 @@ fn windows_process_memory() -> Option<(u64, u64, u64)> {
     Some((resident, peak, private_usage.saturating_sub(resident)))
 }
 
-#[cfg(target_os = "macos")]
-fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
-    // SAFETY: the C library's `sysctlbyname` (sys/sysctl.h), argument for argument.
-    extern "C" {
-        fn sysctlbyname(
-            name: *const std::ffi::c_char,
-            oldp: *mut std::ffi::c_void,
-            oldlenp: *mut usize,
-            newp: *mut std::ffi::c_void,
-            newlen: usize,
-        ) -> i32;
-    }
-    let mut len = 0usize;
-    // SAFETY: `name` is NUL-terminated (a `CStr`); a null buffer only asks for the size, written to `len`.
-    if unsafe {
-        sysctlbyname(
-            name.as_ptr(),
-            std::ptr::null_mut(),
-            &mut len,
-            std::ptr::null_mut(),
-            0,
-        )
-    } != 0
-    {
-        return None;
-    }
-    if len == 8 {
-        let mut v = 0u64;
-        // SAFETY: as above; the buffer is a live `u64` and `len` is its size, so the kernel writes at most 8 bytes.
-        if unsafe {
-            sysctlbyname(
-                name.as_ptr(),
-                &mut v as *mut u64 as *mut std::ffi::c_void,
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            )
-        } != 0
-        {
-            return None;
-        }
-        Some(v)
-    } else if len == 4 {
-        let mut v = 0u32;
-        // SAFETY: as above with a live `u32` and `len` = 4.
-        if unsafe {
-            sysctlbyname(
-                name.as_ptr(),
-                &mut v as *mut u32 as *mut std::ffi::c_void,
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            )
-        } != 0
-        {
-            return None;
-        }
-        Some(v as u64)
-    } else {
-        None
-    }
-}
-
 // One `cfg` block per platform: the `return` keeps each correct whichever block follows it.
 #[allow(clippy::needless_return)]
 pub(crate) fn cpu_cycles() -> u64 {
@@ -366,10 +206,11 @@ mod tests {
     #[test]
     #[cfg_attr(
         miri,
-        ignore = "calls into the OS (sysctl, /proc, kernel32), which Miri cannot run"
+        ignore = "calls into the OS (libproc, /proc, kernel32), which Miri cannot run"
     )]
     fn machine_and_process_memory() {
         let (total, available) = host_memory();
+        assert_eq!(Some(total), theta_runtime::sysinfo::total_memory(), "a solve and Pio's commands see the same machine");
         if cfg!(any(
             target_os = "windows",
             target_os = "macos",

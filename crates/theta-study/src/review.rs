@@ -8,10 +8,9 @@ use theta_preflop::fgs::review::{self, Outcome, ReviewHand, Settings};
 
 pub use theta_preflop::fgs::review::{Review, Verdict};
 
-/// Why a hand is not reviewed: its antes follow no rule the solver has, or its text does not say who posted them (HRC mode takes every player, as HRC does).
+/// Why a hand is not reviewed: its antes follow no rule the solver has, or its text does not say who posted them.
 fn not_reviewed(hand: &Hand) -> Option<String> {
-    let unsaid = !theta_runtime::compat::hrc() && hand.ante_unsaid();
-    hand.unsolvable.clone().or_else(|| unsaid.then(|| "the hand does not say who posted its ante".into())).map(|why| format!("not solvable: {why}"))
+    hand.unsolvable.clone().or_else(|| hand.ante_unsaid().then(|| "the hand does not say who posted its ante".into())).map(|why| format!("not solvable: {why}"))
 }
 
 /// What the review reads of `hand` (its filters with the settings' `strict`).

@@ -74,7 +74,6 @@ fn solve(g: &mut Game, pot: [f64; 2]) -> u32 {
 }
 
 fn main() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let spots: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&args[0]).unwrap()).unwrap();
     println!("spot,board,pot_bb,behind_bb,folds,lost,own_gap,iterations,seconds,folded");

@@ -1,7 +1,6 @@
 //! The exact best response written into one player's strategy, in one walk (`Game::install_best_response`).
 //!
-//! Against a player whose every decision is locked (a player model on every villain decision,
-//! `postflop_play_as_model`), the other player's best response is the answer: no iterations, nothing
+//! Against a player whose every decision is locked (`Game::lock_decisions`), the other player's best response is the answer: no iterations, nothing
 //! to converge. This is `br_walk` (`avg = false`, locks respected) that also writes, at each of the
 //! player's decisions, the action with the highest value for each hand as a pure row (the lowest
 //! action index on a tie, as `install_exploitative`), so the player's EV afterwards equals the

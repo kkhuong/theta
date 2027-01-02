@@ -15,7 +15,7 @@ fn solve_at(stacks: &[f64], equity: &Value, icm: Option<bool>, save: Option<&str
         postflop["icm"] = json!(icm);
     }
     let mut args = json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
-        "engine": "monte_carlo", "iterations": 2000, "seed": 7, "threads": 1, "tree": {"type": "general"}, "equity": equity, "postflop": postflop});
+        "engine": "monte_carlo", "iterations": 2000, "seed": 7, "threads": 1, "runouts": 1, "tree": {"type": "general"}, "equity": equity, "postflop": postflop});
     if let Some(path) = save {
         args["save"] = json!(path);
     }

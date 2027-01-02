@@ -1,18 +1,9 @@
 //! The small parts of the answer cache's names and checks: sums of files and texts, a name part of one's own, the rounding settings in a key.
 
-use sha2::{Digest, Sha256};
-use std::path::Path;
+pub(super) use theta_runtime::sha256::hex as sha256_hex;
 
-/// The sum of a file, read in pieces: a solved flop is gigabytes.
-pub(super) fn sha256_of_file(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let mut sum = Sha256::new();
-    std::io::copy(&mut file, &mut sum)?;
-    Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
-
-pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+pub(super) fn sha256_of_file(path: &std::path::Path) -> std::io::Result<String> {
+    Ok(theta_runtime::sha256::hex_of_file(path)?.0)
 }
 
 /// A name part no other writer of the cache folder uses at the same time (this process, this call): two processes or

@@ -11,6 +11,7 @@ Options:
       --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --site <SITE>            
       --format <FORMAT>        mtt or cash
+      --replace                Replace the files the command writes where there are some; without it an export asks first
       --tour-type <TOUR_TYPE>  NORMAL, SAT, PKO ... (VAULT's tournament type)
       --since <SINCE>          Hands on or after this date (YYYY-MM-DD)
       --min-n <MIN_N>          Leave out numbers seen fewer times (default 20)

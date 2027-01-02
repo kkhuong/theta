@@ -54,10 +54,10 @@ fn game(r: &Rules) -> Game {
         g.lock_strategy("r:0", &rows, Some(&mask)).unwrap();
     }
     if r.model {
-        g.lock_player_with::<()>(1, &|_| false, &|node, played, _| {
+        g.lock_decisions::<()>(1, &|_| false, &|d| {
             // The second action (a call, or the first bet) with every hand.
-            let n = played.len() / node.tokens.len();
-            (Some((0..played.len()).map(|i| f32::from(u8::from(i / n == 1))).collect()), ())
+            let n = d.strategy.len() / d.actions.len();
+            (Some((0..d.strategy.len()).map(|i| f32::from(u8::from(i / n == 1))).collect()), ())
         })
         .unwrap();
     }

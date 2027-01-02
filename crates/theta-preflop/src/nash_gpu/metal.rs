@@ -167,7 +167,7 @@ impl Context {
         let pipe = dev
             .newComputePipelineStateWithFunction_error(&f)
             .map_err(|e| format!("Metal pipeline nash3: {}", e.localizedDescription()))?;
-        let table = crate::preflop3::table(theta_runtime::compat::Compat::Fixed)?;
+        let table = crate::preflop3::table()?;
         let mut results = new_buffer(&dev, ROWS * OUT * size_of::<Df>())?;
         let mut freq = new_buffer(&dev, ROWS * size_of::<Df>())?;
         {

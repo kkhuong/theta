@@ -1,0 +1,44 @@
+{
+ "board": "Qh9c5d2s",
+ "pot": 30,
+ "players": [
+  {
+   "name": "A",
+   "stack": 60,
+   "range": "99+,AJs+,KQs"
+  },
+  {
+   "name": "B",
+   "stack": 15,
+   "range": "77,88,99,TT,AQs,KJs,QJs"
+  },
+  {
+   "name": "C",
+   "stack": 35,
+   "range": "55,66,77,88,ATs,QTs,JTs"
+  },
+  {
+   "name": "D",
+   "stack": 20,
+   "range": "66,77,88,99,A5s,T9s,98s"
+  }
+ ],
+ "bets": {
+  "turn": {
+   "bet": [
+    50
+   ],
+   "raise": [],
+   "allin": true
+  },
+  "river": {
+   "bet": [
+    50
+   ],
+   "raise": [],
+   "allin": true
+  }
+ },
+ "cap": 2,
+ "round_to": 0.01
+}

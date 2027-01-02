@@ -4,7 +4,6 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use theta_preflop::compat::{self, Compat};
 use theta_runtime::tempdir::TempDir;
 
 struct Dice(u64);
@@ -26,7 +25,6 @@ fn seeds(n: u64) -> u64 {
 }
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
-    compat::set(Compat::Fixed);
     theta_api::call_uncached(op, args).map(|o| o.json)
 }
 
@@ -444,7 +442,6 @@ fn what_cannot_be_saved_or_read_says_so() {
 fn a_live_session_saves_and_opens() {
     use theta_api::live;
     let dir = TempDir::new("exact-live");
-    compat::set(Compat::Fixed);
     let hand = with(three(), json!({"iterations": 12}));
     let path = dir.join("live.theta");
     let idle = |id: &str| {
@@ -634,7 +631,7 @@ fn files_of_an_earlier_theta_say_what_to_do() {
     assert!(said("load", json!({"path": to})));
     let players: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AK,KQ"), ("BTN", "77,AQ")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     let pot = dir.join("pot.theta");
-    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 20, "iterations": 5, "threads": 1, "save": pot})).unwrap();
     changed(&pot, &to, |m| drop(m["method"].as_object_mut().unwrap().shift_remove("random_state")));
     assert!(!said("postflop_load_multiway", json!({"file": to})));

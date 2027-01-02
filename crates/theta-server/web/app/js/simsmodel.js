@@ -35,7 +35,7 @@ import { ruleWords } from './stoprule.js';
 /**
  * What a cell or a combo of the grid holds: how often each action (by its place in the answer) and what the hand is worth.
  * @typedef {{ strategy: number[], ev?: Num, equity?: Num, eqr?: Num, actionEv: Num[] }} Played
- * @typedef {Played & { cls: string, combos: number, share: number, unsolved?: boolean }} Cell
+ * @typedef {Played & { cls: string, combos: number, share: number, unsolved?: boolean }} Cell (unsolved: no strategy, rarespots.js)
  * @typedef {Played & { combo: string, cls: string, weight: number }} Combo
  */
 /** An action of a decision as it is drawn. @typedef {{ kind: string, size: number, token: string, label: string, short: string, freq: Num, ev?: Num, raw?: object }} ShownAction */
@@ -355,7 +355,7 @@ export function heat(t) {
  * actions (index = the strategy's position). opts: { view: 'ev'|'equity'|'eqr'|'strategy', height: 'norm'|'range',
  * layout: 'vert'|'horiz', combos: [{ strategy[] }] for horizontal }.
  * Returns { inRange, parts: [{ color, flex }], bars: [[{ color, flex }]], fill (0..100), num, ink }.
- * @param {Pick<Cell, 'strategy' | 'ev' | 'equity' | 'eqr'> & { share?: number, unsolved?: boolean } | null | undefined} cell @param {ReadonlyArray<{ color: string, index: number }>} actions @param {{ view?: string, height?: string, layout?: string, combos?: Array<{ strategy: number[] }> }} [opts]
+ * @param {Pick<Cell, 'strategy' | 'ev' | 'equity' | 'eqr' | 'unsolved'> & { share?: number } | null | undefined} cell @param {ReadonlyArray<{ color: string, index: number }>} actions @param {{ view?: string, height?: string, layout?: string, combos?: Array<{ strategy: number[] }> }} [opts]
  */
 export function cellView(cell, actions, opts = {}) {
   if (!cell) return { inRange: false, parts: [], /** @type {Array<Array<{ color: string, flex: number }>>} */ bars: [], fill: 0, num: '', ink: '#9A9A9A' };

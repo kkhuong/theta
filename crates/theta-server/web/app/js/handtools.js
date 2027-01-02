@@ -146,9 +146,10 @@ export async function saveViewer(ctx) {
   if (!path) return;
   const target = extOf(path) === 'hrcv' ? path : `${path}.hrcv`;
   const run = ctx.run;
-  if (run.session) await live.save(run.session, { path: target, viewer: true });
-  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite: true });
-  else await call('load', { path: run.file, save_viewer: target });
+  const overwrite = false; // (said: a viewer save would go over an older save without a question)
+  if (run.session) await live.save(run.session, { path: target, viewer: true, overwrite });
+  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite });
+  else await call('load', { path: run.file, save_viewer: target, overwrite });
   recent.add({ path: target, kind: 'preflop', name: ctx.spot.name, format: 'hrcv' });
   toast(`Saved ${target}`);
 }

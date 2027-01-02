@@ -42,10 +42,10 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["stacks"],
         "properties": {
-            "stacks": {"type": "array", "items": {"type": "number"}, "description": "The stacks of the active table, in chips."},
+            "stacks": {"type": "array", "minItems": 2, "items": {"type": "number"}, "description": "The stacks of the active table, in chips."},
             "big_blind": {"type": "number", "description": "For the summary's \"Avg. Blinds\"."},
             "other_stacks": {
-                "type": "array", "items": {"type": "number"},
+                "type": "array", "items": {"type": "number", "exclusiveMinimum": 0},
                 "description": "Stacks at the other tables that are already there (edited or pasted): nothing is generated, \
                                 only the summary and the warning for them are returned."
             },
@@ -56,7 +56,7 @@ pub fn schema() -> Value {
             "shape": {"type": "number", "minimum": 0, "maximum": 2, "description": "\"Shape\" of the log-normal distribution; higher values spread the stacks more, 0 gives everybody the average. Left out: \"Auto Shape\", estimated from the chip average and the active table's stacks."},
             "randomize": {"type": "boolean", "default": false, "description": "\"Randomize\": a random sample of the distribution instead of its evenly spaced quantiles."},
             "seed": {"type": "integer", "default": 1, "description": "For randomize (HRC seeds from the clock)."},
-            "bounties": {"type": "array", "items": {"type": "number"}, "description": "Progressive knockout: the bounties of the active table's players."},
+            "bounties": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Progressive knockout: the bounties of the active table's players."},
             "other_bounty": {"type": "number", "description": "... and the average bounty at the other tables (default: the active table's average)."}
         }
     })
@@ -107,27 +107,20 @@ impl Gaussian {
 }
 
 pub fn run(a: MttStacksArgs) -> Result<Output, String> {
-    if a.stacks.len() < 2 {
-        return Err(theta_runtime::fault::said::players().text("Enter two or more stacks"));
-    }
     let all = a.stacks.iter().chain(a.other_stacks.iter().flatten()).chain(a.bounties.iter().flatten());
-    if all.clone().any(|x| !x.is_finite() || *x <= 0.0) {
-        return Err("stacks and bounties must be positive numbers".into());
-    }
     if all.clone().any(|&x| x >= theta_study::equity::MOST_CHIPS) {
         return Err("stacks and bounties must be below 1e13".into());
     }
     let given = [("big_blind", a.big_blind), ("structure_chips", a.structure_chips), ("total_chips", a.total_chips), ("average", a.average), ("other_bounty", a.other_bounty)];
     for (name, value) in given {
-        let floor = if name == "other_bounty" { 0.0 } else { f64::MIN_POSITIVE };
-        if value.is_some_and(|x| !x.is_finite() || x < floor || x >= theta_study::equity::MOST_CHIPS) {
-            return Err(format!("{name} must be a positive number below 1e13"));
+        if value.is_some_and(|x| x >= theta_study::equity::MOST_CHIPS) {
+            return Err(format!("{name} must be below 1e13"));
         }
     }
     // The generator (HRC's) counts whole hundredths; a table that needs finer amounts is given to it in larger chips.
     let mut amounts: Vec<(String, f64)> = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s)).collect();
     amounts.extend([("structure_chips", a.structure_chips), ("total_chips", a.total_chips)].into_iter().filter_map(|(name, x)| Some((name.to_string(), x?))));
-    let grain = theta_study::equity::grain_of(&amounts, a.big_blind, theta_preflop::compat::mode());
+    let grain = theta_study::equity::grain_of(&amounts, a.big_blind);
     let units = |chips: f64| grain.units(chips);
     if let Some((name, x)) = amounts.iter().find(|a| units(a.1) == 0) {
         return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
@@ -146,7 +139,6 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
                     players: a.players,
                     shape: a.shape,
                     randomize: a.randomize,
-                    compat: theta_preflop::compat::mode(),
                 },
             )?;
             let mut gaussian = Gaussian::new(a.seed);

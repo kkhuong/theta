@@ -284,10 +284,6 @@
             "why": "a coarser card abstraction is a different game"
           },
           {
-            "setting": "THETA_COMPAT",
-            "why": "HRC's quirks or the fixed behaviour"
-          },
-          {
             "setting": "isomorphic",
             "why": "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"
           },
@@ -332,7 +328,7 @@
         "<masked line>",
         "<masked line>",
         "device classes no profile measures, with the reasons: 32 (--json, docs/DEVICES.md)",
-        "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
+        "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]
     },
     {

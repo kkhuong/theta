@@ -2,7 +2,8 @@
 //! ledger kept here from the path alone (what each player had in front when he last acted, and the street's wagers one by one).
 //! The stacks are short and a little apart, so most trees have several all-ins for less than a raise.
 
-use theta_postflop::multiway::tree::{build, walk, Act, Caps, StreetMenu, TreeConfig, UNIT};
+use theta_postflop::multiway::tree::{build, walk, Act, Caps, TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 
 struct Rng(u64);
 impl Rng {
@@ -26,7 +27,7 @@ fn raises_in_every_decision_by_a_ledger() {
         stacks[rng.below(n as u64) as usize] = 30_000;
         let min_bet = [None, Some(1_000), Some(3_000)][rng.below(3) as usize];
         // A raise of 0 % is lifted to the least legal one, so the smallest raise offered is that.
-        let menu = StreetMenu { bet: vec![[25.0, 50.0][rng.below(2) as usize]], raise: vec![0.0], allin: true };
+        let menu = StreetSizes { bet: vec![[25.0, 50.0][rng.below(2) as usize]], raise: vec![0.0], allin: true, ..Default::default() };
         let cfg = TreeConfig {
             board: vec![0, 5, 10, 15, 20],
             pot: 8_000,
@@ -34,6 +35,7 @@ fn raises_in_every_decision_by_a_ledger() {
             menus: vec![[menu.clone(), menu.clone(), menu]; n],
             cap: 6,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps { min_bet, ..Caps::default() },
             round_to: 1,
             chip: UNIT,

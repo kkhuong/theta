@@ -59,8 +59,9 @@ export function shownShares(now, typed, fit) {
 }
 
 /**
- * `hands` (postflop_node's) with what every action is worth to them, also one a hand never took, which has no EV of its own: such a hand is
- * compared by its best play after each action, as the server's own nodelock does (lock.rs, action_values). `exploit`: runs postflop_exploit
+ * For filling a nodelock only (a grade asks the server what an action is worth: trainer.js, worthOf): `hands` (postflop_node's) with an EV for every
+ * action, also one a hand never took, which has none of its own. Such a hand gets its best play after each action, as the server's own nodelock
+ * does (lock.rs, action_values). `exploit`: runs postflop_exploit
  * at the decision; asked only where an EV is missing. Without its answer: the hands as they are.
  */
 export async function valued(hands, exploit) {

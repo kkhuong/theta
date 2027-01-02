@@ -8,7 +8,6 @@
 use std::io::BufRead;
 
 use serde_json::{json, Value};
-use theta_preflop::cards::Board;
 use theta_preflop::range::parse_combo_range_checked;
 
 fn run(case: &Value) -> Value {
@@ -27,7 +26,7 @@ fn run(case: &Value) -> Value {
                 json!({ "range": listed })
             }
         },
-        Some("board") => match Board::parse(text) {
+        Some("board") => match theta_hrc::settings::board_of_file(text) {
             None => json!({ "boards": null }),
             Some(board) => {
                 json!({ "boards": board.streets.iter().map(|b| b.to_string()).collect::<Vec<_>>() })

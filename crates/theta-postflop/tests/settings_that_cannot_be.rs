@@ -82,7 +82,7 @@ impl EndValue for Chips {
 
 #[test]
 fn many_players_one_setting_at_a_time() {
-    let menu = many_tree::StreetMenu { bet: vec![50.0], raise: vec![60.0], allin: true };
+    let menu = StreetSizes { bet: vec![50.0], raise: vec![60.0], allin: true, ..Default::default() };
     for n in 3..=4usize {
         let good = many::plain(parse_board("Kh9h5d2d3c").unwrap(), 1_200, vec![2_000; n], [menu.clone(), menu.clone(), menu.clone()], 2, 100, [false; 6]);
         let ranges: Vec<Vec<f32>> = ["QQ", "JJ", "TT", "88"][..n].iter().map(|r| Range::parse(r).unwrap().0).collect();
@@ -91,7 +91,7 @@ fn many_players_one_setting_at_a_time() {
         let build = |change: &dyn Fn(&mut many_tree::TreeConfig)| {
             let mut tree = good.clone();
             change(&mut tree);
-            many::Spot { tree: &tree, ranges: &ranges, payoff: &payoff }.game(Kind::Fast, 1 << 30, Some(false)).map(drop)
+            many::Spot { tree: &tree, ranges: &ranges, payoff: &payoff }.game(&theta_postflop::multiway::solver::Build::without_bunching(Kind::Fast, 1 << 30, Some(false))).map(drop)
         };
         build(&|_| ()).unwrap();
         let refused = |what: &str, why: &str, change: &dyn Fn(&mut many_tree::TreeConfig)| {

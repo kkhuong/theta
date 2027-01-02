@@ -84,7 +84,8 @@ for (const [name, fresh] of Object.entries(PAGES)) {
   eq(`${name}: a size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [false, 0.25]);
 }
 // A field that does not count (the bet sizes under a whole tree of the Advanced section) cannot be typed in, a number or a text.
-const { num, text } = await mod('ui.js');
+const { num, text, fmt } = await mod('ui.js');
+eq('seconds: rounded first, then told in minutes and hours', [59.4, 59.7, 119.7, 3599.8, 7500, NaN].map(fmt.time), ['59 s', '1:00', '2:00', '1 h 0 min', '2 h 5 min', '–']);
 eq('a field that is off', [num, text].map((make) => [!!make('33', { disabled: true }).disabled, !!make('33').disabled]), [[true, false], [true, false]]);
 eq('forms drawn', drawn, 2 * 5 * 5 * 3 * 3 * 3 * 2);
 if (bad.length) { console.error(`${bad.length} failures\n${bad.slice(0, 20).join('\n')}`); process.exit(1); }

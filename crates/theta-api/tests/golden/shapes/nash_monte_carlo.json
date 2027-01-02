@@ -107,7 +107,7 @@
             "pp": "number",
             "target_pp": "number"
           },
-          "not_good?": {
+          "not_good": {
             "[]": {
               "line": "string",
               "text": "string",

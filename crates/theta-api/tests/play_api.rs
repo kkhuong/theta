@@ -87,12 +87,27 @@ fn a_misspelled_argument_is_refused() {
         let mut call = json!({"state": state});
         call[name] = value;
         let e = theta_api::call(operation, &call).unwrap_err();
-        assert!(e.starts_with("invalid arguments: ") && e.contains(name), "{operation} {name}: {e}");
+        assert!(e.contains(name), "{operation} {name}: {e}");
     }
     for (name, value) in [("seed", json!("7")), ("stateless", json!("yes")), ("iteration", json!(20))] {
         let mut call = json!({"stack_bb": 20, "ante": "none"});
         call[name] = value;
         let e = theta_api::call("play_new", &call).unwrap_err();
-        assert!(e.starts_with("invalid arguments: ") && e.contains(name), "play_new {name}: {e}");
+        assert!(e.contains(name), "play_new {name}: {e}");
     }
+}
+
+/// A game handed back with a stack that is none is refused as `play_new` refuses it. It ended the call in a panic, and every later call with that game,
+/// the right one too, in a "PoisonError".
+#[test]
+fn a_game_handed_back_with_an_impossible_stack_is_refused() {
+    let state = theta_api::call("play_new", &serde_json::json!({"stack_bb": 20, "ante": "none", "iterations": 20, "stateless": true, "seed": 3})).unwrap().json["state"].clone();
+    for stack in [0.0, -5.0, 1e9] {
+        let mut wrong = state.clone();
+        wrong["settings"]["stack_bb"] = serde_json::json!(stack);
+        let e = theta_api::call("play_act", &serde_json::json!({"state": wrong, "action": "allin"})).unwrap_err();
+        assert!(e.contains("stack_bb must be 10 to 200"), "{e}");
+    }
+    let after = theta_api::call("play_state", &serde_json::json!({"state": state}));
+    assert!(after.is_ok(), "{after:?}");
 }

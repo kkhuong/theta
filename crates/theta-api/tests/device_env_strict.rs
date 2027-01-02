@@ -28,11 +28,12 @@ fn theta_device_gpu_only_refuses_what_only_the_cpu_runs() {
         let e = solve(&extra).expect_err(&format!("{extra:?}"));
         assert!(e.starts_with(theta_study::spots::DEVICE_REFUSED), "{extra:?}: {e}");
     }
-    // The preflop Monte Carlo engine (BB ante 1 bb posted first): dealing is refused (HRC's mode here, or no device); a
+    // The preflop Monte Carlo engine (BB ante 1 bb posted first): dealing is refused (a given `rng_state` repeats a CPU run); a
     // hand that deals nothing still opens.
     let mc = |iterations: u64| {
         let a = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100,
-            "ante_type": "bb_ante_first", "engine": "monte_carlo", "iterations": iterations, "threads": 1});
+            "ante_type": "bb_ante_first", "engine": "monte_carlo", "iterations": iterations, "threads": 1,
+            "rng_state": [1, 2, 3, 4]});
         theta_api::call("nash", &a).map(|o| o.json)
     };
     let e = mc(10).expect_err("the deals ran on the CPU");

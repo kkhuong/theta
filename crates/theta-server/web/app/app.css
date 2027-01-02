@@ -571,7 +571,8 @@ dialog > .toasts { position: absolute; }
 .rare-note.rare-not_solved_yet { border-left-color: var(--warn, #d08a00); background: color-mix(in srgb, var(--warn, #d08a00) 8%, #fff); }
 .rare-note p { margin: 0; }
 .rare-note p + p { margin-top: 4px; }
-.rare-btn { border: 0; background: none; padding: 0; font: inherit; color: #0066BE; cursor: pointer; text-decoration: underline; }
+.rare-run { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+.rare-run .pb { flex: 1 1 auto; }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
 /* side by side grids (js/sidebyside.js) */
@@ -798,6 +799,7 @@ dialog > .toasts { position: absolute; }
 .ev-b.es { background: var(--surface-3); color: var(--text-2); }
 .ev-b.eq { background: transparent; color: var(--text-3); border: 1px dashed var(--line); }
 .md-seats { display: flex; flex-direction: column; gap: 4px; }
+.md-on { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--text); }
 .md-seat { display: grid; grid-template-columns: 56px 1fr; gap: 6px; align-items: center; }
 .lk-chip.lk-model { border-color: var(--accent); }
 .trust-drop { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: var(--s2) var(--s3); margin: 0 var(--s3) var(--s2); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
@@ -1750,6 +1752,8 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-cell.sm-out { background: #F2F2F2; }
 /* A hand without a strategy (rarespots.js): hatched, no action's colour (hatch.js on the canvas grids). */
 .sm-unsolved { background: repeating-linear-gradient(135deg, #EDEDED 0 4px, #BDBDB6 4px 5.5px); }
+/* (Its text asks for no width: the card stays as wide as the grid, and the panels beside it keep theirs.) */
+.sm-spotnote { width: 0; min-width: 100%; }
 .sm-spotnote .rare-note { margin: 0; }
 /* Other sizes at a decision (js/othersizes.js). */
 .os-form { display: flex; align-items: flex-end; gap: 8px; margin: 10px 0; }

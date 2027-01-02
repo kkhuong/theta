@@ -13,6 +13,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -85,6 +86,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -413,6 +415,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -438,6 +441,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",

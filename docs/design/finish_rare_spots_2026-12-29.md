@@ -1,6 +1,6 @@
 # Proposal: finish the rare spots of a preflop solve with `solve_branch` (2026-12-29)
 
-**Status: all six steps approved by the owner (2026-12-30); steps 1 and 6 are built, the pass (step 4) stays off until a decision of its own.** Measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
+**Status: all six steps are built (2026-12-31). The pass (step 4) is off by default and stays so until a decision of the owner's own; what it does on five tables: `results/rare_spots_2026-12-31/`.** Since 2027-01-01 a spot is solved from 100,000 visits, gets 400,000 deals and learns together with the rare ones of its line: alone it was solved against a player who cannot answer. The numbers of this page (10,000 visits, 100,000 deals, what two seeds did) are those the decision was made on, not today's. The proposal below was measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
 
 **After a Monte Carlo solve, Theta should deal extra hands to every decision it marks "not a strategy" that has too few visits, from the top of each line down.** On the 8-player all-in-or-fold satellite this took the rare spots from 5.6 points off GTO Wizard to 1.8, for one or two minutes on top of a five-minute solve. What is left is one line that GTO Wizard has not finished. First, a hang in `solve_branch` has to be fixed.
 
@@ -45,10 +45,10 @@ Two solves of 200 million deals (two seeds), then five versions of the pass, aga
 | Step | What | Size |
 |---|---|---|
 | 1 | **Fix the hang (done).** Trial draws before the run; under a set share that fits, refuse and say which players' ranges collide. A limit in the loop, so a stop always works. One fix for all three callers | small |
-| 2 | **Do not show unlearned hands as 50 %.** Show "not solved" where a hand was never updated | small |
-| 3 | **Solve a marked spot when it is opened,** 100,000 deals | small to medium |
-| 4 | **The pass,** an option after a Monte Carlo solve: marked spots under 10,000 visits, top down, 100,000 deals each, with progress and stop | medium |
-| 5 | **Two marks instead of one:** "not solved yet" (too few visits) and "rare line: depends on unlikely ranges" (solved) | small |
+| 2 | **Do not show unlearned hands as 50 % (done).** Show "not solved" where a hand was never updated | small |
+| 3 | **Solve a marked spot when it is opened (done),** 100,000 deals | small to medium |
+| 4 | **The pass (done, off by default),** an option after a Monte Carlo solve: marked spots under 10,000 visits, top down, 100,000 deals each, with progress and stop | medium |
+| 5 | **Two marks instead of one (done):** "not solved yet" (too few visits) and "rare line: depends on unlikely ranges" (solved) | small |
 | 6 | **Deal smarter (done 2026-12-31)** for possible but slow spots: the tightest range first, each hand as often as the other players can still be dealt beside it. No weights are needed. Proof: `results/rare_dealing_2026-12-31/` | medium |
 
 For impossible lines, offer looser ranges only as a choice with its own label: that answers another question. A player model does the same for a real opponent.
@@ -78,3 +78,5 @@ For impossible lines, offer looser ranges only as a choice with its own label: t
 3. One ChipEV table and one with bounties.
 4. A check that a solve without the pass gives the same numbers as before, to the last bit.
 5. On by default only after that, and only by the owner's decision.
+
+Points 1 to 4 are done (`results/rare_spots_2026-12-31/`). Open before point 5: the time it takes (two minutes at a six-handed table with raises), and ChipEV with raises, where two seeds stay 11 to 12 points a hand apart.

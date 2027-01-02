@@ -215,7 +215,7 @@
       },
       "text": [
         "Hand 1 (you on the button), preflop  pot 1.5bb",
-        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25.0bb), theta 500 (25.0bb)",
+        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25bb), theta 500 (25bb)",
         "Starting pot 1.5bb (level 1: blinds 10/20)",
         "Board: -",
         "You: 3c 6d  stack 24.5bb  in 0.5bb   theta: ?? ??  stack 24.0bb  in 1.0bb",
@@ -436,7 +436,7 @@
       },
       "text": [
         "Hand 1 (you on the button), preflop  pot 1.5bb",
-        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25.0bb), theta 500 (25.0bb) · PAUSED (u to resume)",
+        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25bb), theta 500 (25bb) · PAUSED (u to resume)",
         "Starting pot 1.5bb (level 1: blinds 10/20)",
         "Board: -",
         "You: 3c 6d  stack 24.5bb  in 0.5bb   theta: ?? ??  stack 24.0bb  in 1.0bb",
@@ -661,7 +661,7 @@
       },
       "text": [
         "Hand 1 (you on the button), preflop  pot 1.5bb",
-        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25.0bb), theta 500 (25.0bb)",
+        "HU SNG hyper · level 1/19: blinds 10/20 · next level in 1 hands · stacks you 500 (25bb), theta 500 (25bb)",
         "Starting pot 1.5bb (level 1: blinds 10/20)",
         "Board: -",
         "You: 3c 6d  stack 24.5bb  in 0.5bb   theta: ?? ??  stack 24.0bb  in 1.0bb",

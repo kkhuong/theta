@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 const [jsDir, mode] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const P = await load('postflopform.js');
+const Seats = await load('seats.js');
 const Y = await load('payouts.js');
 const M = await load('advancedmodel.js');
 const S = await load('postflopsettings.js');
@@ -230,8 +231,8 @@ eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] })
 // After a dead small blind, without the button in the pot: opened and sent again it is the same seats.
 const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', players: 4, dead_sb: true } };
 const deadAgain = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, ...deadSent }).fields);
-eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, P.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
-eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
+eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, Seats.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
+eq('nine at the table, no small blind: eight have names', Seats.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
 // What an answer warns of: texts or { code, message }, the serious ones first, nothing the page shows elsewhere.
@@ -252,6 +253,11 @@ eq('used: the smallest bet', U.usedRows({ tree: { smallest_bet: 1 } }).find((x) 
 const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
 eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
 eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+// Solved again, nothing of it stands any more, whatever the file had said; how the spot is stored does, and a solve's own warnings.
+const fromFile = { ...withNotes, file_info: { notes: ['to study', 'IP plays as the player model "nit" here'], contents: 'strategy', solved_with: [{}], accuracy_of: 'average' } };
+const again = U.solvedOverFile(fromFile);
+eq('solved over a file', [U.usedRows(again).filter((x) => x[0] !== 'Accuracy' && x[0] !== 'Payouts').map((x) => x[1]).slice(0, 1), U.fileNotes(again), U.fileHolds(again), U.answerSays(again).map((w) => w.text)], [['rounded'], ['rounded'], '', ['Rounded.']]);
+eq('solved over a solve', U.solvedOverFile({ warnings: ['x'], run: {} }), { warnings: ['x'], run: {} });
 // A solve's own stand there too, once, the serious ones out; not those with a badge.
 const warned = { exploitability_pct: 1, warnings: ['stack 10.5: rounded', 'on the CPU', 'not saved: no room'], run: { device_warning: 'on the CPU' }, spot: {} };
 eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['Note', 'Not saved: no room.', '', true], ['Note', 'Stack 10.5: rounded.', '', false]]);

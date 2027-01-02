@@ -19,12 +19,12 @@ import { CLASS_NAMES, RANKS } from './range.js';
 import { bb, orderActions } from './simsmodel.js';
 
 /** @typedef {import('./simsmodel.js').Num} Num */
-/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], then?: string }} TableState */
+/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], raise?: { least: number, all_in: number } | null, then?: string }} TableState */
 /** @typedef {{ token: string, kind: string, amount?: number | null, frequency?: number, strategy?: number[], ev?: Num[], evAvg?: Num, locked?: unknown }} PreflopAct */
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   scale?: number, shown?: { quality?: { about_equal_ev: number | null } | null }, locked?: unknown, reachedText?: string, unsolved?: ArrayLike<number> | null }} PreflopInput
+ *   scale?: number, shown?: { quality?: { about_equal_ev: number | null } | null }, locked?: unknown, reachedText?: string, unsolved?: Weights | null }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */

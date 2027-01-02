@@ -163,6 +163,8 @@ pub(super) struct McStatus {
     autosave: Duration,
     pub(super) readers: usize,
     deals: u64,
+    /// Somebody asked for a save, which has to wait until the hand is whole again ([`McSolver::is_half_learnt`]).
+    save_waits: bool,
 }
 
 impl McStatus {
@@ -178,6 +180,7 @@ impl McStatus {
         value["autosave_seconds"] = json!(self.autosave.as_secs());
         value["readers"] = json!(self.readers);
         value["deals"] = json!(self.deals);
+        value["save_waits"] = json!(self.save_waits);
     }
 }
 
@@ -214,7 +217,7 @@ fn load_args(args: Option<&Value>) -> Result<LoadArgs, String> {
         return Err("path: the hand is the session's".into());
     }
     object.insert("path".into(), json!("live"));
-    let a: LoadArgs = crate::parse(&Value::Object(object))?;
+    let a: LoadArgs = crate::parse(&*crate::door::enter("load", &Value::Object(object))?)?;
     if a.raw || a.node.is_some() {
         return Err("raw and node read a file: not for a live session".into());
     }
@@ -258,7 +261,7 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
         }
     };
     let hand: HandCell = Arc::new(RwLock::new(None));
-    let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0 };
+    let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0, save_waits: false };
     let shared = Shared::new(Some(status), rounded);
     let (thread_shared, thread_hand) = (shared.clone(), hand.clone());
     register(shared, Some(hand), move |id, inbox| Worker::run(id, source, work, thread_shared, thread_hand, inbox))
@@ -315,11 +318,15 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     #[serde(deny_unknown_fields)]
     struct SaveArgs {
         path: Option<String>,
+        overwrite: Option<bool>,
         viewer: Option<bool>,
         precision: Option<theta_runtime::stored::Precision>,
     }
-    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
-    let SaveArgs { path, viewer, precision } = said.unwrap_or_default();
+    let said: Option<SaveArgs> = theta_runtime::words::part(args).map_err(|e| Error::Rejected(format!("save takes path, overwrite, viewer and precision: {e}")))?;
+    let SaveArgs { path, overwrite, viewer, precision } = said.unwrap_or_default();
+    if let Some(path) = &path {
+        crate::door::ask_to_save(path, overwrite).map_err(|e| Error::Rejected(e.into()))?;
+    }
     let (viewer, strategy16) = (viewer.unwrap_or(false), precision == Some(theta_runtime::stored::Precision::Strategy16));
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_none() {
@@ -351,7 +358,7 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
         Some(_) => return Err(Error::Rejected("check_branch: a decision, as its path".into())),
     };
     let a = load_args(Some(&view)).map_err(Error::Rejected)?;
-    if a.iterations > 0 || !a.steps.is_empty() || a.add_branch.is_some() || a.solve_branch.is_some() || a.reset != ResetArg::None || a.target_ci.is_some() {
+    if a.iterations > 0 || !a.steps.is_empty() || a.add_branch.is_some() || a.solve_branch.is_some() || a.rare_spots.is_some() || a.reset != ResetArg::None || a.target_ci.is_some() {
         return Err(Error::Rejected("a view changes nothing: iterations, steps, branches, resets and target_ci are for /run".into()));
     }
     let failed = || match &*shared.status.lock().unwrap() {
@@ -397,7 +404,7 @@ fn view_of(
     if let Some(path) = &options.more.save_viewer {
         Save::of_solver(solver, settings.clone())?.viewer().write_file(path)?;
     }
-    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None))?;
+    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None, None))?;
     out.json["settings"] = without_ours(settings);
     say(told, &mut out.json);
     Ok(out.into())
@@ -742,6 +749,7 @@ impl Worker {
             status.last = Some(last);
             status.used = Instant::now();
             if let Some(mc) = &mut status.mc {
+                mc.save_waits = false;
                 mc.dirty |= changed;
                 mc.deals = deals;
             }
@@ -754,6 +762,10 @@ impl Worker {
 
     /// A run: what `load {"path": W, .., "save": W}` does to the working file W.
     fn run_command(&mut self, mut a: LoadArgs) -> Result<Shown, String> {
+        // (A pass over the rare spots can take longer than the solve, and is not saved in the middle: the solve is, before it.)
+        if a.rare_spots.is_some() && self.dirty && !self.autosave.is_zero() && self.work.is_some() {
+            let _ = self.write_idle(None, false, false);
+        }
         let cell = self.hand.clone();
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
@@ -784,14 +796,23 @@ impl Worker {
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
         let (settings, state_now, set_now, told): (&Value, &Value, &Option<AbstractionSet>, &[String]) = (settings, state, set, told);
-        // Between two chunks of deals: those who want to see the hand, and the safety net.
+        // Between two chunks of deals: those who want to see the hand, and the safety net. (A hand in the middle of a group of rare spots cannot be saved.
+        // Who asks for that waits until the group is done, which can take half a minute; the status says so. A program that closes has no such
+        // time: the pass is stopped, the group put back, and then the hand is written.)
+        let mut waiting: VecDeque<Command> = VecDeque::new();
         let mut serve = |solver: &McSolver| {
+            let can_save = !solver.is_half_learnt();
+            if !can_save && super::stop::closing() {
+                self.shared.cancel.store(true, Ordering::Relaxed);
+            }
             loop {
-                match self.inbox.try_recv() {
+                let asked = if can_save { waiting.pop_front() } else { None };
+                match asked.map_or_else(|| self.inbox.try_recv(), Ok) {
                     Ok(Command::Mc(McCommand::View(args, check, reply))) => {
                         let answer = look(solver, |solver| view_of(solver, settings, state_now, set_now, told, *args, check, u64::MAX));
                         let _ = reply.send(answer);
                     }
+                    Ok(save @ Command::Mc(McCommand::Save(..))) if !can_save => waiting.push_back(save),
                     Ok(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))) => {
                         let target = path.clone().or_else(|| self.work.clone());
                         let answer = match target {
@@ -818,8 +839,11 @@ impl Worker {
                     }
                 }
             }
+            if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
+                mc.save_waits = !waiting.is_empty();
+            }
             // During a long run the working file is written too: the hand as it is between two chunks.
-            if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
+            if can_save && !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
                     let written = look(solver, |solver| write(solver, settings, None, &work, false, false)).is_ok();
                     // (A failed write is tried again after the next interval; the status goes on saying when the last good one was.)
@@ -833,6 +857,7 @@ impl Worker {
         let sampled = crate::control::between_chunks(&mut serve, || {
             crate::control::under(control, || sample_monte_carlo(&options, solver, settings))
         });
+        self.later.extend(waiting);
         let sampled = match sampled {
             Ok(sampled) => sampled,
             Err(error) => {

@@ -117,7 +117,7 @@
             "pct": "number",
             "rough_pct": "number"
           },
-          "not_good?": {
+          "not_good": {
             "[]": {
               "line": "string",
               "text": "string",

@@ -3,7 +3,7 @@
 //! the street one by one. The hands are made to meet the rule: one or two deep stacks and short ones a little apart, players
 //! who seldom fold and often go all-in.
 
-use theta_preflop::betting::{AnteType, Compat, HandSetup, Position, Straddle};
+use theta_preflop::betting::{AnteType, HandSetup, Position, Straddle};
 
 /// xorshift64.
 struct Rng(u64);
@@ -76,7 +76,7 @@ struct Met {
     after_flop: usize,
 }
 
-fn setup(rng: &mut Rng, compat: Compat) -> HandSetup {
+fn setup(rng: &mut Rng) -> HandSetup {
     let n = 3 + rng.below(4) as usize;
     let base = 100 + rng.below(500) as i64;
     let mut stacks: Vec<i64> = (0..n).map(|_| base + 25 * rng.below(20) as i64).collect();
@@ -88,7 +88,7 @@ fn setup(rng: &mut Rng, compat: Compat) -> HandSetup {
         let short = n - 1 - rng.below(2) as usize;
         stacks[short] = 20 + 10 * rng.below(14) as i64;
     }
-    let mut s = HandSetup::new(stacks, 100, 50, 0).with_compat(compat);
+    let mut s = HandSetup::new(stacks, 100, 50, 0);
     (s.ante_type, s.ante) = [(AnteType::Regular, 0), (AnteType::Regular, 12), (AnteType::BigBlindBlindFirst, 100), (AnteType::BigBlindAnteFirst, 100)][rng.below(4) as usize];
     s.straddle = [Straddle::Off, Straddle::Off, Straddle::Off, Straddle::Single, Straddle::Button][rng.below(5) as usize];
     if n < 4 {
@@ -98,8 +98,8 @@ fn setup(rng: &mut Rng, compat: Compat) -> HandSetup {
     s
 }
 
-fn play(rng: &mut Rng, compat: Compat, met: &mut Met) {
-    let setup = setup(rng, compat);
+fn play(rng: &mut Rng, met: &mut Met) {
+    let setup = setup(rng);
     let n = setup.stacks.len();
     let top_blind = if setup.straddle == Straddle::Off { 100 } else { 200 };
     let mut pos = Position::new(&setup);
@@ -121,7 +121,7 @@ fn play(rng: &mut Rng, compat: Compat, met: &mut Met) {
             let possible = front[p] + behind[p] > top && reach > top && someone;
             let raised = table.levels.len() > 1;
             let (hrc_open, hrc_least) = table.open_by_hrc(&history, p, blind);
-            let tda = compat == Compat::Fixed && theta_runtime::rules::TDA_RAISES;
+            let tda = theta_runtime::rules::TDA_RAISES;
             // Before anybody raised, who acts again does so because a short blind was made up to a whole one.
             let open = !raised || if tda { table.open_for(p) } else { hrc_open };
             let least = if tda { table.least() } else { hrc_least };
@@ -172,23 +172,17 @@ fn play(rng: &mut Rng, compat: Compat, met: &mut Met) {
     }
 }
 
-fn many(compat: Compat, seed: u64, hands: usize) -> Met {
+fn many(seed: u64, hands: usize) -> Met {
     let (mut rng, mut met) = (Rng(seed), Met::default());
     for _ in 0..hands {
-        play(&mut rng, compat, &mut met);
+        play(&mut rng, &mut met);
     }
-    println!("{compat:?}: {met:?}");
+    println!("{met:?}");
     met
 }
 
 #[test]
 fn legal_raises_by_a_dealers_ledger() {
-    let met = many(Compat::Fixed, 0x7da_2026, 300_000);
+    let met = many(0x7da_2026, 300_000);
     assert!(met.closed > 10_000 && met.added_up > 1_000 && met.other_who > 1_000 && met.other_least > 50_000 && met.after_flop > 10_000, "the hands hardly meet the rule: {met:?}");
-}
-
-/// HRC mode keeps HRC's rule, on the same hands.
-#[test]
-fn hrc_mode_measures_as_hrc() {
-    many(Compat::Hrc, 0x7da_2026, 300_000);
 }

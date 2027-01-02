@@ -16,7 +16,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'theta-choices-'));
 const [given, file] = [process.env.THETA_TUNING_FILE, join(scratch, 'tuning.json')];
 const has = given && existsSync(given);
 if (has) copyFileSync(given, file);
-const env = { ...process.env, THETA_TUNING_FILE: file, THETA_CACHE: 'off', THETA_HEAD_START: '0', THETA_COMPAT: 'fixed', THETA_NO_UPDATE_CHECK: '1', THETA_TUNE_BACKGROUND_WAIT: '99999' };
+const env = { ...process.env, THETA_TUNING_FILE: file, THETA_CACHE: 'off', THETA_HEAD_START: '0', THETA_NO_UPDATE_CHECK: '1', THETA_TUNE_BACKGROUND_WAIT: '99999' };
 for (const k of ['THETA_DEVICE', 'THETA_BATCH_DEVICE', 'THETA_THREADS', 'THETA_TUNE']) delete env[k];
 if (!has) env.THETA_TUNE = 'off';
 const port = 21000 + (process.pid % 20000);
