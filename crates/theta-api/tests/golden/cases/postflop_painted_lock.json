@@ -1,0 +1,60 @@
+{
+ "about": "postflop_lock by painting: what is left of a hand goes to its best other action, and the nuts never fold",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Kh7d2c5s9h",
+    "pot": 10,
+    "ante": 0,
+    "stack": 20,
+    "oop_range": "KK,86s,77,A7,QJ,JT",
+    "ip_range": "AK,KQ,99,QJ,T9,86s",
+    "bets": {
+     "river": {
+      "bet": "50",
+      "raise": "a"
+     }
+    },
+    "accuracy": 0.2,
+    "max_iterations": 400,
+    "handle": "g-paint"
+   }
+  },
+  {
+   "op": "postflop_lock",
+   "args": {
+    "handle": "g-paint",
+    "line": "check, bet 50",
+    "painted": {
+     "action": "call",
+     "hands": {
+      "all": 0.25,
+      "86s": 0.5
+     }
+    },
+    "max_iterations": 0
+   }
+  },
+  {
+   "op": "postflop_lock",
+   "args": {
+    "handle": "g-paint",
+    "line": "check, bet 50",
+    "painted": {
+     "action": "call",
+     "hands": {
+      "KhKd": 1
+     }
+    }
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ]
+}

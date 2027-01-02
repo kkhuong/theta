@@ -6,5 +6,21 @@
     "equities": {
       "[]": "number"
     }
+  },
+  "icm_bust_outs": {
+    "busts": {
+      "[]": {
+        "chips_to": "number",
+        "chips_to_seat?": "string",
+        "equity": "number",
+        "gain": "number",
+        "in_one_hand": "boolean",
+        "player": "number",
+        "seat?": "string"
+      }
+    },
+    "equity": "number",
+    "player": "number",
+    "seat": "string"
   }
 }

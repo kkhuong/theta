@@ -92,6 +92,14 @@ impl Solver {
         Ok(self.total_ev(node, player)?.weight * self.arrival(node))
     }
 
+    /// How much `player` could gain at a node and below it by playing his best, over the hands that get there. Not finite: nobody does.
+    pub fn gain_at(&self, node: usize, player: usize) -> Result<f64, theta_runtime::error::Error> {
+        if node >= self.nodes.len() {
+            return Err(theta_runtime::err!("no such node"));
+        }
+        Ok(self.best_response_ev(node, player)?.ev - self.total_ev(node, player)?.ev)
+    }
+
     /// The EV of `player` at a decision for each hand class of the player
     /// who acts there, if that player took with every hand the unlocked
     /// action that is best for him now (`NashDecisionNode.m2311_a(player,
@@ -199,6 +207,11 @@ impl Solver {
             self.push_reach(children[i], actor, &delta)?;
         }
         Ok(())
+    }
+
+    /// Whether any action of the hand is nodelocked.
+    pub fn has_nodelocks(&self) -> bool {
+        self.nodes.iter().filter_map(|node| node.decision()).any(|decision| decision.locked.contains(&true))
     }
 
     /// Whether an action of a decision is locked (`DecisionNode.m1547_a`).

@@ -1,5 +1,5 @@
 {
- "about": "postflop_turn_cards on a solved flop: groups by what the turn card did",
+ "about": "postflop_turn_cards and postflop_river_cards on a solved flop: groups by what the card did",
  "steps": [
   {
    "op": "postflop_solve",
@@ -48,6 +48,21 @@
    "args": {
     "handle": "g-flop",
     "line": "check"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_river_cards",
+   "args": {
+    "handle": "g-flop",
+    "line": "check, check, 2d, check, check"
+   }
+  },
+  {
+   "op": "postflop_river_cards",
+   "args": {
+    "handle": "g-flop",
+    "line": "check, check"
    },
    "error": true
   },

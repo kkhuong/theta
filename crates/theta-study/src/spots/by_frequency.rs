@@ -12,7 +12,7 @@
 //! comes last and folds (AsAc). Folds first, a hand is held against a raise that is set to 0 %, and the one that could only call well folds.
 
 /// A hand of the decision.
-pub(super) struct Hand {
+pub(crate) struct Hand {
     /// Its place among the 1326.
     pub at: usize,
     /// The place of the first of its suit twins (its own: it has none before it).
@@ -28,11 +28,33 @@ pub(super) struct Hand {
 }
 
 /// What a hand takes of the actions whose share is set; the rest of it is free for the others.
-pub(super) struct Given {
+pub(crate) struct Given {
     /// The hand's place among those asked about.
     pub hand: usize,
     /// Per action, a share of the time. None: not set.
     pub taken: Vec<Option<f64>>,
+}
+
+/// Typed shares may add up to this much more or less than 1 (rounded percentages); they are made to fit.
+const SUM_MAY_BE_OFF: f64 = 0.01;
+
+/// The shares typed for a decision with this many `actions` (None: left to the others), made to add up. None: they are not shares of one range.
+pub(crate) fn fitted(asked: &[Option<f64>], actions: usize) -> Option<Vec<Option<f64>>> {
+    let sum: f64 = asked.iter().flatten().sum();
+    let all_set = asked.iter().all(Option::is_some);
+    let shares = asked
+        .iter()
+        .flatten()
+        .all(|share| (0.0..=1.0).contains(share));
+    let adds_up = sum <= 1.0 + SUM_MAY_BE_OFF && !(all_set && sum < 1.0 - SUM_MAY_BE_OFF);
+    let scale = if all_set || sum > 1.0 { sum } else { 1.0 };
+    let fits = asked.len() == actions && shares && adds_up;
+    fits.then(|| {
+        asked
+            .iter()
+            .map(|share| share.map(|share| share / scale))
+            .collect()
+    })
 }
 
 /// The worth of an action nobody has an EV for, where another one has: below any that there is.
@@ -46,7 +68,7 @@ const NOTHING: f64 = 1e-12;
 
 /// The hands that take each action for the range to take it as often as `asked` (a share of the range per action; None: not set). `fold`: the
 /// fold's place among the actions. `rare_bet`: the bet faced is hardly ever made, and the hands say `call_over_fold`.
-pub(super) fn give_out(
+pub(crate) fn give_out(
     hands: &[Hand],
     asked: &[Option<f64>],
     fold: Option<usize>,
@@ -141,7 +163,7 @@ pub(super) fn give_out(
 
 /// Whether the folds are given out first and by the call alone: where they are set, against a bet hardly ever made. The EVs of the solve, by which all
 /// the rest goes, are against the few hands its first iterations left behind that bet.
-pub(super) fn folds_go_by_the_call(asked: &[Option<f64>], fold: usize, rare_bet: bool) -> bool {
+pub(crate) fn folds_go_by_the_call(asked: &[Option<f64>], fold: usize, rare_bet: bool) -> bool {
     rare_bet && asked[fold].is_some()
 }
 

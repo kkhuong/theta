@@ -3,6 +3,7 @@
 //! `EquityModel`. Moved here from theta-api's `nash` in refactor phase 6, so that the postflop sessions take the same
 //! argument without theta-api.
 
+use theta_preflop::evunits::UnitsError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_runtime::warnings::Warning;
@@ -409,6 +410,29 @@ impl From<BountyArgs> for Bounty {
 
 /// The largest amount of chips taken ([`theta_preflop::grain`]).
 pub use theta_preflop::grain::{Grain, MOST_CHIPS};
+
+/// What the pot is worth to `player` under a tournament's payoffs, before and after the flop: what he has with it won, less what he has on average with it
+/// won by one of the others. `won_by`: of each player who can win it, his place and what everyone then has. None: nobody else can win it.
+pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
+    let own = |takes_it: bool| won_by.iter().filter(move |(winner, _)| (*winner == player) == takes_it).map(|(_, equities)| equities[player]);
+    let lost: Vec<f64> = own(false).collect();
+    let swing = own(true).next()? - lost.iter().sum::<f64>() / lost.len() as f64;
+    swing.is_finite().then_some(swing)
+}
+
+/// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still
+/// in, without the bounties. `at_table`: the chips of the table's `players`, in the stacks and in the pot. `None`: a model without a plain
+/// ladder (chip EV, a satellite with a target stack).
+pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, players: usize) -> Option<Result<(f64, f64), UnitsError>> {
+    let (payouts, elsewhere): (&[f64], &[f64]) = match model {
+        EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
+        EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
+        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
+    };
+    // In whole units: doubles added up would give one hand in two sizes of chips two sums (67.64250000000001 and 6764.25).
+    let chips = grain.chips(grain.units(at_table) + elsewhere.iter().map(|&stack| grain.units(grain.outer(stack))).sum::<i64>());
+    Some(theta_preflop::evunits::prizes_left(payouts, players + elsewhere.len()).map(|prizes| (chips, prizes)))
+}
 
 /// `chips` as an amount of a hand (0 or more) counted in `grain`: a number the engine can count.
 pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {

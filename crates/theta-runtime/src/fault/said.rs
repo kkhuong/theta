@@ -423,7 +423,7 @@ pub fn lock_without_hands() -> Fault {
 pub fn lock_frequency() -> Fault {
     say(
         Code::Nodelock,
-        "A frequency has to be between 0% and 100%.",
+        "Each frequency has to be between 0% and 100%, and all of them together no more than 100%.",
         "Enter how often the action is taken.",
     )
     .field("frequency")

@@ -406,33 +406,6 @@ pub fn split_payoff(table: &[f32], folded: &[bool], trav: usize) -> ([f32; 10], 
     (cells, [w[0] as f32, w[1] as f32, w[2] as f32, w[3] as f32, top as f32])
 }
 
-/// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
-/// (positive regrets, negative regrets, strategy sums, CFR+ floor).
-pub fn discounts(alg: CfrVariant, t: u32) -> (f32, f32, f32, bool) {
-    let tf = t as f32;
-    let ta = {
-        let x = (tf - 1.0).max(0.0);
-        x * x.sqrt()
-    };
-    let lin = (tf - 1.0) / tf;
-    match alg {
-        CfrVariant::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
-        CfrVariant::DcfrG3 => (ta / (ta + 1.0), 0.5, lin * lin * lin, false),
-        CfrVariant::DcfrG4 => (ta / (ta + 1.0), 0.5, lin * lin * lin * lin, false),
-        CfrVariant::DcfrPf => {
-            let c = t - 1;
-            let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
-            let tg = (c - base4) as f32;
-            let g = tg / (tg + 1.0);
-            (ta / (ta + 1.0), 0.5, g * g * g, false)
-        }
-        CfrVariant::CfrPlus => (1.0, 1.0, lin, true),
-        CfrVariant::Linear => (lin, lin, lin, false),
-        CfrVariant::DcfrPlus => (ta / (ta + 1.0), 0.0, lin * lin * lin * lin, true),
-        _ => (1.0, 1.0, 1.0, false),
-    }
-}
-
 /// Flatten `game` (which `unsupported` accepted).
 pub fn build(game: &Game) -> Result<Plan3, Error> {
     // Faster on CUDA and on Metal (M3 Pro: a river 3.6x, a turn 1.13x; results/gpu_speed_2026-12-24). `THETA_GPU3_FUSE=0`: by depth.
@@ -1069,7 +1042,8 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
 /// deepest depth up: the depth's terminals (in batches of `slots`), its decisions and chance nodes (mode 0).
 pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
     s.iteration += 1;
-    let (pos, neg, gamma, plus) = discounts(plan.algorithm.unwrap_or(CfrVariant::Dcfr), s.iteration);
+    // (The rules this kernel has neither predict nor weigh a round: `support.rs` refuses the others.)
+    let crate::kernel::Step { pos, neg, strat: gamma, clip: plus, .. } = plan.algorithm.unwrap_or(CfrVariant::Dcfr).step(s.iteration);
     for trav in 0..3u32 {
         let base = Params { pos, neg, gamma, plus: plus as u32, mode: 0, ..plan.params(trav) };
         let only = s.changed;
