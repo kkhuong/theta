@@ -112,6 +112,9 @@ T3 and T5 need the Mac: the host plans of both kernel families read these nodes.
 The hand itself is there once already: a new solve makes the list, both engines are built from it (`theta-save/src/setup.rs`) and its file holds it. H1 waits for nothing; F4 (the rules of betting)
 meets it at the sizes and caps.
 
+**For the app (F6), in C2:** every answer that gives a handle, or finds one again, has the `SpotCall` the spot was made from as `spot`: a solve and its job, `postflop_load` (which has it today),
+`postflop_resolve`, and one question for a handle that is open. Not `postflop_node`, which is asked at every click. So a page keeps no copy of its own. Place and shape are settled with that session first.
+
 ## What could go wrong without a word
 
 - **A spot built otherwise than its file says.** One path only: a new solve is built from the list its file will hold. The test: every recorded case solved from the call and from its file, bit for bit.
