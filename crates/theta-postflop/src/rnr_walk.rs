@@ -26,9 +26,9 @@ pub(in crate::solver) enum Who {
     FreeVillain,
 }
 
-/// A walk of the trust game for `who`, the player `trav`.
+/// A walk for `who`, the player `trav`, where the villain is one of two types.
 #[derive(Clone, Copy)]
-pub(in crate::solver) struct TrustWalk<'a> {
+pub(in crate::solver) struct TwoTypes<'a> {
     pub g: &'a Tables,
     pub who: Who,
     pub trav: usize,
@@ -44,7 +44,7 @@ pub(in crate::solver) enum Does<'a> {
     Measures(Measure<'a>),
 }
 
-impl TrustWalk<'_> {
+impl TwoTypes<'_> {
     /// His values at `node` into `out`, his regrets and strategy sums updated on the way. `reach_o`: the opponent's, in two blocks if he is the villain.
     pub fn learn(&self, node: &mut Node, reach_t: &[f32], reach_o: &[f32], out: &mut [f32]) {
         street::enter(self, node, seats(self.trav, reach_t, reach_o), out)
@@ -60,7 +60,7 @@ impl TrustWalk<'_> {
     }
 
     fn behind(&self, card: crate::cards::Card) -> Self {
-        TrustWalk { pay: self.pay.deal(card), ..*self }
+        TwoTypes { pay: self.pay.deal(card), ..*self }
     }
 
     /// The opponent's reach whatever his type.
@@ -96,7 +96,7 @@ fn both_come(base: &[f32], read: &[f32], free: &[f32], below: &mut [f32]) {
     }
 }
 
-impl street::Game<2> for TrustWalk<'_> {
+impl street::Game<2> for TwoTypes<'_> {
     const DISCOUNTS_WHERE_NOBODY_COMES: bool = true;
     type Node = Node;
     type Jobs = ();
@@ -163,7 +163,7 @@ impl street::Game<2> for TrustWalk<'_> {
     }
 }
 
-impl Measured<2> for TrustWalk<'_> {
+impl Measured<2> for TwoTypes<'_> {
     fn cards_measured<const K: usize>(&self, node: &Node, reach: Reaches<'_, 2>, ask: [Worth; K], out: &mut [f32]) {
         let Does::Measures(how) = self.does else { unreachable!("a walk that measures") };
         // (Each block of the reach is an opponent of its own: two types that part twins the opposite way are not alike, whatever their sum.)

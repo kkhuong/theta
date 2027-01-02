@@ -13,7 +13,7 @@
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
-use super::fast::{self, rnr_walk::{Does, TrustWalk, Who}};
+use super::fast::{self, rnr_walk::{Does, TwoTypes, Who}};
 use crate::by_decision::{ByDecision, Slot};
 use super::{Gains, Game, Node};
 
@@ -199,7 +199,7 @@ impl Game {
         let ctx = fast::variants::Ctx { step, prune: None, k: &self.kernel };
         for trav in 0..2 {
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
-            let walk = |who| TrustWalk { g: &self.t, who, trav, free: &trust.free, pay, does: Does::Learns(ctx) };
+            let walk = |who| TwoTypes { g: &self.t, who, trav, free: &trust.free, pay, does: Does::Learns(ctx) };
             if trav == hero {
                 let w = &self.t.weights[villain];
                 let mut ro = Vec::with_capacity(2 * w.len());
@@ -224,7 +224,7 @@ impl Game {
         let (hero, villain, p) = (t.hero, 1 - t.hero, t.p as f64);
         let pay = self.pay();
         let w = &self.t.weights[villain];
-        let walk = |who, trav, br: bool| TrustWalk { g: &self.t, who, trav, free: &t.free, pay, does: Does::Measures(self.measure(!br)) };
+        let walk = |who, trav, br: bool| TwoTypes { g: &self.t, who, trav, free: &t.free, pay, does: Does::Measures(self.measure(!br)) };
         let hero_at = |a: f32, b: f32, br: bool| {
             let mut ro = Vec::with_capacity(2 * w.len());
             ro.extend(w.iter().map(|&x| x * a));

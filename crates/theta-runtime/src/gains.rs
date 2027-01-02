@@ -36,9 +36,11 @@ impl BrokeDown {
         Err(crate::fault::said::broke_down().error(format!("the solve broke down: in round {round} the value of a hand was not a finite number. No result is given: its strategies cannot be trusted")))
     }
 
-    /// `gains`, or none that is a number if the solve broke down: whoever holds them against a target gets an error.
+    /// `gains`, or none that is a number if the solve broke down: whoever holds them against a target gets an error. (Gains that are broken themselves stay
+    /// as they are: they say whose.)
     pub fn of(self, mut gains: Gains) -> Gains {
-        if self.0.is_some() {
+        let sound = gains.gain.iter().chain([&gains.average]).all(|gain| gain.is_finite());
+        if self.0.is_some() && sound {
             gains.average = f64::NAN;
             gains.gain.fill(f64::NAN);
         }

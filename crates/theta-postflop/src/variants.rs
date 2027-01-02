@@ -401,6 +401,9 @@ struct Tilde<'a> {
     out: &'a mut [f32],
 }
 
+/// An action on the way through it: where its values go (and those of the second pass, if there is one), what follows it, its player's reach behind it.
+type BothRows<'a> = ((&'a mut [f32], &'a mut Option<&'a mut [f32]>), (&'a mut Node, &'a [f32]));
+
 /// The walk of the scale-invariant variants (`Si`). With IREG-PRM+ (`tl`), a second pass in the
 /// same walk values the traverser's actions when both players play `normalise(q)` (the
 /// extra-gradient prediction `m`); the main pass has both play their `z`.
@@ -582,7 +585,7 @@ fn walk_si(
             let mut cfv2 = Buf::new(if dual { n_act * nt } else { 0 });
             {
                 let mut rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(nt).map(Some).collect() } else { (0..n_act).map(|_| None).collect() };
-                let run = |(i, ((row, row2), (child, r))): (usize, ((&mut [f32], &mut Option<&mut [f32]>), (&mut Node, &[f32])))| {
+                let run = |(i, ((row, row2), (child, r))): (usize, BothRows<'_>)| {
                     let r2: Option<&[f32]> = match &reach2 {
                         Some(r2) => Some(&r2[i * n..(i + 1) * n]),
                         None => ro2_same,

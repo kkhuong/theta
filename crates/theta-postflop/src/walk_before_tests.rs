@@ -728,7 +728,11 @@ fn update_before(
 }
 
 /// The walk of every rule but DCFR for two players, pruned or not, before the one loop (`street.rs`) took the last of them.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    clippy::needless_range_loop
+)]
 pub(super) fn walk_k_nodes(
     g: &Tables,
     node: &mut Node,
@@ -1861,13 +1865,13 @@ mod tests {
                         cap: 2,
                         ..Default::default()
                     };
-                    for p in 0..2 {
-                        cfg.sizes[p][1] = StreetSizes {
+                    for sizes in &mut cfg.sizes {
+                        sizes[1] = StreetSizes {
                             bet: vec![60.0],
                             allin: true,
                             ..Default::default()
                         };
-                        cfg.sizes[p][2] = StreetSizes {
+                        sizes[2] = StreetSizes {
                             bet: vec![80.0],
                             allin: true,
                             ..Default::default()
