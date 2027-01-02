@@ -639,14 +639,12 @@ pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<
 }
 
 /// Takes the fold of the hands that never fold away and gives it to their other actions, as they share them (a hand that hardly took any:
-/// the best by EV); the actions that are `set` keep their share while there is another.
-pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<(), String> {
-    let folds: Vec<usize> = unbeaten_at(spot, path, player)?.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
-    if folds.is_empty() {
-        return Ok(());
-    }
-    let node = read_node(spot, path, labels.to_vec(), true)?;
-    let values: std::collections::HashMap<usize, Vec<f64>> = action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect();
+/// the best by EV); the actions that are `set` keep their share while there is another. Gives the hands that never fold.
+pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<Vec<bool>, String> {
+    let never = unbeaten_at(spot, path, player)?;
+    let folds: Vec<usize> = never.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
+    // The EVs, read once a hand asks for them: few do.
+    let mut values: Option<std::collections::HashMap<usize, Vec<f64>>> = None;
     for i in folds {
         let extra = std::mem::replace(&mut strat[fold][i], 0.0);
         let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && !set.contains(&j)).collect();
@@ -657,12 +655,16 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
         if had > HARDLY {
             to.iter().for_each(|&j| strat[j][i] += extra * strat[j][i].max(0.0) / had);
         } else {
-            let ev = |j: usize| values.get(&i).and_then(|v| v.get(j)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
+            if values.is_none() {
+                let node = read_node(spot, path, labels.to_vec(), true)?;
+                values = Some(action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect());
+            }
+            let ev = |j: usize| values.as_ref().and_then(|values| values.get(&i)).and_then(|v| v.get(j)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
             let best = to.iter().copied().reduce(|x, y| if ev(y) > ev(x) { y } else { x }).ok_or("a decision with a fold alone")?;
             strat[best][i] += extra;
         }
     }
-    Ok(())
+    Ok(never)
 }
 
 /// Up to this much for all its other actions together a hand has not played them: an average over the iterations keeps what the first ones
