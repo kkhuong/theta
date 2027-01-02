@@ -863,7 +863,7 @@ pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
         result: Option<String>,
     }
     let a: Args = crate::parse(args)?;
-    if !crate::operations().iter().any(|o| o.name == a.operation) {
+    if crate::operation(&a.operation).is_none() {
         return Err(format!("unknown operation \"{}\"", a.operation));
     }
     if !a.args.is_object() {
@@ -920,7 +920,7 @@ pub fn canonical(name: &str, args: &Value) -> Value {
             }
         }
     }
-    if let Some(op) = crate::operations().into_iter().find(|o| o.name == name) {
+    if let Some(op) = crate::operation(name) {
         if let Some(props) = op.input_schema["properties"].as_object() {
             for (k, p) in props {
                 if let Some(d) = p.get("default") {

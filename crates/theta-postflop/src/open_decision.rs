@@ -16,14 +16,12 @@ use super::fast::{self, group_walk, group_walk::Whole};
 use super::{permute_in, Game, Node};
 use crate::bunching::BunchingMethod;
 use crate::cards::Card;
+use crate::street::measure::Worth;
 use crate::tree::{live_pairs, Action, ActionNode};
 use rayon::prelude::*;
 use theta_runtime::err;
 use theta_runtime::error::Error;
-
-/// How many groups one walk of the tree carries. Every walk works out the best reply to the whole range anew, so a wide batch shares it among many
-/// groups: by 16 it cost a flop decision 70 % more time, by 48 18 %, and by 63 no less.
-const GROUPS_A_WALK: usize = 48;
+use theta_runtime::interrupt;
 
 /// How the player plays on after the actions asked about.
 #[derive(Clone, Copy)]
@@ -185,6 +183,9 @@ impl<'g> OpenDecision<'g> {
     /// What each hand of the player is worth after the actions `after` (by their places, from this decision on, the other
     /// player's among them) against each of `groups` of the other player's hands: a list of values per group. A value counts
     /// the group by its reach, his actions in `after` included; over [`Self::met`] it is in the solver's units per hand dealt.
+    /// A hand that meets the board has no value.
+    ///
+    /// The longest work here (on a flop seconds): it ends with [`interrupt::STOPPED`] soon after this thread's watch is told to stop.
     pub fn values(
         &self,
         after: &[usize],
@@ -209,8 +210,9 @@ impl<'g> OpenDecision<'g> {
             }),
         };
         let masks = group_walk::masks(&game.t, player);
-        Ok(groups
-            .par_chunks(GROUPS_A_WALK)
+        let given_up = interrupt::asker();
+        let values = groups
+            .par_chunks(group_walk::MAX_COLS)
             .flat_map_iter(|batch| {
                 let mut offsets = vec![0usize];
                 let mut members: Vec<u32> = Vec::new();
@@ -227,6 +229,7 @@ impl<'g> OpenDecision<'g> {
                     trav: player,
                     cols: &columns,
                     apart: &game.apart,
+                    given_up: &given_up,
                 };
                 walk.walk(node, &group_reach, whole, pay, &mut out);
                 out.chunks_exact(hands)
@@ -234,7 +237,9 @@ impl<'g> OpenDecision<'g> {
                     .map(<[f32]>::to_vec)
                     .collect::<Vec<_>>()
             })
-            .collect())
+            .collect();
+        interrupt::check()?;
+        Ok(values)
     }
 
     /// [`Self::values`] by the average strategy, with a walk of the tree for each group: the plain way, which knows every
@@ -245,25 +250,30 @@ impl<'g> OpenDecision<'g> {
         groups: &[Vec<usize>],
     ) -> Result<Vec<Vec<f32>>, Error> {
         let (node, reach) = self.follow(after)?;
-        Ok(groups
+        let given_up = interrupt::asker();
+        let values = groups
             .par_iter()
             .map(|group| {
                 let mut only = vec![0f32; reach.len()];
-                group.iter().for_each(|&hand| only[hand] = reach[hand]);
-                self.values_against(node, &only, true)
+                if !given_up() {
+                    group.iter().for_each(|&hand| only[hand] = reach[hand]);
+                }
+                self.values_against(node, &only, [Worth::Played])
             })
-            .collect())
+            .collect();
+        interrupt::check()?;
+        Ok(values)
     }
 
     /// Per hand of the player, whether after the action `action` its own play from there on loses no more than `may_lose`
     /// (per hand dealt) against the best reply to the other player's whole range. Suit twins alike: the walks read one from the other.
     pub fn plays_on_well(&self, action: usize, may_lose: f64) -> Result<Vec<bool>, Error> {
         let (node, reach) = self.follow(&[action])?;
-        let [own, best] =
-            [true, false].map(|as_solved| self.values_against(node, &reach, as_solved));
+        let values = self.values_against(node, &reach, [Worth::Played, Worth::Best]);
+        let (own, best) = values.split_at(self.met.len());
         let mut well: Vec<bool> = own
             .iter()
-            .zip(&best)
+            .zip(best)
             .zip(&self.met)
             .map(|((own, best), met)| (best - own) as f64 <= may_lose * met)
             .collect();
@@ -271,17 +281,23 @@ impl<'g> OpenDecision<'g> {
         Ok(well)
     }
 
-    /// The player's values at `node` against `reach`, by his average strategy or by the best reply.
-    fn values_against(&self, node: &Node, reach: &[f32], as_solved: bool) -> Vec<f32> {
+    /// The player's values at `node` against `reach`, one list after the other for each way of playing on.
+    fn values_against<const K: usize>(
+        &self,
+        node: &Node,
+        reach: &[f32],
+        plays_on: [Worth; K],
+    ) -> Vec<f32> {
         let game = self.game;
-        let mut values = vec![0f32; self.hands(self.player).len()];
-        fast::br_walk(
+        let mut values = vec![0f32; K * self.hands(self.player).len()];
+        fast::measure(
             &game.t,
             node,
             self.player,
             reach,
             game.pay_at(&self.board),
-            game.measure(as_solved),
+            &game.apart,
+            plays_on,
             &mut values,
         );
         values

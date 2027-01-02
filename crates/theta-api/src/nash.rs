@@ -229,15 +229,17 @@ fn solve(a: NashArgs) -> Result<Output, String> {
         Prepared::Enumerated(mut hand) => {
             let watch = Watch { factor: hand.factor, step: None };
             let (before, started) = (hand.solver.iterations - hand.traced, std::time::Instant::now());
+            let mut heard = session::Heard::default();
             let mut cancelled = iterate_watched(&mut hand.solver, hand.first, hand.first + hand.traced, &watch)?;
             if !cancelled {
-                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor, &mut hand.said)?;
+                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor, &mut heard)?;
             }
             exact::note(&mut hand.solver, before, started.elapsed().as_secs_f64());
             // (Before the answer: a plot works on the tree.)
             let unsaved = hand.save.as_ref().and_then(|path| exact::write(&mut hand.solver, &hand.json_settings, path).err());
             let mut out = report(&mut hand.solver, &hand.view, &hand.trace, &hand.json_settings, cancelled)?;
             exact::say_unsaved(unsaved, &mut out);
+            hand.said.extend(heard.warnings);
             say_warnings(&hand.said, &mut out.json, &mut out.text);
             Ok(out)
         }
@@ -355,6 +357,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
     let mut a = a;
     let mut called = called::called(&mut a)?;
+    if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
+        return Err("player models (models) need the enumerated engine".into());
+    }
     if a.engine == EngineArg::MonteCarlo {
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
@@ -412,9 +417,6 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         };
         return run_monte_carlo(&options, &called).map(Prepared::Done);
     }
-    if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
-        return Err("player models (models) need the enumerated engine".into());
-    }
     if let Some(path) = &a.save {
         exact::check(path)?;
     }
@@ -454,11 +456,12 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         for lock in a.frequency_locks.iter().filter(|lock| lock.wanted().iter().any(Option::is_some)) {
             by_ev.push(selection::decision(&solver, &lock.node)?);
         }
+        theta_runtime::interrupt::phase("before_nodelocks")?;
         solver.iterate(a.lock_after)?;
         match a.lock_after {
             _ if by_ev.is_empty() => {}
-            1.. => theta_study::preflop_lock::evs_carry(&solver, &by_ev)?,
-            0 => theta_study::preflop_lock::solve_until_evs_carry(&mut solver, &by_ev, iterations.max(theta_study::mode::ENUMERATED_ITERATIONS as usize))?,
+            1.. => said.extend(theta_study::preflop_lock::evs_carry(&solver, &by_ev)?),
+            0 => said.extend(theta_study::preflop_lock::solve_until_evs_carry(&mut solver, &by_ev, iterations.max(theta_study::mode::ENUMERATED_ITERATIONS as usize))?),
         }
         for lock in &a.locks {
             apply_lock(&mut solver, lock)?;
@@ -527,7 +530,6 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
-    let pot = quality::Pot::of(&solver.setup, &start, "", detail.factor())?;
     for values in [&mut ev, &mut exploit, &mut start] {
         detail.convert(values);
     }
@@ -577,7 +579,8 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         }
     }
     detail::mark_rare_exact(solver, &mut nodes, &seats);
-    let quality = quality::of_enumerated(solver, &exploit, &pot, cancelled, &mut nodes);
+    let pot_swings = detail.pot_swings_at_the_start(&solver.valuation.model, &solver.setup)?;
+    let quality = quality::of_enumerated(solver, &exploit, &quality::at_stake(pot_swings.clone(), &start), cancelled, &mut nodes);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,
@@ -585,6 +588,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
+    value["pot_swings"] = json!(pot_swings);
     theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;

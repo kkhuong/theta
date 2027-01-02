@@ -179,11 +179,13 @@ struct Shared {
     started: SystemTime,
     /// What it was made with.
     asked: OnceLock<Question>,
+    /// The study mode it was made with, and where Default would stop its call, for a result's `accuracy`.
+    mode: OnceLock<(theta_study::mode::Mode, theta_study::mode::DefaultStops)>,
 }
 
 impl Shared {
     fn new(mc: Option<mc::McStatus>, rounded: Vec<Warning>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new() })
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new(), mode: OnceLock::new() })
     }
 
     /// The hand as it is shown, with the warnings about rounded amounts.
@@ -462,25 +464,16 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
         let (source, thread_shared) = (Source::Nash(args.clone()), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
-    if let Some(m) = mode {
-        modes().lock().unwrap().insert(id.clone(), (m, stops?));
+    if let (Some(m), Ok((shared, _))) = (mode, find(&id)) {
+        let _ = shared.mode.set((m, stops?));
     }
     Ok(id)
 }
 
-/// The study mode a session was created with, and where Default would stop its call (for the result's `accuracy`).
-type Asked = (theta_study::mode::Mode, theta_study::mode::DefaultStops);
-
-fn modes() -> &'static Mutex<HashMap<String, Asked>> {
-    static MODES: OnceLock<Mutex<HashMap<String, Asked>>> = OnceLock::new();
-    MODES.get_or_init(Default::default)
-}
-
 /// Adds `mode` and `accuracy` to the hand a session shows, as `nash` has them, when it was created with a mode.
-fn describe_mode(id: &str, mut shown: Shown) -> Result<Shown, Error> {
-    let mode = modes().lock().unwrap().get(id).cloned();
-    if let Some((mode, stops)) = mode.filter(|_| shown.of_the_hand) {
-        theta_study::mode::describe("nash", mode, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
+fn describe_mode(shared: &Shared, mut shown: Shown) -> Result<Shown, Error> {
+    if let Some((mode, stops)) = shared.mode.get().filter(|_| shown.of_the_hand) {
+        theta_study::mode::describe("nash", *mode, theta_study::mode::Source::Asked, stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
     }
     Ok(shown)
 }
@@ -582,7 +575,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown));
+        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(&shared, shown)).map(|shown| shared.said(shown));
     }
     let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -591,7 +584,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(&shared, shown)).map(|shown| shared.said(shown))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -611,7 +604,6 @@ pub fn cancel(id: &str) -> bool {
 /// Forgets a session and frees its memory (a run in progress is stopped; a Monte Carlo hand is
 /// not written to its working file). False for an unknown session.
 pub fn close(id: &str) -> bool {
-    modes().lock().unwrap().remove(id);
     match registry().lock().unwrap().sessions.remove(id) {
         Some(session) => {
             session.shared.discard.store(true, Ordering::Relaxed);
@@ -896,17 +888,17 @@ impl Worker {
     /// [`Self::steps_inner`], with what the range parser ignored in the steps' ranges as
     /// `"range_warnings"` of the outcome (as [`crate::call`] adds them).
     fn steps(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
-        let mut said = vec![];
-        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps, &mut said));
+        let mut heard = session::Heard::default();
+        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps, &mut heard));
         let (mut last, changed) = outcome?;
-        theta_runtime::warnings::say(&said, &mut last);
+        theta_runtime::warnings::say(&heard.warnings, &mut last);
         if !warnings.is_empty() {
             last["range_warnings"] = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
         }
         Ok((last, changed))
     }
 
-    fn steps_inner(&mut self, steps: &[session::Step], said: &mut Vec<Warning>) -> Result<(Value, bool), Broken> {
+    fn steps_inner(&mut self, steps: &[session::Step], heard: &mut session::Heard) -> Result<(Value, bool), Broken> {
         let of = steps.len();
         let outcome = |applied: usize, error: Option<String>| {
             let mut last = json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": null});
@@ -918,7 +910,7 @@ impl Worker {
         // A step that is refused must leave the hand as it was, so such steps are done to a copy.
         if !steps.iter().any(|step| matches!(step, session::Step::Iterate(_))) {
             let mut copy = self.solver.clone();
-            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor, said) {
+            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor, heard) {
                 Ok(_) => {
                     self.solver = copy;
                     (outcome(of, None), of > 0)
@@ -930,6 +922,7 @@ impl Worker {
         for (index, step) in steps.iter().enumerate() {
             match step {
                 session::Step::Iterate(run) => {
+                    heard.iterated();
                     let count = match session::begin_iterate(run, &mut self.solver, self.seed) {
                         Ok(count) => count,
                         Err(error) => return Ok((outcome(index, Some(error)), changed)),
@@ -942,7 +935,7 @@ impl Worker {
                 }
                 other => {
                     let mut copy = self.solver.clone();
-                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor, said) {
+                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor, heard) {
                         Ok(_) => self.solver = copy,
                         Err(error) => return Ok((outcome(index, Some(error)), changed)),
                     }

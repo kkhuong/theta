@@ -15,5 +15,5 @@
     "types": [],
     "paths": { "#types/*": ["./*"] }
   },
-  "include": ["*.d.ts", "../web/app/js/*.js"]
+  "include": ["*.d.ts", "../web/app/js/**/*.js"]
 }

@@ -1,11 +1,12 @@
-//! What a postflop file (`save.rs`, `multiway/save.rs`) says at its top of the numbers behind it, and nothing else knows by which names: [`TwoPlayers`] and
-//! [`Many`], written and read. What lies beside these words has readers of its own: `settings` (theta-study's `spots/contents.rs`, theta-api's
-//! `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
+//! What a postflop file (`save.rs`, `multiway/save.rs`) says at its top of the numbers behind it, and nothing else knows by which names: [`Words`],
+//! written and read, for any number of players. What lies beside these words has readers of its own: `settings` (theta-study's `spots/contents.rs`,
+//! theta-api's `postflop/multiway/saving.rs`), the notes on the solve (`theta_runtime::file_notes`), and `game`, which is for people and opens nothing.
 
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use crate::method::{Algorithm, CfrVariant, KeptIn, Pio, SolvedBy};
+use crate::support::{self, Solver};
 use serde_json::Value;
 use theta_runtime::fault::said;
 
@@ -19,14 +20,14 @@ pub enum Format {
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Postflop,
-    Multiway,
 }
 
-/// A two-player file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct TwoPlayers {
+pub struct Words {
     pub format: Format,
     pub kind: Kind,
+    /// In the pot, in the order they act after the flop.
+    pub players: usize,
     pub precision: crate::save::Precision,
     pub decisions: usize,
     pub chunks: usize,
@@ -34,6 +35,8 @@ pub struct TwoPlayers {
     pub isomorphic: bool,
     pub compressed: bool,
     pub iteration: u32,
+    /// What the solve measured on the way: one that goes on judges a spike by it.
+    pub checks: crate::convergence::Checks,
     pub writer: String,
     /// The storage it was solved in.
     pub storage: KeptIn,
@@ -48,41 +51,11 @@ pub struct TwoPlayers {
     pub trusted_read: Trusted,
     pub incentives: Vec<Bonus>,
     pub method: Method,
-    pub layout: Layout,
-    pub fingerprint: String,
-}
-
-/// A file of three and more players.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Many {
-    pub format: Format,
-    pub kind: Kind,
-    pub precision: crate::multiway::save::Precision,
-    pub decisions: usize,
-    pub chunks: usize,
-    pub planes: bool,
-    pub players: usize,
-    pub isomorphic: bool,
-    pub compressed: bool,
-    pub iteration: u32,
-    pub writer: String,
-    pub storage: ManyStorage,
-    /// Whether it has strategy sums: false, the last iterate is the answer.
-    pub sums: bool,
-    pub method: ManyMethod,
-    /// Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24): a 3-way solve with suits reduced and without it could be far from
+    /// Suit twins played alike during the solve (`tree::Twins`): a 3-way solve with suits reduced and without it could be far from
     /// equilibrium and report a small gain.
     pub suit_twins: Twins,
     pub layout: Layout,
     pub fingerprint: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub enum ManyStorage {
-    #[serde(rename = "f32")]
-    F32,
-    #[serde(rename = "16bit")]
-    Sixteen,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -105,14 +78,6 @@ pub enum Answer {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Method {
     pub algorithm: SolvedBy,
-    pub pruning: bool,
-    pub answer: Answer,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ManyMethod {
-    #[serde(deserialize_with = "crate::support::read_for_many")]
-    pub algorithm: CfrVariant,
     pub pruning: bool,
     pub answer: Answer,
     /// Where the random numbers of mccfr stand, 16 hex digits.
@@ -173,48 +138,76 @@ fn read<T: DeserializeOwned + Serialize>(meta: &Value, possible: impl Fn(&T) -> 
     })
 }
 
-impl TwoPlayers {
-    pub fn read(meta: &Value) -> Result<TwoPlayers, Error> {
-        read(meta, |t: &TwoPlayers| {
-            kind(t.kind, Kind::Postflop, t.planes)?;
+impl Words {
+    pub fn read(meta: &Value) -> Result<Words, Error> {
+        // (Until 2027-01-02, of two players. One of the three missing: a damaged file, named as that.)
+        if meta["averages_restart"].is_boolean() && !["/players", "/suit_twins", "/method/random_state"].iter().any(|place| meta.pointer(place).is_some()) {
+            return Err(theta_runtime::stored::FileError::BeforeTheFirstRelease.into());
+        }
+        read(meta, |t: &Words| {
+            if !t.planes {
+                return Err("planes: false".into());
+            }
             if t.compressed != (t.storage == KeptIn::Sixteen) && t.precision == crate::save::Precision::F32 && !t.written_as.starts_with("strategies alone") {
                 return Err(err!("compressed: {} in storage {}", t.compressed, t.storage.name()));
             }
             if t.averaging.is_some_and(|g| g > 16) {
                 return Err("averaging: no such weight".into());
             }
-            match t.trusted_read {
-                Trusted::By { hero, trust } if hero > 1 || !(0.0..=1.0).contains(&trust) => Err(err!("trusted_read: player {hero}, trust {trust}")),
-                _ => Ok(()),
-            }
-        })
-    }
-}
-
-impl Many {
-    pub fn read(meta: &Value) -> Result<Many, Error> {
-        if meta["method"]["algorithm"] == "mccfr" && meta["method"].get("random_state").is_none() {
-            return Err(said::earlier_theta("where the random numbers of mccfr stand (method.random_state)", "solve the spot again"));
-        }
-        if meta["suit_twins"] != "equal" {
-            return Err(said::file_version(Some(false)).error("saved by a theta from before 2026-12-24 (suit_twins), whose 3-way solves with suits reduced could be wrong: solve the spot again"));
-        }
-        read(meta, |t: &Many| {
-            kind(t.kind, Kind::Multiway, t.planes)?;
-            if t.compressed != (t.storage == ManyStorage::Sixteen) {
-                return Err(err!("compressed: {}, and another storage", t.compressed));
-            }
-            if t.sums != (t.method.answer == Answer::Average) {
-                return Err(err!("sums: {}, and another method.answer", t.sums));
-            }
-            if t.method.pruning {
-                return Err("method.pruning: no solve of three and more players leaves regrets out".into());
-            }
-            if t.layout.hands.len() != t.players {
+            if t.players < 2 || t.layout.hands.len() != t.players {
                 return Err(err!("players: {}, with the hands of {}", t.players, t.layout.hands.len()));
             }
-            t.drawn().map(drop)
+            t.drawn()?;
+            t.checks.possible(t.iteration)?;
+            if t.players == 2 { t.of_two() } else { t.of_many() }
         })
+    }
+
+    /// What only two players can have is possible.
+    fn of_two(&self) -> Result<(), Error> {
+        if let SolvedBy::Variant(v) = self.method.algorithm {
+            support::named(Solver::Cpu, v)?;
+        }
+        match self.trusted_read {
+            Trusted::By { hero, trust } if hero > 1 || !(0.0..=1.0).contains(&trust) => Err(err!("trusted_read: player {hero}, trust {trust}")),
+            _ => Ok(()),
+        }
+    }
+
+    /// Nothing that no solve of three and more players has.
+    fn of_many(&self) -> Result<(), Error> {
+        support::named(Solver::ManyCpu, self.variant()?)?;
+        let sums = self.method.answer == Answer::Average;
+        if self.checks.accuracy_of != theta_runtime::gains::Rule::Worst {
+            return Err("checks.accuracy_of: three and more players are solved to the largest gain".into());
+        }
+        if self.storage != KeptIn::Sixteen && self.storage.has_sums() != sums {
+            return Err(err!("storage: {}, and another method.answer", self.storage.name()));
+        }
+        let strange = [
+            ("storage", !matches!(self.storage, KeptIn::F32 | KeptIn::LowMemory | KeptIn::Sixteen)),
+            ("method.pruning", self.method.pruning),
+            ("dead_rivers", self.dead_rivers),
+            ("trusted_read", self.trusted_read != Trusted::No(Nobody::None)),
+            ("incentives", !self.incentives.is_empty()),
+        ];
+        match strange.iter().find(|(_, is)| *is) {
+            Some((word, _)) => Err(err!("{word}: no solve of three and more players has it")),
+            None => Ok(()),
+        }
+    }
+
+    /// The variant of CFR it was solved by; refused where one of Pio's algorithms did.
+    pub fn variant(&self) -> Result<CfrVariant, Error> {
+        match self.method.algorithm {
+            SolvedBy::Variant(v) => Ok(v),
+            SolvedBy::Pio(p) => Err(err!("method.algorithm: {} is for two players", p.name())),
+        }
+    }
+
+    /// Whether the last iterate is the answer.
+    pub fn last_iterate(&self) -> bool {
+        self.method.answer == Answer::LastIterate
     }
 
     /// `method.random_state` (0: nothing drawn yet).
@@ -223,13 +216,6 @@ impl Many {
         let n = Some(s).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(s, 16).ok()).filter(|n| *n != 0);
         n.ok_or("method.random_state: the state of the random numbers cannot be read".into())
     }
-}
-
-fn kind(is: Kind, wanted: Kind, planes: bool) -> Result<(), Error> {
-    if is != wanted {
-        return Err(err!("kind: {is:?}, in a file of another kind"));
-    }
-    if planes { Ok(()) } else { Err("planes: false".into()) }
 }
 
 /// What the caller of a save says beside what goes into the file as `settings`: the payoffs and the table, which the game's words take, and the
@@ -248,6 +234,7 @@ pub struct Caller {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Typed {
+    players: Option<serde::de::IgnoredAny>,
     algorithm: Option<TypedAlgorithm>,
     equity: Option<Value>,
 }
@@ -286,6 +273,11 @@ impl Caller {
     /// The payoff model in words; None: the caller says nothing of it.
     pub fn paid(&self) -> Option<&Value> {
         self.payoffs.as_ref().or(self.spot.as_ref().and_then(|s| s.equity.as_ref())).filter(|p| p.is_object())
+    }
+
+    /// What was typed names its players in a list, as `postflop_solve_multiway` does.
+    pub fn lists_players(&self) -> bool {
+        self.spot.as_ref().is_some_and(|spot| spot.players.is_some())
     }
 
     /// The one of Pio's algorithms the settings name; None: theta's own.

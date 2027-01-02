@@ -10768,7 +10768,7 @@
         "saved": {
           "file": "{TMP}/three.theta",
           "format": "theta",
-          "kind": "multiway",
+          "kind": "postflop",
           "precision": "f32",
           "bytes": "<masked>",
           "ms": "<masked>"
@@ -14499,7 +14499,7 @@
           "saved": {
             "file": "{TMP}/three.theta",
             "format": "theta",
-            "kind": "multiway",
+            "kind": "postflop",
             "precision": "f32",
             "bytes": "<masked>",
             "ms": "<masked>"

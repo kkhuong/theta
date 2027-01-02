@@ -6,7 +6,7 @@ use super::run::Units;
 use crate::settle::{Unsettled, Verdict};
 use crate::spike_guard::{Extended, Spiking};
 use crate::worst_gain::Sides;
-use theta_postflop::convergence::{Check, Ending, Extension, Limit, State};
+use theta_postflop::convergence::{Check, Checks, Ending, Extension, Limit, State};
 use theta_postflop::run::{Grid, Limits, Now, Solve, Why};
 use theta_postflop::settle::Settle;
 
@@ -21,11 +21,15 @@ struct Running<'a> {
     est: Option<Value>,
     begun: bool,
     rule: Rule,
-    /// In the pot's unit.
+    /// % of the pot, and in the pot's unit.
+    target_pct: f64,
     target: f64,
     max: u64,
     from: u64,
+    /// Iterations of this run.
     done: u64,
+    /// Those of the runs it goes on from: the loop counts them too, so that it looks and judges where one long solve would.
+    before: u64,
     gpu: Option<engine::Gpu>,
     both: Option<engine::Both>,
     /// The game holds what a GPU iterated.
@@ -49,14 +53,15 @@ impl Running<'_> {
     fn report(&self, cap: u64, checks: &[Check], state: Option<State>, extension: Option<Extension>, settle: Option<&Settle>, ended: Option<Why>, warning: Option<&Spiking>) {
         let Some(p) = self.control.as_ref().and_then(|c| c.progress.clone()) else { return };
         let (done, cancelled, finished) = (self.done, ended == Some(Why::Cancelled), ended.is_some());
-        let (r, scale) = (&self.results, self.spot.scale);
-        let pct = r.exploitability / scale * 100.0;
-        let sides = Sides::of(r.gain, scale, &bunching::two_seats(self.spot.kept.typed.as_deref()));
+        let (r, worth) = (&self.results, self.spot.worth());
+        let pct = worth.pct(r.exploitability).unwrap_or(f64::NAN);
+        let sides = Sides::of(r.gain, worth, &bunching::two_seats(self.spot.kept.typed.as_deref()));
         let status = format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", sides.beside(pct, 3));
         let mut m = crate::progress::Solving { iterations: done, cap, from: self.from, elapsed: self.started.elapsed(), status, done: finished, cancelled }.report();
         m["handle"] = json!(self.handle);
         m["estimate"] = json!(self.est);
         m["accuracy_of"] = json!(self.rule);
+        m["target_exploitability_pct"] = json!(self.target_pct);
         m["exploitability"] = json!(r.exploitability);
         m["exploitability_pct"] = json!(pct);
         m["ev"] = json!(r.ev);
@@ -84,7 +89,7 @@ impl Solve for Running<'_> {
     type Fault = Stopped;
 
     fn iterations(&self) -> u64 {
-        self.done
+        self.before + self.done
     }
 
     fn iterate(&mut self, n: u64, then_check: bool) -> Result<(), Stopped> {
@@ -128,7 +133,7 @@ impl Solve for Running<'_> {
             theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
             self.fresh = true;
         }
-        Ok(self.results.held(self.rule) / self.spot.scale * 100.0)
+        Ok(self.spot.worth().pct(self.results.held(self.rule)).unwrap_or(f64::INFINITY))
     }
 
     fn meets(&self, _: f64, _: f64) -> bool {
@@ -149,13 +154,16 @@ impl Solve for Running<'_> {
 
     fn progress(&mut self, now: &Now) {
         if now.checked.is_some() {
-            self.both_gains.push([Rule::Average, Rule::Worst].map(|r| self.results.held(r) / self.spot.scale * 100.0));
+            self.both_gains.push([Rule::Average, Rule::Worst].map(|r| self.spot.worth().pct(self.results.held(r)).unwrap_or(f64::INFINITY)));
             self.timeline.push((self.done, (self.started.elapsed().as_secs_f64() * 1000.0).round(), self.iterate_ms.round()));
             if now.settle.on() && self.target_at.is_none() && self.results.held(self.rule) <= self.target {
                 self.target_at = Some(self.done);
             }
         }
-        self.report(now.cap, now.guard.checks(), now.guard.state(), now.guard.extension(), Some(now.settle), None, None);
+        let checks: Vec<Check> = now.guard.checks().iter().map(|check| Check { iteration: check.iteration - self.before, ..*check }).collect();
+        let mut extension = now.guard.extension();
+        extension.iter_mut().for_each(|extension| extension.of_the_run(self.before));
+        self.report(now.cap - self.before, &checks, now.guard.state(), extension, Some(now.settle), None, None);
     }
 }
 
@@ -196,12 +204,18 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // One that goes on where it stopped and has arrived does nothing.
     let arrived = start_at > 0 && results.held(rule) <= target && settle.may_stop_at_target();
     let grid = |done: u64| pace.check_every.after(done);
-    let when = Limits { clock: time_limit, since: started, timing, guard, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
+    let (iteration, held) = spot.engine.with_game(|game| (game.iteration, game.checks_that_hold().by(rule)))?;
+    // (A run that begins at `start_at` counts those itself.)
+    let (before, earlier) = (held.done(iteration).saturating_sub(start_at), held.counted());
+    settle = settle.after(before);
+    let cap = if arrived { start_at } else { max };
+    let when = Limits { clock: time_limit, since: started, timing, guard, earlier: &earlier, ..Limits::new(before.saturating_add(cap), Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
     let mut s = Running {
-        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at,
+        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target_pct: accuracy, target, max, from: start_at, done: start_at, before,
         gpu, both, brought_back: true, results, fresh: true, both_gains: vec![], timeline: vec![], iterate_ms: 0.0, tracked, target_at: None,
     };
-    let theta_postflop::run::Ended { iterations: done, why, guard: gr, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
+    let theta_postflop::run::Ended { iterations: counted, why, guard: gr, made, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
+    let (done, gr) = (counted - before, gr.of_the_run(before));
     if let Some(g) = s.gpu.take() {
         s.spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
     }
@@ -214,6 +228,11 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     s.report(gr.extension.map_or(max, |e| e.max_iterations), &gr.checks, gr.last_state, gr.extension, Some(&settle), Some(why), warning.as_ref());
     let Running { spot, results, memory, both_gains, timeline, iterate_ms, tracked, target_at, .. } = s;
     spot.results = results;
+    spot.engine.with_game(|game| {
+        let from = u64::from(game.iteration).saturating_sub(counted);
+        let made = made.into_iter().map(|check| Check { iteration: check.iteration + from, ..check }).collect();
+        game.checks = Checks { accuracy_of: rule, counted_from: Some(from as u32), made };
+    })?;
     spot.kept.iterations = spot.engine.iteration().unwrap_or(spot.kept.iterations + done - start_at);
     let mut run = Run {
         iterations: done, total_iterations: spot.kept.iterations, elapsed_ms: started.elapsed().as_millis() as u64, target_exploitability_pct: accuracy, accuracy_of: rule,

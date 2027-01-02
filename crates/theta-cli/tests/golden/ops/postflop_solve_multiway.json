@@ -1704,7 +1704,7 @@
       },
       "save": {
         "type": "string",
-        "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"
+        "description": "after solving, write theta's native save (.theta) to this file: these arguments, every regret and strategy sum, locks"
       },
       "save_precision": {
         "enum": [

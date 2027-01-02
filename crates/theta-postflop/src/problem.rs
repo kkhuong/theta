@@ -49,6 +49,8 @@ impl Game {
             // What its files say of it.
             notes: _,
             strategies_of: _,
+            // How its solve got here.
+            checks: _,
             #[cfg(test)]
             untied: _,
             // `state_fingerprint`.

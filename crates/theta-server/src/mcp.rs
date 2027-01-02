@@ -173,7 +173,7 @@ fn initialize(params: &Value) -> Value {
 
 fn tools() -> Vec<Value> {
     theta_api::operations()
-        .into_iter()
+        .iter()
         .map(|op| json!({"name": op.name, "description": op.description, "inputSchema": op.input_schema}))
         .collect()
 }
@@ -183,7 +183,7 @@ fn call_tool(params: &Value, taken_back: &Arc<AtomicBool>) -> Result<Value, (i64
         .get("name")
         .and_then(Value::as_str)
         .ok_or((INVALID_PARAMS, "missing tool name".to_string()))?;
-    if !theta_api::operations().iter().any(|op| op.name == name) {
+    if theta_api::operation(name).is_none() {
         return Err((INVALID_PARAMS, format!("unknown tool: {name}")));
     }
     let no_arguments = json!({});

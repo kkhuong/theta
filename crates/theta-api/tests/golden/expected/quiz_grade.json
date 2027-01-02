@@ -1,6 +1,6 @@
 {
   "case": "quiz_grade",
-  "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; an unknown EV, a nodelocked mix, refusals",
+  "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; a costly one; no EV of the choice, or of another action that is played; a nodelocked mix, refusals",
   "steps": [
     {
       "op": "quiz_grade",
@@ -9,7 +9,9 @@
         "frequency": 0.4,
         "best": 0,
         "ev_loss": 0.005,
-        "ev_loss_pct_pot": 0.2
+        "ev_loss_pct_pot": 0.2,
+        "without_ev": null,
+        "words": "Good: the solver mixes it"
       },
       "text": [
         "good: the solve plays it 40% of the time, EV loss 0.0050 (0.20% of the pot)"
@@ -22,7 +24,9 @@
         "frequency": 0.03,
         "best": 0,
         "ev_loss": 0.005,
-        "ev_loss_pct_pot": 0.2
+        "ev_loss_pct_pot": 0.2,
+        "without_ev": null,
+        "words": "Close: it costs little"
       },
       "text": [
         "close: the solve plays it 3% of the time, EV loss 0.0050 (0.20% of the pot)"
@@ -31,14 +35,31 @@
     {
       "op": "quiz_grade",
       "json": {
-        "verdict": "ok",
+        "verdict": "costly",
         "frequency": 0.6,
         "best": 0,
         "ev_loss": 0.3,
-        "ev_loss_pct_pot": 12.0
+        "ev_loss_pct_pot": 12.0,
+        "without_ev": null,
+        "words": "Costly, though the solver plays it"
       },
       "text": [
-        "ok: the solve plays it 60% of the time, EV loss 0.3000 (12.00% of the pot)"
+        "costly: the solve plays it 60% of the time, EV loss 0.3000 (12.00% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "ok",
+        "frequency": 0.1,
+        "best": 0,
+        "ev_loss": 0.005,
+        "ev_loss_pct_pot": 0.2,
+        "without_ev": null,
+        "words": "OK: the solver plays it sometimes"
+      },
+      "text": [
+        "ok: the solve plays it 10% of the time, EV loss 0.0050 (0.20% of the pot)"
       ]
     },
     {
@@ -48,7 +69,9 @@
         "frequency": 0.0,
         "best": 0,
         "ev_loss": 0.3,
-        "ev_loss_pct_pot": 12.0
+        "ev_loss_pct_pot": 12.0,
+        "without_ev": null,
+        "words": "Mistake"
       },
       "text": [
         "mistake: the solve plays it 0% of the time, EV loss 0.3000 (12.00% of the pot)"
@@ -57,14 +80,31 @@
     {
       "op": "quiz_grade",
       "json": {
-        "verdict": "mistake",
+        "verdict": "not_judged",
         "frequency": 0.0,
-        "best": 0,
+        "best": null,
         "ev_loss": null,
-        "ev_loss_pct_pot": null
+        "ev_loss_pct_pot": null,
+        "without_ev": 1,
+        "words": "Not judged"
       },
       "text": [
-        "mistake: the solve plays it 0% of the time, its EV is not known"
+        "not judged: the solve plays it 0% of the time, its EV is not known"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "not_judged",
+        "frequency": 0.9,
+        "best": null,
+        "ev_loss": null,
+        "ev_loss_pct_pot": null,
+        "without_ev": 1,
+        "words": "Not judged"
+      },
+      "text": [
+        "not judged: the solve plays it 90% of the time, but action 1 has no EV"
       ]
     },
     {
@@ -74,7 +114,9 @@
         "frequency": 1.0,
         "best": 0,
         "ev_loss": 0.3,
-        "ev_loss_pct_pot": 12.0
+        "ev_loss_pct_pot": 12.0,
+        "without_ev": null,
+        "words": "Mistake"
       },
       "text": [
         "mistake: the solve plays it 100% of the time, EV loss 0.3000 (12.00% of the pot)"
@@ -87,7 +129,9 @@
         "frequency": 0.5,
         "best": 0,
         "ev_loss": 0.0,
-        "ev_loss_pct_pot": null
+        "ev_loss_pct_pot": null,
+        "without_ev": null,
+        "words": "Best"
       },
       "text": [
         "best: the solve plays it 50% of the time, EV loss 0.0000"

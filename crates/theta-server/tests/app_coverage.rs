@@ -40,7 +40,7 @@ fn a_missing_line_a_false_place_and_an_old_name_fail() {
     let cases = [
         (without_value, "library_spots.kind: the app never sends its value \"vs_5bet\""),
         (without, "postflop_solve.pot: no line"),
-        (TABLE.replace("postflop_solve.pot\tapp\tpostflop.js", "postflop_solve.pot\tapp\tpostflop.js#no_such_word"), "does not send \"no_such_word\""),
+        (TABLE.replace("postflop_solve.pot\tapp\tpostflop/setup.js", "postflop_solve.pot\tapp\tpostflop/setup.js#no_such_word"), "does not send \"no_such_word\""),
         (format!("{TABLE}postflop_solve.gone\tout\tx\n"), "postflop_solve.gone: in the table, not in the schema"),
     ];
     for (table, want) in cases {

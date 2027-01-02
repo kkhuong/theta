@@ -6,7 +6,7 @@
 //
 // A line of the table: name <tab> state <tab> where or why. The name is the operation, or operation.argument with nested
 // ones by dots ("postflop_solve.caps.max_bet", "[]" for a list's entries). States:
-//   app    in the app; where: the module that sends it ("postflopform.js", or "postflopform.js#word" when the code names
+//   app    in the app; where: the module that sends it ("postflopform.js", "postflop/side.js", or "postflopform.js#word" when the code names
 //          it by another word, or a function makes it). The module must make an argument of that name (function holds
 //          below), or hold that other word, outside comments.
 //   part   in the app but fixed, or only some of its values; where as for app, then " | " and what is missing
@@ -15,8 +15,9 @@
 //   as     like another block of the schema, name for name (load.tree as nash.tree); a name the other does not have is missing
 // "argument=value" (out): a value of a choice the app does not send.
 // "name.*" stands for everything under name (out, todo and as only); the longest name wins.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { appFiles } from './app_files.mjs';
 
 const [opsFile, jsDir, tableFile, mode] = process.argv.slice(2);
 const STATES = ['app', 'part', 'todo', 'out', 'as'];
@@ -38,7 +39,7 @@ function names(ops) {
 }
 
 const all = names(JSON.parse(readFileSync(opsFile, 'utf8')).operations);
-const source = new Map(readdirSync(jsDir).filter((f) => f.endsWith('.js'))
+const source = new Map(appFiles(jsDir)
   .map((f) => [f, readFileSync(path.join(jsDir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, ' ')]));
 
 const table = new Map();

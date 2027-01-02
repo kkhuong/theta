@@ -16,8 +16,10 @@ fn call(op: &str, h: &str, more: Value) -> Output {
     match op {
         "postflop_lock" => lock(&a),
         "postflop_play_as_model" => as_model::run(&a),
-        "postflop_ladder" => ladder::call(op, &a).unwrap(),
-        _ => exploit::call(op, &a).unwrap(),
+        "postflop_ladder" => ladder::ladder(&a),
+        "postflop_trust" => exploit::trust(&a),
+        "postflop_resolve" => exploit::resolve_op(&a),
+        other => panic!("{other}"),
     }
     .unwrap_or_else(|e| panic!("{op} {a}: {e}"))
 }

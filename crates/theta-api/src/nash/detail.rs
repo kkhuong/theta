@@ -15,7 +15,7 @@ use super::*;
 use theta_preflop::betting::BettingState;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
 use theta_preflop::mc::{Decision, McSolver};
-use theta_study::pot::Pots;
+use theta_preflop::pot::Pots;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -231,6 +231,11 @@ impl Detail {
         };
         self.unit = Some(if display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit });
         Ok(())
+    }
+
+    /// What the pot before the first action is worth to each player, in the unit the EVs are shown in: what a solve's accuracy is a share of.
+    pub fn pot_swings_at_the_start(&self, model: &EquityModel, setup: &HandSetup) -> Result<Vec<Option<f64>>, theta_runtime::error::Error> {
+        Ok(pot_swings_at_the_start(model, setup)?.into_iter().map(|swing| swing.map(|swing| self.shown(swing))).collect())
     }
 
     /// Converts engine values in place.
@@ -729,6 +734,13 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, sampled: Sampl
         steps.push(Step { parent, actor: usize::from(*player), label: theta_study::rarespots::lines::step_label(&save.nodes[child].actions), strategy });
     }
     mark_rare(node, &steps, Some(sampled), seats, seats.len(), path_of);
+}
+
+/// What the pot before the first action is worth to each player, in the engine's own unit.
+pub(crate) fn pot_swings_at_the_start(model: &EquityModel, setup: &HandSetup) -> Result<Vec<Option<f64>>, theta_runtime::error::Error> {
+    let table = BettingState::new(setup);
+    let players: Vec<(usize, &BettingState)> = (0..setup.players()).map(|player| (player, &table)).collect();
+    Ok(Pots::of(model, setup)?.swings(setup, &players))
 }
 
 #[cfg(test)]

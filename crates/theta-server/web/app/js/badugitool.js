@@ -134,8 +134,8 @@ export function badugiTool() {
       const r = await run('badugi_play_review', { session });
       clear(reviewEl, [
         h('strong', null, `Review: ${reviewed(r)}`),
-        ...r.decisions.map((d) => h('div', { class: `bd-rev ${d.verdict.replace(/ /g, '-')}` },
-          h('div', null, `${cap(d.draw ? d.street : STREETS[d.street])}, ${d.cards}, ${d.action}: `, h('strong', null, d.verdict),
+        ...r.decisions.map((d) => h('div', { class: `bd-rev ${d.verdict}` },
+          h('div', null, `${cap(d.draw ? d.street : STREETS[d.street])}, ${d.cards}, ${d.action}: `, h('strong', null, d.words), d.outside_choices ? ', outside the solver\'s choices' : '',
             d.loss ? `, ${d.loss.toFixed(1)} chips lost` : ''),
           d.options.length ? h('div', { class: 'small' }, d.options.map((o) => `${o.action} ${(o.freq * 100).toFixed(0)}% of the time (${signed(o.value)})`).join(', ')) : null,
           h('div', { class: 'small muted' }, cap(SOURCE[d.source]) + (d.error > 0 ? `, ±${d.error.toFixed(1)} chips` : '') + (d.rough ? '. The strategy never gets here with this hand, so take it as rough' : '') + '.'))),

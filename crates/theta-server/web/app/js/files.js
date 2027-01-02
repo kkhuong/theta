@@ -284,13 +284,14 @@ export async function openDialog({ kind }) {
 
 /**
  * Which page a file belongs to: "preflop" (.hrcz, .hrcv, .json, a preflop .theta), "postflop"
- * (a 2-way postflop .theta; a .cfr, whose refusal is said there) or "multiway" (a multiway .theta, read with
+ * (a postflop .theta of two players; a .cfr, whose refusal is said there) or "multiway" (one of more players, read with
  * postflop_load_multiway: the 3-way page).
  */
 export async function kindOf(path) {
   // The file's own header (file_kind); one it does not know goes by its extension, and its page says what is wrong with it.
   const k = await run('file_kind', { path }).catch(() => ({}));
   if (k.kind === 'setup') return 'preflop';
+  if (k.kind === 'postflop' && k.players > 2) return 'multiway';
   return k.kind || (['cfr', 'theta'].includes(extOf(path)) ? 'postflop' : 'preflop');
 }
 

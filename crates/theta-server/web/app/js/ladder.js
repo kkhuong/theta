@@ -18,7 +18,7 @@ import { readSteps, LEAKS, leaksFor, ladderColumns, changedLines, playerName, le
 /**
  * @typedef {{ record?: Ladder | null, names: import('./simsmodel.js').Pos | null, node?: { player?: string, actions?: Array<{ action: string }> } | null, picked?: string | null, reply?: number, busy?: boolean, unit?: string,
  *   setup: Setup, saved?: Array<{ index: number, name: string }>, savedIndex?: number | null, onSetup: (s: Setup) => void, onRun: (s: Setup) => void, onExport: (kind: 'csv' | 'json') => void,
- *   onSaved?: (index: number) => void, onPick?: (column: ReturnType<typeof ladderColumns>[number]) => void, onReply?: (index: number) => void, [more: string]: any }} Panel (any: what postflop.js passes besides)
+ *   onSaved?: (index: number) => void, onPick?: (column: ReturnType<typeof ladderColumns>[number]) => void, onReply?: (index: number) => void, [more: string]: any }} Panel (any: what postflop/ladder.js passes besides)
  */
 
 /** @typedef {import('./laddermodel.js').Ladder} Ladder */

@@ -792,7 +792,7 @@ pub(super) fn rows(g: &Game, rg: &RefGame3) -> Rows {
         let step = a
             .packed
             .as_ref()
-            .map_or([0.0; 2], |p| [p.rscale as f64, p.sscale as f64]);
+            .map_or([0.0; 2], |p| [p.rscale as f64 / 32767.0, p.sscale as f64 / 65535.0]);
         at.insert(a as *const _ as usize, (r.to_vec(), s.to_vec(), step));
     });
     let n = rg.nodes.len();

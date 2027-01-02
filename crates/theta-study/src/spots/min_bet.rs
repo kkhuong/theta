@@ -13,6 +13,7 @@
 use super::{blinds::Blinds, Algorithm};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_runtime::error::Error;
 
 /// `caps.min_bet` as a call gives it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -58,7 +59,7 @@ enum Solver {
 
 /// Fills in `caps.min_bet` of a spot's arguments, of two players or more: the big blind, or the cash game's own smallest bet where that is larger (three blinds,
 /// a straddle). An error where the call gives one below the big blind.
-pub fn fill(args: &mut Value) -> Result<(), String> {
+pub fn fill(args: &mut Value) -> Result<(), Error> {
     // (Arguments and blinds that cannot be are refused by who reads them.)
     let (Ok(asked), Ok(blinds)) = (Asked::deserialize(&*args), Blinds::of(args)) else { return Ok(()) };
     if !blinds.named || matches!(asked.algorithm, Some(Solver::Two(Algorithm::Pio(_)))) {
@@ -68,12 +69,12 @@ pub fn fill(args: &mut Value) -> Result<(), String> {
     let caps = asked.caps.unwrap_or_default();
     for (name, most) in [("max_bet", caps.max_bet), ("max_bet_total", caps.max_bet_total)] {
         if let Some(x) = most.filter(|x| *x < big * (1.0 - 1e-9) && caps.min_bet != Some(MinBet::By(Unbound::None))) {
-            return Err(theta_runtime::fault::said::max_bet(name).text(format!("caps.{name} {x}: less than the smallest bet, one big blind ({big}), so nobody could bet. Give a larger {name}, or no bet sizes")));
+            return Err(theta_runtime::fault::said::max_bet(name).error(format!("caps.{name} {x}: less than the smallest bet, one big blind ({big}), so nobody could bet. Give a larger {name}, or no bet sizes")));
         }
     }
     match caps.min_bet {
         // (A double's own error is no smaller bet: a third of a blind times three.)
-        Some(MinBet::Chips(x)) if x < big * (1.0 - 1e-9) => Err(theta_runtime::fault::said::min_bet().text(format!(
+        Some(MinBet::Chips(x)) if x < big * (1.0 - 1e-9) => Err(theta_runtime::fault::said::min_bet().error(format!(
             "caps.min_bet {x}: less than the big blind, {big}. No-limit hold'em's smallest bet is one big blind: leave min_bet out for that, or give a larger one (\"none\": a tree without a smallest bet)"
         ))),
         Some(_) => Ok(()),

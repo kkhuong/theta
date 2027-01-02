@@ -26,6 +26,7 @@ struct Taken {
     /// Everything done before it.
     line: usize,
     street: Street,
+    pot: u32,
     hole: [Card; 4],
     thrown: u64,
     act: Act,
@@ -145,6 +146,7 @@ impl TablePlay {
         self.taken.push(Taken {
             line: self.line.len(),
             street,
+            pot: self.hand.pot(),
             hole,
             thrown: self.thrown,
             act,
@@ -242,7 +244,7 @@ impl TablePlay {
     fn judged(&self, decision: usize) -> Result<Reviewed, PlayError> {
         let taken = &self.taken[decision];
         let seed = self.seed ^ (u64::from(self.hand_no) << 20) ^ decision as u64;
-        let mut judged = Reviewed::not_yet(taken.street, taken.hole, taken.act);
+        let mut judged = Reviewed::not_yet(taken.street, taken.pot, taken.hole, taken.act);
         let line = &self.line[..taken.line];
         let tried = match self.strategy.tried(
             line,

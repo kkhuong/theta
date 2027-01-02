@@ -83,7 +83,7 @@ struct Read {
 fn read(path: &str, own: Own) -> Result<Read, String> {
     let here = |e: String| format!("{path}: {e}");
     let mut file = save_file(path)?;
-    let index = theta_postflop::save::Index::read(&mut file).map_err(String::from).map_err(here)?;
+    let index = theta_postflop::save::Index::read(&mut file).and_then(|index| Ok(index.of_two()?)).map_err(String::from).map_err(here)?;
     let (mut contents, notes) = Contents::read(index.settings(), &index.meta, path)?;
     let (Some(inputs), Some(mut typed)) = (contents.kept.inputs.clone(), contents.kept.typed.take()) else {
         return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (settings.inputs, settings.spot)")));
@@ -422,8 +422,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     out["stack"] = json!(spot.stack);
     out["board"] = json!(spot.board);
     // What a solve again goes to where its call names no number (the app fills its form with it).
-    let goal = spot.goal(None, None);
-    out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
+    out["target"] = spot.target_said();
     let mut settings = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
     crate::equity::put_parts_back(&mut settings, spot.kept.inputs.as_ref().and_then(|i| i.grain()), super::icm::grain_of_call);
     out["spot"] = settings;

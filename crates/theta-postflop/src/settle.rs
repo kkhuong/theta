@@ -153,6 +153,8 @@ pub struct Verdict {
 #[derive(Clone, Debug)]
 pub struct Settle {
     pub config: SettleConfig,
+    /// Iterations of the runs this one goes on from: how the decisions moved is looked at in this run alone, by its own count.
+    before: u64,
     snaps: Vec<Snapshot>,
     last: Option<Verdict>,
     /// The first check of the current settled run (None while unsettled).
@@ -220,7 +222,17 @@ pub fn spacing(iteration: u64) -> u64 {
 
 impl Settle {
     pub fn new(config: SettleConfig) -> Self {
-        Settle { config, snaps: vec![], last: None, since: None }
+        Settle { config, before: 0, snaps: vec![], last: None, since: None }
+    }
+
+    /// With nothing seen: of a game that has changed.
+    pub fn anew(&self) -> Self {
+        Settle::new(self.config).after(self.before)
+    }
+
+    /// Of a run that goes on after `before` iterations of others.
+    pub fn after(self, before: u64) -> Self {
+        Settle { before, ..self }
     }
 
     pub fn on(&self) -> bool {
@@ -230,6 +242,7 @@ impl Settle {
     /// Records the tracked decisions' frequencies at the check after `iteration` iterations and returns the
     /// verdict. `spike`: the spike guard classed the check as a spike.
     pub fn record(&mut self, iteration: u64, freqs: Vec<Vec<f64>>, spike: bool) -> Verdict {
+        let iteration = iteration.saturating_sub(self.before);
         let snap = Snapshot { iteration, freqs, spike };
         let usable_now = snap.usable();
         let shape = snap.shape();

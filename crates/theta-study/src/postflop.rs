@@ -684,14 +684,14 @@ pub fn quiz_schema() -> Value {
     })
 }
 
-/// The verdict of `theta_grade::quiz` as this answer writes it, with the EV of the whole mix.
-fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Grade {
+/// The verdict of `theta_grade::verdict` as this answer writes it, with the EV of the whole mix.
+fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: Option<f64>, fixed: bool) -> Grade {
     let known: Vec<Option<f64>> = evs.iter().map(|ev| ev.is_finite().then_some(*ev)).collect();
-    let judged = theta_grade::quiz::judge(&theta_grade::quiz::Choice { strategy, evs: &known, chosen, pot: Some(pot), fixed });
+    let judged = theta_grade::verdict::judge(&theta_grade::verdict::Choice { strategy, evs: &known, chosen, pot, standard_error: 0.0, fixed });
     let mix_ev: f64 = strategy.iter().zip(&known).filter_map(|(share, ev)| Some(share * (*ev)?)).sum();
     Grade {
         chosen, frequency: round(judged.frequency, 4), best: judged.best, ev_loss: judged.ev_loss.and_then(|loss| round(loss, 3)), ev_loss_pct_pot: judged.ev_loss_pct_pot.and_then(|pct| round(pct, 2)),
-        mix_ev: round(mix_ev, 3), verdict: judged.verdict,
+        mix_ev: round(mix_ev, 3), verdict: judged.verdict, words: judged.verdict.words(), without_ev: judged.without_ev,
     }
 }
 
@@ -703,7 +703,11 @@ struct Grade {
     ev_loss: Option<f64>,
     ev_loss_pct_pot: Option<f64>,
     mix_ev: Option<f64>,
-    verdict: theta_grade::quiz::Verdict,
+    verdict: theta_grade::verdict::Verdict,
+    /// The verdict as a player reads it.
+    words: &'static str,
+    /// Why it is not judged: this action has no EV.
+    without_ev: Option<usize>,
 }
 
 fn action_index(actions: &[Action], v: &Value) -> Result<usize, String> {
@@ -777,14 +781,14 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         // "close" is a share of the pot in the unit of the EVs (under payouts what the pot is worth to the player to act).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
         let fixed = node.locked || crate::spots::as_model::player(&data.handle) == Some(player);
-        let graded = grade(&strategy, &evs, chosen, node.pot_swing.unwrap_or(node.pot_value), fixed);
+        let graded = grade(&strategy, &evs, chosen, if node.ev_units == "payout" { node.pot_swing } else { Some(node.pot_value) }, fixed);
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, {}). Solver: {}",
             text,
             labels[chosen],
             graded.verdict.name(),
             strategy[chosen] * 100.0,
-            graded.ev_loss.map_or("its EV is not known".into(), |loss| format!("EV loss {loss:.2}")),
+            graded.ev_loss.map_or_else(|| format!("{} has no EV", graded.without_ev.map_or("it", |action| labels[action])), |loss| format!("EV loss {loss:.2}")),
             labels.iter().enumerate().map(|(j, x)| format!("{x} {:.0}% (EV {:.2})", strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")
         );
         out["strategy"] = json!(strategy.iter().map(|x| round(*x, 4)).collect::<Vec<_>>());
@@ -1321,7 +1325,7 @@ fn make(args: &Value) -> Result<Made, String> {
         let after_check = node("c", true).ok().filter(|n| matches!(n.kind, NodeKind::Decision { .. }));
         // WHY at both first decisions, when the player both checks and bets there.
         let why_at = |line: &str| -> Option<Why> {
-            let ask = WhyArgs { handle: handle.clone(), line: line.into(), base: None, target: None, hands: false, threads: None, aside: false };
+            let ask = WhyArgs { handle: handle.clone(), line: line.into(), base: None, target: None, also: Vec::new(), hands: false, threads: None, aside: false };
             let (why, _) = a.why.then(|| explain(ask).ok()).flatten().filter(|(w, _)| w.base.solved && w.target.solved)?;
             // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
             // parts are.
@@ -1765,11 +1769,12 @@ mod tests {
 
     #[test]
     fn grading_rules() {
-        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
+        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, Some(10.0), false);
         assert_eq!((g.verdict.name(), g.ev_loss), ("mistake", Some(2.0)));
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict.name(), "close");
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict.name(), "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "close");
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, Some(10.0), false).verdict.name(), "best");
+        assert_eq!(grade(&[0.1, 0.9], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.1, 0.9], &[2.5, 3.0], 0, Some(10.0), false).verdict.name(), "costly");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.

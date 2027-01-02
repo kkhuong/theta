@@ -210,7 +210,7 @@ fn multiway_game_as_theta() {
         "save": file,
     });
     let solved = call("postflop_solve_multiway", spot);
-    assert_eq!(solved["saved"]["kind"], "multiway", "{}", solved["saved"]);
+    assert_eq!(solved["saved"]["kind"], "postflop", "{}", solved["saved"]);
     let loaded = call("postflop_load_multiway", json!({"file": file, "lines": ["x-x"]}));
     for k in ["players", "nodes", "lines", "iterations"] {
         assert_eq!(solved[k], loaded[k], "{k}");

@@ -316,6 +316,30 @@ fn arguments_and_limits() {
     set_limits(before);
 }
 
+/// A session made with a study mode says it in every result, and a session that had to make room for another leaves nothing behind.
+#[test]
+fn a_session_that_made_room_leaves_nothing_behind() {
+    let _guard = serial();
+    let hand = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 20, "mode": "fast"});
+    let before = set_limits(Limits { max_sessions: 1, ..super::limits() });
+    let first = create(&hand).unwrap();
+    wait(&first).unwrap();
+    let answer = &result(&first, None).unwrap()["result"];
+    assert!(answer["mode"] == "fast" && answer["accuracy"].is_object(), "{answer}");
+    let kept = std::sync::Arc::downgrade(&super::find(&first).unwrap().0);
+    let second = create(&hand).unwrap();
+    wait(&second).unwrap();
+    assert!(status(&first).is_none());
+    // (Its thread ends by itself once nobody can send to it.)
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while kept.upgrade().is_some() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(kept.upgrade().is_none());
+    close(&second);
+    set_limits(before);
+}
+
 /// Amounts that no count of the chips holds (a seventh of a chip): both engines' sessions say so in every result, as `nash` does, and `nash`
 /// also about the next level of FGS.
 #[test]

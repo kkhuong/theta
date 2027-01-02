@@ -46,7 +46,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_load`](#postflop_load) | Open a saved 2-way postflop tree (.theta) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
 | [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
-| [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
+| [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
 | [`gtow_range`](#gtow_range) | A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. |
 | [`upi`](#upi) | Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and return each reply: every Pio command, for what the postflop_* operations do not cover. |
 | [`hand_config`](#hand_config) | HRC's "Start Hand from Save File" and its "Hand Config" save, without the wizard. |
@@ -66,7 +66,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`library_mark`](#library_mark) | Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file. |
 | [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
 | [`postflop_study`](#postflop_study) | Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words. |
-| [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
+| [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, costly, mistake, not_judged). |
 | [`quiz_grade`](#quiz_grade) | The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. |
 | [`postflop_report`](#postflop_report) | Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). |
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and 2-way postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
@@ -79,7 +79,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Parked: refused with code file_parked. |
 | [`postflop_report_load`](#postflop_report_load) | Parked, as postflop_report_save: refused with code file_parked. |
-| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. |
+| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (.theta; with players, how many are in the pot), setup (a hand config .json), or null for a file theta does not open. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
@@ -1774,7 +1774,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `lines` | array of string |  |  | Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions ("x-x" is the third player after two checks, "x-b264-c-f-/Ah" a turn card). A line that is not in the tree is refused before the solve. |
 | `isomorphism` | boolean |  | `true` | solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so) |
 | `hand_evs` | boolean |  | `false` |  |
-| `save` | string |  |  | after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks |
+| `save` | string |  |  | after solving, write theta's native save (.theta) to this file: these arguments, every regret and strategy sum, locks |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing |
 | `save_settings` | object |  |  | the arguments stored in the save (default: these arguments without the file keys) |
 | `parts_of_a_chip` | 100 \| 10000 \| 1000000 |  |  | How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most 0.001 of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was. |
@@ -1947,7 +1947,7 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 
 ## postflop_load_multiway
 
-Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.
+Open a multiway game saved by postflop_solve_multiway (save: a .theta file): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.
 
 `theta --json call postflop_load_multiway '{..}'` · `POST /api/postflop_load_multiway` · MCP tool `postflop_load_multiway`
 
@@ -2363,7 +2363,7 @@ Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and h
 
 ## postflop_quiz
 
-Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake).
+Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, costly, mistake, not_judged).
 
 `theta --json call postflop_quiz '{..}'` · `POST /api/postflop_quiz` · MCP tool `postflop_quiz`
 
@@ -2379,16 +2379,16 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 
 ## quiz_grade
 
-The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
+The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; not_judged without the EV of the choice, or of another action played 5%+ (fixed: of any action; without_ev names it); with the EV loss, also in % of the pot, and the verdict in words for a player. postflop_quiz judges by the same rule.
 
 `theta --json call quiz_grade '{..}'` · `POST /api/quiz_grade` · MCP tool `quiz_grade`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `strategy` | array of (number \| null) | yes |  | How often the solve takes each action with the hand. |
-| `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit. |
+| `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known, and then the action is not judged. After the flop: a hand's worth in postflop_exploit. |
 | `action` | integer | yes |  | The action chosen: its index. |
-| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Without it nothing is close. |
+| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Null: nothing (the seat is safe), or not known; then nothing is close. |
 | `fixed` | boolean |  | `false` | The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges. |
 
 
@@ -2614,7 +2614,7 @@ Parked, as postflop_report_save: refused with code file_parked.
 
 ## file_kind
 
-What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
+What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (.theta; with players, how many are in the pot), setup (a hand config .json), or null for a file theta does not open. Reads only the file's beginning.
 
 `theta --json call file_kind '{..}'` · `POST /api/file_kind` · MCP tool `file_kind`
 
@@ -2763,6 +2763,7 @@ Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel):
 | `line` | string | yes |  | The decision, as postflop_node's line. |
 | `base` | string |  |  | The action to compare with (as in a line: "fold", "check", "call", "bet 33", or a token): any action quieter than the target (fold, then check or call, then bets and raises by size). Default: the check or call quieter than the target, else the fold. |
 | `target` | string |  |  | The action to explain ("bet 75", "allin", "call", a token), louder than the base. Default: the bet or raise the range uses most. A call has no reply: its gain over the fold splits into value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses) and bloat (ahead, still loses), and each hand's kind is a kind of call (closes: true). |
+| `also` | array of string |  | `[]` | More actions to explain beside target: the answer has also, what each of them alone would give, in this order. What they share (the worth of the base, who is ahead) is counted once, so the bet sizes of a decision take little longer than one. |
 | `hands` | boolean |  | `true` | Every hand of the range with its split. |
 | `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 | `aside` | boolean |  | `true` | Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched. |
@@ -2830,8 +2831,8 @@ Solve a turn or river of a solved 2-way postflop spot on from one decision, far 
 |---|---|---|---|---|
 | `handle` | string | yes |  | A spot solved by postflop_solve (or loaded). |
 | `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
-| `accuracy` | number |  | `0.1` | Solve until neither player's mistake from here on is above this % of the pot here. |
-| `max_iterations` | integer |  | `2000` | Most iterations. |
+| `accuracy` | number |  |  | Solve until neither player's mistake from here on is above this % of the pot here. Default: what the spot was solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. |
+| `max_iterations` | integer |  |  | Most iterations. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 
 
 ## postflop_other_sizes
@@ -3004,7 +3005,7 @@ Badugi Play: deal the next hand once this one is over. The button moves.
 
 ## badugi_play_review
 
-Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint and table (played out many times, with the error), check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.
+Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option and a verdict by value alone: best, close (less than 1% of the pot or than twice the error: loss 0), mistake, or not_judged (outside_choices: a discard the solver was never offered); words: the verdict as a player reads it. source says what judged it: exact (last round), blueprint and table (played out many times, with the error), check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.
 
 `theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
 

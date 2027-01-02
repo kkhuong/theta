@@ -208,6 +208,10 @@ impl Bounds {
 /// Why a gain is not known where no measure was taken.
 pub const NOBODY_MEASURED: &str = "nobody has measured how much a player could still win";
 
+/// Why it has no share of the pot: every place pays the same.
+pub const POT_WORTH_NOTHING: &str =
+    "the pot is worth nothing to the players here, so what they could still win is no share of it";
+
 /// How much a player could still win: a number, or why there is none.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Known {

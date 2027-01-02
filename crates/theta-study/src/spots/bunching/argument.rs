@@ -3,10 +3,12 @@
 //! and a test holds the two lists together). Beside them, what the answer says of it: [`Note`], [`Info`], [`Used`], [`Doubt`].
 
 use super::{NOBODY, SOURCES};
-use serde::de::{Deserializer, Error};
+use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::bunching::BunchingMethod;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Whether the folded players count, and how. Of an argument that is off as well.
 #[derive(Deserialize, Default)]
@@ -87,7 +89,7 @@ impl Counted {
 impl<'de> Deserialize<'de> for Named {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Named, D::Error> {
         let word: String = in_words(d, "bunching.method: marginal, separable, exact or none")?;
-        if word == "none" { Ok(Named::Off) } else { BunchingMethod::parse(&word).map(Named::By).map_err(Error::custom) }
+        if word == "none" { Ok(Named::Off) } else { BunchingMethod::parse(&word).map(Named::By).map_err(serde::de::Error::custom) }
     }
 }
 
@@ -167,28 +169,28 @@ impl Who {
     }
 
     /// With somebody named, one way.
-    pub fn of(v: &Value) -> Result<Who, String> {
+    pub fn of(v: &Value) -> Result<Who, Error> {
         if !v.is_object() {
-            return Err("bunching: an object".into());
+            return Err(err!("bunching: an object"));
         }
         let who = Who::read(v)?;
         let ways = [who.folded.is_some(), who.default.is_some(), who.from_gtow.is_some(), who.from_preflop.is_some()];
         match ways.iter().filter(|w| **w).count() {
             1 => Ok(who),
-            0 => Err(format!("bunching: who folded is not known from the two ranges; name the folded players: exactly one of {}", SOURCES.join(", "))),
-            _ => Err(format!("bunching: give exactly one of {}", SOURCES.join(", "))),
+            0 => Err(err!("bunching: who folded is not known from the two ranges; name the folded players: exactly one of {}", SOURCES.join(", "))),
+            _ => Err(err!("bunching: give exactly one of {}", SOURCES.join(", "))),
         }
     }
 }
 
 /// `T`, or `words` and what is there instead.
 fn in_words<'de, T: serde::de::DeserializeOwned, D: Deserializer<'de>>(d: D, words: &str) -> Result<T, D::Error> {
-    T::deserialize(Value::deserialize(d)?).map_err(|_| Error::custom(words))
+    T::deserialize(Value::deserialize(d)?).map_err(|_| serde::de::Error::custom(words))
 }
 
 fn not<'de, T: serde::de::DeserializeOwned, D: Deserializer<'de>>(d: D, words: &str) -> Result<T, D::Error> {
     let v = Value::deserialize(d)?;
-    T::deserialize(&v).map_err(|_| Error::custom(format!("{words}, not {v}")))
+    T::deserialize(&v).map_err(|_| serde::de::Error::custom(format!("{words}, not {v}")))
 }
 
 /// (Null is no table, no list: the name was written.)
@@ -202,8 +204,8 @@ fn table<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
 
 fn folded<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<OneFold>>, D::Error> {
     match Value::deserialize(d)? {
-        Value::Array(l) => l.iter().map(OneFold::deserialize).collect::<Result<_, _>>().map(Some).map_err(Error::custom),
-        _ => Err(Error::custom("an array")),
+        Value::Array(l) => l.iter().map(OneFold::deserialize).collect::<Result<_, _>>().map(Some).map_err(serde::de::Error::custom),
+        _ => Err(serde::de::Error::custom("an array")),
     }
 }
 

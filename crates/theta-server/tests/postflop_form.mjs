@@ -3,6 +3,7 @@
 //
 //   node tests/postflop_form.mjs WEB_APP_JS_DIR
 import { readFileSync } from 'node:fs';
+import { appFiles } from './app_files.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -205,7 +206,9 @@ eq('auto, nothing fits', treeSize(40000, est('compact', 6000, false)), { storage
 eq('full precision', [treeSize(400, null), treeSize(400, est('f32', 400), 'f32')], [{ storage: 'f32', storageMb: 400 }, { storage: 'f32', storageMb: 400 }]);
 eq('it fits', [treeFits({ availableMb: 3000, storageMb: 2000 }, 0.85), treeFits({ availableMb: 3000, storageMb: 4000 }, 0.85), treeFits({ availableMb: 0, storageMb: 4000 }, 0.85)], [true, false, true]);
 // (The pages ask treeFits, not the full-precision size.)
-const pages = ['postflop.js', 'myhands.js'].map((f) => readFileSync(path.join(jsDir, f), 'utf8'));
+const read = (file) => readFileSync(path.join(jsDir, file), 'utf8');
+const postflopPage = appFiles(jsDir).filter((file) => /^postflop(\/.*)?\.js$/.test(file)).map(read).join('\n');
+const pages = [postflopPage, read('myhands.js')];
 eq('no page compares the full-precision size', pages.map((t) => /\.mb\s*[<>]=?\s*\w+\.availableMb \* 0\.(7|85)/.test(t)), [false, false]);
 eq('both pages ask', pages.map((t) => t.includes('treeFits(')), [true, true]);
 
@@ -216,17 +219,17 @@ eq('both pages ask', pages.map((t) => t.includes('treeFits(')), [true, true]);
   const target = targetFields({ accuracy_pct: 0.05, max_iterations: 5000, accuracy_of: 'mean gain', from: 'the solve\'s own' });
   const opened = spotForm(own, { board: 'Kh7d2c', ...target });
   eq('opened: the file\'s', how(opened), [0.05, 5000, 'mean gain']);
-  eq('and so its nodelocks', againArgs(opened, opened.accuracy, opened.maxIterations), { accuracy: 0.05, max_iterations: 5000, accuracy_of: 'mean gain' });
-  eq('a rule typed since wins', againArgs(opened, 1, 2, 'largest gain').accuracy_of, 'largest gain');
-  eq('a spot solved here keeps its rule', againArgs(own, 0.2, 2000), { accuracy: 0.2, max_iterations: 2000 });
+  eq('and so its nodelocks', againArgs(opened), { accuracy: 0.05, max_iterations: 5000, accuracy_of: 'mean gain' });
+  eq('a rule typed since wins', againArgs(opened, 'largest gain').accuracy_of, 'largest gain');
+  eq('a spot solved here keeps its rule', againArgs({ ...own, accuracy: '0.2', maxIterations: 2000 }), { accuracy: 0.2, max_iterations: 2000 });
+  eq('a blank field is what the spot was solved to', againArgs({ ...own, accuracy: '', maxIterations: '' }), {});
   eq('another file after it, then a new spot', how(spotForm(spotForm(opened, { ...target, accuracy: 1.5 }), { board: 'Qh7d2c' })), [0.2, '', '']);
   typeHow(opened, 'accuracy', 0.3);
   eq('typed: it wins', how(opened), [0.3, 5000, 'mean gain']);
   eq('and stays, the file\'s limit does not', how(spotForm(opened, { board: 'Qh7d2c' })), [0.3, '', '']);
-  const page = pages[0];
-  eq('the page: opening fills the form', page.includes('...targetFields(opened.target)'), true);
-  const solves = [...page.matchAll(/solveJob\((?:op|'postflop_(?:resolve|lock|trust)'), [^\n]*/g)].map((m) => m[0]);
-  eq('the page: every solve again goes by it', [solves.length, solves.every((s) => /\.\.\.(?:again\(\)|goingOn)/.test(s))], [5, true]);
+  eq('the page: opening fills the form', postflopPage.includes('...targetFields(opened.target)'), true);
+  const solves = [...postflopPage.matchAll(/ask\((?:op|'postflop_(?:resolve|lock|trust)'), [^\n]*/g)].map((m) => m[0]);
+  eq('the page: every solve again goes by it', [solves.length, solves.every((s) => /\.\.\.(?:pageParts\.setup\.again\(\)|goingOn)/.test(s))], [6, true]);
 }
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }

@@ -254,7 +254,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
   (postflop_why for the class against the check or call, or the fold: value, bluff, denial, called by better, split, costs and the gain
   of each bet or raise, `*` where the action is taken under 5 % and the split is rough). Above the grid a note says how exact the solution is at this very decision (`js/fromhere.js`, words in `js/fromheremodel.js`; postflop_accuracy_at; asked once a decision is looked at for half a second, on a flop on a click, as it holds the spot), warns
-  where almost nobody gets here (the marks of the rare spots before the flop), and on a turn or river has "Solve on from here" (postflop_solve_on): accuracy before and now, here and of the
+  where almost nobody gets here (the marks of the rare spots before the flop), and on a turn or river has "Solve on from here" (postflop_solve_on; to the accuracy the hand was solved to, which it says; no button where the decision is that exact already): accuracy before and now, here and of the
   whole hand, and the actions whose frequency moved; in a hand above 1 % also that the hands that get here are that loose hand's (`ranges_text`). Above any answer that is not good (here, before the flop, 3-way, reports, My hands, Practice, Play's review) a note says so in
   everyday words with the button that helps (`js/qualitynote.js`, words in `js/qualitymodel.js`; the verdict is the server's: reference/quality.md); a good answer has none. The current card's "Try a size" (`js/othersizes.js`; postflop_other_sizes) takes other bet sizes for this decision and shows each action's
   frequency and EV with the sizes of the tree and with the new ones. The current card's Lock and
@@ -518,7 +518,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   how far and how good it is, Show and Stop. A call somebody waits for has Stop alone: its answer goes to them. A page
   that is opened or reloaded follows the solve its tab began (`postflop.job`, `multiway.job`, `preflop.current` in the tab's store; a new tab
   takes the last tab's), with the form, the progress and Stop, and shows the answer. A page that is left stops watching, never the solve.
-  All of them watch by one loop (`follower.js`): a server that is away for a while ends nothing, the page says "Theta is not answering. Trying again…" for up to ten minutes
+  What the server does for the Postflop or the 3-way page is one state (`solvestate.js`: asked, running, silent, stopping, done, failed, lost); Solve, Stop, the progress bar
+  and the top bar are drawn from it and keep nothing of their own. All pages watch by one loop (`follower.js`): a server that is away for a while ends nothing, the page says "Theta is not answering. Trying again…" for up to ten minutes
   and goes on when it answers; a Stop it did not hear is told again.
   A page's form and the solve it shows are one question, the one the server keeps, or the page says that the form has changed, also while it solves (`stale.js`,
   `formandsolve.js`): Show fills the form, and asks first where what was typed was never solved; a page with a solve at work opens no file; opened from elsewhere, the
@@ -552,7 +553,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   against the best comes first, with a Best tag at that action; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
   parts (a call against the fold: Favourite; Underdog, gains; Chops; Underdog, loses; Favourite, loses). A result without `whys` shows the older
   Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
-  set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
+  set whose tree fits in 70 % of the free memory, `treeMemory` of postflop/common.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
 - **Practice** page (`X`, `app/js/practice.js`, model `practicemodel.js`; `practice_round`, `practice_grade`,
   `practice_score`; after GTOpen 1.60.0, the redesign canvas's Practice board): your own decisions from the last My
@@ -771,7 +772,7 @@ study tabs (summary, equity graph with hover, buckets and hand categories filter
 side by side (postflop, and preflop at a decision after an all-in), the quiz (postflop and preflop) and the flop
 report (in progress and done), light and dark at 1440 px. Found and fixed then: `postflop_node` leaves out per-hand
 and per-class EV and equity whenever a hand of the 1326 has no value (blocked by the board): the app now fills them
-from the players' 1326 rows (`enrichNode` in postflop.js); bucket names were blank; `[hidden]` lost to `display`
+from the players' 1326 rows (`enrichNode` in postflop/decision.js); bucket names were blank; `[hidden]` lost to `display`
 rules (now `!important`); the legend under a study filter gives the filtered combos' frequencies.
 
 GTOpen-inspired tools pass (2026-12-14 night, stream W23; jsdom only, no browser): `node smoke.mjs exploit` (a river

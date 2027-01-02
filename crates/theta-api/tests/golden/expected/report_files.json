@@ -25,7 +25,8 @@
         "exists": false,
         "bytes": "<masked>",
         "format": "",
-        "kind": null
+        "kind": null,
+        "players": null
       },
       "text": [
         "{TMP}/btn-bb.theta: no such file"
@@ -38,7 +39,8 @@
         "exists": true,
         "bytes": "<masked>",
         "format": "theta",
-        "kind": "postflop"
+        "kind": "postflop",
+        "players": 2
       },
       "text": [
         "{TMP}/tree.theta: postflop (theta)"
@@ -55,7 +57,8 @@
         "exists": false,
         "bytes": "<masked>",
         "format": "",
-        "kind": null
+        "kind": null,
+        "players": null
       },
       "text": [
         "{TMP}/missing.hrcz: no such file"

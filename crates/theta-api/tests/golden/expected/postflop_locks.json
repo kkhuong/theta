@@ -1967,7 +1967,13 @@
         "edits": 1,
         "incentives": [],
         "trust": null,
-        "model": null
+        "model": null,
+        "target": {
+          "accuracy_pct": 0.2,
+          "accuracy_of": "largest gain",
+          "max_iterations": 1200,
+          "from": "the solve's own"
+        }
       },
       "text": [
         "r:0",
@@ -2860,7 +2866,7 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.38% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
+          "text": "quality: rough: a player could still win 0.38% of the pot here by playing otherwise. Solve on from this decision, to 0.2% of the pot here",
           "gain": {
             "of": "decision",
             "pct": 0.375999205,
@@ -2870,13 +2876,13 @@
           "about_equal_ev": 0.225599523,
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.1% of the pot here",
-            "accuracy": 0.1
+            "text": "Solve on from this decision, to 0.2% of the pot here",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.38% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
+        "quality: rough: a player could still win 0.38% of the pot here by playing otherwise. Solve on from this decision, to 0.2% of the pot here",
         "r:0:c  (OOP Check)",
         "IP to act on Ks9d5c2h2d, pot 20, to call 0",
         "  Check                  52.0%   EV 8.573",
@@ -5705,7 +5711,13 @@
         "edits": 3,
         "incentives": [],
         "trust": null,
-        "model": null
+        "model": null,
+        "target": {
+          "accuracy_pct": 0.5,
+          "accuracy_of": "largest gain",
+          "max_iterations": 1200,
+          "from": "the solve's own"
+        }
       },
       "text": [
         "r:0",

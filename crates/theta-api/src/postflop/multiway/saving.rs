@@ -5,7 +5,7 @@ use theta_runtime::gains::Rule;
 use theta_study::spots::summary;
 use theta_study::spots::resolved::{named, PotWorth};
 use serde_json::{json, Value};
-use theta_postflop::multiway::save::Index;
+use theta_postflop::save::Index;
 use std::collections::BTreeMap;
 use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Lock;
@@ -209,7 +209,7 @@ pub(super) fn settings_of(call: &Call) -> Result<(Call, Vec<String>), String> {
 
 /// The answer's `saved`. `notes`: of [`settings_of`].
 pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time::Instant, notes: &[String]) -> Value {
-    let mut saved = json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision, "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
+    let mut saved = json!({"file": path, "format": "theta", "kind": "postflop", "precision": precision, "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
     if !notes.is_empty() {
         saved["warnings"] = json!(notes);
     }

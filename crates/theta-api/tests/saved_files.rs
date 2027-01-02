@@ -52,7 +52,7 @@ fn files_from_before_the_first_release_are_refused_in_plain_words() {
 fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
     for (file, op, key) in [
-        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway", "file"),
+        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"),
         ("before-2027-01-01/preflop.theta", "load", "path"), ("before-2026-12-29/preflop.theta", "load", "path"),
     ] {
         let e = call(op, &json!({key: d.join(file)})).unwrap_err();
@@ -61,17 +61,19 @@ fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     }
 }
 
-/// Two players and more had a list each of what a spot is built from, those of more with bet sizes in a form of their own first.
+/// Two players and more had a kind of file each, and before that a list each of what a spot is built from, those of more with bet sizes in a form of their own
+/// first.
 #[test]
-fn files_with_a_list_for_two_players_or_for_more_are_refused_in_plain_words() {
+fn files_of_two_players_or_of_more_alone_are_refused_in_plain_words() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
     for (file, op) in [
+        ("before-2027-01-02-one-record/f32-reduced.theta", "postflop_load"), ("before-2027-01-02-one-record/3way-f32.theta", "postflop_load_multiway"),
         ("before-2027-01-01-one-list/f32-reduced.theta", "postflop_load"), ("before-2027-01-01-one-list/3way-f32.theta", "postflop_load_multiway"),
-        ("before-2027-01-01-menus/3way-f32.theta", "postflop_load_multiway"),
+        ("before-2027-01-01-menus/3way-f32.theta", "postflop_load_multiway"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway"),
     ] {
         let e = call(op, &json!({"file": folder.join(file)})).unwrap_err();
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-        assert!(e.contains("one list of inputs for two players and more: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
+        assert!(e.contains("solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
     }
 }
 
@@ -333,10 +335,10 @@ fn a_three_way_file_names_its_rake() {
     let file = d.join("spot.theta").to_string_lossy().into_owned();
     let seats: Vec<Value> = [("A", "KK,QQ"), ("B", "AA,KJ"), ("C", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     for (more, want) in [
-        (json!({}), json!("none")),
-        (json!({"rake": {"fraction": 0.05, "cap": 3}}), json!({"fraction": 0.05, "cap": 3.0})),
-        (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null})),
-        (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0})),
+        (json!({}), json!({"fraction": 0.0, "cap": null, "folds": true})),
+        (json!({"rake": {"fraction": 0.05, "cap": 3}}), json!({"fraction": 0.05, "cap": 3.0, "folds": true})),
+        (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null, "folds": true})),
+        (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0, "folds": true})),
     ] {
         let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": file});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -374,7 +376,7 @@ fn three_and_four_players_round_trip_in_every_storage() {
                     assert!(!meta["game"][k].is_null(), "{what}: {k} is not named");
                 }
                 assert!(["algorithm", "pruning", "answer"].iter().all(|k| !meta["method"][*k].is_null()), "{what}: {}", meta["method"]);
-                assert!(meta["storage"].is_string() && meta["sums"] == (storage != "low_memory"), "{what}");
+                assert!(meta["storage"].is_string() && (meta["method"]["answer"] == "average") == (storage != "low_memory"), "{what}");
                 assert!(settings.get("threads").is_none() && settings.get("save").is_none(), "{what}: {settings}");
                 let on = call("postflop_load_multiway", &json!({"file": file, "device": "cpu", "threads": 1, "iterations": 20, "hand_evs": true, "save": file})).unwrap_or_else(|e| panic!("{what}: {e}"));
                 let whole = call("postflop_solve_multiway", &args(40)).unwrap();
@@ -507,7 +509,6 @@ fn no_field_is_named_for_one_of_two_players() {
         let summary = theta_runtime::stored::read_summary(r).unwrap();
         let meta = match summary["kind"].as_str() {
             Some("postflop") => theta_postflop::save::Index::read(r).unwrap().meta,
-            Some("multiway") => theta_postflop::multiway::save::Index::read_file(&file.to_string_lossy()).unwrap().meta,
             _ => continue,
         };
         let mut out = vec![];

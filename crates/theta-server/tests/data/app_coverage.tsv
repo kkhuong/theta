@@ -6,7 +6,7 @@ range.fill	app	simsmodel.js
 range.fill_mode	app	editor.js
 range.ranking	app	editor.js
 equity	app	simsmodel.js#equity
-equity.hero	app	postflop.js
+equity.hero	app	equitytool.js
 equity.villain	app	equitytool.js
 equity.third	app	equitytool.js
 equity.by_hand	app	equitytool.js
@@ -543,13 +543,13 @@ tracker_import.marked_only	app	tracker.js
 tracker_import.now	out	developer tool
 tracker_import.rows	app	tracker.js
 tracker_import.include_text	app	tracker.js
-postflop_solve	app	postflop.js#postflop_solve
-postflop_solve.board	app	postflop.js
-postflop_solve.pot	app	postflop.js
-postflop_solve.stack	app	postflop.js
+postflop_solve	app	postflop/setup.js#postflop_solve
+postflop_solve.board	app	postflop/setup.js
+postflop_solve.pot	app	postflop/setup.js
+postflop_solve.stack	app	postflop/setup.js
 postflop_solve.small_blind	app	amounts.js
 postflop_solve.big_blind	app	amounts.js
-postflop_solve.oop_range	app	postflop.js
+postflop_solve.oop_range	app	postflop/setup.js
 postflop_solve.oop_range.gtow	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.gtow.actor	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.gtow.combos	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
@@ -557,7 +557,7 @@ postflop_solve.oop_range.gtow.file	out	the range editor reads GTO Wizard text an
 postflop_solve.oop_range.gtow.line	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.gtow.text	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.combos	out	the form sends range text with every combo
-postflop_solve.ip_range	app	postflop.js
+postflop_solve.ip_range	app	postflop/setup.js
 postflop_solve.bets	app	betsizes.js
 postflop_solve.bets.bet	out	the same said street by street, as the form does
 postflop_solve.bets.raise	out	the same said street by street, as the form does
@@ -574,7 +574,7 @@ postflop_solve.bets.river	app	betsizes.js
 postflop_solve.bets.river.bet	app	betsizes.js
 postflop_solve.bets.river.raise	app	betsizes.js
 postflop_solve.bets.river.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
-postflop_solve.cap	app	postflop.js
+postflop_solve.cap	app	postflop/setup.js
 postflop_solve.allin_threshold	app	betsizes.js
 postflop_solve.allin_commit	app	betsizes.js#allin_commit
 postflop_solve.tree_preset	app	postflopsettings.js
@@ -625,14 +625,14 @@ postflop_solve.bunching.counting	app	postflopform.js
 postflop_solve.device	app	postflopsettings.js
 postflop_solve.gpu_share	app	postflopsettings.js
 postflop_solve.cash	app	postflopform.js#cashGame
-postflop_solve.accuracy	app	postflop.js
+postflop_solve.accuracy	app	postflop/setup.js
 postflop_solve.accuracy_of	app	stoprule.js
-postflop_solve.max_iterations	app	postflop.js
+postflop_solve.max_iterations	app	postflop/setup.js
 postflop_solve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_solve.check_timing	out	the check interval changes only the speed of the solve; the server picks it
-postflop_solve.threads	app	postflop.js
+postflop_solve.threads	app	postflop/setup.js
 postflop_solve.memory_mb	app	postflopsettings.js
-postflop_solve.estimate_only	app	postflop.js
+postflop_solve.estimate_only	app	postflop/setup.js
 postflop_solve.low_memory	app	postflopsettings.js
 postflop_solve.storage	app	postflopsettings.js
 postflop_solve.cfr_variant	app	postflopsettings.js
@@ -640,7 +640,7 @@ postflop_solve.prune	app	postflopsettings.js
 postflop_solve.algorithm	app	postflopsettings.js
 postflop_solve.isomorphic	app	postflopsettings.js
 postflop_solve.save	out	Save writes the file, with its precision (postflop_save)
-postflop_solve.handle	app	postflop.js
+postflop_solve.handle	app	postflop/solving.js
 postflop_solve.hands	out	the grid asks postflop_node for the hands
 postflop_solve.equity	app	payouts.js
 postflop_solve.equity.model	app	payouts.js
@@ -673,7 +673,7 @@ postflop_solve.ante_type	app	amounts.js
 postflop_solve.parts_of_a_chip	app	amounts.js#parts_of_a_chip
 postflop_solve.table.moving_button	app	payouts.js
 postflop_solve.ante	app	amounts.js
-postflop_solve.mode	app	postflop.js
+postflop_solve.mode	app	postflop/setup.js
 postflop_solve.time_limit	app	postflopsettings.js
 postflop_solve.save_precision	out	Save writes the file, with its precision (postflop_save)
 postflop_solve.spike_guard	app	postflopsettings.js
@@ -709,33 +709,33 @@ postflop_node	app	simsreport.js#postflop_node
 postflop_node.handle	app	simsreport.js
 postflop_node.file	out	a file is opened first
 postflop_node.line	app	simsreport.js
-postflop_node.hands	app	postflop.js
-postflop_lock	app	postflop.js#postflop_lock
-postflop_lock.handle	app	postflop.js
-postflop_lock.line	app	postflop.js
-postflop_lock.strategy	app	postflop.js
-postflop_lock.ranges	app	postflop.js
-postflop_lock.frequency	app	postflop.js
-postflop_lock.frequency.action	app	postflop.js
-postflop_lock.frequency.frequency	app	postflop.js
-postflop_lock.painted	app	postflop.js
-postflop_lock.painted.action	app	postflop.js
-postflop_lock.painted.hands	app	postflop.js
+postflop_node.hands	app	postflop/decision.js
+postflop_lock	app	postflop/nodelocks.js#postflop_lock
+postflop_lock.handle	app	postflop/nodelocks.js
+postflop_lock.line	app	postflop/nodelocks.js
+postflop_lock.strategy	app	postflop/nodelocks.js
+postflop_lock.ranges	out	the panel nodelocks the hands it paints and the shares typed for each action
+postflop_lock.frequency	app	postflop/nodelocks.js
+postflop_lock.frequency.action	app	postflop/nodelocks.js
+postflop_lock.frequency.frequency	app	postflop/nodelocks.js
+postflop_lock.painted	app	postflop/nodelocks.js
+postflop_lock.painted.action	app	postflop/nodelocks.js
+postflop_lock.painted.hands	app	postflop/nodelocks.js
 postflop_lock.partial	app	nodelock.js
-postflop_lock.unlock	app	postflop.js
-postflop_lock.accuracy	app	postflop.js
+postflop_lock.unlock	app	postflop/nodelocks.js
+postflop_lock.accuracy	app	postflopform.js
 postflop_lock.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
-postflop_lock.max_iterations	app	postflop.js
+postflop_lock.max_iterations	app	postflop/nodelocks.js
 postflop_lock.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
-postflop_lock.hands	app	postflop.js
-postflop_lock.freeze_line	app	postflop.js
-postflop_lock.earlier	app	postflop.js
+postflop_lock.hands	app	postflop/nodelocks.js
+postflop_lock.freeze_line	app	postflop/nodelocks.js
+postflop_lock.earlier	app	nodelock.js
 postflop_lock.all_runouts	app	nodelock.js
 postflop_lock.unlock_all	app	nodelock.js
 postflop_lock.undo	app	exploit.js
 postflop_lock.undo_all	out	Undo goes back one edit at a time, Unlock all clears them
-postflop_lock.fit	app	postflop.js
-postflop_lock.frequencies	app	postflop.js
+postflop_lock.fit	app	postflop/nodelocks.js
+postflop_lock.frequencies	app	postflop/nodelocks.js
 postflop_lock.preview	app	nodelock.js
 postflop_locks	app	nodelock.js#postflop_locks
 postflop_locks.handle	app	nodelock.js
@@ -747,23 +747,23 @@ postflop_incentives.line	app	incentives.js
 postflop_incentives.incentives	app	incentives.js
 postflop_incentives.all_runouts	app	incentives.js
 postflop_incentives.clear	app	incentives.js
-postflop_save	app	postflop.js#postflop_save
-postflop_save.handle	app	postflop.js
-postflop_save.save	app	postflop.js
-postflop_save.precision	app	postflop.js
+postflop_save	app	postflop/files.js#postflop_save
+postflop_save.handle	app	postflop/files.js
+postflop_save.save	app	postflop/files.js
+postflop_save.precision	app	postflop/files.js
 postflop_save.ante	out	the pages ask for the ante before the solve
 postflop_save.ante_type	out	the pages ask for the ante before the solve
 postflop_save.overwrite	app	api.js
-postflop_load	app	postflop.js#postflop_load
-postflop_load.file	app	postflop.js
+postflop_load	app	postflop/files.js#postflop_load
+postflop_load.file	app	postflop/files.js
 postflop_load.handle	out	the page keeps one open spot
 postflop_load.resolve	out	Re-solve on the opened spot goes on to the accuracy, also from a rounded file; a file of another tree, which cannot be opened, is for calls (its message names resolve)
 postflop_load.plain	out	solves a file again from its settings alone, without its nodelocks: for calls, as postflop_load.resolve is; only the messages of a solve again name it
 postflop_load.hands	out	the grid asks postflop_node for the hands
-postflop_load.contents	app	postflop.js
+postflop_load.contents	app	postflop/files.js
 postflop_load.device	out	a solve that goes on from an opened spot runs where a new one would (auto)
-postflop_close	app	postflop.js#postflop_close
-postflop_close.handle	app	postflop.js
+postflop_close	app	postflop/ladder.js#postflop_close
+postflop_close.handle	app	postflop/solving.js
 postflop_solve_multiway	app	multiway.js#postflop_solve_multiway
 postflop_solve_multiway.board	app	multiwaymodel.js
 postflop_solve_multiway.pot	app	multiwaymodel.js
@@ -1131,9 +1131,9 @@ postflop_report_load	out	reports are not saved to files for now (the owner's dec
 postflop_report_load.*	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
 file_kind	app	files.js#file_kind
 file_kind.path	app	files.js
-fast_pack	app	postflop.js#fast_pack
-fast_pack.action	app	postflop.js
-fast_pack.pack	app	postflop.js
+fast_pack	app	postflop/solving.js#fast_pack
+fast_pack.action	app	postflop/solving.js
+fast_pack.pack	app	postflop/solving.js
 fast_pack.limit	out	Run solves the whole pack
 spot_fingerprint	app	stale.js#spot_fingerprint
 spot_fingerprint.operation	app	stale.js
@@ -1172,56 +1172,57 @@ postflop_solve_on.handle	app	fromhere.js
 postflop_solve_on.line	app	fromhere.js
 postflop_solve_on.accuracy	out	the default is far below what shows in a frequency
 postflop_solve_on.max_iterations	out	the default is never the limit in a normal spot
-postflop_exploit	app	postflop.js#postflop_exploit
-postflop_exploit.handle	app	postflop.js
-postflop_exploit.line	app	postflop.js
-postflop_exploit.hands	app	postflop.js
+postflop_exploit	app	postflop/bestresponse.js#postflop_exploit
+postflop_exploit.handle	app	postflop/bestresponse.js
+postflop_exploit.line	app	postflop/bestresponse.js
+postflop_exploit.hands	app	postflop/decision.js
 postflop_exploit.threads	out	Settings has the thread count for every run
-postflop_trust	app	postflop.js#postflop_trust
-postflop_trust.handle	app	postflop.js
-postflop_trust.hero	app	postflop.js
-postflop_trust.trust	app	postflop.js
-postflop_trust.sweep	app	postflop.js
-postflop_trust.accuracy	app	postflop.js
+postflop_trust	app	postflop/nodelocks.js#postflop_trust
+postflop_trust.handle	app	postflop/nodelocks.js
+postflop_trust.hero	app	postflop/nodelocks.js
+postflop_trust.trust	app	postflop/nodelocks.js
+postflop_trust.sweep	app	postflop/nodelocks.js
+postflop_trust.accuracy	app	postflopform.js
 postflop_trust.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
-postflop_trust.max_iterations	app	postflop.js
+postflop_trust.max_iterations	app	postflopform.js
 postflop_trust.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_trust.threads	out	Settings has the thread count for every run
-postflop_resolve	app	postflop.js#postflop_resolve
-postflop_resolve.handle	app	postflop.js
-postflop_resolve.accuracy	app	postflop.js
+postflop_resolve	app	postflop/solving.js#postflop_resolve
+postflop_resolve.handle	app	postflop/solving.js
+postflop_resolve.accuracy	app	postflopform.js
 postflop_resolve.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
-postflop_resolve.max_iterations	app	postflop.js
-postflop_resolve.from_start	app	postflop.js
+postflop_resolve.max_iterations	app	postflopform.js
+postflop_resolve.from_start	app	postflop/solving.js
 postflop_resolve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
-postflop_why	app	postflop.js#postflop_why
-postflop_why.handle	app	postflop.js
-postflop_why.line	app	postflop.js
-postflop_why.base	app	postflop.js
-postflop_why.target	app	postflop.js
-postflop_why.hands	app	postflop.js
+postflop_why	app	postflop/bestresponse.js#postflop_why
+postflop_why.handle	app	postflop/bestresponse.js
+postflop_why.line	app	postflop/bestresponse.js
+postflop_why.base	app	simspost.js
+postflop_why.target	app	postflop/bestresponse.js
+postflop_why.also	app	simspost.js
+postflop_why.hands	out	the view always asks for every hand, as the operation does when nothing is said
 postflop_why.threads	out	Settings has the thread count for every run
-postflop_why.aside	app	postflop.js
-postflop_ladder	app	postflop.js#postflop_ladder
-postflop_ladder.handle	app	postflop.js
-postflop_ladder.line	app	postflop.js
-postflop_ladder.leak	app	postflop.js
-postflop_ladder.steps	app	postflop.js
+postflop_why.aside	app	simspost.js
+postflop_ladder	app	postflop/ladder.js#postflop_ladder
+postflop_ladder.handle	app	postflop/ladder.js
+postflop_ladder.line	app	postflop/ladder.js
+postflop_ladder.leak	app	postflop/ladder.js
+postflop_ladder.steps	app	laddermodel.js
 postflop_ladder.earlier_at_theory	app	laddermodel.js
-postflop_ladder.accuracy	app	postflop.js
+postflop_ladder.accuracy	app	laddermodel.js
 postflop_ladder.accuracy_of	out	an open spot goes on by the rule it was solved by; the setting is for new solves (stoprule.js)
-postflop_ladder.max_iterations	app	postflop.js
+postflop_ladder.max_iterations	app	laddermodel.js
 postflop_ladder.save_to	out	the steps stay open and are saved with the tree
 postflop_ladder.keep_trees	out	the steps stay open and are saved with the tree
-postflop_ladder.precision	app	postflop.js
-postflop_ladder.name	app	postflop.js
+postflop_ladder.precision	out	the steps stay open and are saved with the tree
+postflop_ladder.name	out	the server names a ladder after its player, leak and decision
 postflop_ladder.lines	out	the ladder follows the line on screen
-postflop_ladders	app	postflop.js#postflop_ladders
-postflop_ladders.handle	app	postflop.js
-postflop_ladders.index	app	postflop.js
-postflop_ladders.format	app	postflop.js
+postflop_ladders	app	postflop/ladder.js#postflop_ladders
+postflop_ladders.handle	app	postflop/ladder.js
+postflop_ladders.index	app	postflop/ladder.js
+postflop_ladders.format	app	postflop/ladder.js
 postflop_ladders.file	out	a file is opened first
-postflop_ladders.remove	app	postflop.js
+postflop_ladders.remove	app	postflop/ladder.js
 postflop_ladders.overwrite	app	api.js
 play_new	app	play.js#play_new
 play_new.stack_bb	app	playmodel.js

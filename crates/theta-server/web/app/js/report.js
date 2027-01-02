@@ -438,7 +438,7 @@ function exportCsv(rows, oopKeys, ipKeys, freq) {
 
 
 /**
- * What the page does around the next report dialog (postflop.js): onReport(report, request) when a report finishes.
+ * What the page does around the next report dialog (postflop/sims.js): onReport(report, request) when a report finishes.
  */
 const hooks = {};
 export function reportHooks(x) { Object.assign(hooks, { onReport: null }, x); }

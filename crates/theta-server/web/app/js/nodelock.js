@@ -12,7 +12,8 @@ import { run } from './api.js';
 import { boardCards } from './boardtext.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
-import { about } from './problem.js';
+import { about, potPct } from './problem.js';
+import { goesTo } from './stoprule.js';
 import { inNodeOrder } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
@@ -75,9 +76,9 @@ export function actName(a) {
 
 /**
  * Opens the panel. node: postflop_node with hands; deco: decorate(node.actions); runLock(args): runs postflop_lock as
- * a job with the page's progress and resolves when solved; onDone(): after any change.
+ * a job with the page's progress and resolves when solved; goingOn: what those runs name of how to solve (postflopform.js againArgs); onDone(): after any change.
  */
-export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, onDone, names = {} }) {
+export function openNodelock({ handle, path, node, deco, goingOn, runLock, onDone, names = {} }) {
   const n = node.actions.length;
   /** A player by position (BB, BTN, ...) when the spot has them, else OOP / IP. */
   const seat = (p) => names[p] || p;
@@ -414,10 +415,11 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       L?.held?.length ? h('p', { class: 'small muted', title: L.held.join('\n') }, `${L.held.length} earlier decision${L.held.length === 1 ? '' : 's'} kept as solved`) : null,
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
         button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
+    const goal = goesTo(goingOn, L?.target);
     const applyCard = h('div', { class: 'nl-card' },
       st.mode === 'range' ? st.says.map((text) => h('p', { class: 'small warn-text', role: 'status' }, `${text[0].toUpperCase()}${text.slice(1)}.`)) : null,
       button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', apply, { kind: 'primary nl-apply', disabled: st.busy }),
-      h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
+      h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, goal == null ? '' : `to ${potPct(goal)} of the pot`)),
       button('Cancel', () => close(), { kind: 'sm' }));
     clear(right, cmp, list, applyCard);
   }

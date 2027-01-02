@@ -56,12 +56,65 @@ use theta_runtime::err;
 use theta_runtime::jmath::{exp, ln};
 
 /// One exploitability check of a solve.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Check {
     /// Iterations done when it was measured (the game's count).
     pub iteration: u64,
     /// Exploitability, % of the pot (or of what the pot is worth under a tournament model).
     pub pct: f64,
+}
+
+/// The checks a game's solve has made, which its file carries: a solve that goes on judges by them as if it had never stopped ([`Guard::after`]). Of the
+/// game as it is: a change of it (a nodelock) empties them.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Checks {
+    /// Which number was measured.
+    pub accuracy_of: theta_runtime::gains::Rule,
+    /// The iteration a solve that goes on counts from, for where its looks are and how the error falls: 0, or where the clock stood when the game last changed
+    /// (two players: a nodelock sets it back). None: nothing solved since.
+    #[serde(deserialize_with = "crate::inputs::named")]
+    pub counted_from: Option<u32>,
+    /// Their iterations are the game's.
+    pub made: Vec<Check>,
+}
+
+impl Checks {
+    /// Those a solve by `rule` goes on from.
+    pub fn by(self, rule: theta_runtime::gains::Rule) -> Checks {
+        if self.accuracy_of == rule { self } else { Checks { accuracy_of: rule, ..Checks::default() } }
+    }
+
+    /// Iterations that count, of a game `iteration` iterations in.
+    pub fn done(&self, iteration: u32) -> u64 {
+        self.counted_from.map_or(0, |from| iteration.saturating_sub(from).into())
+    }
+
+    /// Those made, in the count from `counted_from`.
+    pub fn counted(&self) -> Vec<Check> {
+        let from = u64::from(self.counted_from.unwrap_or(0));
+        self.made.iter().map(|check| Check { iteration: check.iteration - from, ..*check }).collect()
+    }
+
+    /// Of a file whose solve is `iteration` iterations in.
+    pub fn possible(&self, iteration: u32) -> Result<(), Error> {
+        let from = self.counted_from.unwrap_or(0);
+        if from > iteration || self.counted_from.is_none() && !self.made.is_empty() {
+            return Err(err!("checks.counted_from: {:?}, of {iteration} iterations and {} checks", self.counted_from, self.made.len()));
+        }
+        let mut before = u64::from(from);
+        for (at, check) in self.made.iter().enumerate() {
+            if check.iteration <= before || check.iteration > u64::from(iteration) {
+                return Err(err!("checks.made[{at}].iteration: {}, after {before} and of {iteration} in all", check.iteration));
+            }
+            if !(check.pct.is_finite() && check.pct >= 0.0) {
+                return Err(err!("checks.made[{at}].pct: {} is below 0", check.pct));
+            }
+            before = check.iteration;
+        }
+        Ok(())
+    }
 }
 
 /// What the latest check says about the solve.
@@ -460,6 +513,30 @@ pub struct GuardReport {
     pub warning: Option<AccuracyWarning>,
 }
 
+impl GuardReport {
+    /// Of a run that began `before` iterations into the count, in a count of its own. (A best from before it is at 0.)
+    pub fn of_the_run(mut self, before: u64) -> GuardReport {
+        let own = |iteration: &mut u64| *iteration = iteration.saturating_sub(before);
+        self.checks.iter_mut().for_each(|check| own(&mut check.iteration));
+        if let Some(extension) = &mut self.extension {
+            extension.of_the_run(before);
+        }
+        if let Some(warning) = &mut self.warning {
+            own(&mut warning.best_iteration);
+        }
+        self
+    }
+}
+
+impl Extension {
+    /// As [`GuardReport::of_the_run`].
+    pub fn of_the_run(&mut self, before: u64) {
+        let Extension { at_iteration, max_iterations, spike, best, .. } = self;
+        let best = best.as_mut().map(|check| &mut check.iteration);
+        [at_iteration, max_iterations, &mut spike.iteration].into_iter().chain(best).for_each(|iteration| *iteration = iteration.saturating_sub(before));
+    }
+}
+
 /// The spike guard of one solve loop (module docs). The loop calls [`Guard::record`] after every check; when it
 /// is about to stop at a limit (not at the target, not cancelled) it asks [`Guard::extend`]; while extending it
 /// takes its limits from [`Guard::iteration_cap`] / [`Guard::time_cap`], its check spacing from
@@ -468,12 +545,22 @@ pub struct GuardReport {
 pub struct Guard {
     pub config: GuardConfig,
     monitor: Monitor,
+    /// How many of its checks an earlier run made.
+    earlier: usize,
     ext: Option<Extension>,
 }
 
 impl Guard {
     pub fn new(config: GuardConfig, target_pct: f64) -> Self {
-        Guard { config, monitor: Monitor::new(config.detector, target_pct.max(0.0)), ext: None }
+        Guard { config, monitor: Monitor::new(config.detector, target_pct.max(0.0)), earlier: 0, ext: None }
+    }
+
+    /// Of a solve that goes on after the checks `earlier`.
+    pub fn after(config: GuardConfig, target_pct: f64, earlier: &[Check]) -> Self {
+        let mut guard = Guard::new(config, target_pct);
+        earlier.iter().for_each(|c| _ = guard.record(c.iteration, c.pct));
+        guard.earlier = earlier.len();
+        guard
     }
 
     /// Records the check after `iteration` iterations (every loop records its checks, guard on or off).
@@ -488,7 +575,13 @@ impl Guard {
         }
     }
 
+    /// This run's checks.
     pub fn checks(&self) -> &[Check] {
+        &self.monitor.checks()[self.earlier..]
+    }
+
+    /// Those of the runs before it too.
+    pub fn all_checks(&self) -> &[Check] {
         self.monitor.checks()
     }
 
@@ -585,7 +678,7 @@ impl Guard {
         let mut r = GuardReport {
             on: self.config.on,
             grace: self.config.grace,
-            checks: self.monitor.checks().to_vec(),
+            checks: self.checks().to_vec(),
             last_state,
             extension: self.ext,
             grace_iterations: 0,

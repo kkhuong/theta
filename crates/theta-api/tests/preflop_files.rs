@@ -88,7 +88,7 @@ fn a_file_is_solved_again_from_its_own_list() {
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("preflop-again");
     let file = d.join("x.theta").to_string_lossy().into_owned();
-    let schema = theta_api::operations().into_iter().find(|o| o.name == "nash").unwrap().input_schema;
+    let schema = &theta_api::operation("nash").unwrap().input_schema;
     let mut wrong = vec![];
     for (what, a) in hands() {
         use_others(false);

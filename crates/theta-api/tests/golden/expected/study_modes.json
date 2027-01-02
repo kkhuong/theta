@@ -2217,6 +2217,11 @@
             }
           }
         ],
+        "pot_swings": [
+          250.0,
+          250.0,
+          250.0
+        ],
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
@@ -2514,6 +2519,11 @@
               "about_equal_ev": 0.0
             }
           }
+        ],
+        "pot_swings": [
+          250.0,
+          250.0,
+          250.0
         ],
         "quality": {
           "verdict": "good",

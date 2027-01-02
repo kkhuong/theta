@@ -195,10 +195,13 @@
             "value": "number"
           }
         },
+        "outside_choices": "boolean",
+        "pot": "number",
         "rough": "boolean",
         "source": "string",
         "street": "string",
-        "verdict": "string"
+        "verdict": "string",
+        "words": "string"
       }
     },
     "judged": "number",

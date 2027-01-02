@@ -13,7 +13,7 @@
 //! `crate::settle`.
 
 use crate::check_timing::{CheckPlan, CheckTiming};
-use crate::convergence::{Guard, GuardConfig, GuardReport, Limit, State};
+use crate::convergence::{Check, Guard, GuardConfig, GuardReport, Limit, State};
 use crate::settle::Settle;
 use std::time::Instant;
 use theta_runtime::control::Pace;
@@ -104,12 +104,14 @@ pub struct Limits<'a> {
     pub guard: GuardConfig,
     /// Most iterations between two looks at the clock and the cancel.
     pub stretch: u64,
+    /// The checks of the runs this one goes on from ([`Ended::made`]), in its own count; later ones than where it starts are not looked at.
+    pub earlier: &'a [Check],
 }
 
 impl<'a> Limits<'a> {
     /// No clock, a check at every grid point, no spike guard.
     pub fn new(cap: u64, target: Option<f64>, grid: Grid<'a>) -> Self {
-        Limits { cap, target, clock: None, since: Instant::now(), grid, timing: CheckTiming::Fixed, guard: GuardConfig::for_last_iterate(false), stretch: u64::MAX }
+        Limits { cap, target, clock: None, since: Instant::now(), grid, timing: CheckTiming::Fixed, guard: GuardConfig::for_last_iterate(false), stretch: u64::MAX, earlier: &[] }
     }
 }
 
@@ -135,6 +137,9 @@ pub struct Ended {
     pub why: Why,
     /// Every check (since the game last changed), and what the spike guard did.
     pub guard: GuardReport,
+    /// The checks a longer run would have made too, those before this run among them (since the game last changed): at the grid's points, not where a
+    /// limit, a cancel or the guard made one.
+    pub made: Vec<Check>,
 }
 
 fn measured<S: Solve + ?Sized>(s: &mut S) -> Result<f64, S::Fault> {
@@ -150,9 +155,17 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
     let aim = limits.target.unwrap_or(0.0);
     let start = s.iterations();
     let (mut done, mut cap, mut clock) = (start, limits.cap, limits.clock);
-    let mut guard = Guard::new(limits.guard, aim);
+    let mut made: Vec<Check> = limits.earlier.iter().filter(|c| c.iteration <= start).copied().collect();
+    let mut guard = Guard::after(limits.guard, aim, &made);
     let mut plan = CheckPlan::new(limits.timing, aim);
-    let mut next = done.saturating_add(limits.grid.step(done, &guard));
+    // (From the last of the regular checks on, so that they are where they would be had it never stopped.)
+    let mut next = made.last().map_or(done, |check| check.iteration);
+    while next <= done {
+        next = next.saturating_add(limits.grid.step(next, &guard).max(1));
+    }
+    if !made.is_empty() {
+        plan.measured(guard.all_checks(), next - done);
+    }
     let mut last = None;
     let mut why = Why::Iterations;
     let mut pace = Pace::default();
@@ -173,8 +186,9 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
             // The checks so far measured another game: a jump of the next one is no spike.
             s.change()?;
             guard = Guard::new(limits.guard, aim);
+            made.clear();
             plan.dense();
-            *settle = Settle::new(settle.config);
+            *settle = settle.anew();
         }
         let change = s.next_change(done + 1).unwrap_or(u64::MAX);
         let stretch = if s.watched() { pace.stretch().min(limits.stretch) } else { limits.stretch };
@@ -194,8 +208,11 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
         let checked = if planned || s.cancelled() || out(clock) { Some(measured(s)?) } else { None };
         if let Some(x) = checked {
             last = Some((done, x));
+            if done == next && !guard.extending() {
+                made.push(Check { iteration: done, pct: x });
+            }
             let spike = guard.record(done, x) == State::Spike;
-            plan.measured(guard.checks(), limits.grid.step(done, &guard));
+            plan.measured(guard.all_checks(), limits.grid.step(done, &guard));
             if settle.on() {
                 if let Some(f) = s.frequencies(settle) {
                     settle.record(done, f, spike);
@@ -230,5 +247,5 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
         Some((at, x)) if at == done => x,
         _ => measured(s)?,
     };
-    Ok(Ended { iterations: done, reached, why, guard: guard.finish(done, secs(), why == Why::Cancelled) })
+    Ok(Ended { iterations: done, reached, why, guard: guard.finish(done, secs(), why == Why::Cancelled), made })
 }

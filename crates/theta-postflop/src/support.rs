@@ -274,11 +274,6 @@ pub fn named(on: Solver, v: CfrVariant) -> Result<CfrVariant, Error> {
     has(on, v).then_some(v).ok_or_else(|| err!("{} is not for this number of players ({}; research methods: {RESEARCH_METHODS})", v.name(), names.join(", ")))
 }
 
-/// Reads the update rule of a call or a file of three or more players.
-pub fn read_for_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CfrVariant, D::Error> {
-    named(Solver::ManyCpu, serde::Deserialize::deserialize(d)?).map_err(theta_runtime::error::for_serde)
-}
-
 pub(crate) const NO_LOCKS_IN_16_BITS: &str = "storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), \
     or with low_memory or storage \"compact_avg\", which take no more memory than 16bit";
 pub(crate) const TRUST_NEEDS_SUMS: &str = "trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" and without low_memory \

@@ -40,6 +40,7 @@ use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::cards::CardSet;
 use theta_preflop::mc::hands_from::HandsFrom;
 use theta_preflop::mc::{McSolver, Rng, Stop};
+use theta_runtime::error::Error;
 
 /// How often something happened out of the times it could (`FrequencyCounter`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -552,7 +553,7 @@ impl<'a> LineSampler<'a> {
         node: usize,
         boards: Option<&[CardSet]>,
         buckets: &mut theta_preflop::mc::BucketsOf,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let hands = HandsFrom::new(solver, node, boards, buckets)?;
         let (players, actions) = (solver.setup.players(), solver.nodes[node].decision().expect("a decision").children.len());
         let tally = Tally::new(players, actions);
@@ -586,7 +587,7 @@ impl<'a> LineSampler<'a> {
     /// with one stream on the calling thread, with more on a thread each.
     /// Returns the number of hands: fewer than `count` when it was stopped
     /// ([`Self::stop_when`]); nothing is to be sampled after that.
-    pub fn sample(&mut self, count: u64) -> Result<u64, String> {
+    pub fn sample(&mut self, count: u64) -> Result<u64, Error> {
         let streams = self.streams.len() as u64;
         // Hands below `x` that belong to stream `t`.
         let share = |x: u64, t: u64| (x + streams - 1 - t) / streams;
@@ -595,7 +596,7 @@ impl<'a> LineSampler<'a> {
         let dealt: u64 = if streams == 1 {
             self.streams[0].sample(hands_from, count)?
         } else {
-            let results: Vec<Result<u64, String>> = std::thread::scope(|scope| {
+            let results: Vec<Result<u64, Error>> = std::thread::scope(|scope| {
                 let handles: Vec<_> = self
                     .streams
                     .iter_mut()
@@ -615,7 +616,7 @@ impl<'a> LineSampler<'a> {
                     .collect();
                 handles.into_iter().map(|h| h.join().expect("a sampling thread panicked")).collect()
             });
-            results.into_iter().sum::<Result<u64, String>>()?
+            results.into_iter().sum::<Result<u64, Error>>()?
         };
         self.done = from + dealt;
         let mut total = self.streams[0].tally.clone();
@@ -649,7 +650,7 @@ impl<'a> LineSampler<'a> {
 
 impl Stream {
     /// Deals and counts `count` more hands, fewer when it is stopped: how many.
-    fn sample(&mut self, hands: &HandsFrom, count: u64) -> Result<u64, String> {
+    fn sample(&mut self, hands: &HandsFrom, count: u64) -> Result<u64, Error> {
         let Tally { values, overall, by_action } = &mut self.tally;
         let (players, actions) = (overall.players.len(), by_action.len());
         let mut room = hands.room();

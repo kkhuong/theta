@@ -48,8 +48,6 @@ pub mod rare_words;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
-/// What the pot of a decision before the flop is worth to the player to act.
-pub mod pot;
 pub mod preflop_lock;
 pub mod progress;
 /// The quiz's verdict on a choice (`quiz_grade`).

@@ -13,6 +13,7 @@
 use serde::{Deserialize, Serialize};
 use theta_runtime::quality::{Limit, Quality};
 use crate::flop_report::Row;
+use theta_preflop::pot::PotScale;
 use serde_json::{json, Value};
 
 /// The seats of a spot's two players, OOP and IP.
@@ -52,15 +53,16 @@ pub struct Sides {
 }
 
 impl Sides {
-    /// `gain`: OOP's and IP's, the two whose average is the exploitability; `scale`: what the pot is worth in that unit.
-    pub fn of(gain: [f64; 2], scale: f64, seats: &Seats) -> Sides {
+    /// `gain`: OOP's and IP's, the two whose average is the exploitability; `worth`: what the pot is worth in that unit. Neither side where a gain is no share of it.
+    pub fn of(gain: [f64; 2], worth: PotScale, seats: &Seats) -> Sides {
         if !gain.iter().all(|x| x.is_finite()) {
             return Sides::default();
         }
         let p = usize::from(gain[1] > gain[0]);
         // (A gain is never below 0; rounding can put it there.)
         let g = gain[p].max(0.0);
-        let (gain_pct, players) = (g / scale * 100.0, [Who::Oop, Who::Ip]);
+        let Some(gain_pct) = worth.pct(g) else { return Sides::default() };
+        let players = [Who::Oop, Who::Ip];
         let seat = |p: usize| seats.as_ref().map(|s| s[p].clone());
         Sides { worst_gain: Some(Worst { player: players[p], gain: g, gain_pct, seat: seat(p) }), weaker_side: Some(Weaker { player: players[1 - p], gain_pct, seat: seat(1 - p) }) }
     }
@@ -155,7 +157,7 @@ mod tests {
 
     fn answer(gain: [f64; 2], scale: f64, seats: Seats) -> Value {
         let mut v = json!({"exploitability_pct": (gain[0] + gain[1]) / 2.0 / scale * 100.0});
-        Sides::of(gain, scale, &seats).put(&mut v);
+        Sides::of(gain, PotScale::chips(scale), &seats).put(&mut v);
         v
     }
 
@@ -211,7 +213,7 @@ mod tests {
     #[test]
     fn the_least_exact_flop() {
         let row = |flop: &str, gain: [f64; 2]| {
-            let Sides { worst_gain, weaker_side } = Sides::of(gain, 1.0, &None);
+            let Sides { worst_gain, weaker_side } = Sides::of(gain, PotScale::chips(1.0), &None);
             Row { flop: flop.into(), exploitability_pct: Some((gain[0] + gain[1]) * 50.0), worst_gain, weaker_side, ..Row::default() }
         };
         let rows = [row("a", [0.1, 0.2]), row("b", [0.4, 0.2]), Row { flop: "c".into(), ..Row::default() }];
@@ -219,7 +221,7 @@ mod tests {
         assert_eq!((l.flop.as_str(), l.sides.weaker_side.unwrap().player, l.against_model), ("b", Who::Ip, false));
         assert!(least_exact(&rows[2..]).is_none());
         // Against a model: the solve against it counts, whatever the one before it left open.
-        let solved_again = SolvedAgain { exploitability_pct: Some(5.0), sides: Sides::of([0.0, 0.1], 1.0, &None), ..SolvedAgain::default() };
+        let solved_again = SolvedAgain { exploitability_pct: Some(5.0), sides: Sides::of([0.0, 0.1], PotScale::chips(1.0), &None), ..SolvedAgain::default() };
         let model = Row { villain_model: Some(Against { solved_again, ..Against::default() }), ..row("a", [0.9, 0.2]) };
         let l = least_exact(&[model]).unwrap();
         assert_eq!((l.sides.weaker_side.unwrap().player, l.against_model, l.exploitability_pct), (Who::Oop, true, Some(5.0)));

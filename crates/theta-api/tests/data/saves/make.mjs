@@ -7,7 +7,8 @@
 // not written again (`tests/saved_files.rs` opens every folder), but where the format changed on purpose, which is not frozen: the hands before the flop
 // on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones), and all of them on 2027-01-01, when a file stopped naming
 // its rules (`before-2027-01-01`), and the 3-way and 4-way ones later that day, when their bet sizes took the two-player form (`before-2027-01-01-menus`),
-// and all after the flop once more, when one list of inputs came for any number of players (`before-2027-01-01-one-list`).
+// and all after the flop once more, when one list of inputs came for any number of players (`before-2027-01-01-one-list`), and on 2027-01-02, when one
+// kind of file with one record did (`before-2027-01-02-one-record`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

@@ -198,3 +198,86 @@ fn a_three_way_last_iterate_above_its_target_says_so() {
     };
     assert_eq!([said(true, 1e-9), said(true, 1000.0), said(false, 1e-9)], [true, false, false]);
 }
+
+/// Three players without sums: saved after some iterations and gone on with, a solve ends where one long solve does, as the file has its checks.
+#[test]
+fn three_players_gone_on_with_from_a_file_end_where_a_long_solve_does() {
+    let dir = theta_runtime::tempdir::TempDir::new("guard-from-a-file");
+    let file = dir.join("half.theta");
+    let (mut extended, mut compared) = (0, 0);
+    for (board, ranges) in [
+        ("Kh7d2c5s9h", ["KK,AK,QJs,A5s", "77,KQ,JTs,98s", "55,A9s,KJs,T8s"]),
+        ("QsJs4d3c", ["QQ,AQ,KTs,76s", "JJ,QT,T9s,A4s", "44,AJs,98s,KQ"]),
+        ("9c8c2h2d", ["99,A9s,JTs,KQs", "88,T9s,76s,A8s", "TT,A2s,QJs,65s"]),
+    ] {
+        let players: Value = ["SB", "BB", "BTN"].iter().zip(ranges).map(|(name, range)| json!({"name": name, "stack": 40, "range": range})).collect();
+        let args = |iterations: u32| json!({"board": board, "pot": 12, "ante": 0, "bunching": "none", "players": players, "bets": {"bet": [66, "a"], "raise": ["a"]}, "cap": 2, "low_memory": true,
+            "iterations": iterations, "check_every": 5, "target_exploitability": 0, "device": "cpu", "threads": 1, "cache": false});
+        let solve = |op: &str, args: &Value| theta_api::call(op, args).unwrap_or_else(|e| panic!("{args}: {e}")).json;
+        for half in (10..=40).step_by(5) {
+            let whole = solve("postflop_solve_multiway", &args(2 * half));
+            let mut first = args(half);
+            (first["save"], first["overwrite"]) = (json!(file), json!(true));
+            if solve("postflop_solve_multiway", &first)["iterations"] != half {
+                continue;
+            }
+            let rest = solve("postflop_load_multiway", &json!({"file": file, "iterations": half, "device": "cpu", "threads": 1}));
+            assert_eq!((&rest["iterations"], &rest["players"]), (&whole["iterations"], &whole["players"]), "{board}, {half} and {half}");
+            extended += usize::from(whole["iterations"] != 2 * half);
+            compared += 1;
+        }
+    }
+    assert!(compared > 9 && extended > 0, "{extended} of {compared} met a spike at their limit");
+}
+
+/// Two players, by the operations: saved after some iterations, opened and gone on with, or gone on with where it is, a solve ends where one long solve does
+/// with the same answer. Also with the looks where the program puts them, and after a nodelock, which has the count begin anew.
+#[test]
+fn two_players_gone_on_with_end_where_a_long_solve_does() {
+    let dir = theta_runtime::tempdir::TempDir::new("guard-from-a-file-of-two");
+    let file = dir.join("half.theta");
+    let call = |op: &str, args: &Value| theta_api::call(op, args).unwrap_or_else(|e| panic!("{op} {args}: {e}")).json;
+    let (mut extended, mut compared) = (0, 0);
+    for (board, pot, oop, ip) in [("QsJs4d3c2h", 12, "QQ,AQ,KTs,76s", "JJ,QT,T9s,A4s"), ("Kh7d2c5s9h", 12, "AA,KK,QJs,A5s", "77,KQ,JTs,98s"), ("9c8c2h2d5s", 20, "99,A9s,JTs,KQs", "88,T9s,76s,A8s")] {
+        for (check_every, locked) in [(json!(5), false), (json!(5), true), (Value::Null, false)] {
+            for half in (40..=125).step_by(5) {
+                let of = |handle: &str, iterations: u32| {
+                    call("postflop_solve", &json!({"handle": handle, "board": board, "pot": pot, "stack": 40, "ante": 0, "bunching": "none", "oop_range": oop, "ip_range": ip,
+                        "bets": {"river": {"bet": "66,a", "raise": "a"}}, "low_memory": true, "check_every": check_every, "accuracy": 0, "max_iterations": if locked { 20 } else { iterations },
+                        "device": "cpu", "threads": 1, "cache": false}));
+                    if locked {
+                        call("postflop_lock", &json!({"handle": handle, "line": "", "strategy": {"all": [0.5, 0.3, 0.2]}, "accuracy": 0, "max_iterations": iterations}));
+                    }
+                };
+                let go_on = |handle: &str, iterations: u32| call("postflop_resolve", &json!({"handle": handle, "accuracy": 0, "max_iterations": iterations}));
+                let end = |handle: &str| {
+                    let now = go_on(handle, 0);
+                    assert!(now["results"]["exploitability"].is_number(), "{now}");
+                    (now["run"]["total_iterations"].clone(), now["results"]["exploitability"].clone())
+                };
+                of("long", 2 * half);
+                of("first", half);
+                let before = end("first").0.as_u64().unwrap();
+                let clock = if locked { 10 } else { 0 };
+                if before != u64::from(half) + clock {
+                    // (Its own limit came in a spike.)
+                    continue;
+                }
+                call("postflop_save", &json!({"handle": "first", "save": file, "overwrite": true}));
+                call("postflop_load", &json!({"handle": "again", "file": file, "device": "cpu"}));
+                let said = go_on("again", half);
+                go_on("first", half);
+                let what = format!("{board}, {half} and {half}, looks {check_every}, nodelocked {locked}");
+                assert_eq!(end("again"), end("long"), "{what}, from a file");
+                assert_eq!(end("first"), end("long"), "{what}, where it is");
+                // (What the answer says is of its own run.)
+                let own = said["run"]["iterations"].as_u64().unwrap();
+                assert_eq!(own + before, end("again").0.as_u64().unwrap(), "{what}");
+                assert!(said["run"]["checks"].as_array().unwrap().iter().all(|check| check["iteration"].as_u64() <= Some(own)), "{what}: {}", said["run"]["checks"]);
+                extended += usize::from(own != u64::from(half));
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 90 && extended > 3, "{extended} of {compared} met a spike at their limit");
+}

@@ -1931,7 +1931,7 @@
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.1% of the pot here",
+          "text": "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.2% of the pot here",
           "gain": {
             "of": "decision",
             "pct": 0.178530112,
@@ -1947,13 +1947,13 @@
           ],
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.1% of the pot here",
-            "accuracy": 0.1
+            "text": "Solve on from this decision, to 0.2% of the pot here",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.1% of the pot here",
+        "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.2% of the pot here",
         "r:0:c  (OOP Check)",
         "IP to act on Ks9d5c2h2d, pot 20, to call 0",
         "  Check                  10.0%   EV 7.498",

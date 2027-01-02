@@ -233,7 +233,7 @@ fn hash3(n: &mt::Node, h: &mut H) {
             if let Some(p) = a.packed.as_ref() {
                 p.regrets.hash(h);
                 p.strat.hash(h);
-                f32s(&[p.rscale, p.sscale], h);
+                f32s(&[p.rscale / 32767.0, p.sscale / 65535.0], h);
             }
             a.children.iter().for_each(|c| hash3(c, h));
         }

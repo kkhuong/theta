@@ -40,6 +40,20 @@ export const heldPct = (r, rule) => (rule === LARGEST ? r?.worst_gain?.gain_pct 
 /** " for each player", " on average", or '' where nobody said: behind a target. @param {string | null | undefined} rule */
 export const ruleWords = (rule) => (rule === LARGEST ? ' for each player' : rule === MEAN ? ' on average' : '');
 
+/** What the next solve of an open spot goes to, % of the pot: the number its request names (`typed`: postflopform.js againArgs), else the spot's own (`own`: the server's `target`). Null: not known yet.
+ *  @param {{ accuracy?: number }} typed @param {{ accuracy_pct: number } | null | undefined} own @returns {number | null} */
+export const goesTo = (typed, own) => typed.accuracy ?? own?.accuracy_pct ?? null;
+
+/** How much of the way to its target a solve has gone, 0 to 1, by the numbers of its progress event; null: nothing is known. `start`: `heldPct` of the first event.
+ *  @param {import('./problem.js').Sides & { accuracy_of?: string, target_exploitability_pct?: number }} event @param {number | null} start */
+export function wayGone(event, start) {
+  const [held, target] = [heldPct(event, event.accuracy_of), event.target_exploitability_pct ?? 0];
+  if (held == null || !(held > 0 && target > 0)) return null;
+  if (held <= target) return 1;
+  const from = Math.max(held, start ?? held) * 1.0001;
+  return Math.log(from / held) / Math.log(from / target);
+}
+
 /** Whether `r` (an answer, a report's row) is above `target` by `rule`'s number.
  *  @param {import('./problem.js').Sides | null | undefined} r @param {string | null | undefined} rule @param {number} target */
 export const above = (r, rule, target) => target > 0 && (heldPct(r, rule) ?? 0) > target;

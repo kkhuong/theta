@@ -2,9 +2,9 @@ use super::*;
 use crate::spots::solved_turn::solved_turn;
 use crate::spots::{cfr_parked, exploit};
 
-/// A turn spot solved for `iterations`, its handle.
+/// A turn spot that was to be solved to 0.1 % and ended after `iterations`, its handle.
 fn turn(iterations: u64, more: Value) -> String {
-    solved_turn(None, 0.0, iterations, more)
+    solved_turn(None, 0.1, iterations, more)
 }
 
 fn run(operation: fn(&Value) -> Result<Output, Error>, args: Value) -> Result<Value, String> {
@@ -87,12 +87,8 @@ fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
         );
 
         // The whole hand is solved on from it as ever.
-        exploit::call(
-            "postflop_resolve",
-            &json!({"handle": h, "accuracy": 1.5, "max_iterations": 2000}),
-        )
-        .unwrap()
-        .unwrap();
+        exploit::resolve_op(&json!({"handle": h, "accuracy": 1.5, "max_iterations": 2000}))
+            .unwrap();
         assert!(
             get(&h).unwrap().lock().unwrap().exploitability_pct() < 1.5,
             "{name}"
@@ -130,12 +126,7 @@ fn an_exact_decision_of_a_loose_hand_says_whose_hands_come() {
         json!(says),
         "exact already"
     );
-    exploit::call(
-        "postflop_resolve",
-        &json!({"handle": h, "accuracy": 0.5, "max_iterations": 3000}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::resolve_op(&json!({"handle": h, "accuracy": 0.5, "max_iterations": 3000})).unwrap();
     assert!(at()["ranges_text"].is_null(), "{}", at());
     spots().remove(&h);
 }
@@ -148,7 +139,7 @@ fn nodelocks_folded_cards_and_payouts_together() {
         json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [250, 600], "other_stacks": [90, 260]},
         "bunching": {"folded": [{"seat": "HJ", "range": "QQ+,AKs,76s"}], "method": "marginal"}}),
     );
-    lock(&json!({"handle": h, "line": "check, check, 7c, check", "partial": true, "strategy": {"AKs": [1, 0]}, "max_iterations": 15, "accuracy": 0})).unwrap();
+    lock(&json!({"handle": h, "line": "check, check, 7c, check", "partial": true, "strategy": {"AKs": [1, 0]}, "max_iterations": 15, "accuracy": 0.1})).unwrap();
     let was = can_win(&h);
     let v = run(solve_on, json!({"handle": h, "line": "check, check, 7c"})).unwrap();
     assert_eq!(v["ending"], "put_in", "{v}");
@@ -204,12 +195,8 @@ fn what_is_not_solved_on_says_why() {
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0}))
         .unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("solve again"));
-    exploit::call(
-        "postflop_trust",
-        &json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::trust(&json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20}))
+        .unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("trusted read"));
     spots().remove(&h);
 }
@@ -366,11 +353,37 @@ fn stopped_it_is_as_it_was() {
     spots().remove(&h);
 }
 
+/// A decision counts as solved for its mark and for the word on its ranges alike, also between the limit of the whole hand and its own.
+#[test]
+fn a_decision_solved_roughly_says_whose_hands_come() {
+    // (How far the turn is after so many iterations: the river decision at some 3.3%, then at some 1.6% of the pot.)
+    for (iterations, solved) in [(20, false), (28, true)] {
+        let h = turn(iterations, json!({}));
+        let at = |line: &str| run(accuracy_at, json!({"handle": h, "line": line})).unwrap();
+        let river = at(RIVER);
+        let gain = largest(&river["here"]);
+        assert!(
+            gain > SOLVED_PCT && (gain <= ROUGH_GAIN_PCT) == solved,
+            "{river}"
+        );
+        assert!(river["whole"]["exploitability_pct"].as_f64().unwrap() > SOLVED_PCT);
+        assert_eq!(river["ranges_text"].is_string(), solved, "{river}");
+        let first = at("");
+        assert!(
+            first["ranges_text"].is_null(),
+            "its ranges are the spot's own: {first}"
+        );
+        spots().remove(&h);
+    }
+}
+
 /// A bet nobody makes: the decision after it is marked, as not solved while it is not, then as a rare line.
 #[test]
 fn a_decision_hardly_anybody_comes_to_is_marked() {
     // OOP has nothing he wants to bet: IP's every hand is better and never folds to a small bet.
-    let h = turn(
+    let h = solved_turn(
+        None,
+        0.0,
         600,
         json!({"oop_range": "3c3s,4c4s,6c6s", "ip_range": "KsKc,9s9c,AdAs", "bets": {"turn": {"bet": "10", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}}),
     );
@@ -481,6 +494,61 @@ fn the_memory_it_needs_has_the_way_back_in_it() {
     spots().remove(&h);
 }
 
+/// It goes to what the spot was solved to, in memory and from a file, and says so; to what it had reached where its iterations were to run out; and to what the
+/// call names, which stays the call's alone.
+#[test]
+fn it_goes_to_what_the_hand_was_solved_to() {
+    let d = theta_runtime::tempdir::TempDir::new("from-here-target");
+    let went = |v: &Value| {
+        (
+            v["accuracy"].as_f64().unwrap(),
+            v["accuracy_from"].as_str().unwrap().to_string(),
+            v["max_iterations"].as_u64().unwrap(),
+        )
+    };
+    // (Neither is the default of a turn.)
+    for accuracy in [0.03, 2.0] {
+        let h = solved_turn(None, accuracy, 12, json!({}));
+        let file = d.join(format!("{accuracy}.theta"));
+        cfr_parked::save(&json!({"handle": h, "save": file})).unwrap();
+        let of_file = cfr_parked::load(&json!({"file": file})).unwrap().json["handle"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for h in [h, of_file] {
+            let at = run(accuracy_at, json!({"handle": h, "line": RIVER})).unwrap();
+            let v = run(solve_on, json!({"handle": h, "line": RIVER})).unwrap();
+            assert_eq!(went(&v), (accuracy, "the solve's own".into(), 1200), "{v}");
+            assert_eq!(went(&at["solve_on"]), went(&v));
+            assert_eq!(
+                v["to_text"],
+                format!("to {accuracy}% of the pot here, as this hand was solved")
+            );
+            assert_eq!(v["ending"], "put_in");
+            // As exact as asked and hardly more: the parts stop there, and the guard leaves little here.
+            let now = largest(&v["after"]);
+            assert!(
+                now < 1.2 * accuracy + 0.05 && now > 0.1 * accuracy,
+                "{accuracy}: {now}"
+            );
+            spots().remove(&h);
+        }
+    }
+    let h = solved_turn(None, 0.0, 200, json!({}));
+    let asked = json!({"handle": h, "line": RIVER, "accuracy": 0.02, "max_iterations": 3000});
+    assert_eq!(
+        went(&run(solve_on, asked).unwrap()),
+        (0.02, "the call's".into(), 3000)
+    );
+    let reached = results_json(&get(&h).unwrap().lock().unwrap());
+    let v = run(solve_on, json!({"handle": h, "line": "check, check, 8c"})).unwrap();
+    assert_eq!(v["accuracy_from"], "what the solve had reached");
+    let near =
+        v["accuracy"].as_f64().unwrap() / reached["worst_gain"]["gain_pct"].as_f64().unwrap();
+    assert!((0.8..1.25).contains(&near), "{near}: {v}");
+    spots().remove(&h);
+}
+
 /// At the first decision nobody can come with other hands, so it gets as exact as was asked.
 #[test]
 fn the_first_decision_gets_as_exact_as_asked() {
@@ -539,12 +607,7 @@ fn a_spot_with_a_bonus_is_refused() {
         assert!(e.contains("take the bonus off first"), "{e}");
     }
     crate::spots::incentives(&json!({"handle": h, "line": "check", "clear": true})).unwrap();
-    exploit::call(
-        "postflop_resolve",
-        &json!({"handle": h, "accuracy": 1, "max_iterations": 500}),
-    )
-    .unwrap()
-    .unwrap();
+    exploit::resolve_op(&json!({"handle": h, "accuracy": 1, "max_iterations": 500})).unwrap();
     assert!(run(accuracy_at, json!({"handle": h, "line": RIVER})).is_ok());
     spots().remove(&h);
 }

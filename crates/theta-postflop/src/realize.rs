@@ -131,7 +131,7 @@ impl FlopIcm {
 /// It is a choice of meaning for ICM, whose arithmetic goes on far below (`theta_payout::mtt_de::pot_worth`), and of
 /// arithmetic for a curve: its values carry the whole equity in f64, right to a few 1e-16 of it, so at this limit a value
 /// is still right to about 0.1 % of the pot.
-pub const MIN_POT_WORTH: f64 = 1e-12;
+pub use theta_payout::pot::MIN_POT_WORTH;
 
 /// An error, for a poker player, where winning the pot adds less than [`MIN_POT_WORTH`] of `stake` to player `p`.
 fn pot_worth_something(p: usize, pot: f64, swing: f64, stake: f64, of_what: &str) -> Result<(), Error> {

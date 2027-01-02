@@ -50,7 +50,7 @@ fn three_players() {
         "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}]});
     walk("postflop_solve_multiway", args, "postflop_load_multiway", "file", &[
-        PRIZES, ("method.zzz: unknown", "beside the method"), ("settings.zzz: unknown", "beside the settings"), ("settings.target.zzz: unknown", "beside the target"),
+        PRIZES, TEXT, ("checks.made[0]: missing", "a look fewer: how many a solve made is not said elsewhere"), ("method.zzz: unknown", "beside the method"), ("settings.zzz: unknown", "beside the settings"), ("settings.target.zzz: unknown", "beside the target"),
         ("settings.results.zzz: unknown", "beside the results"), ("settings.pot_worth.zzz: unknown", "beside what the pot is worth"),
         // Told, not refused: a file whose numbers this Theta counts otherwise opens, and says so.
         ("settings.results.", "compared with what is measured on opening"), ("settings.pot_worth.", "compared with what this Theta pays"),

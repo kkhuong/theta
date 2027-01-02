@@ -3,9 +3,11 @@
 //! [`saves`] pass, and `Session::execute` (theta-pio) with them.
 
 use super::*;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Whether an operation may open `path`.
-pub(super) fn opens(path: &str) -> Result<(), String> {
+pub(super) fn opens(path: &str) -> Result<(), Error> {
     let mut head = [0u8; 4];
     let pios = std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok() && head == [0xde, 0x4a, 0x13, 0x48];
     if named(path) || pios {
@@ -13,17 +15,17 @@ pub(super) fn opens(path: &str) -> Result<(), String> {
     }
     // (What is neither would go to the reader of .cfr files.)
     if std::path::Path::new(path).is_file() && !theta_save::native::is_theta_file(path) {
-        return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
+        return Err(said::file_unreadable(path).error(format!("{path}: not a .theta file, or its first bytes are damaged")));
     }
     Ok(())
 }
 
 /// Whether an operation may save a solved spot to `path`.
-pub(super) fn saves(path: &str) -> Result<(), String> {
+pub(super) fn saves(path: &str) -> Result<(), Error> {
     match native_path(path) {
         true => Ok(()),
         false if named(path) => Err(said::cfr_refused(path).into()),
-        false => Err(format!("{path}: a solved spot is saved as .theta")),
+        false => Err(err!("{path}: a solved spot is saved as .theta")),
     }
 }
 
