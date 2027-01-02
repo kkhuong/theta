@@ -25,6 +25,8 @@
 //!
 //! **Refused**: no Metal device; a build without the kernel. Device both: no split form.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::preflop3;
 use theta_runtime::device::{Class, Context, Decision, Refusals};
 
@@ -194,12 +196,12 @@ impl Batch {
     /// [`N`], its hands and results inside their arrays, every array addressable in 32 bits. The table rows the kernel
     /// reads are `row(a, x, b)` with `a, x, b < N`: below [`ROWS`] by construction (`row_of`), checked in the tests
     /// over every triple.
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         let fits = |n: usize, what: &str| {
             if n < u32::MAX as usize {
                 Ok(())
             } else {
-                Err(format!("preflop GPU batch: {what} past 32-bit indices"))
+                Err(err!("preflop GPU batch: {what} past 32-bit indices"))
             }
         };
         fits(self.idx.len(), "class lists")?;
@@ -207,7 +209,7 @@ impl Batch {
         fits(self.out_len, "results")?;
         let mut out_end = 0usize;
         for (t, h) in self.heads.iter().enumerate() {
-            let bad = |what: &str| Err(format!("preflop GPU batch: task {t}: {what}"));
+            let bad = |what: &str| Err(err!("preflop GPU batch: task {t}: {what}"));
             let (lists, out) = match h.kind {
                 TABLE => (2, N * OUT),
                 TRIPLE => (3, N * 2),
@@ -237,16 +239,16 @@ impl Batch {
             out_end += out;
         }
         if out_end != self.out_len {
-            return Err("preflop GPU batch: results length does not match the tasks".into());
+            return Err(err!("preflop GPU batch: results length does not match the tasks"));
         }
         Ok(())
     }
 
     /// The results of each task from the kernel's double-float results (`out`, [`Batch::out_len`] pairs, every one
     /// written: checked first).
-    pub(crate) fn unpack(&self, out: &[Df]) -> Result<Vec<JobOut>, String> {
+    pub(crate) fn unpack(&self, out: &[Df]) -> Result<Vec<JobOut>, Error> {
         if out.len() < self.out_len {
-            return Err(format!(
+            return Err(err!(
                 "preflop GPU batch: {} results for {}",
                 out.len(),
                 self.out_len
@@ -255,7 +257,7 @@ impl Batch {
         let hi: Vec<f32> = out[..self.out_len].iter().map(|d| d[0]).collect();
         theta_runtime::gpu_fault::written(&hi, "the preflop three-way results")?;
         if let Some(d) = out[..self.out_len].iter().find(|d| !d[1].is_finite()) {
-            return Err(format!(
+            return Err(err!(
                 "the GPU gave preflop three-way results that are not numbers ({d:?})"
             ));
         }
@@ -458,16 +460,16 @@ fn task_row(batch: &Batch, tables: &DfTables, h: &Head, x: usize, out: &mut [Df]
 /// A GPU backend: uploads a checked batch, runs the kernel, gives the raw double-float results.
 pub(crate) trait Backend: Send {
     /// The results of `batch` ([`Batch::check`] passed), [`Batch::out_len`] pairs.
-    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String>;
+    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, Error>;
 }
 
 /// Why the GPU cannot run the three-way updates of a solve (None: it can).
 pub fn refusal() -> Option<String> {
-    ready().err()
+    ready().err().map(|why| why.to_string())
 }
 
 /// Whether this build and machine can run the kernel.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Error> {
     #[cfg(test)]
     if tests::twin_stands_in() {
         return Ok(());
@@ -478,12 +480,12 @@ pub fn ready() -> Result<(), String> {
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     {
-        Err("this build has no preflop GPU kernel (Metal: feature gpu, macOS)".into())
+        Err(err!("this build has no preflop GPU kernel (Metal: feature gpu, macOS)"))
     }
 }
 
 /// A new backend for this machine (Metal).
-pub(crate) fn backend() -> Result<Box<dyn Backend>, String> {
+pub(crate) fn backend() -> Result<Box<dyn Backend>, Error> {
     #[cfg(test)]
     if tests::twin_stands_in() {
         return Ok(Box::new(tests::Twin));
@@ -574,7 +576,7 @@ pub fn decide(
     class: &Class,
     exact: bool,
     solver_refusal: Option<String>,
-) -> Result<Decision, String> {
+) -> Result<Decision, Error> {
     // The build's refusal first: the solver's only matters where the GPU could run.
     decide_refused(
         requested,
@@ -590,7 +592,7 @@ fn decide_refused(
     class: &Class,
     exact: bool,
     why: Option<String>,
-) -> Result<Decision, String> {
+) -> Result<Decision, Error> {
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && theta_runtime::device::warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),

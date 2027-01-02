@@ -9,16 +9,18 @@ mod fuzz {
     pub mod spec;
     pub mod values;
 }
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use fuzz::{checks, future, spec::Spec};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-type Check = fn(&Spec, u64) -> Result<bool, String>;
+type Check = fn(&Spec, u64) -> Result<bool, Error>;
 
-fn run(check: Check, s: &Spec, seed: u64) -> Result<bool, String> {
+fn run(check: Check, s: &Spec, seed: u64) -> Result<bool, Error> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(s, seed))).unwrap_or_else(|e| {
         let text = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()));
-        Err(format!("panic: {}", text.unwrap_or_default()))
+        Err(err!("panic: {}", text.unwrap_or_default()))
     })
 }
 
@@ -37,8 +39,8 @@ fn shrink(check: Check, mut s: Spec, seed: u64, mut message: String) -> (Spec, S
                 break;
             }
             if let Err(m) = run(check, &t, seed) {
-                if kind(&m) == bug {
-                    (s, message) = (t, m);
+                if kind(&m.to_string()) == bug {
+                    (s, message) = (t, m.to_string());
                     continue 'again;
                 }
             }
@@ -72,7 +74,7 @@ fn search(check: Check, from: u64, to: u64, players: usize) -> Vec<String> {
                         }
                         Ok(false) => {}
                         Err(e) => {
-                            let k = kind(&e);
+                            let k = kind(&e.to_string());
                             let new = {
                                 let mut f = found.lock().unwrap();
                                 let entry = f.entry(k.clone()).or_default();
@@ -80,7 +82,7 @@ fn search(check: Check, from: u64, to: u64, players: usize) -> Vec<String> {
                                 entry.0 == 1
                             };
                             if new {
-                                let (small, m) = shrink(check, s, seed, e.clone());
+                                let (small, m) = shrink(check, s, seed, e.to_string());
                                 eprintln!("seed {seed}: {e}\n  smallest: {m}\n  {small:?}");
                                 found.lock().unwrap().get_mut(&k).unwrap().1 = format!("seed {seed}: {e}\n  smallest: {m}\n  {small:?}");
                             }

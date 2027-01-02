@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// A node is named by its id; `what`: the entry or the record that is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +64,4 @@ impl fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-impl Case for FormatError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for FormatError {}

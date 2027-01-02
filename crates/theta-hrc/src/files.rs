@@ -43,7 +43,7 @@ pub fn read_any(path: impl AsRef<std::path::Path>) -> Result<Save, Error> {
 
 /// The file, or why not, in words for the person who named it.
 pub(crate) fn opened(path: &std::path::Path) -> Result<std::fs::File, Error> {
-    std::fs::File::open(path).map_err(|e| said::file(&path.display().to_string(), &e).error(format!("{}: {e}", path.display())).caused_by(e))
+    std::fs::File::open(path).map_err(|why| said::unopened(path.display(), why))
 }
 
 /// Writes to a temporary file next to `path` and moves it into place: theta's `.theta` format

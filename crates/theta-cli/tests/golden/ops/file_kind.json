@@ -1,0 +1,17 @@
+{
+  "name": "file_kind",
+  "description": "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string"
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

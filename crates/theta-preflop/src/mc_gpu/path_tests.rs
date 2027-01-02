@@ -3,6 +3,8 @@
 //! [`Faulty`] where a launch must fail. Antes: each spot's own (`accuracy::spots`: a BB ante of 1 bb posted first, from the
 //! stacks, unless the test says otherwise).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::accuracy;
 use super::reference::Reference;
 use super::*;
@@ -80,11 +82,11 @@ impl Backend for Faulty {
         "the twin in a test".into()
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         plan.check()
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         let mut out = Reference.run(plan, snap, launch)?;
         let mut script = self.0.borrow_mut();
         script.launches.push(launch.deals);
@@ -110,7 +112,7 @@ impl Backend for Faulty {
             .find(|&i| plan.nodes[i * NODE_STRIDE] & 0xFF == END)
             .unwrap() as u32;
         match how {
-            Break::Error => return Err("the device was lost (a test)".into()),
+            Break::Error => return Err(err!("the device was lost (a test)")),
             Break::Plan => {
                 let mut other = plan.clone();
                 other.kids[0] = plan.node_count() as u32;
@@ -184,7 +186,7 @@ impl Device {
     /// A machine without a device.
     fn missing() -> Device {
         inject_backend(Some(Rc::new(|| {
-            Err("no device on this machine (a test)".into())
+            Err(err!("no device on this machine (a test)"))
         })));
         Device(Rc::default())
     }
@@ -205,7 +207,7 @@ fn hand(spot: usize) -> McSolver {
 }
 
 /// One thread's sampling.
-fn sample(s: &mut McSolver, deals: u64) -> Result<(), String> {
+fn sample(s: &mut McSolver, deals: u64) -> Result<(), Error> {
     s.sample_deals(deals, None, 7)
 }
 
@@ -263,7 +265,7 @@ fn a_lock_the_device_ignored_is_never_a_result() {
         lock(&mut s, 0, true);
         s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
         let e = sample(&mut s, 5000).unwrap_err();
-        assert!(e.contains("nodelock"), "{how:?}: {e}");
+        assert!(e.to_string().contains("nodelock"), "{how:?}: {e}");
         assert_eq!(s.iterations, 1024, "{how:?}: only the good launch counts");
     }
 }
@@ -407,7 +409,7 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
     }
     let e = hand(0).choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap_err();
     assert!(
-        e.starts_with(DEVICE_REFUSED) && e.contains("no device on this machine"),
+        e.to_string().starts_with(DEVICE_REFUSED) && e.to_string().contains("no device on this machine"),
         "{e}"
     );
     let mut s = hand(0);
@@ -460,7 +462,7 @@ fn a_broken_launch_is_never_a_result() {
             let mut s = hand(0);
             s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
             let e = sample(&mut s, 5000).unwrap_err();
-            assert!(!e.is_empty());
+            assert!(!e.to_string().is_empty());
             assert_eq!(
                 s.iterations,
                 good as u64 * 1024,

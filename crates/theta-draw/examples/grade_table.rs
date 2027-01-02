@@ -1,10 +1,11 @@
 //! How far a saved table strategy is from unbeatable: for each seat, a player is trained against the others' fixed
 //! play, then wins what it can over the strategy itself on the same deals. A lower bound, in chips a hand.
 //!
-//!     cargo run --release -p theta-draw --example grade_table -- FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET]
+//!     cargo run --release -p theta-draw --example grade_table -- FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET] [STACK]
 //!
 //! With STREET (pre-draw, draw 1, draw 2, draw 3) the responder plays the strategy itself before it, so its win is what
 //! is lost from there on.
+//! STACK: big blinds each, for a table of another depth than Theta's usual one ("-" before it for no OLDER_FILE or STREET).
 //! With OLDER_FILE, first what one player of FILE wins at a table of OLDER_FILE, and the other way round.
 
 use std::path::Path;
@@ -87,7 +88,9 @@ fn gain(
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, minutes, hands, rest @ ..] = &args[..] else {
-        eprintln!("grade_table FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET]");
+        eprintln!(
+            "grade_table FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE | STREET] [STACK]"
+        );
         std::process::exit(2);
     };
     let (players, minutes, hands) = (
@@ -96,14 +99,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hands.parse::<u64>()?,
     );
     let threads = rest.first().map_or(Ok(2), |t| t.parse::<u64>())?.max(1);
-    let spec = TableSpec::kept(players);
+    let spec = match rest.get(2) {
+        Some(stack) => TableSpec::kept_with(players, stack.parse()?),
+        None => TableSpec::kept(players),
+    };
     let s = Arc::new(TableStrategy::open(spec.clone(), Path::new(file))?);
     println!("{players} players, {} passes", s.passes());
     let streets = [Street::PreDraw, Street::Draw1, Street::Draw2, Street::Draw3];
     let street = rest
         .get(1)
         .and_then(|x| streets.into_iter().find(|s| s.word() == x));
-    if let Some(older) = rest.get(1).filter(|_| street.is_none()) {
+    if let Some(older) = rest.get(1).filter(|x| street.is_none() && *x != "-") {
         let old = TableStrategy::open(spec.clone(), Path::new(older))?;
         for seat in 0..players {
             let (new, back) = (

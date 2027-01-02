@@ -1,0 +1,39 @@
+{
+  "name": "pio_export",
+  "description": "HRC's \"Pio export\" of a saved Monte Carlo hand (.hrcz or a viewer save, .hrcv): for a pot with exactly two players and chips behind when the flop is dealt, the JSON file a postflop solver starts from: pot, stacks, each player's range per hand class, and the value of final stacks under the hand's equity model. For a hand of the enumerated engine use pio_export of nash.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A .hrcz file of a hand solved from before the flop."
+      },
+      "node": {
+        "type": [
+          "string",
+          "integer"
+        ],
+        "description": "The node selected: its actions as the tree lists them (\"R250, C150\") or its index in the tree. As in HRC, a decision before the flop stands for the node reached when everybody still to act folds, and a node after the flop for the flop above it.",
+        "minimum": 0
+      },
+      "all": {
+        "type": "boolean",
+        "default": false,
+        "description": "Without node: list every node with its export or the reason there is none."
+      },
+      "output": {
+        "type": "string",
+        "description": "Write the export to this file."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the file if there is one; without it that is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

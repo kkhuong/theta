@@ -1,0 +1,21 @@
+{
+  "name": "model_get",
+  "description": "Player models: one profile (a preset or a saved one) with every number and its evidence (measured with its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of positions, spots, actions and postflop tendencies a profile can hold.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

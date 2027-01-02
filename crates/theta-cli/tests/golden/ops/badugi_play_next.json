@@ -1,0 +1,19 @@
+{
+  "name": "badugi_play_next",
+  "description": "Badugi Play: deal the next hand once this one is over. The button moves.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "session": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Session id from badugi_play_new."
+      }
+    },
+    "required": [
+      "session"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

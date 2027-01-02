@@ -105,16 +105,17 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, Error> {
     }
     let (players, depth) = (record.players, record.depth);
     if !(2..=10).contains(&players) {
-        return Err(err!("entry {id}: players: 2 to 10"));
+        return Err(err!("players: 2 to 10").context(format_args!("entry {id}")));
     }
     if depth <= 0.0 {
-        return Err(err!("entry {id}: depth: above 0"));
+        return Err(err!("depth: above 0").context(format_args!("entry {id}")));
     }
     let acts = line::parse(&record.line).context(format_args!("entry {id}"))?;
     let walk = line::walk(&acts, players, depth).context(format_args!("entry {id}"))?;
     let hero = walk
         .to_act
-        .ok_or_else(|| err!("entry {id}: nobody acts after the line"))?;
+        .ok_or_else(|| err!("nobody acts after the line"))
+        .context(format_args!("entry {id}"))?;
     let name = line::name(&acts, players, depth, hero).context(format_args!("entry {id}"))?;
     let path = if record.file.is_empty() { PathBuf::new() } else { dir.join(&record.file) };
     let state = match record.state {

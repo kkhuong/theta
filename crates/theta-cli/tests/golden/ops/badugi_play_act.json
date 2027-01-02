@@ -1,0 +1,24 @@
+{
+  "name": "badugi_play_act",
+  "description": "Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "session": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Session id from badugi_play_new."
+      },
+      "action": {
+        "type": "string",
+        "description": "fold, check, call, bet or raise."
+      }
+    },
+    "required": [
+      "session",
+      "action"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

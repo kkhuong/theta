@@ -911,7 +911,7 @@ pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) 
         Some(Position::U9) => format!("vs U8 {}", seat.max(Position::U7).name()),
         Some(r) => format!("vs {} {}", r.name(), seat.name()),
     };
-    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).ok_or_else(|| FoldTableError::Damaged("empty table".into()))?;
+    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).expect("the built-in table has depths");
     // Class names -> grid index.
     let mut by_name = HashMap::new();
     for r in 0..13 {
@@ -923,13 +923,13 @@ pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) 
     let mut here = false;
     for line in TABLE_8MAX.lines() {
         if let Some(rest) = line.strip_prefix("order ") {
-            order = rest.split_whitespace().map(|n| by_name.get(n).copied().ok_or_else(|| FoldTableError::Damaged(format!("bad class {n}")))).collect::<Result<_, _>>()?;
+            order = rest.split_whitespace().map(|name| by_name[name]).collect();
         } else if let Some(rest) = line.strip_prefix("depth ") {
             here = rest.split_whitespace().next().and_then(|d| d.parse::<f64>().ok()) == Some(depth);
         } else if let Some(rest) = line.strip_prefix(&key).filter(|r| here && r.starts_with(' ')) {
             let mut w = vec![0.0; 169];
             for (k, x) in rest.split_whitespace().enumerate() {
-                w[order[k]] = x.parse::<f64>().map_err(|_| FoldTableError::Damaged(format!("bad number in {line:.40}")))? / 1000.0;
+                w[order[k]] = x.parse::<f64>().expect("a number in the built-in table") / 1000.0;
             }
             return Ok((range_from_classes(&w).expect("a weight for each class"), depth));
         }

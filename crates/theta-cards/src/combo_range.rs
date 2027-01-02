@@ -7,7 +7,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 use crate::cards::{
     all_combos, combo_index, parse_card, rank, rank_from_char, suit, Card, NUM_COMBOS, RANKS,
@@ -47,11 +46,7 @@ impl fmt::Display for ComboRangeError {
 
 impl std::error::Error for ComboRangeError {}
 
-impl Case for ComboRangeError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for ComboRangeError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComboRange(pub Vec<f32>);

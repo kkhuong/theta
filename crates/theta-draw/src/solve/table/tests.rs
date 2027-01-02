@@ -188,12 +188,13 @@ fn late_passes_still_count() {
     .unwrap();
     let view = View::of(&Hand::start(t.spec.setup.clone()).unwrap(), &t.spec).unwrap();
     let mut rows = HashMap::new();
-    // Linear weights: the sum of all passes before, were each to add 1.
+    // The sum of all passes before, were each to add 1.
     let passes = 1e8f64;
+    let before = passes.powi(2) / 2.0;
     rows.insert(
         view,
         Row {
-            sums: vec![passes * passes / 2.0],
+            sums: vec![before],
             ..Row::default()
         },
     );
@@ -208,7 +209,7 @@ fn late_passes_still_count() {
             passes as f32,
         );
     }
-    let grown = rows[&view].sums[0] - passes * passes / 2.0;
+    let grown = rows[&view].sums[0] - before;
     assert!(
         (grown / (1000.0 * passes * 0.001) - 1.0).abs() < 1e-3,
         "{grown}"

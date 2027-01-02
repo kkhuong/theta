@@ -1,0 +1,50 @@
+{
+  "name": "structure",
+  "description": "Check and normalise one tournament structure as HRC's structure dialog does: from a list of prizes, a built-in structure, HRC's JSON form or a SharkScope tournament. Returns the prizes per place, HRC's description and complaint if any, the JSON HRC stores, and under \"equity\" the equity model for the nash operation. Can add it to a library file.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "structure": {
+        "type": "string",
+        "description": "One of: prizes from first place down (\"50,30,20\"); the path of a built-in structure as the structures operation lists it (\"STT Full/50/30/20\"); a structure in HRC's JSON form ({\"prizes\": {\"1\": 60, \"2\": 10, \"5\": 10}, \"bountyType\": \"KO\", \"bounty\": 5}); or a tournament in SharkScope's JSON."
+      },
+      "name": {
+        "type": "string",
+        "description": "Name to give it."
+      },
+      "bounty_type": {
+        "type": "string",
+        "enum": [
+          "none",
+          "ko",
+          "pko"
+        ],
+        "description": "Replaces the structure's bounty mode."
+      },
+      "bounty": {
+        "type": "number",
+        "description": "ko: the bounty on every player.",
+        "minimum": 0
+      },
+      "progressive_factor": {
+        "type": "number",
+        "description": "pko: share of a bounty paid out (HRC's default 0.5).",
+        "minimum": 0
+      },
+      "chips": {
+        "type": "number",
+        "description": "Chips in play in the whole tournament.",
+        "minimum": 0
+      },
+      "save_to": {
+        "type": "string",
+        "description": "Add the structure to this library file, under the folders its name spells out (\"MTT/Sunday/180 Man\"), as HRC's \"save structure\" does."
+      }
+    },
+    "required": [
+      "structure"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -266,7 +266,7 @@ impl Exact {
 /// How well a hand is solved: per player what the best response gains, and the worst.
 fn accuracy(solver: &Solver) -> Result<(Vec<f64>, Vec<f64>), Error> {
     let by_seat = |of: &dyn Fn(usize) -> Result<f64, Error>| (0..solver.setup.players()).map(of).collect::<Result<Vec<f64>, Error>>();
-    Ok((by_seat(&|seat| Ok(solver.ev(seat)?))?, by_seat(&|seat| Ok(solver.exploitability(seat)?))?))
+    Ok((by_seat(&|seat| solver.ev(seat))?, by_seat(&|seat| solver.exploitability(seat))?))
 }
 
 impl Save {
@@ -337,7 +337,7 @@ impl Save {
             return Err(Error::new(theta_runtime::answers::another("hand", &here, &self.settings[inputs::FINGERPRINT])));
         }
         let mut tape = Reading { frames: &exact.frames, words: vec![], at: 0 };
-        let apart = solver.state(&mut tape, true).map_err(|why| damaged(why.into()))?;
+        let apart = solver.state(&mut tape, true).map_err(damaged)?;
         if tape.at != tape.words.len() || !tape.frames.is_empty() {
             return Err(damaged(NumbersError::MoreThanTheSolve.into()));
         }

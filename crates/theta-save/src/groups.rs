@@ -95,7 +95,7 @@ impl Groups {
             if start.is_some() || self.checksum.is_some() || all.iter().any(|s| s.made_by != "table") {
                 return Err("card_groups: a whole hand has three tables, a calculation from a later street a checksum".into());
             }
-            return Ok(registry.set(table(flop)?, table(turn)?, table(river)?)?);
+            return registry.set(table(flop)?, table(turn)?, table(river)?);
         };
         let mut streets = vec![StreetConfig { buckets: Some(169), id: None, effective: None }];
         for s in all {

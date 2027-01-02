@@ -437,16 +437,16 @@ impl Running {
 
 /// The reports that run and wait, and those that are over and kept, for the list of what works in this program.
 pub fn works() -> Vec<Work> {
-    let mut q = queue().lock().unwrap();
-    load(&mut q);
+    let mut queued = queue().lock().unwrap();
+    load(&mut queued);
     // (A file that cannot be read is said by `list`; here are then the reports of this program.)
-    let _ = look(&mut q);
-    let work = |id: u64, state: State, started: Option<f64>| Work {
-        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
+    let _ = look(&mut queued);
+    let work = |id: u64, label: &str, state: State, started: Option<f64>| Work {
+        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), about: Some(label.into()), amounts: None, state, stopping: false, started: started.map(|seconds| (seconds * 1e3) as u64), caller_waits: false, progress: None,
     };
-    let running = q.running.iter().map(|r| Work { stopping: r.cancel.load(Ordering::Relaxed), progress: Some(r.seen()), ..work(r.of.id, State::Running, Some(r.started)) });
-    let waiting = q.waiting().map(|w| work(w.id, State::Waiting, None));
-    let done = q.done.iter().map(|d| work(d.id, if d.result.is_ok() { State::Done } else { State::Failed }, Some(d.finished - d.seconds)));
+    let running = queued.running.iter().map(|report| Work { stopping: report.cancel.load(Ordering::Relaxed), progress: Some(report.seen()), ..work(report.of.id, &report.of.label, State::Running, Some(report.started)) });
+    let waiting = queued.waiting().map(|report| work(report.id, &report.label, State::Waiting, None));
+    let done = queued.done.iter().map(|report| work(report.id, &report.label, if report.result.is_ok() { State::Done } else { State::Failed }, Some(report.finished - report.seconds)));
     running.chain(waiting).chain(done).collect()
 }
 

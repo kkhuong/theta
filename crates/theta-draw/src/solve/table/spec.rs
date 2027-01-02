@@ -183,7 +183,7 @@ impl TableSpec {
     /// [`Self::kept`] with other stacks, in big blinds, everyone the same.
     pub fn kept_with(players: usize, big_blinds: u32) -> Self {
         let mut spec = Self::kept(players);
-        let chips = big_blinds * spec.setup.stakes.big_blind();
+        let chips = big_blinds.saturating_mul(spec.setup.stakes.big_blind());
         spec.setup.stacks.fill(chips);
         spec
     }

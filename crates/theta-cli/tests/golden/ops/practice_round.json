@@ -1,0 +1,64 @@
+{
+  "name": "practice_round",
+  "description": "Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, position, street or line, EV lost worst first) and a round of hands to play again from one leak or all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again (Repeat my misses). Each hand has the table as faced and the choices most aggressive first; its answer is for practice_grade. Nothing is solved.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "review"
+    ],
+    "properties": {
+      "review": {
+        "type": "object",
+        "description": "A my_hands result (its decisions and replays are read)."
+      },
+      "by": {
+        "type": "string",
+        "enum": [
+          "spot",
+          "class",
+          "position",
+          "street",
+          "line"
+        ],
+        "description": "Group the leaks by spot (street and decision; default), hand class, position, street or line."
+      },
+      "leak": {
+        "type": "string",
+        "description": "The leak to drill: a key of `leaks` in the same grouping. None: every leak (Mix all)."
+      },
+      "hands": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200,
+        "description": "Hands in the round (default 12)."
+      },
+      "mix_right": {
+        "type": "boolean",
+        "description": "Mix in decisions played right, one for every two misses (default true)."
+      },
+      "close_only": {
+        "type": "boolean",
+        "description": "Only decisions whose two best actions are within close_bb of each other (default false)."
+      },
+      "close_bb": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "The EV gap in bb that counts as close (default 0.3)."
+      },
+      "only": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Deal exactly these hands (item ids), e.g. a round's misses."
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Seed of the shuffle (repeatable; default 1)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

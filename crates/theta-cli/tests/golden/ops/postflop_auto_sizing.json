@@ -1,0 +1,126 @@
+{
+  "name": "postflop_auto_sizing",
+  "description": "Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both solves' exploitability and the time; for every menu solved, decisions: both players' EV, EQ and EQR and how often each action (check, each size) is taken at the root and after a check; per slot, split: the shares of the sizes, check, call and fold. The simplified solve stays open (handle). Chip EV. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "spot"
+    ],
+    "properties": {
+      "spot": {
+        "type": "object",
+        "description": "postflop_solve's arguments (board, pot, stack, ranges; bets for the streets not chosen here, cap, chip_unit, rake...). Chip EV only."
+      },
+      "streets": {
+        "description": "The streets to choose sizes for, in order: \"flop\", \"turn\", \"river\" or a list (default: the board's street). Each later street is chosen with the earlier ones' sizes; every street rich at once would build a far bigger tree."
+      },
+      "preset": {
+        "type": "string",
+        "enum": [
+          "theta",
+          "gtow_mtt8_100",
+          "gtow_mtt8_40",
+          "gtow_mtt8_20",
+          "gtow_hu_60",
+          "gtow_simple"
+        ],
+        "default": "theta",
+        "description": "The rich menus per street. theta: bets \"20,25,33,50,70,75,80,100,125,150,200,a\", raises \"33,55,83,120,a\" on every street, one size per slot on the river. gtow_*: GTO Wizard's library menus (MTT 8-max 100/40/20bb, heads-up 60bb; per pot_type), the river one size per slot. gtow_simple: one size per slot on every street."
+      },
+      "pot_type": {
+        "type": "string",
+        "enum": [
+          "srp",
+          "3bp",
+          "4bp"
+        ],
+        "default": "srp",
+        "description": "Which of a gtow_* preset's menus."
+      },
+      "bets": {
+        "type": [
+          "string",
+          "array"
+        ],
+        "description": "The bet (and donk) menu on every focus street, % of the pot, \"a\" for all-in; replaces the preset's."
+      },
+      "raises": {
+        "type": [
+          "string",
+          "array"
+        ],
+        "description": "The first-raise menu on every focus street, the call plus % of the pot after calling, \"a\" for all-in; replaces the preset's. Re-raises are all-in only."
+      },
+      "single": {
+        "description": "Streets that keep one size per slot (a dynamic size, chosen per spot), beside the all-in: \"river\" (default from the preset), a list, or [] for none."
+      },
+      "allin": {
+        "type": "string",
+        "enum": [
+          "always",
+          "choose"
+        ],
+        "default": "always",
+        "description": "always: the all-in stays in every menu and does not count toward max_bets / max_raises (GTO Wizard's trees); choose: it is a size like the others."
+      },
+      "max_bets": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3,
+        "default": 2,
+        "description": "Bet sizes kept per slot (all-in counts as one)."
+      },
+      "max_raises": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3,
+        "default": 1,
+        "description": "First-raise sizes kept per slot (all-in counts as one)."
+      },
+      "rounds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5,
+        "default": 2,
+        "description": "Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree."
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "default": "largest gain",
+        "description": "What the accuracy is held against in a 2-way pot (two players left in the hand, however many were dealt in). \"largest gain\": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). \"mean gain\": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Every solve's target, % of the pot (default: the spot's, else 0.5).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations."
+      },
+      "min_use": {
+        "type": "number",
+        "default": 0.002,
+        "description": "Sizes used less than this share of the slot's decisions are dropped before any measure.",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "handle": {
+        "type": "string",
+        "description": "The simplified solve's handle (default: a new one)."
+      },
+      "choose_raises": {
+        "type": "boolean",
+        "default": true,
+        "description": "Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

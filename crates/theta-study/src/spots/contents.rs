@@ -6,6 +6,7 @@
 //! not known here is a newer Theta's: passed over, and named to whoever opens the file (`file_notes::PARTS`, held to these structs by `ways_in_tests.rs`).
 
 use super::aim::Aim;
+use super::lock::Nodelocks;
 use super::ladder_record::{self, Side};
 use super::pace::Pace;
 use crate::models::postflop::Fit;
@@ -30,11 +31,9 @@ pub(super) struct Kept {
     #[serde(with = "listed")]
     pub inputs: Option<Arc<Inputs>>,
     pub iterations: u64,
-    /// The decisions nodelocked by Theta's operations, and those of them that only keep earlier play as it was solved (`earlier`; the app groups them).
-    #[serde(with = "lines")]
-    pub locked: Vec<String>,
-    #[serde(with = "lines")]
-    pub held: Vec<String>,
+    /// The decisions nodelocked by Theta's operations: in the file `locked`, and `held` those of them that only keep earlier play as it was solved.
+    #[serde(flatten)]
+    pub nodelocks: Nodelocks,
     /// Why the strategies shown are not yet those of the spot as it is nodelocked now: set when nodelocks change and no iteration follows
     /// (`max_iterations` 0; a nodelock writes its rows into the strategy sums and an undo cannot take them back out), cleared by the next solve that
     /// iterates (`run_solver_with`). In every answer that shows strategies or results, so an old answer is never shown as current.
@@ -118,7 +117,7 @@ impl Kept {
 
     /// Of a tree that no call of ours described.
     pub fn nothing(target: Target) -> Kept {
-        Kept { typed: None, inputs: None, iterations: 0, locked: vec![], held: vec![], stale: None, model: None, ladders: vec![], target }
+        Kept { typed: None, inputs: None, iterations: 0, nodelocks: Nodelocks::default(), stale: None, model: None, ladders: vec![], target }
     }
 }
 
@@ -138,7 +137,7 @@ impl Contents {
         }
         kept.target.pace = Pace::of(&kept.typed.as_deref().map(RunLimits::of).unwrap_or_default(), Some(&kept.target.pace), spot.last_iterate())?;
         kept.target.rule = spot.stops_by();
-        let commands = spot.engine.locked_paths()?.into_iter().filter(|p| !kept.locked.contains(p)).collect();
+        let commands = spot.engine.locked_paths()?.into_iter().filter(|p| !kept.nodelocks.has(p)).collect();
         Ok(Contents { results: (&spot.results).into(), pot_worth: spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?, commands, kept })
     }
 
@@ -230,7 +229,7 @@ mod listed {
 }
 
 /// Lines of play, as every file writes them (`theta_postflop::line`), by the program's names for them.
-mod lines {
+pub(super) mod lines {
     use super::*;
 
     pub fn serialize<S: Serializer>(list: &[String], s: S) -> Result<S::Ok, S::Error> {

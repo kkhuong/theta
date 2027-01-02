@@ -1,0 +1,26 @@
+{
+  "name": "postflop_accuracy_at",
+  "description": "How exact a solved 2-way postflop spot is at one decision (the number a solve shows is of the whole hand): what each player could still win from there on by his best response, in % of the pot there; how often the betting comes there; and a mark where it hardly ever does (not_solved_yet: the solver hardly worked on it; rare_line: solved, for ranges that hardly ever come). With payouts, nodelocks, player models and the folded players' cards as solved.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot solved by postflop_solve (or loaded)."
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision, as postflop_node's line (\"\" = the first decision)."
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file, as postflop_node's."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

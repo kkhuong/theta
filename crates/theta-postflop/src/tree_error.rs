@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// The smallest unit of bets: names of bets have six decimals (`crate::line`), and bets this far apart are never one to them.
 pub const LEAST_UNIT: f64 = 0.0001;
@@ -62,8 +61,4 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
-impl Case for TreeError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for TreeError {}

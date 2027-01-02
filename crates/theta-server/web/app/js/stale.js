@@ -12,6 +12,9 @@
 
 import { run } from './api.js';
 
+/** What a page says while the flag is up. */
+export const CHANGED = 'The spot in the form has changed since this solve. Solve again to match it.';
+
 /** @param {string} operation @param {((stale: boolean) => void) | null} onChange */
 export function staleWatch(operation, onChange) {
   /** @type {string | null} */

@@ -218,7 +218,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         }
     }
     if last_level.is_none() {
-        return Err(theta_runtime::interrupt::STOPPED.into());
+        return Err(theta_runtime::interrupt::stop_error().into());
     }
     // (The hand at the last level: the result's.)
     if let Some(Err(e)) = prepared.save.as_ref().map(|path| crate::nash::exact::write(&mut prepared.solver, &prepared.json_settings, path)) {

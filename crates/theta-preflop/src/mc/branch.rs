@@ -10,15 +10,19 @@
 //!   board (`lq`), which is what a postflop calculation started from that
 //!   node deals from.
 
+use theta_runtime::err;
+use crate::abstraction::BucketError;
+use crate::node_error::NodeError;
 use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
-use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
+use super::{build, link, settle, Deal, Decision, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
 use crate::betting::{ActionKind, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::Arc;
-use theta_runtime::error::Error;
+use theta_runtime::error::{Case, Error};
+use theta_runtime::fault::{said, Fault};
 
 /// What sampling below a node needs (`mn` with its fields `a` (node), the
 /// players who act below, the ranges and the range sampler `lw`).
@@ -66,6 +70,23 @@ pub(super) enum NoDeal {
     NeverFits,
 }
 
+impl std::fmt::Display for NoDeal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            NoDeal::Stopped => theta_runtime::interrupt::STOPPED,
+            NoDeal::NeverFits => "the ranges at this decision never fit together: no hands could be dealt",
+        })
+    }
+}
+
+impl std::error::Error for NoDeal {}
+
+impl Case for NoDeal {
+    fn fault(&self) -> Option<Fault> {
+        matches!(self, NoDeal::Stopped).then(said::stopped)
+    }
+}
+
 /// The draws of the trial before anything is dealt below a decision ([`Branch::check_fits`]). When none of them fits,
 /// fewer than about one in a million does.
 const TRIAL: u64 = 2_000_000;
@@ -84,7 +105,7 @@ const MAX_AHEAD: usize = 5;
 
 impl Branch {
     /// Sampling below `node` with the weight of each hand class for every player. `seats`: their names, for a refusal.
-    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, seats: &[String]) -> Result<Self, String> {
+    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, seats: &[String]) -> Result<Self, Error> {
         let class = &combos().class;
         let mut samplers = Vec::with_capacity(ranges.len());
         for (player, range) in ranges.iter().enumerate() {
@@ -92,13 +113,13 @@ impl Branch {
             let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
             if max == 0.0 {
                 // HRC warns in its dialog and fails if one goes on.
-                return Err(format!("{} never gets here with the current strategies", seats[player]));
+                return Err(err!("{} never gets here with the current strategies", seats[player]));
             }
             samplers.push(if min == max {
                 None
             } else {
                 let weights: Vec<f64> = (0..NUM_COMBOS).map(|c| range[class[c] as usize]).collect();
-                Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
+                Some(GuideTable::new(&weights).ok_or_else(|| err!("a range has a weight that is not a number"))?)
             });
         }
         Ok(Branch { node, actors, ranges, counts: Vec::new(), samplers, dealings: Vec::new(), stop: None })
@@ -179,7 +200,7 @@ impl Branch {
     /// HRC, and this port until 2026-12-30, would look for a deal for hours or for ever. `skip`: the players who in turn
     /// get any two cards ([`McSolver::iterate_branch`]), `None` where everybody is dealt from the ranges; each gets its
     /// entry of [`Self::dealings`]. No hand has a card of `dead`. The error names the fewest players whose ranges collide.
-    pub(super) fn check_fits(&mut self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), String> {
+    pub(super) fn check_fits(&mut self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), Error> {
         self.dealings.clear();
         for &skip in skip {
             let players = self.dealt_from_ranges(skip);
@@ -193,7 +214,7 @@ impl Branch {
             groups.sort_by_key(Vec::len);
             let collide = groups.into_iter().find(|g| g.len() < players.len() && !self.fits(&self.dealing(g, dead), TRIAL_FEW, 1)).unwrap_or(players);
             let named: Vec<String> = collide.iter().map(|&p| format!("{} ({})", seats[p], self.top_hands(p))).collect();
-            return Err(format!(
+            return Err(err!(
                 "this line practically never happens: in {TRIAL} tries the ranges of {} never fit together, because their \
                  hands need the same cards. To study the line, give one of them other hands there (a lock or a player model).",
                 match named.split_last() {
@@ -232,9 +253,6 @@ impl Branch {
         self.actors.iter().any(|&p| self.samplers[p].is_some())
     }
 }
-
-/// The words for [`NoDeal::NeverFits`].
-pub(super) const NEVER_FITS: &str = "the ranges at this decision never fit together: no hands could be dealt";
 
 /// Flop, turn and river from the cards not in `used` (`lu.a(rng, long[], long)`).
 pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
@@ -373,16 +391,16 @@ impl McSolver {
     /// long[])` for a node that is not the root). HRC offers this for a
     /// decision of a whole-hand calculation whose parent is a preflop
     /// decision; so does this.
-    pub fn branch(&self, node: usize) -> Result<Branch, String> {
+    pub fn branch(&self, node: usize) -> Result<Branch, Error> {
         let branch = self.branch_ranges(node)?;
-        Ok(self.ready(branch)?)
+        self.ready(branch)
     }
 
     /// The branch with its dealing settled; refused where no deal is possible.
     pub(super) fn ready(&self, mut branch: Branch) -> Result<Branch, Error> {
         if branch.per_player() && self.nodes[branch.node].decision().unwrap().street > 0 {
             // `mn.a(int, mc, md)`: "Sampling mode not yet implemented for postflop".
-            return Err("HRC cannot sample below a node after the flop unless every player acting there has all hands".into());
+            return Err(err!("HRC cannot sample below a node after the flop unless every player acting there has all hands"));
         }
         branch.check_fits(&branch.skipped(), 0, &self.seats())?;
         Ok(branch)
@@ -404,16 +422,14 @@ impl McSolver {
     /// Whether deals can be aimed at `node`, at the end of `line`, whatever the ranges.
     pub(super) fn can_branch(&self, node: usize, line: &[(usize, usize)]) -> Result<(), Error> {
         if self.dealer.is_some() {
-            return Err("sampling below a node is for calculations of a whole hand (HRC has it for those only)".into());
+            return Err(err!("sampling below a node is for calculations of a whole hand (HRC has it for those only)"));
         }
-        if self.nodes.get(node).and_then(Node::decision).is_none() {
-            return Err(format!("node {node} is not a decision").into());
-        }
+        self.find_decision(node)?;
         let Some(&(parent, _)) = line.last() else {
-            return Err("the root needs no branch: sample the whole tree".into());
+            return Err(err!("the root needs no branch: sample the whole tree"));
         };
         if self.nodes[parent].decision().unwrap().street > 0 {
-            return Err("sampling below a node is not available after the flop; choose an earlier action of the line".into());
+            return Err(err!("sampling below a node is not available after the flop; choose an earlier action of the line"));
         }
         Ok(())
     }
@@ -436,7 +452,7 @@ impl McSolver {
                 stack.extend(d.children.iter().rev());
             }
         }
-        Ok(Branch::new(node, actors, ranges, &self.seats())?)
+        Branch::new(node, actors, ranges, &self.seats())
     }
 
     /// One attempt to deal the hands of the players with a range (`lw.a(int[], long, int)`, whose number is the one left
@@ -522,12 +538,12 @@ impl McSolver {
 
     /// `iterations` deals below the node of `branch` with one worker: how many were dealt, fewer than asked when the
     /// branch's [`Stop`] said so.
-    fn iterate_branch_times(&self, branch: &Branch, worker: &mut Worker, iterations: u64) -> Result<u64, String> {
+    fn iterate_branch_times(&self, branch: &Branch, worker: &mut Worker, iterations: u64) -> Result<u64, Error> {
         for done in 0..iterations {
             match self.iterate_branch(branch, worker) {
                 Ok(()) => {}
                 Err(NoDeal::Stopped) => return Ok(done),
-                Err(NoDeal::NeverFits) => return Err(NEVER_FITS.into()),
+                Err(never @ NoDeal::NeverFits) => return Err(never.into()),
             }
         }
         Ok(iterations)
@@ -569,7 +585,7 @@ impl McSolver {
     /// The sampled EVs of the hand are not touched: HRC keeps those of the
     /// last run over the whole tree. Returns the number of deals: fewer than
     /// `iterations` when it was stopped ([`Branch::stop_when`]).
-    pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
+    pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, Error> {
         let mut worker = Worker::new(self.rng.clone(), false, self.setup.players());
         let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
@@ -604,16 +620,21 @@ impl McSolver {
                     let mut worker = Worker::new(rng.clone(), true, players);
                     let done = this.iterate_branch_times(branch, &mut worker, share);
                     *rng = worker.rng;
-                    Ok(done?)
+                    done
                 }))
                 .collect();
             workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()
         })
     }
 
+    /// The decision `node`, or why it is none.
+    pub(crate) fn find_decision(&self, node: usize) -> Result<&Decision, NodeError> {
+        self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))
+    }
+
     /// The betting position at a decision, on the decision's street.
-    fn position_at<'a>(&self, setup: &'a crate::betting::HandSetup, node: usize) -> Result<Position<'a>, String> {
-        let d = self.nodes[node].decision().ok_or_else(|| format!("node {node} is not a decision"))?;
+    fn position_at<'a>(&self, setup: &'a crate::betting::HandSetup, node: usize) -> Result<Position<'a>, Error> {
+        let d = self.find_decision(node)?;
         let mut pos = Position::new(setup);
         for &action in &self.nodes[node].path {
             pos = pos.replay(action)?;
@@ -654,7 +675,7 @@ impl McSolver {
         rules: &TreeRules,
         postflop: &PostflopRules,
         check: CheckRules,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, Error> {
         let setup = self.setup.clone();
         let pos = self.position_at(&setup, node)?;
         let d = self.nodes[node].decision().unwrap();
@@ -672,7 +693,7 @@ impl McSolver {
                     ActionKind::Call => "call",
                     ActionKind::Raise => "raise",
                 };
-                return Err(format!("the player cannot {what} after {}", self.nodes[node].path_string()));
+                return Err(err!("the player cannot {what} after {}", self.nodes[node].path_string()));
             }
         };
         let action = *next.actions.last().unwrap();
@@ -711,7 +732,7 @@ impl McSolver {
         }
         if sub[0].decision().is_none() {
             // "Tree creation failed: No unforced actions"
-            return Err(format!("{action} ends the hand: there is nothing to build below it (HRC refuses such a branch)"));
+            return Err(err!("{action} ends the hand: there is nothing to build below it (HRC refuses such a branch)"));
         }
 
         // Where the action goes among the decision's children (`jt.run`).
@@ -781,7 +802,7 @@ impl McSolver {
 
     /// Every player's range at the decision `node` on `boards` ([`Self::reach_combos`]), to deal hands from. A player who never gets there cannot be
     /// dealt a hand: that is the error `never_here(seat)`.
-    pub(super) fn ranges_to_deal(&self, node: usize, boards: &[CardSet], buckets: &mut super::BucketsOf, never_here: impl Fn(usize) -> String) -> Result<Vec<Option<Vec<f64>>>, String> {
+    pub(super) fn ranges_to_deal(&self, node: usize, boards: &[CardSet], buckets: &mut super::BucketsOf, never_here: impl Fn(usize) -> Error) -> Result<Vec<Option<Vec<f64>>>, Error> {
         let of = |player| {
             let range = self.reach_combos(node, player, boards, buckets)?;
             if range.iter().all(|&w| w == 0.0) { Err(never_here(player)) } else { Ok(Some(range)) }
@@ -810,10 +831,10 @@ impl McSolver {
         player: usize,
         boards: &[CardSet],
         buckets: &mut super::BucketsOf,
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, Error> {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
-        let street = self.nodes[node].decision().ok_or("not a decision")?.street;
+        let street = self.find_decision(node)?.street;
         Ok(remove_known_board(range, street, boards))
     }
 
@@ -824,10 +845,10 @@ impl McSolver {
         player: usize,
         boards: &[CardSet],
         buckets: &mut super::BucketsOf,
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, Error> {
         let table = combos();
-        let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));
-        let street = self.nodes[node].decision().ok_or("not a decision")?.street;
+        let board = |street: usize| boards.get(street).copied().ok_or(BucketError::NoCards(street));
+        let street = self.find_decision(node)?.street;
         let expand = |classes: &[f64], dead: CardSet| -> Vec<f64> {
             (0..NUM_COMBOS).map(|c| if table.cards[c] & dead == 0 { classes[table.class[c] as usize] } else { 0.0 }).collect()
         };
@@ -835,7 +856,7 @@ impl McSolver {
             // The root: all hands, or the ranges the calculation was given.
             return match &self.dealer {
                 None if street == 0 => Ok(expand(&vec![1.0; NUM_CLASSES], board(1)?)),
-                None => Err("a calculation that starts after the flop has no ranges".into()),
+                None => Err(err!("a calculation that starts after the flop has no ranges")),
                 Some(dealer) => {
                     let range = dealer.subtree.ranges[player].clone().unwrap_or_else(|| vec![1.0; NUM_COMBOS]);
                     Ok(super::mask_range(&range, board(street)?))

@@ -4,6 +4,7 @@
 //! `qG`), or with the ranges of the decision and of those right behind it replaced by the hands that gain from playing, with exact card
 //! removal (`qJ`/`qK`, [`Refined`]).
 
+use theta_runtime::error::Error;
 use super::{round_half_up, ranking, Calculator, PairTable, ThresholdSolver, TripleTable, N};
 use crate::betting::HandSetup;
 use crate::hands::class_weight;
@@ -397,7 +398,7 @@ struct Refined<'a> {
 }
 
 impl<'a> Refined<'a> {
-    fn new(solver: &'a ThresholdSolver<'a>) -> Result<Self, String> {
+    fn new(solver: &'a ThresholdSolver<'a>) -> Result<Self, Error> {
         let n = solver.n;
         let rank = rank_of();
         let top = |threshold: i32| -> [f64; N] {
@@ -684,7 +685,7 @@ pub struct PushFoldHand {
 
 impl PushFoldHand {
     /// The hand of `setup` with prizes by plain ICM at its end, nothing searched yet.
-    pub fn new(setup: &HandSetup, payouts: &[f64], bounty: Option<&Bounty>) -> Result<Self, String> {
+    pub fn new(setup: &HandSetup, payouts: &[f64], bounty: Option<&Bounty>) -> Result<Self, Error> {
         let end = Calculator::new(setup, payouts.to_vec(), 0, 0, None)?.end_equities(setup, 0, bounty, false)?;
         Ok(PushFoldHand { solver: ThresholdSolver::new(setup, end, super::tables()?) })
     }
@@ -713,7 +714,7 @@ impl PushFoldHand {
 
     /// The same once the ranges of the decision and of those right behind it are the hands that gain from playing, with exact card removal
     /// (`qJ`, `qK`). An error where the three-way table is missing.
-    pub fn exact_values(&self, seats: &[usize]) -> Result<RangeEv, String> {
+    pub fn exact_values(&self, seats: &[usize]) -> Result<RangeEv, Error> {
         let solver = &self.solver;
         let mut refined = Refined::new(solver)?;
         let (first, n) = (seats[0], solver.n);

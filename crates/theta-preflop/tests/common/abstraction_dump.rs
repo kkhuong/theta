@@ -4,13 +4,15 @@
 //! `examples/abstraction_dump.rs`.
 #![allow(dead_code)]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_preflop::abstraction::{build, AbstractionConfig, PlayerConfig, Registry, StreetConfig, SubtreeConfig};
 use serde_json::Value;
 
 /// The part of a calculation's settings that HRC `qa.a(JsonObject, pg)`
 /// reads, as the configuration of the port.
-pub fn config_from_settings(settings: &Value) -> Result<AbstractionConfig, String> {
-    let list = settings["engine"]["configuration"]["abstractions"].as_array().ok_or("no abstractions in the settings")?;
+pub fn config_from_settings(settings: &Value) -> Result<AbstractionConfig, Error> {
+    let list = settings["engine"]["configuration"]["abstractions"].as_array().ok_or_else(|| err!("no abstractions in the settings"))?;
     let street = |a: &Value| StreetConfig {
         buckets: a["buckets"].as_i64().map(|b| b as i32),
         id: a["id"].as_str().map(str::to_string),
@@ -19,17 +21,17 @@ pub fn config_from_settings(settings: &Value) -> Result<AbstractionConfig, Strin
     let subtree = match settings.get("subtree") {
         None => None,
         Some(s) => {
-            let players = s["players"].as_object().ok_or("no players in the subtree")?;
-            let player = |i: usize| -> Result<PlayerConfig, String> {
-                let p = players.get(&i.to_string()).ok_or(format!("no player {i} in the subtree"))?;
+            let players = s["players"].as_object().ok_or_else(|| err!("no players in the subtree"))?;
+            let player = |i: usize| -> Result<PlayerConfig, Error> {
+                let p = players.get(&i.to_string()).ok_or_else(|| err!("no player {i} in the subtree"))?;
                 Ok(PlayerConfig {
-                    active: p["active"].as_bool().ok_or("no \"active\"")?,
+                    active: p["active"].as_bool().ok_or_else(|| err!("no \"active\""))?,
                     range: p["range"].as_str().unwrap_or_default().to_string(),
                 })
             };
             Some(SubtreeConfig {
-                street: s["street"].as_u64().ok_or("no street in the subtree")? as usize,
-                board: s["board"].as_str().ok_or("no board in the subtree")?.to_string(),
+                street: s["street"].as_u64().ok_or_else(|| err!("no street in the subtree"))? as usize,
+                board: s["board"].as_str().ok_or_else(|| err!("no board in the subtree"))?.to_string(),
                 players: (0..players.len()).map(player).collect::<Result<_, _>>()?,
                 river_suits: Default::default(),
             })
@@ -49,7 +51,7 @@ fn boards(cards: &[Value]) -> [u64; 4] {
     boards
 }
 
-fn join(values: Result<Option<Vec<i32>>, String>) -> String {
+fn join(values: Result<Option<Vec<i32>>, Error>) -> String {
     match values {
         Err(_) => "E".into(),
         Ok(None) => "null".into(),

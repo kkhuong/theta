@@ -1,0 +1,88 @@
+{
+  "name": "json_export",
+  "description": "HRC's \"Export to JSON\" of a saved Monte Carlo hand (.hrcz) or a viewer save (.hrcv; for a hand of the enumerated engine use json_export of nash): settings.json, equity.json (unit conversions, equity before the hand, bubble factors) and one nodes/N.json per exported decision with, per hand, the weight it arrives with, the frequency of each action and the EV of each action. Scope and the node filter threshold are HRC's dialog's. Returns the files or writes a zip.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "output": {
+        "type": "string",
+        "description": "Write the archive (a zip; with format text, the text) to this file instead of returning the contents."
+      },
+      "scope": {
+        "type": "string",
+        "enum": [
+          "all",
+          "depth",
+          "through",
+          "selected"
+        ],
+        "default": "all",
+        "description": "HRC's export scope. all: every decision the filter lets through; depth: those at most depth actions deep (folds before the flop do not count); through: as depth, and only lines through the decision node; selected: exactly the decisions nodes, unfiltered."
+      },
+      "depth": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0,
+        "description": "For depth and through; 0 is no limit."
+      },
+      "node": {
+        "type": "string",
+        "description": "For through: a decision, by path (\"R250, C\") or position among the decisions."
+      },
+      "nodes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "For selected: decisions, by path or position."
+      },
+      "threshold": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 0.1,
+        "description": "HRC's \"Node Filter Threshold %\": lines are cut at an action played with less than this percentage of hands. 0 keeps everything."
+      },
+      "pretty": {
+        "type": "boolean",
+        "default": false,
+        "description": "HRC's \"PrettyPrint JSON\"."
+      },
+      "board": {
+        "type": "string",
+        "description": "Board cards (\"As9c7h\", with turn, with river): for a whole hand, lets selected decisions after the flop be exported per combo; for a postflop calculation, extends its own board to later streets."
+      },
+      "display": {
+        "type": "string",
+        "enum": [
+          "table_equity",
+          "regular_prizes"
+        ],
+        "default": "table_equity",
+        "description": "The unit of the EVs of a tournament hand: percent of the table's equity before the hand or of the regular prizes (named in equity.json's equityUnit). HRC always exports table equity."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "json",
+          "text"
+        ],
+        "default": "json",
+        "description": "json: the archive (settings.json, equity.json, nodes/N.json). text: HRC's plain-text list of the ranges of every action before the flop."
+      },
+      "path": {
+        "type": "string",
+        "description": "An .hrcz file (a hand solved with the Monte Carlo engine) or an .hrcv file (a viewer save: the decisions of its first street have strategies)."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the file if there is one; without it that is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

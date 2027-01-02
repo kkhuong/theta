@@ -98,11 +98,11 @@ fn main() {
             }
             None => {
                 let t = std::time::Instant::now();
-                let solver = |r: &FlopRequest| solve_icm(r, &icm);
+                let solver = |r: &FlopRequest| Ok(solve_icm(r, &icm)?);
                 let solves = match solve_flops(&spot, &flop_set, &settings, &solver) {
                     Ok(s) => s,
                     Err(e) => {
-                        if tally.skip(n, &e) {
+                        if tally.skip(n, &e.to_string()) {
                             break;
                         }
                         continue;

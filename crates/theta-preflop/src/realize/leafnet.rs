@@ -20,6 +20,8 @@
 //!   kind 3: the meta JSON holds the architecture, the normalisation and how it was trained; the
 //!   `WGTS` section the f32 weights).
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::{equity_vs, features, Solved, Spot};
 use crate::hands::{combos, NUM_CLASSES};
 
@@ -480,18 +482,18 @@ impl LeafNet {
         super::key_of(&format!("{:?}|{bits}", self.nets.iter().map(|n| &n.sizes).collect::<Vec<_>>()))
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<LeafNet, String> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<LeafNet, Error> {
         let c = crate::native::Container::parse(bytes)?;
         if c.kind != KIND_LEAFNET {
-            return Err("not a leaf-net file".into());
+            return Err(err!("not a leaf-net file"));
         }
-        let Shape { mean, std, nets: layers } = theta_runtime::words::part(&c.meta).map_err(|e| format!("the leaf net's file: {e}"))?;
+        let Shape { mean, std, nets: layers } = theta_runtime::words::part(&c.meta).context("the leaf net's file")?;
         if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR || mean.len() == super::leafnet3::INPUTS3) || std.len() != mean.len() {
-            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM), {INPUTS_TOUR} (tournament) or {} (three players)", mean.len(), super::leafnet3::INPUTS3));
+            return Err(err!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM), {INPUTS_TOUR} (tournament) or {} (three players)", mean.len(), super::leafnet3::INPUTS3));
         }
         let s = c.section(b"WGTS")?;
         if s.codec != crate::native::CODEC_RAW {
-            return Err("leaf-net weights must be stored raw".into());
+            return Err(err!("leaf-net weights must be stored raw"));
         }
         let w: Vec<f32> = s.stored.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
         let mut at = 0;
@@ -500,7 +502,7 @@ impl LeafNet {
             let mut params = Vec::new();
             for l in sizes.windows(2) {
                 let n = l[0] * l[1] + l[1];
-                params.push(w.get(at..at + n).ok_or("the weights end early")?.to_vec());
+                params.push(w.get(at..at + n).ok_or_else(|| err!("the weights end early"))?.to_vec());
                 at += n;
             }
             nets.push(Mlp { sizes, params });
@@ -524,10 +526,10 @@ struct Shape {
 /// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`,
 /// `THETA_LEAFNET3`; the three-player net also reads the chip net, for its 2-way prior).
 pub fn identity() -> String {
-    let name = |net: Result<Option<&LeafNet>, String>| match net {
+    let name = |net: Result<Option<&LeafNet>, Error>| match net {
         Ok(Some(n)) => n.fingerprint(),
         Ok(None) => "none".into(),
-        Err(e) => e,
+        Err(e) => e.to_string(),
     };
     format!(
         "{}|{}|{}|{}",
@@ -539,13 +541,13 @@ pub fn identity() -> String {
 }
 
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
-pub fn shipped() -> Result<&'static LeafNet, String> {
-    static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
+pub fn shipped() -> Result<&'static LeafNet, Error> {
+    static NET: std::sync::OnceLock<Result<LeafNet, Error>> = std::sync::OnceLock::new();
     NET.get_or_init(|| match theta_runtime::environment::LEAFNET.get() {
         Some(path) => std::fs::read(&path)
-            .map_err(|e| format!("THETA_LEAFNET: {e}"))
+            .context("THETA_LEAFNET")
             .and_then(|b| LeafNet::from_bytes(&b))
-            .and_then(|n| if n.inputs() == INPUTS { Ok(n) } else { Err(format!("THETA_LEAFNET: a net of {} inputs, not the chip net's {INPUTS}", n.inputs())) }),
+            .and_then(|n| if n.inputs() == INPUTS { Ok(n) } else { Err(err!("THETA_LEAFNET: a net of {} inputs, not the chip net's {INPUTS}", n.inputs())) }),
         None => LeafNet::from_bytes(include_bytes!("../../data/leafnet.tdat")),
     })
     .as_ref()
@@ -556,15 +558,15 @@ pub fn shipped() -> Result<&'static LeafNet, String> {
 /// `THETA_LEAFNET_ICM`: per class, postflop minus check-down value as a share of what the pot is worth to
 /// the player in prize money, learned from exact flop solves under tournament payouts
 /// (results/gtopen2_2026-12-16, section 4).
-pub fn shipped_icm() -> Result<&'static LeafNet, String> {
-    static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
+pub fn shipped_icm() -> Result<&'static LeafNet, Error> {
+    static NET: std::sync::OnceLock<Result<LeafNet, Error>> = std::sync::OnceLock::new();
     NET.get_or_init(|| {
         let net = match theta_runtime::environment::LEAFNET_ICM.get() {
-            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_ICM: {e}")).and_then(|b| LeafNet::from_bytes(&b)),
+            Some(path) => std::fs::read(&path).context("THETA_LEAFNET_ICM").and_then(|b| LeafNet::from_bytes(&b)),
             None => LeafNet::from_bytes(include_bytes!("../../data/leafnet_icm.tdat")),
         }?;
         if net.inputs() != INPUTS_ICM {
-            return Err(format!("the ICM leaf net has {} inputs, not {INPUTS_ICM}", net.inputs()));
+            return Err(err!("the ICM leaf net has {} inputs, not {INPUTS_ICM}", net.inputs()));
         }
         Ok(net)
     })
@@ -575,18 +577,18 @@ pub fn shipped_icm() -> Result<&'static LeafNet, String> {
 /// The tournament leaf net ([`INPUTS_TOUR`] inputs, fed [`tournament_features`] of any valuation's value
 /// curve: ICM, MTT ICM, FGS, bounties), from `THETA_LEAFNET_TOUR`, else the one theta ships
 /// (`data/leafnet_tour.tdat`); `None` when neither exists.
-pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
-    static NET: std::sync::OnceLock<Result<Option<LeafNet>, String>> = std::sync::OnceLock::new();
+pub fn shipped_tour() -> Result<Option<&'static LeafNet>, Error> {
+    static NET: std::sync::OnceLock<Result<Option<LeafNet>, Error>> = std::sync::OnceLock::new();
     NET.get_or_init(|| {
         let net = match theta_runtime::environment::LEAFNET_TOUR.get() {
-            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_TOUR: {e}")).and_then(|b| LeafNet::from_bytes(&b))?,
+            Some(path) => std::fs::read(&path).context("THETA_LEAFNET_TOUR").and_then(|b| LeafNet::from_bytes(&b))?,
             None => match SHIPPED_TOUR {
                 Some(bytes) => LeafNet::from_bytes(bytes)?,
                 None => return Ok(None),
             },
         };
         if net.inputs() != INPUTS_TOUR {
-            return Err(format!("the tournament leaf net has {} inputs, not {INPUTS_TOUR}", net.inputs()));
+            return Err(err!("the tournament leaf net has {} inputs, not {INPUTS_TOUR}", net.inputs()));
         }
         Ok(Some(net))
     })
@@ -692,7 +694,7 @@ struct LabelVersion {
 
 impl Line {
     /// Err: a line `theta datagen export` did not write.
-    fn read(line: &serde_json::Value) -> Result<Line, String> {
+    fn read(line: &serde_json::Value) -> Result<Line, Error> {
         #[derive(serde::Deserialize)]
         struct Form {
             form: Option<serde_json::Value>,
@@ -703,12 +705,12 @@ impl Line {
             None => Some("it has no form number: a line of an older generator, whose data are not trained on any more".into()),
         };
         if let Some(why) = of_form {
-            return Err(why + " (make the data with theta datagen worker and theta datagen export)");
+            return Err(err!("{why} (make the data with theta datagen worker and theta datagen export)"));
         }
         let l: Line = theta_runtime::words::part(line)?;
         let m = &l.made_for;
         if (&l.net, l.pot_players, &l.payoff, &l.start) != (&m.net, m.pot_players, &m.payoff, &m.start) {
-            return Err(format!("the line says {} {} {}, it was made for {}", l.net, l.pot_players, l.payoff, serde_json::json!(m)));
+            return Err(err!("the line says {} {} {}, it was made for {}", l.net, l.pot_players, l.payoff, serde_json::json!(m)));
         }
         Ok(l)
     }
@@ -725,12 +727,12 @@ impl Line {
 /// learns from `payoffs` (e.g. 3-way ICM lines fed to a 2-way chip net), and lines made with other bets or other rules than
 /// the first one's. Err names how many lines and the first. Ok: what the lines were made for, for the net's own meta: the
 /// bets and rules they share, and every payoff method, ante and mix among them.
-pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payoffs: &[&str]) -> Result<serde_json::Value, String> {
-    let wrong = |what: &str, k: usize, i: usize, why: String| Err(format!("wrong_net: {k} of {} lines {what} (flop-leaf, {pot_players}-way pots, payoffs {}); the first: line {}, number {}: {why}", lines.len(), payoffs.join("/"), i + 1, lines[i]["n"]));
+pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payoffs: &[&str]) -> Result<serde_json::Value, Error> {
+    let wrong = |what: &str, k: usize, i: usize, why: String| Err(err!("wrong_net: {k} of {} lines {what} (flop-leaf, {pot_players}-way pots, payoffs {}); the first: line {}, number {}: {why}", lines.len(), payoffs.join("/"), i + 1, lines[i]["n"]));
     let (mut read, mut bad) = (Vec::with_capacity(lines.len()), vec![]);
     for (i, l) in lines.iter().enumerate() {
         match Line::read(l) {
-            Err(why) => bad.push((i, why)),
+            Err(why) => bad.push((i, why.to_string())),
             Ok(l) if l.kind() != "flop-leaf" || l.pot_players != pot_players || !payoffs.contains(&l.payoff.as_str()) => bad.push((i, format!("{}, {}-way pot, {}", l.kind(), l.pot_players, l.payoff))),
             Ok(l) => read.push(l),
         }
@@ -742,7 +744,7 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payof
     if let Some(i) = read.iter().position(trials).filter(|_| std::env::var("LEAFNET_TRIAL").as_deref() != Ok("1")) {
         return wrong("are trials, no labels", read.iter().filter(|l| trials(l)).count(), i, "its solver is on no list of label versions (LEAFNET_TRIAL=1 trains a net on trials, to see that it can)".into());
     }
-    let Some(Line { made_for: first, .. }) = read.first() else { return Err("no lines of data".into()) };
+    let Some(Line { made_for: first, .. }) = read.first() else { return Err(err!("no lines of data")) };
     type Word = fn(&MadeFor) -> &String;
     let one_of: [(&str, Word); 3] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree)];
     for (k, of) in one_of {
@@ -851,21 +853,21 @@ mod tests {
         super::refuse_other_kinds(&[exported(1), of(2, 2, "icm")], 2, &["chip", "icm"]).unwrap();
         super::refuse_other_kinds(&[of(1, 3, "chip")], 3, &["chip"]).unwrap();
         for bad in [of(2, 2, "icm"), of(2, 2, "fgs"), of(2, 3, "chip"), of(2, 3, "icm")] {
-            assert!(refused(bad, 2, &["chip"]).starts_with("wrong_net: 1 of 2"));
+            assert!(refused(bad, 2, &["chip"]).to_string().starts_with("wrong_net: 1 of 2"));
         }
-        assert!(refused(exported(2), 3, &["chip"]).contains("2-way pot"));
+        assert!(refused(exported(2), 3, &["chip"]).to_string().contains("2-way pot"));
         for (k, v) in [("start", json!("turn")), ("net", json!("turn-leaf")), ("rake", json!(true)), ("bunching", json!("exact"))] {
             let mut l = exported(2);
             l["made_for"][k] = v.clone();
             if l.get(k).is_some() {
                 l[k] = v;
             }
-            assert!(refused(l, 2, &["chip", "icm", "fgs"]).contains("wrong_net"), "{k}");
+            assert!(refused(l, 2, &["chip", "icm", "fgs"]).to_string().contains("wrong_net"), "{k}");
         }
         for (k, v) in [("poker_game", json!("omaha")), ("betting", json!("pot_limit")), ("tree", json!("other bets"))] {
             let mut l = exported(2);
             l["made_for"][k] = v;
-            assert!(refused(l, 2, &["chip"]).contains(&format!("another {k}")), "{k}");
+            assert!(refused(l, 2, &["chip"]).to_string().contains(&format!("another {k}")), "{k}");
         }
     }
 
@@ -874,24 +876,24 @@ mod tests {
     fn lines_the_exporter_did_not_write_are_refused() {
         use serde_json::json;
         let refused = |l: serde_json::Value| super::refuse_other_kinds(&[l], 2, &["chip"]).unwrap_err();
-        assert!(refused(json!({"n": 1, "flop": "Kc9d5h", "oop": [], "ip": []})).contains("older generator"));
-        assert!(refused(json!({"n": 5, "tags": {"net": "flop-leaf", "pot_players": 2, "payoff": "chip"}})).contains("older generator"));
+        assert!(refused(json!({"n": 1, "flop": "Kc9d5h", "oop": [], "ip": []})).to_string().contains("older generator"));
+        assert!(refused(json!({"n": 5, "tags": {"net": "flop-leaf", "pot_players": 2, "payoff": "chip"}})).to_string().contains("older generator"));
         let mut l = exported(1);
         l["form"] = json!(2);
-        assert!(refused(l).contains("form 2"));
+        assert!(refused(l).to_string().contains("form 2"));
         for k in ["poker_game", "betting", "net", "pot_players", "start", "payoff", "tree", "rake", "bunching"] {
             let mut l = exported(1);
             l["made_for"].as_object_mut().unwrap().remove(k);
-            assert!(refused(l).contains(&format!("made_for: missing field `{k}`")), "{k}");
+            assert!(refused(l).to_string().contains(&format!("made_for: missing field `{k}`")), "{k}");
         }
         for t in [json!(true), json!(null)] {
             let mut l = exported(1);
             l["trial"] = t;
-            assert!(refused(l).contains("no labels"));
+            assert!(refused(l).to_string().contains("no labels"));
         }
         let mut l = exported(1);
         l["payoff"] = json!("icm");
-        assert!(refused(l).contains("it was made for"));
+        assert!(refused(l).to_string().contains("it was made for"));
         assert!(super::refuse_other_kinds(&[], 2, &["chip"]).is_err());
     }
 

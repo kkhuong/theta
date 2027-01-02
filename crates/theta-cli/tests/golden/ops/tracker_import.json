@@ -1,0 +1,103 @@
+{
+  "name": "tracker_import",
+  "description": "HRC's import from a Hold'em Manager 2 or PokerTracker 4 database, without the database: returns the SQL query HRC sends for a filter and, given the rows that query returned, the hands as import_hands lists them. Not verified against a real tracker database.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "tracker"
+    ],
+    "properties": {
+      "tracker": {
+        "type": "string",
+        "enum": [
+          "hem2",
+          "pt4"
+        ],
+        "description": "Hold'em Manager 2 or PokerTracker 4."
+      },
+      "since": {
+        "type": "string",
+        "description": "Earliest day, yyyy-mm-dd. Unlike HRC's dialog, which starts at today, the default is no limit."
+      },
+      "until": {
+        "type": "string",
+        "description": "Latest day, yyyy-mm-dd; never later than tomorrow."
+      },
+      "time_offset": {
+        "type": "integer",
+        "description": "Hours added to the tracker's times."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "At most this many hands, newest first (HRC's dialog: 5000).",
+        "minimum": 0
+      },
+      "range": {
+        "type": "string",
+        "description": "PT4 only: hands in which the hero held one of these hand classes."
+      },
+      "min_bb": {
+        "type": "number",
+        "description": "PT4 only: smallest big blind.",
+        "minimum": 0
+      },
+      "max_bb": {
+        "type": "number",
+        "description": "PT4 only: largest big blind.",
+        "minimum": 0
+      },
+      "min_buyin": {
+        "type": "number",
+        "description": "PT4 only: smallest buy-in including fee.",
+        "minimum": 0
+      },
+      "max_buyin": {
+        "type": "number",
+        "description": "PT4 only: largest buy-in including fee.",
+        "minimum": 0
+      },
+      "hero": {
+        "type": "integer",
+        "description": "PT4 only: the hero's player id in the tracker; default is the tracker's hero flag."
+      },
+      "effective_bb": {
+        "type": "integer",
+        "description": "PT4 only: hero's effective stack below this many big blinds.",
+        "minimum": 0
+      },
+      "players_min": {
+        "type": "integer",
+        "description": "PT4 only: fewest players at the table.",
+        "minimum": 0
+      },
+      "players_max": {
+        "type": "integer",
+        "description": "PT4 only: most players at the table.",
+        "minimum": 0
+      },
+      "marked_only": {
+        "type": "boolean",
+        "default": false,
+        "description": "PT4 only: hands with a note or tag."
+      },
+      "now": {
+        "type": "integer",
+        "description": "Current time in milliseconds since 1970, for a repeatable query; default: the clock."
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Rows the query returned, to be converted to hands. hem2: {handhistory, pokersite_id}. pt4: {history, id_site, id_tourney, tourney_no, date_start, date_end (milliseconds), amt_buyin, amt_fee, tourneysize}."
+      },
+      "include_text": {
+        "type": "boolean",
+        "default": false,
+        "description": "With rows: also return the text each hand was read from, as import_hands does (for review_hands)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

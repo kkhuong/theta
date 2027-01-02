@@ -1,5 +1,7 @@
 //! Payout properties, and Future Game Simulation held against real solves of the next hand.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::prizes;
 use super::spec::{Dice, Spec, BB};
 use theta_preflop::betting::{AnteType, HandSetup};
@@ -8,7 +10,7 @@ use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver, Valuation};
 use theta_preflop::equity;
 
 macro_rules! check {
-    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(format!($($arg)*)); } }};
+    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(err!($($arg)*)); } }};
 }
 
 /// The next hand's seats by the blind rules (seats in action order, the big blind last), and whether its small blind is
@@ -41,7 +43,7 @@ pub fn next_seats(end: &[i64], moving: bool) -> (Vec<usize>, bool) {
     (seats, dead)
 }
 
-pub fn payouts(seed: u64) -> Result<(), String> {
+pub fn payouts(seed: u64) -> Result<(), Error> {
     let s = Spec::random(seed, 9);
     let mut d = Dice(seed ^ 0x51);
     let n = s.n();
@@ -92,7 +94,7 @@ pub fn payouts(seed: u64) -> Result<(), String> {
 
 /// One simulated hand of FGS against the enumerated engine's solve of the same hand: its thresholds are cruder, so
 /// the bar is a share of the prizes, but a wrong seat, blind or ante moves far more.
-pub fn next_hand_value(seed: u64) -> Result<f64, String> {
+pub fn next_hand_value(seed: u64) -> Result<f64, Error> {
     let mut d = Dice(seed.wrapping_mul(77) ^ 0xf65);
     let n = 2 + d.below(3);
     let mut setup = HandSetup::new(vec![0; n], BB, BB / 2, d.pick(&[0, BB / 8, BB]));

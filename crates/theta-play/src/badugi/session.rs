@@ -12,14 +12,16 @@
 use super::bot::{leaf_for, sample, weigh, BotKind, Budget, Solved, PREDRAW};
 use super::error::PlayError;
 use super::review::{review_one, Judge, Reviewed, Taken};
-use super::view::{cards_view, PlayView};
+use super::view::{cards_view, draw_counts, draws_done, PlayView};
 use std::sync::Arc;
 use theta_cards::badugi::{evaluate, hand_text};
+use theta_cards::cards::Card;
 use theta_draw::hands::draw_value::{choose_draw, discard_text, Continuation, DrawTable, Rng};
 use theta_draw::hands::{combos, range};
 use theta_draw::rules::{BetAction, Hand, Phase, RuleError, Setup, Street};
 use theta_draw::solve::blueprint::{shared, Blueprint, Shared, PLAY_STACK};
 use theta_draw::solve::last_round::{for_hand, Hands};
+use theta_draw::solve::spot::Seat;
 use theta_draw::solve::tree::Act;
 
 const START: u32 = PLAY_STACK;
@@ -67,6 +69,32 @@ fn deal(seed: u64, hand_no: u32, stacks: [u32; 2], button: usize) -> Result<Hand
     setup.stacks = stacks.to_vec();
     setup.button = button;
     Ok(Hand::start(setup)?)
+}
+
+/// The named cards of a hand as a mask over it.
+pub(super) fn discard_mask(hole: [Card; 4], discard: &str) -> Result<u8, PlayError> {
+    let mut mask = 0u8;
+    let chars: Vec<char> = discard
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
+    if chars.len() % 2 != 0 {
+        return Err(PlayError::DiscardText);
+    }
+    for pair in chars.chunks(2) {
+        let name: String = pair.iter().collect();
+        let card = theta_cards::cards::parse_card(&name)
+            .ok_or_else(|| PlayError::NotACard(name.clone()))?;
+        let slot = hole
+            .iter()
+            .position(|&c| c == card)
+            .ok_or_else(|| PlayError::NotHeld(name.clone()))?;
+        if mask & (1 << slot) != 0 {
+            return Err(PlayError::NamedTwice(name));
+        }
+        mask |= 1 << slot;
+    }
+    Ok(mask)
 }
 
 impl HuPlay {
@@ -220,28 +248,7 @@ impl HuPlay {
     /// Throw the named cards of the human's current hole cards. Empty stands pat.
     pub fn human_discard(&mut self, discard: &str) -> Result<(), PlayError> {
         let hole = self.hand.hole(self.human);
-        let mut mask = 0u8;
-        let chars: Vec<char> = discard
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != ',')
-            .collect();
-        if chars.len() % 2 != 0 {
-            return Err(PlayError::DiscardText);
-        }
-        for pair in chars.chunks(2) {
-            let name: String = pair.iter().collect();
-            let card = theta_cards::cards::parse_card(&name)
-                .ok_or_else(|| PlayError::NotACard(name.clone()))?;
-            let slot = hole
-                .iter()
-                .position(|&c| c == card)
-                .ok_or_else(|| PlayError::NotHeld(name.clone()))?;
-            if mask & (1 << slot) != 0 {
-                return Err(PlayError::NamedTwice(name));
-            }
-            mask |= 1 << slot;
-        }
-        self.human_draw(mask)
+        self.human_draw(discard_mask(hole, discard)?)
     }
 
     pub fn human_draw(&mut self, mask: u8) -> Result<(), PlayError> {
@@ -584,34 +591,29 @@ impl HuPlay {
         }
     }
 
-    fn draws_done(&self, seat: usize) -> usize {
-        let before = 3 - self.hand.street().draws_left();
-        before + usize::from(self.hand.phase() == Phase::Drawing && self.hand.has_acted(seat))
-    }
-
     pub fn view(&self) -> PlayView {
         let phase = self.hand.phase();
         let actor = self.hand.actor();
         let hole = self.hand.hole(self.human);
         let over = matches!(phase, Phase::Showdown | Phase::Over);
-        let counts = |s| {
-            [
-                self.hand.draw_count(s, 0),
-                self.hand.draw_count(s, 1),
-                self.hand.draw_count(s, 2),
-            ]
-        };
         PlayView {
             hand_no: self.hand_no,
             street: self.hand.street(),
             phase,
             pot: if over { 0 } else { self.hand.pot() },
-            stacks: [self.hand.stacks()[0], self.hand.stacks()[1]],
+            stacks: self.hand.stacks().to_vec(),
+            seats: vec![Seat::of(&self.hand, 0), Seat::of(&self.hand, 1)],
+            folded: vec![self.hand.folded(0), self.hand.folded(1)],
+            shown: [0, 1]
+                .map(|s| {
+                    let shows = phase == Phase::Showdown && s == self.bot;
+                    shows.then(|| cards_view(self.hand.hole(s)))
+                })
+                .to_vec(),
             button: self.hand.button(),
             human: self.human,
             actor,
             hero: cards_view(hole),
-            bot: (phase == Phase::Showdown).then(|| cards_view(self.hand.hole(self.bot))),
             legal: self.hand.legal_bets(),
             drawing: phase == Phase::Drawing && actor == Some(self.human),
             draw_hint: self.hint.map(|m| {
@@ -622,12 +624,12 @@ impl HuPlay {
                 }
             }),
             your_turn: actor == Some(self.human),
-            draw_counts: [counts(0), counts(1)],
+            draw_counts: draw_counts(&self.hand),
             log: self.log.clone(),
             last_iterations: self.last_iters,
             last_exploitability: self.last_expl,
             last_pot: self.last_pot,
-            draws_done: [self.draws_done(0), self.draws_done(1)],
+            draws_done: draws_done(&self.hand),
             cap: self.hand.cap_on(),
             bot_kind: if self.blue.is_some() {
                 BotKind::Blueprint

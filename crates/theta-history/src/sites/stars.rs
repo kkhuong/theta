@@ -105,7 +105,7 @@ impl Stars {
                 }
             }
         }
-        let index = index.ok_or(HandError::No("players"))?;
+        let index = index.ok_or(HandError::Missing("players"))?;
         Ok(rotate(seats, index, button_slot(players)))
     }
 

@@ -1,0 +1,100 @@
+{
+  "name": "hand_histories",
+  "description": "Play hands from a solved Monte Carlo hand (.hrcz) and write them as PokerStars hand histories, as HRC's \"Create hand histories\" does: every player follows the solved strategy for the cards dealt. Returns the text, or writes a zip of text files.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "An .hrcz file: a hand solved with the Monte Carlo engine (nash with save, or HRC's own)."
+      },
+      "hands": {
+        "type": "integer",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 100000000,
+        "description": "Number of hands to play (HRC's dialog starts at 100000)."
+      },
+      "batch_size": {
+        "type": "integer",
+        "default": 5000,
+        "minimum": 1,
+        "description": "Hands per text file: 1.txt, 2.txt, .. (HRC allows 500 to 50000)."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "tournament",
+          "cash"
+        ],
+        "description": "Header and amounts of a tournament hand or of a cash game hand. Default: cash for a raked chip-EV hand, else tournament, as in HRC."
+      },
+      "prefix": {
+        "type": "string",
+        "default": "",
+        "description": "Put before every position name to make the player names."
+      },
+      "postfix": {
+        "type": "string",
+        "default": "",
+        "description": "Put after every position name."
+      },
+      "output": {
+        "type": "string",
+        "description": "Write a zip archive of the text files here. Without it the text is returned."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "Seed; every file has its own generator derived from it.",
+        "minimum": 0
+      },
+      "threads": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Threads that play and write: each takes whole files, so what is written is the same for every number of threads. 0 uses every core."
+      },
+      "rng_state": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "Exact xoshiro256** state for the first file, to reproduce a run of HRC's classes."
+      },
+      "first_hand": {
+        "type": "integer",
+        "description": "Number of the first hand. Default as in HRC: the time in seconds times 2^32.",
+        "minimum": 0
+      },
+      "tournament": {
+        "type": "integer",
+        "description": "The tournament number is this plus the file's number. Default as in HRC: the time in milliseconds."
+      },
+      "date": {
+        "type": "string",
+        "description": "Time printed in every header, like \"2026/01/02 03:04:05 UTC\". Default: now."
+      },
+      "from": {
+        "type": "string",
+        "default": "",
+        "description": "HRC's \"Before / After Selected Sequence\": only hands that get to this decision, given by its path (\"R250, C\") or its position among the decisions (\"3\"). Every hand starts with the actions that lead there, the players holding the ranges with which they arrive. The decision must be on the calculation's first street or follow a decision of that street. Empty: whole hands."
+      },
+      "board": {
+        "type": "string",
+        "description": "Board cards every hand gets: a flop (\"As9c7h\"), or with turn, or with turn and river; the rest is dealt. Hole cards are then drawn from the ranges that reach the starting decision on this board. A postflop calculation always plays on its own board, which this may extend."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the file if there is one; without it that is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

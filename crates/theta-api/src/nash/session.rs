@@ -14,6 +14,8 @@
 //! * `frequency_lock` (enumerated: theta's own, `theta_study::preflop_lock`), `reset` (Monte Carlo) — (`FrequencylockrangeHandler`, the two resets);
 //! * `prune`, `prune_children` — Monte Carlo (`PruneactionHandler`, `PrunechildrenHandler`).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 use theta_preflop::mc::McSolver;
 
@@ -193,7 +195,7 @@ fn over_reach(range: &mut [f32; NUM_CLASSES], reach: &[f64]) {
 // Enumerated engine
 // ---------------------------------------------------------------------------
 
-fn nash_lock(solver: &mut Solver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), String> {
+fn nash_lock(solver: &mut Solver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), Error> {
     let target: Vec<f64> = range.iter().map(|&x| f64::from(x)).collect();
     solver.lock(node, action, &target)
 }
@@ -321,17 +323,17 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: 
 // Monte Carlo engine
 // ---------------------------------------------------------------------------
 
-fn mc_lock(solver: &mut McSolver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), String> {
+fn mc_lock(solver: &mut McSolver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), Error> {
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     if decision.street > 0 {
-        return Err("after the flop an action can only be locked as it is played now (\"current\")".into());
+        return Err(err!("after the flop an action can only be locked as it is played now (\"current\")"));
     }
     let target: Vec<f64> = range.iter().map(|&x| f64::from(x)).collect();
     decision.lock(action, &target)
 }
 
 /// [`mc_lock`] from a range text, also after the flop ([`mc_lock_frequencies`]).
-fn mc_lock_text(solver: &mut McSolver, node: usize, action: usize, range: &str, board: Option<&str>) -> Result<(), String> {
+fn mc_lock_text(solver: &mut McSolver, node: usize, action: usize, range: &str, board: Option<&str>) -> Result<(), Error> {
     let target = mc_lock_frequencies(solver, node, action, range, board)?;
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     decision.lock(action, &target)
@@ -381,7 +383,7 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
 /// Runs the steps on a hand of the Monte Carlo engine. `sample` samples
 /// deals over the whole tree; `sampled` says whether the call has sampled
 /// any before the steps.
-pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>, mut sampled: bool) -> Result<(), String> {
+pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), Error>, mut sampled: bool) -> Result<(), Error> {
     for step in steps {
         if !matches!(step, Step::Iterate(_) | Step::Reset(_)) {
             solver.changed_without_deals(NODELOCKED);
@@ -389,12 +391,12 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
         match step {
             Step::Iterate(s) => {
                 if s.algorithm.is_some() {
-                    return Err("iterate.algorithm is for the enumerated engine".into());
+                    return Err(err!("iterate.algorithm is for the enumerated engine"));
                 }
                 match s.reset {
                     ResetValue::Flag(false) => {}
                     ResetValue::Kind(kind) => reset_all(solver, kind),
-                    ResetValue::Flag(true) => return Err("iterate.reset is \"sums\" or \"all\" for the monte_carlo engine".into()),
+                    ResetValue::Flag(true) => return Err(err!("iterate.reset is \"sums\" or \"all\" for the monte_carlo engine")),
                 }
                 sample(solver, s.iterations)?;
                 sampled |= s.iterations > 0;
@@ -406,7 +408,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     continue;
                 }
                 if s.buckets.is_some() || s.board.is_some() {
-                    return Err("lock with of \"range\" is for decisions before the flop (no board or buckets)".into());
+                    return Err(err!("lock with of \"range\" is for decisions before the flop (no board or buckets)"));
                 }
                 let node = selection::decision(solver, &s.node)?;
                 let action = selection::action(solver, node, &s.action)?;
@@ -426,7 +428,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 let d = solver.nodes[node].decision().unwrap();
                 let n = d.children.len();
                 if s.ranges.len() != n {
-                    return Err(format!("set_strategy: {} ranges for a decision with {n} actions", s.ranges.len()));
+                    return Err(err!("set_strategy: {} ranges for a decision with {n} actions", s.ranges.len()));
                 }
                 let before: Vec<bool> = (0..n).map(|a| d.locked(a).is_some()).collect();
                 for (action, range) in s.ranges.iter().enumerate() {
@@ -448,12 +450,12 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 let action = selection::action(solver, node, &s.action)?;
                 let d = solver.nodes[node].decision().unwrap();
                 if d.street > 0 || d.buckets() != NUM_CLASSES {
-                    return Err("best_response is for preflop decisions".into());
+                    return Err(err!("best_response is for preflop decisions"));
                 }
                 // `McActionRange.m221_a().m2241_a(0.0F)`: the EVs of `m1555_e`, single precision.
                 let mut range = [0f32; NUM_CLASSES];
                 for (h, slot) in range.iter_mut().enumerate() {
-                    let values = d.action_values(h).ok_or("this decision keeps no EVs (HRC fails on it too)")?;
+                    let values = d.action_values(h).ok_or_else(|| err!("this decision keeps no EVs (HRC fails on it too)"))?;
                     if values[action] as f32 >= 0.0 {
                         *slot = 1.0;
                     }

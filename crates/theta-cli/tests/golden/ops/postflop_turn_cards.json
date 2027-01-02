@@ -1,0 +1,31 @@
+{
+  "name": "postflop_turn_cards",
+  "description": "A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A flop spot solved by postflop_solve (or loaded)."
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file."
+      },
+      "line": {
+        "type": "string",
+        "description": "The flop actions up to the turn card, as postflop_node's line (\"check, check\", \"bet 33, call\") or a Pio path (\"r:0:c:c\")."
+      },
+      "after": {
+        "type": "string",
+        "default": "",
+        "description": "The turn's actions after the card (\"\": its first decision; \"bet 75\": the reply to that bet; with a Pio path, Pio tokens: \"b56\")."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -27,6 +27,6 @@ crates/theta-study/src/report_file.rs | 1 | answer: an operation's answer is giv
 crates/theta-study/src/spots.rs | 2 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/cfr_locks.rs | 2 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/cfr_tree.rs | 1 | cfr: the settings file beside Pio's .cfr
-crates/theta-study/src/spots/lock.rs | 1 | call: a nodelock's argument
+crates/theta-study/src/spots/lock/play.rs | 1 | call: a nodelock's argument
 crates/theta-study/src/spots/saving.rs | 3 | cfr: the settings file beside Pio's .cfr
 crates/theta-study/src/spots/weight.rs | 3 | cfr and calls: the weight beside a .cfr, and a call's own arguments before they are read

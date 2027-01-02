@@ -155,7 +155,7 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
         let mut j = len + dealer - 1;
         while j >= dealer - 1 {
             // Java's remainder is negative for a negative seat: outside the array.
-            let k = usize::try_from(j % len).map_err(|_| HandError::No("dealer"))?;
+            let k = usize::try_from(j % len).map_err(|_| HandError::Missing("dealer"))?;
             if seats[k].is_some() {
                 index = Some(k as i64);
                 break;
@@ -163,7 +163,7 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
             j -= 1;
         }
     }
-    let index = index.ok_or(HandError::No("dealer"))?;
+    let index = index.ok_or(HandError::Missing("dealer"))?;
     let players = seats.iter().flatten().count();
     let slot = if players == 2 {
         0

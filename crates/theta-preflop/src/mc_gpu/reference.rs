@@ -8,6 +8,7 @@
 //! One deal (`walk_deal`), as `McSolver::iterate`: deal the hole cards and the board; `walk_all` down a sampled line,
 //! `walk_one` for every other action of each decision on it (see `mc.rs`); every update becomes a log entry.
 
+use theta_runtime::error::Error;
 use super::*;
 
 /// lowbias32 (Chris Wellons): a bijection on u32 with good avalanche; the whole generator is this and a counter.
@@ -180,11 +181,11 @@ impl Backend for Reference {
         "safe Rust reference twin (CPU)".into()
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         plan.check()
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         bounds::Proven::of(plan)?.admit(plan, snap, launch)?;
         Ok(run(plan, snap, launch))
     }

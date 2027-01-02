@@ -1,0 +1,37 @@
+{
+  "name": "postflop_quiz",
+  "description": "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file."
+      },
+      "line": {
+        "type": "string",
+        "description": "A decision node, as postflop_node takes it."
+      },
+      "hand": {
+        "type": "string",
+        "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, as often as it comes there."
+      },
+      "action": {
+        "description": "The action chosen: its index in postflop_node's order, its label (\"Check\", \"Bet 2 (33%)\") or token (\"c\", \"b6\"). Without it the hand is only dealt."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the deal (repeatable).",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

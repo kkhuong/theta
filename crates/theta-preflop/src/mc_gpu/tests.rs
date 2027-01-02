@@ -2,6 +2,8 @@
 //! checks, and the twin's whole runs against the CPU engine's run-to-run spread. The device backends' tests
 //! (`cubecl_backend::tests`, `metal::tests`) compare their logs with the twin's.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::accuracy::{self, gap, spread};
 use super::reference::{Reference, Stream, run, strength7};
 use super::*;
@@ -531,11 +533,11 @@ impl Backend for Checked<'_> {
         format!("{} checked against the twin", self.device.name())
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         self.device.prepare(plan)
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         self.launches += 1;
         let what = format!("{} launch {}", self.what, self.launches);
         assert_same_launch(plan, snap, launch, self.device, &what);
@@ -617,7 +619,7 @@ impl CppShim {
         })
     }
 
-    fn build(&mut self, plan: &Plan) -> Result<(), String> {
+    fn build(&mut self, plan: &Plan) -> Result<(), Error> {
         let shape = (plan.dmax, plan.amax);
         if self.exe.as_ref().is_some_and(|(_, s)| *s == shape) {
             return Ok(());
@@ -637,9 +639,9 @@ impl CppShim {
             .arg("-o")
             .arg(&exe)
             .output()
-            .map_err(|e| e.to_string())?;
+            ?;
         if !out.status.success() {
-            return Err(format!(
+            return Err(err!(
                 "the Metal source as C++: {}",
                 String::from_utf8_lossy(&out.stderr)
             ));
@@ -654,12 +656,12 @@ impl Backend for CppShim {
         "mc.metal compiled as C++ (CPU)".into()
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         plan.check()?;
         self.build(plan)
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         if !self.unproven {
             bounds::Proven::of(plan)?.admit(plan, snap, launch)?;
         }
@@ -703,7 +705,7 @@ impl Backend for CppShim {
         ] {
             bytes.extend(w.to_le_bytes());
         }
-        std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
+        std::fs::write(&input, bytes)?;
         let status = std::process::Command::new(&self.exe.as_ref().expect("built").0)
             .arg(&input)
             .arg(&output)
@@ -715,11 +717,11 @@ impl Backend for CppShim {
                 std::process::Stdio::inherit()
             })
             .status()
-            .map_err(|e| e.to_string())?;
+            ?;
         if !status.success() {
-            return Err(format!("the harness failed: {status}"));
+            return Err(err!("the harness failed: {status}"));
         }
-        let raw = std::fs::read(&output).map_err(|e| e.to_string())?;
+        let raw = std::fs::read(&output)?;
         let w: Vec<u32> = raw
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
@@ -933,7 +935,7 @@ pub(crate) fn device_dropped_launch_is_no_result(dev: &mut dyn Backend) {
         let (run, result) = s.run_gpu_partial(dev, &plan, 3000, 5);
         assert_eq!(inject(None), None, "{fault:?}: the fault was used");
         let e = result.expect_err(&format!("{fault:?}: taken as a result"));
-        assert!(e.contains(says), "{fault:?}: {e}");
+        assert!(e.to_string().contains(says), "{fault:?}: {e}");
         assert_eq!((run.deals, s.iterations), (1024, 1024), "{fault:?}");
         let (mut again, _) = plan_of(&accuracy::spots(true)[0], 8);
         again.run_gpu(dev, &plan, 3000, 5).unwrap();

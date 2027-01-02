@@ -1,0 +1,77 @@
+{
+  "name": "postflop_trust",
+  "description": "\"Trust the read\" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved 2-way postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. One level, or sweep: the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, with the hero's EV against the read, against the adapting villain and in the worst case at each. trust null turns it off. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "hero": {
+        "type": "string",
+        "enum": [
+          "oop",
+          "ip"
+        ],
+        "description": "Who exploits. Default: the player with no locks (the other one's locks are the read)."
+      },
+      "trust": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1,
+        "description": "How far to trust the read: 1 maximal exploit, 0 equilibrium. Without trust and sweep: the dial is turned off (the plain locked game)."
+      },
+      "sweep": {
+        "description": "true for the levels 1, 0.9, 0.8, 0.7, 0.5, 0.25, 0, or a list of levels: each is solved in turn, warm-started from the last, and its readout kept. The spot ends at the last level.",
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        ]
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "description": "Iterations at most per level (0: set the level only; the default without a level, trust off). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river.",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads; 0: THETA_THREADS, else every core."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

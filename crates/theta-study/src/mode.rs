@@ -400,7 +400,7 @@ fn nash_pot_value(args: &Value, start_equity: Option<&[Option<f64>]>) -> Option<
     let chips = small_blind + big_blind + antes + straddle + table.splash.unwrap_or(0.0);
     let start_total: f64 = start_equity?.iter().flatten().sum();
     let chips_total: f64 = table.stacks.iter().sum();
-    (chips > 0.0 && chips_total > 0.0 && start_total > 0.0).then(|| chips * start_total / chips_total)
+    (chips > 0.0 && chips_total > 0.0 && start_total > 0.0).then_some(chips * start_total / chips_total)
 }
 
 /// What is read of a preflop solve's answer. (JSON writes a NaN as null.)

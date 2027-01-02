@@ -32,7 +32,6 @@ use theta_preflop::grain::Grain;
 use theta_preflop::hands::combos;
 use theta_preflop::nash::Bounty;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// Which of HRC's two formats to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -815,11 +814,7 @@ impl fmt::Display for WriteError {
 
 impl std::error::Error for WriteError {}
 
-impl Case for WriteError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for WriteError {}
 
 /// `lB.a(ly)`: the action as given, without checking that the tree would offer it.
 fn apply<'a>(pos: &Position<'a>, action: Action) -> Result<Position<'a>, WriteError> {

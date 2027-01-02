@@ -61,10 +61,16 @@ pub fn asker() -> impl Fn() -> bool + Clone + Send + Sync {
     move || flag.as_ref().is_some_and(|stop| stop.load(Ordering::Relaxed))
 }
 
+/// What work that was stopped fails with: [`STOPPED`], and its code.
+#[track_caller]
+pub fn stop_error() -> Error {
+    crate::fault::said::stopped().error(STOPPED)
+}
+
 /// Fails with [`STOPPED`] when the work of this thread has been asked to stop.
 pub fn check() -> Result<(), Error> {
     if stopped() {
-        Err(crate::fault::said::stopped().error(STOPPED))
+        Err(stop_error())
     } else {
         Ok(())
     }

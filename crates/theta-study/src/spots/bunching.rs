@@ -23,7 +23,7 @@
 
 pub(crate) mod argument;
 
-use theta_runtime::error::Error;
+use theta_runtime::error::{Context, Error};
 use theta_runtime::fault::said;
 use argument::{Around, Counted, Doubt, How, InATree, Info, Note, Used, Who, Word};
 use serde::Deserialize;
@@ -514,10 +514,10 @@ impl Seats {
     pub(super) fn check(&self, at_the_table: Option<usize>) -> Result<(), Error> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
         let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
-        let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|e| (s, e)));
+        let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|unknown| (s, unknown)));
         let of = |s: &String| [("oop", &self.oop), ("ip", &self.ip), ("raiser", &self.raiser), ("three_bettor", &self.three_bettor)].iter().find(|(_, x)| x.as_ref() == Some(s)).map_or("in_pot, left_out", |x| x.0);
-        if let Some((s, e)) = strange {
-            return Err(Error::new(e).context(of(s)));
+        if let Some((s, unknown)) = strange {
+            return Err(Error::from(unknown).context(of(s)));
         }
         let mut table = self.table();
         // (A table of more players may be one short of its seats: a list of the others can leave some out.)
@@ -536,7 +536,7 @@ impl Seats {
     /// knows).
     pub fn check_pot(&self, table: positions::Table, players: &[Option<Position>]) -> Result<(), Error> {
         let Some(names) = &self.in_pot else { return Ok(()) };
-        let in_pot: Vec<Position> = names.iter().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
+        let in_pot: Vec<Position> = names.iter().map(|s| Position::read(s)).collect::<Result<_, _>>().context("in_pot")?;
         table.check_seats(&in_pot).and_then(|()| table.check_in_pot(&in_pot, players)).map_err(|e| wrong_seats("in_pot", e))
     }
 }

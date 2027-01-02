@@ -7,6 +7,7 @@
 //! up, the solver converges, both algorithms agree, and the Monte Carlo engine, which builds the
 //! same tree and solves it by sampling, finds the same equities. Heads-up HRC does solve the hand, and its answer is the same.
 
+use theta_runtime::error::Error;
 use theta_preflop::betting::{HandSetup, Rake, RakeType};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
@@ -16,7 +17,7 @@ fn setup(stacks: &[i64], ante: i64) -> HandSetup {
     HandSetup::new(stacks.to_vec(), 10_000, 10_000, ante)
 }
 
-fn solver(stacks: &[i64], ante: i64, model: EquityModel, algorithm: AlgorithmKind) -> Result<Solver, String> {
+fn solver(stacks: &[i64], ante: i64, model: EquityModel, algorithm: AlgorithmKind) -> Result<Solver, Error> {
     let mut s = Solver::new(setup(stacks, ante), model, 3, algorithm)?;
     s.iterate(1)?;
     Ok(s)

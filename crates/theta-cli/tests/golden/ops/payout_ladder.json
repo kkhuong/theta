@@ -1,0 +1,62 @@
+{
+  "name": "payout_ladder",
+  "description": "The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "prizes": {
+        "type": "array",
+        "minItems": 1,
+        "description": "The lobby's ladder by place, in any order, without gaps: {\"first\": 1, \"prize\": 1234567}, {\"first\": 10, \"last\": 12, \"prize\": 40000}. The real ladder always wins over a standard one.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "first",
+            "prize"
+          ],
+          "properties": {
+            "first": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The place, 1 for the winner; with last the first of several that are paid the same."
+            },
+            "last": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Default: first, one place."
+            },
+            "prize": {
+              "type": "number",
+              "minimum": 0,
+              "description": "What each of these places is paid, in money."
+            }
+          }
+        }
+      },
+      "entries": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Without prizes: the field's entries (a Day 1 flight: that flight's entries)."
+      },
+      "prize_pool": {
+        "type": "number",
+        "description": "Without prizes: the prize pool to pay out (a Day 1 flight: what that flight collected).",
+        "minimum": 0
+      },
+      "paid_share": {
+        "type": "number",
+        "description": "Share of the field paid, 0 to 1. Default 0.125 (12.5 %), or 0.15 with wsop.",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "wsop": {
+        "type": "boolean",
+        "default": false,
+        "description": "A WSOP event: 15 % of the field paid."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

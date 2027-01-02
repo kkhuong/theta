@@ -46,7 +46,7 @@ fn context_api_values() {
         // (Among the odd arguments are sizing hints that no tree may ask for: the values are read, the walk that asked is refused.)
         let mut probes = vec![];
         let asked = walk(&mut |pos| probes.push(prober.eval_with_context(pos, input["probeEach"].as_str().unwrap()).unwrap()));
-        assert!(asked.unwrap_err().contains("a geometric sizing hint must be a positive pot fraction"));
+        assert!(asked.unwrap_err().to_string().contains("a geometric sizing hint must be a positive pot fraction"));
         let at = |p: &Value| json!([p[0], probes[p[0].as_u64().unwrap() as usize]]);
         json!({"probes": want["probes"].as_array().unwrap().iter().map(at).collect::<Vec<_>>(), "decisions": decisions, "ends": ends})
     });

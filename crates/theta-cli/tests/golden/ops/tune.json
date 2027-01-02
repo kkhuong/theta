@@ -1,0 +1,34 @@
+{
+  "name": "tune",
+  "description": "Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per postflop tree class) and save the fastest values that give the same answers to the tuning file, which every later call uses when a setting is not given or is auto (an explicit argument or environment variable wins). Runs by itself (quick profile, ~15 s) before the first solve on a machine or a new theta version unless THETA_TUNE=off. show: the file and every knob's value and source; reset: delete the file. docs/USAGE.md §15.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "profile": {
+        "type": "string",
+        "enum": [
+          "quick",
+          "default",
+          "thorough"
+        ],
+        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes, the turn with exact bunching, a nodelocked river and turn; what runs on first use), default (some minutes: every knob, river and turn device classes in every storage, nodelocked and 3-way ones; if its time allows a flop, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, flops of every kind, the CPU and the GPU together on turns, reports against a player model). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."
+      },
+      "show": {
+        "type": "boolean",
+        "default": false,
+        "description": "Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing."
+      },
+      "reset": {
+        "type": "boolean",
+        "default": false,
+        "description": "Delete the tuning file (the next solve measures again unless THETA_TUNE=off)."
+      },
+      "save": {
+        "type": "boolean",
+        "default": true,
+        "description": "Write the result to the tuning file (false: measure and report only)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "postflop_locks",
+  "description": "The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "combos": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also each nodelock's hands: 1326 numbers in Pio's hand order, 1 = nodelocked (Pio's show_locked_combos)."
+      },
+      "line": {
+        "type": "string",
+        "description": "A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river (no fit to a frequency lets them fold)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

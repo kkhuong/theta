@@ -18,6 +18,7 @@
 //! respect (results/lock_folds_2027-01-01, "Open").
 
 use super::action::{Action, Kind, Taken};
+use super::lock::Asked;
 use super::from_here::FIRST;
 use super::{NodeKind, Spot, NUM_COMBOS};
 use theta_runtime::error::Error;
@@ -84,13 +85,13 @@ impl CallValue {
 /// that are only held as the solve had them, nor those a nodelock of other hands left so. Of a file's nodelock nobody knows which it named: all.
 fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
     let before = path.rsplit_once(':').map_or(path, |(before, _)| before);
-    if spot.kept.held.iter().any(|held| held == before) {
+    if spot.kept.nodelocks.holds(before) {
         return Ok(vec![false; NUM_COMBOS]);
     }
     let locked = spot.engine.lock_at(before)?;
-    let listed = spot.kept.locked.iter().any(|locked| locked == before);
-    if let Some(set) = spot.nodelocks.set.get(before).filter(|_| listed) {
-        return Ok(set.named.clone());
+    let listed = spot.kept.nodelocks.has(before);
+    if let Some(named) = spot.kept.nodelocks.named(before) {
+        return Ok(named.clone());
     }
     if let Some((_, hands)) = locked {
         return Ok(hands);
@@ -107,8 +108,7 @@ pub(super) fn nodelocked_by_a_file(spot: &mut Spot, path: &str) -> Result<bool, 
     let Some((before, _)) = path.rsplit_once(':') else {
         return Ok(false);
     };
-    let is = |list: &[String]| list.iter().any(|at| at == before);
-    if !is(&spot.kept.locked) || is(&spot.kept.held) || spot.nodelocks.set.contains_key(before) {
+    if spot.kept.nodelocks.at(before).is_none_or(|nodelock| nodelock.asked != Asked::Unknown) {
         return Ok(false);
     }
     Ok(how_often_bet(spot, path)?.is_some_and(hardly_made))

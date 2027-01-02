@@ -36,7 +36,6 @@ use serde::Deserialize;
 use std::fmt;
 use theta_runtime::err;
 use theta_runtime::error::{Case, Error};
-use theta_runtime::fault::Fault;
 
 /// The owner's default share of the field paid (2026-12-17).
 pub const DEFAULT_PAID_SHARE: f64 = 0.125;
@@ -120,11 +119,7 @@ impl fmt::Display for LadderError {
 
 impl std::error::Error for LadderError {}
 
-impl Case for LadderError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for LadderError {}
 
 /// A standard ladder: `places_paid(entries, paid_share)` prizes from 1st down, summing to `prize_pool`
 /// (module docs).

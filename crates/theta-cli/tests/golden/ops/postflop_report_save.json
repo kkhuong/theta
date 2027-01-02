@@ -1,0 +1,43 @@
+{
+  "name": "postflop_report_save",
+  "description": "Parked: refused with code file_parked. Theta does not save reports to a file for now. Export the numbers as CSV.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path",
+      "flop"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The file to write (.theta; another extension is refused). An existing file is replaced only with overwrite."
+      },
+      "flop": {
+        "type": "object",
+        "description": "The flop report: postflop_report's answer (or report_queue's result), as returned."
+      },
+      "request": {
+        "type": "object",
+        "description": "The postflop_report arguments the report was made with (kept, so the report can be run again or extended)."
+      },
+      "turn": {
+        "type": "object",
+        "description": "Turn reports by flop: {\"Kh7d2c\": report, ...}, each as its operation returned it."
+      },
+      "river": {
+        "type": "object",
+        "description": "River reports by flop and turn: {\"Kh7d2c As\": report, ...}."
+      },
+      "title": {
+        "type": "string",
+        "description": "A name for the report, written into the file: whoever opens it reads it (not given: the file's name, which is not written)."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

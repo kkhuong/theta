@@ -7,7 +7,11 @@ import { anteWithoutSize, blindOf, inChips, kept, noAnte, setBlinds, shown, smal
 import { ANTE_CHOICES, chooseAnte, sizeAnte } from './payouts.js';
 import { field, h, num, segmented, select } from './ui.js';
 
-export const unitSwitch = (unit, pick) => segmented([['bb', 'bb'], ['chips', 'Chips']], unit, pick, { label: 'Amounts in', small: true });
+export function unitSwitch(unit, pick) {
+  const el = segmented([['bb', 'bb'], ['chips', 'Chips']], unit, pick, { label: 'Amounts in', small: true });
+  el.classList.add('unit-seg');
+  return el;
+}
 
 export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
   // (Drawn again when a blind is typed in full: the amounts below may change with it.)
