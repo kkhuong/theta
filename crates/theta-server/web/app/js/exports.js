@@ -8,7 +8,7 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run as call, live, fs } from './api.js';
-import { h, clear, field, num, select, text, toast, copyText, runJob, progressBar, fmt, button } from './ui.js';
+import { h, clear, field, num, select, text, toast, copyText, runJob, progressBar, fmt, button, segmented } from './ui.js';
 import {
   decisionOf, defaultAction, actionSelect, query, exportNode, handPathOf, displayOf, chipEv, isMc, subtreeOf, lineText,
   nameOf, outputTarget, textResult, boardField, cardsNeeded, STREET_NAMES, downloadBlob, workDialog, busyNote, nodeRef,
@@ -78,35 +78,19 @@ export async function exportGrid(ctx) {
   const who = d.seats[d.node.player] || 'Player';
   const name = text(`${who} ${d.acts[action].label} at ${lineText(ctx)}`, { label: 'Range name' });
   let format = 'png';
-  const fmtSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Format' });
   const fmts = [['png', 'PNG image', 'The grid as the page draws it: every action, mixes as splits'], ['html', 'HTML chart', 'HRC\'s page with the 13x13 table of one action (frequency, hand, EV)'], ['csv', 'CSV', 'Hand,Played,EV of one action']];
   const hint = h('p', { class: 'small muted' });
   const actSel = actionSelect(d.acts, action);
   const actField = field('Action (HTML and CSV)', actSel);
   const out = outputTarget('grid.png');
-  const buttons = fmts.map(([v, t, tip]) => {
-    const b = h('button', { type: 'button', role: 'radio', 'data-value': v }, t);
-    b.addEventListener('click', () => set(v));
-    b.title = tip;
-    return b;
-  });
-  fmtSeg.append(...buttons);
-  function set(v) {
+  const show = (v) => {
     format = v;
-    for (const b of buttons) { const on = b.dataset.value === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
     hint.textContent = fmts.find((f) => f[0] === v)[2];
     actField.hidden = v === 'png';
     out.setName(`${fileSafe(name.value)}.${v}`);
-  }
-  fmtSeg.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const i = fmts.findIndex((f) => f[0] === format);
-    const j = (i + (e.key === 'ArrowRight' ? 1 : 2)) % 3;
-    set(fmts[j][0]);
-    buttons[j].focus();
-  });
-  set('png');
+  };
+  const fmtSeg = segmented(fmts, format, show, { label: 'Format' });
+  show(format);
   name.addEventListener('input', () => out.setName(`${fileSafe(name.value)}.${format}`));
   return workDialog({
     title: 'Export grid', width: 560,
