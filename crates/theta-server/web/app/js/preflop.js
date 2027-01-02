@@ -50,7 +50,8 @@ import { createTree } from './pftree.js';
 import { streetBoard, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
 import { CHANGED, staleWatch } from './stale.js';
-import { PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
+import { asking, PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
+import { SILENT } from './follower.js';
 import { preflopSims } from './simspre.js';
 import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
@@ -156,7 +157,8 @@ export function preflopPage() {
       path = null;
       resetHand();
       toSims = redesign();
-      wasAsked(PREFLOP_FORMS[form.kind]);
+      const taken = asking(PREFLOP_FORMS[form.kind]);
+      const heard = solver.on(() => { const run = solver.current; if (run?.spot === spot && !run.session) return; if (run?.spot === spot) taken(); heard(); });
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
     } catch (error) {
@@ -317,6 +319,7 @@ export function preflopPage() {
   }
 
   function progressText(run) {
+    if (run.silent) return { f: null, t: SILENT };
     const p = run.progress;
     if (run.state === 'starting' || run.state === 'building') {
       const what = run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : p?.status || 'Building the tree…';
@@ -1231,7 +1234,7 @@ export function preflopPage() {
       wasAsked(PREFLOP_FORMS[kind]);
     }
     if (kept) stale.solved(spotKey(kept.spot), await formSpotArgs());
-    if (await solver.restore().catch(() => false)) return;
+    if (await solver.restore().catch((why) => { toast(why, 'error'); return false; })) return;
     stale.clear();
     toSims = false;
     emptyState();

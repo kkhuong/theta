@@ -68,8 +68,17 @@ export default async function (t) {
   input(sizes, 'banana');
   click(/^Solve/, $('.solve-bar'));
   await sleep(300);
-  check('Solve waits for the server to read a size', !calls('live').length);
+  /** What was asked with the size that is not read; the memory of the tree is asked for by itself. */
+  const solved = () => asked.filter(([name, args]) => !/^(sizing_notation|preflop_memory|spot_fingerprint)$/.test(name) && /banana/.test(JSON.stringify(args))).map(([name]) => name).join();
+  check('Solve waits for the server to read a size', !solved(), solved());
   check('and says what it does not read', await until(() => /3-bets: In position: Not a sizing/.test(text('.solve-bar .err')), HELD_MS + 3000), text('.solve-bar'));
-  check('nothing is solved', !calls('live').length, asked.map(([name]) => name).join());
+  check('nothing is solved', !solved(), solved());
+  input(sizes, 'bananas');
+  key('Enter', { ctrlKey: true }, sizes);
+  await sleep(200);
+  check('the button shows that it was pressed', $('.solve-bar [aria-busy="true"]'));
+  await sleep(HELD_MS + 500);
+  const why = text('.solve-bar');
+  check('Ctrl Enter waits for it too', !solved() && /Not a sizing/.test(why), `${solved()} ${why}`);
   globalThis.fetch = answers;
 }

@@ -2,6 +2,7 @@
 // is replaced by another one's.
 //
 //   wasAsked(form)        the form as it is kept now (ui.js store) is the question of a solve
+//   asking(form)          the same for a solve that begins: call what it returns once the server has taken it
 //   isUnsolved(form)      it was changed since, or never solved
 //   PREFLOP_FORMS[kind]   where the Preflop page keeps the form of each kind of game
 //   letSolveGo(key)       the page shows something else from now on than the solve it followed (`key`: where it keeps its number)
@@ -18,8 +19,15 @@ const textOf = (form) => JSON.stringify(store.get(form, null), (key, value) => (
 /** @returns {Record<string, string>} */
 const asked = () => store.get('asked.forms', {});
 
+/** @param {string} form @returns {() => void} */
+export function asking(form) {
+  const text = textOf(form);
+  return () => store.set('asked.forms', { ...asked(), [form]: text });
+}
 /** @param {string} form */
-export const wasAsked = (form) => store.set('asked.forms', { ...asked(), [form]: textOf(form) });
+export const wasAsked = (form) => asking(form)();
+/** Where each page keeps what it solved last: a form from before these notes were kept counts as solved beside one. @type {Record<string, string>} */
+const SOLVED = { 'postflop.form': 'postflop.solvedArgs', 'multiway.form': 'multiway.last', 'preflop.tForm': 'preflop.current', 'preflop.cForm': 'preflop.current', 'preflop.qForm': 'preflop.current' };
 /** @param {string} key */
 export function letSolveGo(key) {
   if (store.get(key, null) == null) return;
@@ -27,4 +35,4 @@ export function letSolveGo(key) {
   toast('The solve goes on: see “running” at the top.');
 }
 /** @param {string} form */
-export const isUnsolved = (form) => store.get(form, null) != null && asked()[form] !== textOf(form);
+export const isUnsolved = (form) => store.get(form, null) != null && (asked()[form] === undefined ? store.get(SOLVED[form], null) == null : asked()[form] !== textOf(form));

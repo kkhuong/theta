@@ -4,6 +4,7 @@
 import { signOf } from './gridnumber.js';
 import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
+import { SILENT, untilOver } from './follower.js';
 import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSED, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
 import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
@@ -512,10 +513,7 @@ export async function copyText(textValue, what = 'Copied') {
 
 // ---------- jobs ----------
 
-/** @param {number} ms */
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** A job that is followed: `id` is known once it runs. @template {Operation} Name @typedef {{ id: Promise<number>, promise: Promise<Answers[Name]>, cancel: () => Promise<void>, readonly cancelled: boolean }} Followed */
+/** A job that is followed: `id` is known once it runs. @template {Operation} Name @typedef {{ id: Promise<number>, promise: Promise<Answers[Name]>, cancel: () => Promise<void>, leave: () => void, readonly cancelled: boolean }} Followed */
 
 /**
  * Runs an operation as a server job. onProgress(progress) while it runs. Returns
@@ -536,6 +534,9 @@ function followed(op, begin, onProgress) {
   /** @type {number | null} */
   let started = null;
   let cancelled = false;
+  let left = false;
+  let stop_heard = false; // the server knows that it was cancelled
+  const stop = async (/** @type {number} */ job) => { stop_heard = await jobs.cancel(job).then(() => true, () => false); };
   let say = (/** @type {number} */ _) => {};
   /** @type {Promise<number>} */
   const id = new Promise((resolve) => { say = resolve; });
@@ -543,22 +544,26 @@ function followed(op, begin, onProgress) {
   const promise = begin(async (job) => {
     started = job;
     say(job);
-    if (cancelled) await jobs.cancel(job).catch(() => {}); // cancelled before the job had its number
-    let wait_ms = 120;
-    for (;;) {
-      const status = await jobs.status(job, op);
-      if (status.state === 'done') { forget(job); return /** @type {Answers[Name]} */ (status.result); }
-      if (status.state === 'failed') { forget(job); throw problemOf(status); }
-      if (status.progress) onProgress?.(status.progress);
-      await sleep(wait_ms);
-      wait_ms = Math.min(wait_ms + 60, 400);
-    }
+    if (cancelled) await stop(job); // cancelled before the job had its number
+    const status = await untilOver({
+      ask: () => jobs.status(job, op),
+      isOver: ({ state }) => state === 'done' || state === 'failed',
+      onAnswer: ({ progress }) => { if (progress) onProgress?.(progress); },
+      onSilence: onProgress && (() => onProgress({ status: SILENT })),
+      stopAgain: async () => { if (cancelled && !stop_heard) await stop(job); },
+      isLeft: () => left,
+    });
+    forget(job);
+    if (status.state === 'failed') throw problemOf(status);
+    return /** @type {Answers[Name]} */ (status.result);
   });
   return {
     id,
     promise,
-    cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
+    cancel: async () => { cancelled = true; if (started != null) await stop(started); },
     get cancelled() { return cancelled; },
+    /** Nobody watches any more: it is not asked about again and `promise` stays open. The server works on. */
+    leave: () => { left = true; },
   };
 }
 

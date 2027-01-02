@@ -43,7 +43,8 @@ export const isOffline = (error) => error instanceof Problem && error.code === '
 export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
   const text = typeof answer?.error === 'string' ? answer.error.trim() : '';
   const more = { field: answer?.field || null, code: answer?.code || null, status, body: answer };
-  if (answer?.plain) return new Problem(answer.plain, { ...more, fix: answer.fix || '', details: text });
+  // (Of what is gone the technical text has the number alone.)
+  if (answer?.plain) return new Problem(answer.plain, { ...more, fix: answer.fix || '', details: answer.code === 'gone' ? '' : text });
   if (!text) return new Problem(fallback.plain, { ...more, fix: fallback.fix, details: status ? `HTTP ${status}` : '' });
   if (NOT_WORDS.test(text)) return new Problem(INTERNAL.plain, { ...more, fix: INTERNAL.fix, details: text });
   // Nobody described this one yet: its own text, as a sentence.

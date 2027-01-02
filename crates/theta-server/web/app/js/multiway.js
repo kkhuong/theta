@@ -16,11 +16,10 @@ import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection, playersField } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament } from './payouts.js';
-import { Problem, asProblem } from './problem.js';
+import { Problem, asProblem, isOffline } from './problem.js';
 import { numbersIn } from './typed.js';
-import { isOffline } from './problem.js';
 import { CHANGED } from './stale.js';
-import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
+import { asking, letSolveGo, WAIT, wasAsked } from './formandsolve.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { betSizeFields, SIZES_HELP } from './betsizeform.js';
@@ -52,6 +51,7 @@ export function multiwayPage() {
   }
   let job = null;
   let solving = null; // the question of `job`, as text; null: it goes on with the solved one
+  let watched = null; // the `job` that is the solve itself: the page that is opened next follows it
   let left = false; // another page is shown: a solve goes on, and is followed by the page that is opened next
   let solved = null; // { result, args, file, ctx, asked: the form's request of this spot as text, question: the same of a solve made here }
 
@@ -191,6 +191,7 @@ export function multiwayPage() {
 
   // ---------- solving ----------
   function busy(on) {
+    if (left) return; // (The top bar is another page's.)
     solveBtn.disabled = on;
     stopBtn.hidden = !on;
     pb.el.hidden = !on;
@@ -220,9 +221,11 @@ export function multiwayPage() {
       const started = Date.now();
       solving = JSON.stringify(args);
       store.set('multiway.form', f);
-      wasAsked('multiway.form');
+      const taken = asking('multiway.form');
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (report) => progress(report, started));
-      job.id.then((id) => store.set('multiway.job', { id, own: true }));
+      job.id.then((id) => { taken(); store.set('multiway.job', { id, own: true }); });
+      watched = job;
+    if (left) job.leave();
       await solveDone(args, file);
     } catch (error) { formError(error); busy(false); }
   }
@@ -231,8 +234,8 @@ export function multiwayPage() {
     try {
       const { operation, arguments: { detail_depth: _d, hand_evs: _h, save: file, ...args } } = await jobs.asked(id);
       if (operation !== 'postflop_solve_multiway' || !file) throw new Error('another job');
-      if (job) return true;
       const { started = Date.now() } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
+      if (job || left) return true;
       // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
       if (!own) {
         const { fields, note } = M.requestFields(args);
@@ -248,15 +251,16 @@ export function multiwayPage() {
       showSetup();
       busy(true);
       pb.set(null, 'Solving…');
-      job = watchJob('postflop_solve_multiway', id, (report) => progress(report, started));
+      job = watched = watchJob('postflop_solve_multiway', id, (report) => progress(report, started));
       stale();
       solveDone(args, file);
       return true;
-    } catch (error) { formError(error); if (!isOffline(error)) store.set('multiway.job', null); return false; }
+    } catch (error) { if (left) return true; formError(error); if (!isOffline(error)) store.set('multiway.job', null); return false; }
   }
   function progress(report, started_ms) {
+    if (left) return;
     const gain_pct_of_pot = report.exploitability_pct ?? report.max_gain_pct_pot;
-    const standing = `${gain_pct_of_pot != null ? `${fmt.share(gain_pct_of_pot)} of the pot, ` : ''}${report.iterations != null ? `${fmt.num(report.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started_ms) / 1000)}`;
+    const standing = `${report.status && gain_pct_of_pot == null ? `${report.status} ` : ''}${gain_pct_of_pot != null ? `${fmt.share(gain_pct_of_pot)} of the pot, ` : ''}${report.iterations != null ? `${fmt.num(report.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started_ms) / 1000)}`;
     pb.set(report.fraction ?? null, standing);
     setStatus(h('span', { class: 'small muted' }, `3-way ${standing}`));
   }
@@ -573,5 +577,5 @@ export function multiwayPage() {
       if (store.get('multiway.last', null)?.file === last.file) store.set('multiway.last', null);
     }
   }
-  return { el, onKey, dispose() { left = true; setStatus(); setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
+  return { el, onKey, dispose() { left = true; watched?.leave(); setStatus(); setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
 }

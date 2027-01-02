@@ -514,6 +514,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   how far and how good it is, Show and Stop. A call somebody waits for has Stop alone: its answer goes to them. A page
   that is opened or reloaded follows the solve its tab began (`postflop.job`, `multiway.job`, `preflop.current` in the tab's store; a new tab
   takes the last tab's), with the form, the progress and Stop, and shows the answer. A page that is left stops watching, never the solve.
+  All of them watch by one loop (`follower.js`): a server that is away for a while ends nothing, the page says "Theta is not answering. Trying again…" for up to ten minutes
+  and goes on when it answers; a Stop it did not hear is told again.
   A page's form and the solve it shows are one question, the one the server keeps, or the page says that the form has changed, also while it solves (`stale.js`,
   `formandsolve.js`): Show fills the form, and asks first where what was typed was never solved; a page with a solve at work opens no file; opened from elsewhere, the
   file is shown and the solve goes on in the list. A solve the server has no more (it was restarted) is said to be lost.

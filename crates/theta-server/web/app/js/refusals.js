@@ -76,16 +76,16 @@ const unanswered = new Map();
 /**
  * A field whose text the server reads: `ask` asks it and marks the field, `pause_ms` after the last edit, or at once when somebody presses what starts work: that
  * waits for the answer (`guard`), or it would go by the text before. Returns what asks now, for a text that was put in.
- * @param {HTMLInputElement | HTMLTextAreaElement} el @param {number} pause_ms @param {() => unknown} ask
+ * @param {HTMLInputElement | HTMLTextAreaElement} el @param {number} pause_ms @param {() => unknown} ask @param {() => unknown} [then] once the text that is there is read
  */
-export function checkedByServer(el, pause_ms, ask) {
+export function checkedByServer(el, pause_ms, ask, then) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   let newest = 0;
   const askNow = () => {
     clearTimeout(timer);
     const mine = ++newest;
-    const answer = (async () => { try { await ask(); } finally { if (mine === newest) unanswered.delete(el); } })();
+    const answer = (async () => { try { await ask(); } finally { if (mine === newest) { unanswered.delete(el); then?.(); } } })();
     unanswered.set(el, () => answer);
     return answer;
   };
@@ -94,16 +94,22 @@ export function checkedByServer(el, pause_ms, ask) {
 }
 /** @param {ParentNode} scope */
 const unansweredIn = (scope) => [...unanswered.keys()].filter((el) => scope.contains(el) && !el.closest('[hidden]'));
-/** What is pressed already, and waits for the answers of its form. @type {WeakSet<Element>} */
-const held = new WeakSet();
-/** Presses again once the server has read the fields of `scope`; not where they are gone by then. @param {HTMLElement} scope @param {Element[]} fields @param {() => unknown} press */
-async function afterAnswers(scope, fields, press) {
-  if (held.has(scope)) return;
-  held.add(scope);
-  try {
-    for (let open = fields; open.length; open = unansweredIn(scope)) await Promise.allSettled(open.map((el) => unanswered.get(el)?.()));
-  } finally { held.delete(scope); }
-  if (fields.every((el) => scope.contains(el))) press();
+/** Whether the server still reads a field of `scope`: what starts by itself waits for it too. @param {ParentNode} scope */
+export const isBeingRead = (scope) => unansweredIn(scope).length > 0;
+/** What was pressed last in a form and waits for the answers of its fields. @type {WeakMap<Element, () => unknown>} */
+const held = new WeakMap();
+/** Presses again once the server has read the fields of `scope`; not where they are gone by then. `button`: shows meanwhile that it was pressed.
+ *  @param {HTMLElement} scope @param {Element[]} fields @param {() => unknown} press @param {Element | null} button */
+async function afterAnswers(scope, fields, press, button) {
+  const isFirst = !held.has(scope);
+  held.set(scope, press);
+  button?.setAttribute('aria-busy', 'true');
+  for (let open = fields; open.length; open = unansweredIn(scope)) await Promise.allSettled(open.map((el) => unanswered.get(el)?.()));
+  button?.removeAttribute('aria-busy');
+  if (!isFirst) return;
+  const last = held.get(scope);
+  held.delete(scope);
+  if (fields.every((el) => scope.contains(el))) last?.();
 }
 /** Another page takes the place of the one in `main`. The old one keeps its marks: a question it still has on its way is refused as before. @param {Element} main */
 export function leavePage(main) {
@@ -205,7 +211,7 @@ function guard(event, from, press) {
   if (fields.length) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    afterAnswers(scope, fields, press);
+    afterAnswers(scope, fields, press, from?.closest('button') ?? [...scope.querySelectorAll('.primary')].find((shown) => !shown.closest('[hidden]')) ?? null);
     return;
   }
   try { readable(scope); } catch (why) {

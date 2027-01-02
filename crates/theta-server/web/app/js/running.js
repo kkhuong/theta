@@ -5,7 +5,7 @@
 import * as solver from './solve.js';
 import { jobs, live, run } from './api.js';
 import { spotFromArgs } from './files.js';
-import { h, clear, fmt, button, dialog, store, toast } from './ui.js';
+import { h, clear, dismissDialog, fmt, button, dialog, store, toast } from './ui.js';
 import { endReport } from './reportqueue.js';
 import { unitOf } from './answerunit.js';
 import { unitText } from './amounts.js';
@@ -17,6 +17,8 @@ import { asProblem } from './problem.js';
 /** How often the top bar asks, ms: while something runs, and while nothing does. */
 const SOON = 2000;
 const LATER = 10000;
+/** A call that is answered within this time, ms, is not listed. */
+const AT_ONCE = 1500;
 
 /** What each operation is called, and the page that shows it while it runs (`key`: where a page of jobs keeps the one it follows; `form`: and its form).
  *  @type {Record<string, { name: string, page?: string, key?: string, form?: string }>} */
@@ -122,24 +124,28 @@ export function runningButton(open) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   let began = 0;
-  /** The calls that somebody waited for at the last look: one that is answered sooner (the size of a tree) is no line, it would push the others about. @type {Set<Work['id']>} */
-  let waited = new Set();
+  /** The calls that somebody waits for, and when each was seen first: one that is answered at once (the size of a tree) is no line, it would push the others about.
+   *  @type {Map<Work['id'], number>} */
+  let waited = new Map();
   /** @type {((now: Work[] | null, why?: unknown) => void) | null} */
   let drawList = null;
+  let newest = 0; // the look that was begun last: an older one that is answered later draws nothing
   async function look() {
     clearTimeout(timer);
+    const mine = ++newest;
     /** @type {Work[] | null} */
     let now = null;
     let any = false;
     try {
       const all = await atWork();
-      now = all.filter((work) => !work.caller_waits || waited.has(work.id));
-      waited = new Set(all.filter((work) => work.caller_waits).map((work) => work.id));
+      if (mine !== newest) return;
+      waited = new Map(all.filter((work) => work.caller_waits).map((work) => [work.id, waited.get(work.id) ?? Date.now()]));
+      now = all.filter((work) => !work.caller_waits || Date.now() - (waited.get(work.id) ?? 0) > AT_ONCE);
       any = all.length > 0;
       opener.hidden = !now.length;
       clear(opener, h('i', { class: 'bar-running-dot', 'aria-hidden': 'true' }), `${now.length} running`);
       drawList?.(now);
-    } catch (why) { drawList?.(null, why); } // (What ran goes on perhaps: the button stays as it was.)
+    } catch (why) { if (mine !== newest) return; drawList?.(null, why); } // (What ran goes on perhaps: the button stays as it was.)
     clearTimeout(timer);
     timer = setTimeout(look, any || !opener.hidden || Date.now() < began + LATER ? SOON : LATER);
   }
@@ -155,7 +161,8 @@ export function runningButton(open) {
       const page = pageOf(work);
       const show = async () => {
         if (!await follow(work)) return;
-        rows.closest('dialog')?.querySelector(/** @type {'button'} */ ('header button'))?.click();
+        const list = rows.closest('dialog');
+        if (list) dismissDialog(list);
         open(/** @type {string} */ (page));
       };
       return h('li', null,

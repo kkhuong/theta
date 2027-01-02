@@ -10,7 +10,7 @@ import { h, clear, fmt, field, button, toast, store, copyText, showProblem } fro
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, comboRangeText, rangeCombos, rangeShare, rangeText } from './range.js';
 import { readHands } from './rangetext.js';
-import { checkedByServer } from './refusals.js';
+import { checkedByServer, isBeingRead } from './refusals.js';
 import { heatGrid169, heatLegend } from './heat.js';
 import { pickSavedRange } from './libmanager.js';
 
@@ -39,11 +39,9 @@ function rangePanel(name, initial, onChange) {
   let ok = false;
   let read = ''; // the range as the calculation gets it
   let seq = 0;
-  let answered = false; // the server has read the text that is there now
-  typed.addEventListener('input', () => { answered = false; });
   async function readRangeNow() {
     const mine = ++seq;
-    if (!typed.value.trim()) { answered = true; ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); onChange(); return; }
+    if (!typed.value.trim()) { ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); return; }
     try {
       const weights = (await readHands(typed.value)).classes;
       if (mine !== seq) return;
@@ -58,11 +56,9 @@ function rangePanel(name, initial, onChange) {
       info.textContent = error.message;
       info.className = 'small err';
     }
-    answered = true;
-    onChange();
   }
-  const parse = checkedByServer(typed, 300, readRangeNow);
-  const set = (text) => { typed.value = text; answered = false; parse(); };
+  const parse = checkedByServer(typed, 300, readRangeNow, onChange);
+  const set = (text) => { typed.value = text; parse(); };
   const tools = h('div', { class: 'rin-btns' },
     button('Saved…', async () => { const chosen = await pickSavedRange({ title: `${name}: a saved range` }); if (chosen) set(chosen.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
     button('Edit…', async () => {
@@ -77,7 +73,7 @@ function rangePanel(name, initial, onChange) {
     button('Clear', () => set(''), { kind: 'ghost sm' }));
   const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, typed), h('div', { class: 'row tl-head' }, info, tools), viewer.el);
   Promise.resolve().then(parse); // (when the tool has all its panels)
-  return { el, text: () => typed.value.trim(), range: () => read, answered: () => answered, usable: () => ok, set };
+  return { el, text: () => typed.value.trim(), range: () => read, usable: () => ok, set };
 }
 
 export function equityTool() {
@@ -112,7 +108,7 @@ export function equityTool() {
   async function calculate() {
     const active = panels.slice(0, f.three ? 3 : 2);
     // (The answer to the last one of them comes here again.)
-    if (!active.every((panel) => panel.answered())) return;
+    if (isBeingRead(pair)) return;
     calculated = true;
     const mine = ++seq;
     errEl.hidden = true;

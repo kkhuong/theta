@@ -27,6 +27,12 @@ export default async function (t) {
   await go('#/postflop');
   input(fieldOf(/^Pot/), '33');
   check('the form has what was typed', form() === 'Kh7d2c9s 33/60', form());
+  // A solve that the server refuses is none: what was typed is still not solved.
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, init) => (init?.method === 'POST' && /api\/jobs\/postflop_solve$/.test(String(url)) ? Promise.resolve(new Response('{"error":"refused here"}', { status: 400 })) : real(url, init));
+  click(/^Solve/, $('.solve-bar'));
+  check('a refused solve is said', await until(() => /refused here/i.test(text('.solve-bar')), 10000), text('.solve-bar'));
+  globalThis.fetch = real;
   let job = await begin({ board: 'Qh9c3d7s', pot: 10, stack: 60 });
   check('the list tells two solves of a board apart', /Qh9c3d7s, BB and BTN, pot 10bb, 60bb behind/.test(text(await list(/Qh9c3d7s/))), text('.run-list'));
   click(/^Show$/, line(/Qh9c3d7s/));
