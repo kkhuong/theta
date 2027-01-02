@@ -487,7 +487,7 @@ pub(super) fn of_enumerated(
     let of = |more_of_it: Vec<NotGood>| {
         let not_good = more_of_it
             .into_iter()
-            .chain(models.iter().map(|(_, name)| NotGood::model(name)))
+            .chain(models.iter().map(|(_, seat)| NotGood::model(seat)))
             .collect();
         let gain = Gain::new(GainOf::Hand, Limit::Counted, pot.pct(largest));
         // (The gain falls about as the iterations grow.)

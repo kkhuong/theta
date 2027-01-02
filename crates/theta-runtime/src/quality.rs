@@ -317,12 +317,12 @@ impl NotGood {
     pub const NOT_SOLVED: &'static str =
         "nothing was solved yet: every hand takes every action equally often";
 
-    /// EVs against the player model `name`. Two solves that are both exact can differ by more than a tenth of the pot there: what a model does where the
+    /// EVs against the player model that `player` plays as (the seat: a model's name is the call's own, and no part of what was solved). Two solves that are both exact can differ by more than a tenth of the pot there: what a model does where the
     /// solution is indifferent is up to chance.
-    pub fn model(name: &str) -> NotGood {
+    pub fn model(player: &str) -> NotGood {
         NotGood::new(
             Problem::Model,
-            format!("how far the EVs against {name} are off is not measured"),
+            format!("how far the EVs against the player model of {player} are off is not measured"),
         )
     }
 
@@ -740,7 +740,7 @@ mod tests {
         assert!(unknown.tell(0.2) == Told::NotMeasured && !unknown.too_close(0.2));
         // A gain of 0 against a model says nothing of the EVs.
         let model = Quality::of(Measured {
-            not_good: vec![NotGood::model("maniac")],
+            not_good: vec![NotGood::model("SB")],
             ..measured(0.0)
         });
         assert_eq!(

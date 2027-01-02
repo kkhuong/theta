@@ -83,7 +83,7 @@ fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
         .kept
         .model
         .iter()
-        .map(|m| NotGood::model(&m.name))
+        .map(|m| NotGood::model(m.player.name()))
         .collect();
     Measured {
         pot_value: Some(pot_value),

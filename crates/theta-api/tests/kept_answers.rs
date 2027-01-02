@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use theta_runtime::tempdir::TempDir;
 
-/// The answer without what says that it was kept, and what tells of the solve that ran: how long it took, and its threads and memory (`estimate`).
+/// The answer without what says that it was kept, and what tells of the solve that ran: how long it took, its threads and memory (`estimate`) and its machine.
 fn as_solved(operation: &str, args: &Value) -> (Value, bool) {
     let mut answer = theta_api::call(operation, args)
         .unwrap_or_else(|e| panic!("{operation}: {e}"))
@@ -18,7 +18,15 @@ fn without_times(value: &mut Value) {
     match value {
         Value::Object(fields) => {
             fields.retain(|name, _| {
-                !["cached", "cache", "handle", "check_times", "estimate"].contains(&name.as_str())
+                ![
+                    "cached",
+                    "cache",
+                    "handle",
+                    "check_times",
+                    "estimate",
+                    "solved_with",
+                ]
+                .contains(&name.as_str())
                     && !name.contains("seconds")
                     && !name.ends_with("_ms")
             });
@@ -51,6 +59,13 @@ fn a_kept_answer_says_what_this_call_asks() {
     );
     let river = json!({"board": "Kh7d2c5s3h", "pot": 20, "ante": 0, "stack": 80, "oop_range": "AA,KK,QQ,AK,76s", "ip_range": "AA,KK,JJ,AQ,98s",
                        "bets": {"river": {"bet": "75", "raise": "a"}}, "threads": 1, "max_iterations": 50});
+    let three = json!({"board": "QsJd6c3h2s", "pot": 20, "ante": 0, "iterations": 20, "small_blind": 1, "big_blind": 2, "bets": {"bet": [50], "raise": [60]}, "cap": 2,
+        "players": [{"name": "SB", "stack": 30, "range": "QQ,AKs"}, {"name": "BB", "stack": 30, "range": "JJ,98s"}, {"name": "BTN", "stack": 30, "range": "AA,KTs"}]});
+    let flops = json!({"flops": ["Kh7d2c"], "spot": {"pot": 5, "stack": 10, "oop_range": "QQ,JJ", "ip_range": "AA,TT", "ante": 0, "bunching": "none", "max_iterations": 4,
+        "bets": {"flop": {"bet": "75"}, "turn": {"bet": "75"}, "river": {"bet": "75"}}}});
+    let flops_named = with(&flops["spot"], json!({"accuracy_of": "largest gain"}));
+    let modelled = |name: &str| json!({"models": {"seats": {"SB": {"name": name, "preflop": {"any": {"any": {"call": 0.3, "allin": 0.3}}}}}, "hero": "BB", "equilibrium_iterations": 10}});
+    let against_ann = with(&hand, modelled("Ann"));
     // (the operation, a question, the same one in other words)
     let pairs = [
         ("nash", &hand, json!({"mode": "default"})),
@@ -76,6 +91,14 @@ fn a_kept_answer_says_what_this_call_asks() {
             &river,
             json!({"accuracy_of": "largest gain", "threads": 2}),
         ),
+        ("nash", &against_ann, modelled("Bob")),
+        (
+            "postflop_solve_multiway",
+            &three,
+            json!({"players": [{"name": "SB", "stack": 30.0, "range": "QQ, AKs"}, {"name": "BB", "stack": 30, "range": "JJ, 98s"}, {"name": "BTN", "stack": 30, "range": "AA,KTs"}]}),
+        ),
+        ("postflop_report", &flops, json!({"spot": flops_named})),
+        ("postflop_patterns", &flops, json!({"spot": flops_named})),
     ];
     let mut wrong = Vec::new();
     for (operation, question, words) in pairs {
