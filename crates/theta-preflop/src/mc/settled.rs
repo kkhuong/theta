@@ -7,7 +7,8 @@
 //! 3. no common decision's frequencies moved by [`SETTLED_MOVE_POINTS`] or more the last time the number of hands doubled, unless the move is worth less than
 //!    [`SETTLED_MOVE_WORTH_BB`] there ([`Farthest::stands_still`]).
 //!
-//! The solve looks at [`MIN_DEALS`] hands and at every doubling of it. A look measures nothing of its own: the gain is [`McSolver::measure`]'s, how far
+//! The solve looks at [`MIN_DEALS`] hands and at every doubling of it, and only there a hand can settle: between two looks nobody knows how far its play moves
+//! over a whole doubling ([`Look::just_doubled`]). A look measures nothing of its own: the gain is [`McSolver::measure`]'s, how far
 //! the decisions moved is [`McSolver::learnt`]'s. The loop that asks is [`McSolver::sample_until`].
 //!
 //! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a third
@@ -15,7 +16,9 @@
 //! [`Gain::at_most`], with a margin for its error ([`ERRORS_TO_STOP`]), is small enough. It is what can be won *before the flop*: the play after it stays. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
 //! between the two, the measure deals more of them ([`AllSeats::undecided`]).
 //!
-//! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
+//! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action. The rarer
+//! ones have no say: one the hand comes to less often than that may still move when the hand has settled, though nothing marks it as rare. How far it did stands
+//! at the decision itself ([`Learnt::moved`]).
 
 use super::{Accuracy, Care, Gain, Learnt, McSolver};
 use theta_runtime::error::Error;
@@ -34,7 +37,8 @@ pub const SETTLED_MOVE_WORTH_BB: f64 = 0.01;
 
 /// Standard errors a bound of the gain that is looked at once is taken with, to be sure of it.
 pub const ERRORS_TO_BE_SURE: f64 = 2.0;
-/// The same for a solve that looks at every doubling and stops at the first good look: one measure can lie below the truth. With three that is one in 700.
+/// The same for a solve that looks at every doubling and stops at the first good look: one measure can lie below the truth.
+/// With three that would be one in 700 if the error were known. It comes from [`FOLDS`](super::accuracy::FOLDS) parts of the new deals, so for one seat it is nearer to one in 100.
 pub const ERRORS_TO_STOP: f64 = 3.0;
 
 /// What all seats together may still gain in a hand that has settled, big blinds.
@@ -160,6 +164,8 @@ impl AllSeats {
 pub struct Look {
     /// The hands dealt so far, those before the hand came out of its file too.
     pub deals: u64,
+    /// The hands at which they had last doubled: [`Self::farthest`] is of then.
+    pub doubled_at: Option<u64>,
     pub gain: AllSeats,
     /// Whether the hand is played on after the flop. The gain is only what can be won before it: the play after it stays as it is.
     pub plays_on: bool,
@@ -172,6 +178,7 @@ impl Look {
     pub fn of(accuracy: &Accuracy, big_blind: f64) -> Look {
         Look {
             deals: accuracy.learnt_from,
+            doubled_at: accuracy.doubled_at,
             gain: AllSeats::of(&accuracy.gains, big_blind),
             plays_on: accuracy.plays_on,
             farthest: Farthest::of(accuracy, big_blind),
@@ -190,9 +197,14 @@ impl Look {
         self.farthest.as_ref().is_some_and(Farthest::stands_still)
     }
 
-    /// All three parts of the rule hold.
+    /// How far the play moved is known up to now.
+    pub fn just_doubled(&self) -> bool {
+        self.doubled_at == Some(self.deals)
+    }
+
+    /// All three parts of the rule hold, where the hands have just doubled.
     pub fn settled(&self) -> bool {
-        self.enough_deals() && self.gain_is_small() && self.stands_still()
+        self.just_doubled() && self.enough_deals() && self.gain_is_small() && self.stands_still()
     }
 
     /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement and its worth about as their
@@ -208,16 +220,9 @@ impl Look {
             .max(self.gain.at_least / gain_limit_bb(self.plays_on))
             .max(1.0);
         let needed = (self.deals as f64 * times) as u64;
-        next_look(needed.saturating_sub(1).max(self.deals))
+        // (The hands double from here: the looks to come.)
+        std::iter::successors(self.deals.checked_mul(2), |&at| at.checked_mul(2)).find(|&at| at >= needed).unwrap_or(u64::MAX)
     }
-}
-
-/// The first look after `dealt` hands.
-pub fn next_look(dealt: u64) -> u64 {
-    (0..u64::BITS - MIN_DEALS.ilog2())
-        .map(|doublings| MIN_DEALS << doublings)
-        .find(|&at| at > dealt)
-        .unwrap_or(u64::MAX)
 }
 
 impl McSolver {
@@ -269,6 +274,7 @@ mod tests {
         Accuracy {
             learnt_from: deals,
             deals_each: 20_000,
+            doubled_at: Some(deals),
             plays_on: false,
             holds_a_frequency: false,
             gains: at_most
@@ -303,6 +309,10 @@ mod tests {
             "a rare decision has no say"
         );
         assert!(!settled(MIN_DEALS - 1, &under, &still));
+        for doubled_at in [None, Some(MIN_DEALS)] {
+            let between = Accuracy { doubled_at, ..measured(2 * MIN_DEALS - 1, &under, &still) };
+            assert!(!Look::of(&between, 100.0).settled(), "how far it moves over a doubling is not known here");
+        }
         assert!(
             !settled(MIN_DEALS, &at_the_limit, &still),
             "the seats' gains count together"
@@ -369,13 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn it_looks_at_every_doubling() {
-        let looks: Vec<u64> = std::iter::successors(Some(next_look(0)), |&at| Some(next_look(at)))
-            .take(4)
-            .map(|x| x / MIN_DEALS)
-            .collect();
-        assert_eq!(looks, [1, 2, 4, 8]);
-        assert_eq!(next_look(MIN_DEALS * 3 / 2), 2 * MIN_DEALS);
+    fn it_expects_to_settle_at_a_doubling() {
         let expected = |points, gain| {
             Look::of(&measured(MIN_DEALS, &[gain], &[(1.0, Some(points))]), 1.0).expected_deals()
                 / MIN_DEALS

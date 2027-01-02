@@ -100,6 +100,7 @@ impl McSolver {
         let index = WalkIndex::new(&this.nodes);
         let index = index.as_ref();
         let (next, before) = (AtomicU64::new(0), this.learnt_from());
+        let times = this.times_to_remember(before, before + deals);
         // (A thread makes its own scratch space, so that no two write side by side in memory.)
         let work = |thread: usize, begun: Option<Dealing>| {
             let mut dealing = begun.unwrap_or_else(|| {
@@ -115,11 +116,17 @@ impl McSolver {
                 if start >= deals {
                     return dealing;
                 }
-                for deal in start..(start + batch).min(deals) {
-                    this.iterate(index, &mut dealing.worker, &mut dealing.sums);
-                    // (After the very deal: so parts and batches change nothing.)
-                    if moved::Halves::due(before + deal, before + deal + 1) {
-                        this.remember(before + deal + 1);
+                // (After the very deal: so parts and batches change nothing.)
+                let mut dealt = before + start;
+                let end = before + (start + batch).min(deals);
+                while dealt < end {
+                    let time = times.iter().copied().find(|&at| at > dealt && at <= end);
+                    for _ in dealt..time.unwrap_or(end) {
+                        this.iterate(index, &mut dealing.worker, &mut dealing.sums);
+                    }
+                    dealt = time.unwrap_or(end);
+                    if time.is_some() {
+                        this.remember(dealt);
                     }
                 }
             }

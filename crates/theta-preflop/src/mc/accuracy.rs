@@ -62,6 +62,8 @@ pub struct Accuracy {
     pub holds_a_frequency: bool,
     /// By player.
     pub gains: Vec<Gain>,
+    /// The deals at which the hands had last doubled: how far the decisions moved is what they moved until then. None: not yet, and nobody knows.
+    pub doubled_at: Option<u64>,
     pub decisions: Vec<Learnt>,
 }
 
@@ -143,7 +145,7 @@ impl McSolver {
             let deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
             let seed = Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure);
             let gains = self.gains(deals_each, threads, seed)?;
-            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), holds_a_frequency: self.holds_a_frequency(), gains, decisions: self.learnt() };
+            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), holds_a_frequency: self.holds_a_frequency(), gains, doubled_at: self.doubled_at(), decisions: self.learnt() };
             if care == Care::UntilDecided {
                 self.measure_until_decided(&mut accuracy, threads, seed)?;
             }

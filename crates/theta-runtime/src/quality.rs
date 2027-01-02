@@ -245,6 +245,7 @@ pub enum Settled {
 /// Whether a sampled solve before the flop has settled, by the rule it stops by itself with (theta-preflop's `mc::settled`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StopRule {
+    /// Only where the hands have just doubled: between two doublings nobody knows how far the play moves over one (`missing` says so).
     pub settled: bool,
     /// The hands dealt so far.
     pub deals: u64,
@@ -252,7 +253,7 @@ pub struct StopRule {
     /// measure); big blinds. The play after the flop stays as it is: how good that is, this does not say.
     pub gain_at_least_bb: f64,
     pub gain_at_most_bb: f64,
-    /// By which part of the rule the play stands still. None: it still moves, or nobody knows.
+    /// By which part of the rule the play stood still when the hands last doubled. None: it still moves, or nobody knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub still: Option<Still>,
     /// What keeps it from being settled, each in a few words.
@@ -277,7 +278,7 @@ pub enum StillBy {
     Worth,
 }
 
-/// How far a sampled solve's frequencies still moved over the second half of its deals: the largest at a common decision. While some decision does not stand
+/// How far a sampled solve's frequencies moved the last time its deals doubled: the largest at a common decision. While some decision does not stand
 /// still it is the largest of those: a move that is worth next to nothing does not count beside one that is worth something.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Moved {
@@ -559,7 +560,7 @@ impl Quality {
         match &m.settled {
             Settled::ByTheGain => {}
             Settled::Moved(x) => said.push(format!(
-                "frequencies moved up to {:.0} points over the second half of the deals",
+                "frequencies moved up to {:.0} points the last time the deals doubled",
                 x.pp
             )),
             Settled::NotMeasured => {

@@ -1510,7 +1510,7 @@ pub struct McSolver {
     /// What was measured of the strategies as they are ([`Self::measure`]); None: nothing since they changed. Its file has it.
     pub accuracy: Option<Accuracy>,
     /// The strategies as they were on the way ([`Self::learnt`]).
-    halves: std::sync::Mutex<moved::Halves>,
+    remembered: std::sync::Mutex<moved::Remembered>,
     /// See [`Self::is_half_learnt`].
     half_learnt: bool,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
@@ -1603,7 +1603,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, remembered: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1780,7 +1780,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, remembered: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -1838,7 +1838,7 @@ impl McSolver {
     /// dealt has none.)
     pub fn changed_without_deals(&mut self, why: &str) {
         self.evs_are_from_before(why);
-        self.halves.get_mut().expect("no panic while it is held").clear();
+        self.remembered.get_mut().expect("no panic while it is held").clear();
     }
 
     /// A part of the hand is about to be dealt on its own: its strategies change, the players' EVs stay those from before.

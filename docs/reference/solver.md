@@ -656,12 +656,15 @@ of the watched decisions have a frequency lock.
 
 The numbers are in [`nash`, `iterations`](../operations.md), written there from the program.
 
-It looks when enough hands are dealt and at every doubling. What is missing is in `quality.settled.missing`, by which part the play stands still in `quality.settled.still` (`frequencies` or `worth`); the text says both, and the progress what is missing
-("At the look at 60 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points, worth 0.03bb there"). The time left is an estimate: a gain falls
+It looks when enough hands are dealt and at every doubling (a hand out of its file also where its own hands have doubled), and **only there can a hand be settled**: between two looks nobody knows
+how far the play moves over a whole doubling. An answer in between (69 million hands) is `settled: false` and says how far the play moved when the hands last doubled, and when that was.
+A decision the hand comes to less than 1 % of the time has no say: it may still move in a settled hand, though above 0.1 % nothing marks it as rare. Its own `quality.moved` says how far it did. What is missing is in `quality.settled.missing`, by which part the play stands still in `quality.settled.still` (`frequencies` or `worth`); the text says both, and the progress what is missing
+("At the look at 35 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points, worth 0.03bb there"). The time left is an estimate: a gain falls
 about as the hands grow, a movement about as their square root. With play after
-the flop the gain falls slowly (four times the hands halve it), which is why it has a limit of its own. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. Under
+the flop the gain falls slowly (four times the hands halve it), which is why it has a limit of its own. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. On the command line Ctrl-C does: once, and what is solved so far
+is shown and saved; twice, and the program ends at once. Under
 prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt
-nothing more. A given number is dealt exactly and measured the same way (also below `MIN_DEALS`, once the play stands still), so a solve that stopped at 60 million on one thread has the answer of one asked for 60 million.
+nothing more. A given number is dealt exactly and measured the same way (also below `MIN_DEALS`, once the play stands still), so a solve that stopped at 70 million on one thread has the answer of one asked for 70 million.
 Counted (enumerated) solves, Fast mode, calculations that begin after the flop and the rounds that find the ranges for exact flop values keep their numbers.
 
 **The same solve can stop one doubling earlier or later.** Several threads share what they learn and never deal alike, so a hand near a limit at a look passes it one time and not the next:

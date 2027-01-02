@@ -393,6 +393,11 @@ fn still(look: &Look, setup: &HandSetup) -> Option<Still> {
     Some(Still { by, text: moved(farthest, setup) })
 }
 
+/// Between two looks: when the hands last doubled. What is known of how far the play moves is of then. (With fewer hands than the first look they are too few.)
+fn between_looks(look: &Look) -> Option<u64> {
+    look.doubled_at.filter(|_| look.enough_deals() && !look.just_doubled())
+}
+
 /// What keeps a hand from being settled, in words.
 fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
     let too_few = || format!("fewer than {} hands", rounded(MIN_DEALS));
@@ -404,7 +409,8 @@ fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
         Some(farthest) => moved(farthest, setup),
         None => "nobody knows yet how far the play still moves".into(),
     };
-    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moves)].into_iter().flatten().collect()
+    let wait = |at: u64| format!("how far the play moves is known only up to {} hands, where they last doubled", rounded(at));
+    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moves), between_looks(look).map(wait)].into_iter().flatten().collect()
 }
 
 /// Where a solve that goes on until its hand has settled stands: how many hands, what its last look missed, and about how long it will take.
@@ -437,19 +443,19 @@ fn two_digits(x: f64) -> String {
 
 /// A decision before the flop as people name it: who acts after what ("BB after BTN open to 2.3bb").
 fn spot_in_words(line: &str, setup: &HandSetup) -> String {
-    use theta_library::sims::line::{name, Act};
+    use theta_library::sims::line::{name_of, Act};
     let words = || -> Option<String> {
         let at = theta_preflop::table::Line::new(setup).follow(strip(line)).ok()?.at;
         let big_blinds = |amount: i64| amount as f64 / setup.big_blind as f64;
-        let acts: Vec<Act> = at.actions.iter().map(|a| match a.kind {
+        let acts: Vec<(usize, Act)> = at.actions.iter().map(|a| (usize::from(a.player), match a.kind {
             ActionKind::Fold => Act::Fold,
             ActionKind::Check => Act::Check,
             ActionKind::Call => Act::Call,
+            ActionKind::Raise if a.all_in => Act::AllIn(big_blinds(a.amount)),
             ActionKind::Raise => Act::Raise(big_blinds(a.amount)),
-        }).collect();
-        let deepest = setup.stacks.iter().copied().max()?;
-        let spot = name(&acts, setup.players(), big_blinds(deepest), at.actor?).ok()?;
-        Some(if acts.iter().all(|a| *a == Act::Fold) { spot.sub } else { format!("{} after {}", spot.hero, spot.sub) })
+        })).collect();
+        let spot = name_of(&acts, setup.players(), at.actor?);
+        Some(if acts.iter().all(|(_, act)| *act == Act::Fold) { spot.sub } else { format!("{} after {}", spot.hero, spot.sub) })
     };
     words().unwrap_or_else(|| named(line).into())
 }
@@ -635,6 +641,7 @@ mod tests {
         let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let look = |points: f64, worth_bb: f64| Look {
             deals: MIN_DEALS,
+            doubled_at: Some(MIN_DEALS),
             gain: theta_preflop::mc::settled::AllSeats { at_least: 0.0, error: 0.0, at_most: 0.0 },
             plays_on: false,
             farthest: Some(Farthest { line: "[]".into(), points, worth_bb: Some(worth_bb) }),
@@ -646,6 +653,11 @@ mod tests {
         assert!(by_worth == StillBy::Worth && text.ends_with("moved 5.3 points, worth only 0.0060bb there"), "{text}");
         let moves = look(5.3, 0.06);
         assert!(by(&moves).is_none() && missing(&moves, &setup)[0].ends_with("moved 5.3 points, worth 0.060bb there"));
+        let between = Look { deals: 2 * MIN_DEALS - 1, ..look(1.0, 1.0) };
+        assert_eq!(missing(&between, &setup), ["how far the play moves is known only up to 35 million hands, where they last doubled"]);
+        // (A short stack's all-in is called one, whatever the others have.)
+        let unequal = HandSetup::new(vec![100_000, 30_000, 100_000, 100_000], 10_000, 5_000, 0);
+        assert_eq!(spot_in_words("F, R300", &unequal), "SB after BTN open all-in 3bb");
     }
 
     /// What lets a solve stop does not make its answer rough: a decision that moved far for next to nothing is good, of the hand and at the decision.
@@ -663,6 +675,7 @@ mod tests {
             let measured = Accuracy {
                 learnt_from: MIN_DEALS,
                 deals_each: 1,
+                doubled_at: Some(MIN_DEALS),
                 plays_on: false,
                 holds_a_frequency: false,
                 gains: vec![gain, gain],
@@ -697,6 +710,7 @@ mod tests {
             let measured = Accuracy {
                 learnt_from: MIN_DEALS,
                 deals_each: 1,
+                doubled_at: Some(MIN_DEALS),
                 plays_on: false,
                 holds_a_frequency: false,
                 gains: vec![gain, gain],
@@ -754,6 +768,7 @@ mod tests {
         let measured = Accuracy {
             learnt_from: 1,
             deals_each: 1,
+            doubled_at: None,
             plays_on,
             holds_a_frequency: false,
             gains,

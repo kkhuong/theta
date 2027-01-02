@@ -9,7 +9,10 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
   (how far each decision moved), and measures nothing of its own.
 - One sampling loop, `McSolver::sample_until`, with three ends (`Until`): a number of deals, HRC's indicator, settled.
 - The strategies are remembered at `MIN_DEALS` hands, its doublings and halvings (they were at powers of two), so at a look the older copy is that of exactly half
-  the hands. Two copies, as before.
+  the hands. Three copies: a hand out of its file is also remembered where it began and at doublings of that.
+- **How far a decision moved is only ever taken over one whole doubling** (2027-01-02). Before, a count between two looks took the change since a copy from up to a quarter of the hands and
+  divided it by the doublings since. That read too small: three players with 25, 20 and 18bb showed 1.4 points at 69 million hands and counted as settled, and really moved 4.2 over the doubling
+  to it. Now only a count where the hands have just doubled can be settled; in between the answer says how far the play moved then, and when that was (`Accuracy::doubled_at`).
 
 ## What was settled by measurement
 
@@ -30,6 +33,8 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 | a file, a session, `.hrcz` | a settled hand is solved again; or a rough one counts as settled | the same test; a file without a measure is measured first |
 | chips and prizes | a big blind in the wrong unit (the setup counts hundredths, the EVs do not) | `settled::tests::what_a_big_blind_is_worth` |
 | a number that is none | it would never stop | a hand that cannot be measured ends at its first look, and says that nothing is measured |
+| a count between two looks | it counts as settled on a movement nobody saw | `between_two_looks_nothing_is_settled`, `moved::tests::a_movement_is_over_a_true_doubling` |
+| Ctrl-C on the command line | a solve without an end of its own loses everything | `theta-cli/tests/stopped.rs` |
 | nodelocks | the lock's cost counts as gain left | the measure leaves locked actions as they are (`accuracy::tests::a_lock_is_kept`) |
 | Stop during or after a look | the caller waits for a long measure | the looks see the flag; a stopped run is measured briefly (`Care::Quick`) |
 | forms kept by the browser | the old 10 million stays for everybody who had opened the page | the field has a new name |
@@ -37,7 +42,7 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 | a decision passes by its worth (2027-01-02) | an EV nobody knows counts as nothing lost, or hands that win hide those that lose | `settled::tests::a_move_worth_next_to_nothing_does_not_count`, `accuracy::tests::a_move_is_worth_what_the_earlier_play_loses` |
 | | the gain is not measured well once the decisions pass | `measure_until_decided` asks `Look::stands_still`, the rule itself |
 
-GPU kernels: not touched. They deal in batches, so a copy may be taken some thousand hands after a doubling; how far it moved is scaled by the true ratio.
+GPU kernels: not touched. They deal in batches, so a copy may be taken some hands after a doubling (a 32nd of them at most): two copies count as a doubling when the one has 1.9 to 2.1 times the hands of the other.
 
 ## Two limits for the gain
 

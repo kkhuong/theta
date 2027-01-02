@@ -29,7 +29,7 @@ use theta_preflop::bunching::Bunching;
 use theta_preflop::hands::class_weight;
 use theta_preflop::mc::settled::AllSeats;
 use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
-use theta_preflop::mc::settled::{next_look, Look};
+use theta_preflop::mc::settled::Look;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{BasicPostflop, CheckRules, GeneralRules, PostflopRules, TreeRules};
 use theta_study::rarespots::lines as rare;
@@ -520,9 +520,10 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
     let mut dealt = 0;
     while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled() && look.deals < most) {
         let begun = std::time::Instant::now();
-        mc.run_parallel(next_look(dealt) - dealt, threads, seed);
+        let next = mc.next_look(dealt);
+        mc.run_parallel(next - dealt, threads, seed);
         dealing += begun.elapsed().as_secs_f64();
-        dealt = next_look(dealt);
+        dealt = next;
         let look = mc.look(threads).unwrap().expect("something is measured");
         let farthest = look.farthest.clone().expect("remembered at half the deals");
         let now = seen(&mc, pot);

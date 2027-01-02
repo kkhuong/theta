@@ -22,7 +22,7 @@
 //! flag there. HRC's progress monitors and thread pools are not ported.
 
 use super::memory::java_fixed;
-use super::settled::{next_look, Look, MIN_DEALS};
+use super::settled::{Look, MIN_DEALS};
 use super::{Convergence, McSolver};
 use crate::jmath;
 use std::collections::VecDeque;
@@ -368,6 +368,7 @@ impl McSolver {
         // HRC takes its first snapshot when the run is set up.
         let mut convergence = until.target().map(|_| Convergence::new(self, root));
         let reached = |c: &Option<Convergence>| matches!((c, until.target()), (Some(c), Some(t)) if c.reached(t));
+        self.remember_the_start();
         let start_ms = clock_ms();
         let mut run = Run { until, learnt_before: self.learnt_from(), started: Instant::now(), start_ms, dealt: 0, total: 0, time_left: TimeLeft::new(start_ms), look: None };
         let mut cancelled = false;
@@ -421,8 +422,9 @@ impl McSolver {
     /// Looks whether the hand has settled; if not, the run goes on to the next look. False: it was stopped meanwhile.
     fn look_in(&mut self, run: &mut Run, control: &mut RunControl) -> Result<bool, Error> {
         let learnt = self.learnt_from();
-        // (Too few hands: whatever a look would find, the run goes on.)
-        if learnt >= MIN_DEALS {
+        // (Too few hands, or not a doubling since the last time: whatever a look would find, the run goes on.)
+        let is_a_look = self.accuracy.as_ref().map_or_else(|| self.doubled_at(), |measured| measured.doubled_at) == Some(learnt);
+        if learnt >= MIN_DEALS && is_a_look {
             if self.accuracy.is_none() {
                 run.report(control, At::Measuring);
             }
@@ -441,7 +443,7 @@ impl McSolver {
                 return Ok(true);
             }
         }
-        run.total = run.dealt + next_look(learnt) - learnt;
+        run.total = run.dealt + self.next_look(learnt) - learnt;
         Ok(true)
     }
 }
@@ -495,8 +497,8 @@ impl Run {
             Until::Settled => {
                 // (Where it should have settled by what is known; before the first look that is the first look, the earliest there is.)
                 let learnt = self.learnt_before + self.dealt;
-                let expected = self.look.as_ref().map_or_else(|| next_look(learnt), |look| look.expected_deals().max(next_look(learnt)));
-                let more = if at == At::Done { 0 } else { expected - learnt };
+                let expected = self.look.as_ref().map_or(0, Look::expected_deals).max(self.learnt_before + self.total);
+                let more = if matches!(at, At::Done | At::Measuring) { 0 } else { expected - learnt };
                 Progress {
                     fraction: share(self.dealt + more),
                     time_left_ms: (overall > 0.0 && at == At::Dealing).then_some((more as f64 / overall * 1000.0) as u64),
@@ -541,7 +543,8 @@ mod tests {
             stop.store(p.deals >= until_stopped_at, Ordering::Relaxed);
         };
         let mut step = |mc: &mut McSolver, deals: u64| {
-            mc.nodes[0].decision().unwrap().store.visits.fetch_add(deals, Ordering::Relaxed);
+            let before = mc.nodes[0].decision().unwrap().store.visits.fetch_add(deals, Ordering::Relaxed);
+            mc.times_to_remember(before, before + deals).into_iter().for_each(|at| mc.remember(at));
             mc.accuracy = None;
             Ok(deals)
         };

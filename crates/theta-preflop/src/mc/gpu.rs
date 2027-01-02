@@ -690,7 +690,7 @@ impl McSolver {
                 }
             }
             run.apply_s += t2.elapsed().as_secs_f64();
-            if super::moved::Halves::due(learnt + run.deals, learnt + run.deals + batch) {
+            if !self.times_to_remember(learnt + run.deals, learnt + run.deals + batch).is_empty() {
                 self.remember(learnt + run.deals + batch);
             }
             run.deals += batch;

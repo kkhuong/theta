@@ -61,12 +61,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.49488896,
+                "pp": 2.20290772,
                 "target_pp": 1.5,
-                "still": true,
+                "still": false,
                 "line": "[]"
               },
-              "about_equal_ev": 3.53276436,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -128,12 +128,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.04155123,
+                "pp": 5.64705419,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F]"
               },
-              "about_equal_ev": 3.47908001,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -191,12 +191,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.31228209,
+                "pp": 0.945026316,
                 "target_pp": 1.5,
                 "still": true,
                 "line": "[F, C0.5]"
               },
-              "about_equal_ev": 3.04472808,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -268,12 +268,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 24.1883906,
+                "pp": 20.1687856,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3]"
               },
-              "about_equal_ev": 20.0055012,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -332,9 +332,9 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.40520418,
+                "pp": 2.97745452,
                 "target_pp": 1.5,
-                "still": true,
+                "still": false,
                 "line": "[F, C0.5, R3, R7.8]"
               },
               "about_equal_ev": 0.474781569,
@@ -391,7 +391,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.064884,
+                "pp": 19.0887963,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3, R7.8, R20]"
@@ -450,7 +450,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 2.00955866,
+                "pp": 3.32463001,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3, R20]"
@@ -503,12 +503,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.56180152,
+                "pp": 1.47220268,
                 "target_pp": 1.5,
-                "still": false,
+                "still": true,
                 "line": "[F, C0.5, R20]"
               },
-              "about_equal_ev": 14.2011549,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -565,9 +565,9 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 0.651062631,
+                "pp": 2.66715799,
                 "target_pp": 1.5,
-                "still": true,
+                "still": false,
                 "line": "[F, R3.5]"
               },
               "about_equal_ev": 0.474781569,
@@ -618,7 +618,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.03774718,
+                "pp": 9.04000248,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, R3.5, R20]"
@@ -671,12 +671,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.0139915,
+                "pp": 9.65097979,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, R20]"
               },
-              "about_equal_ev": 7.1321748,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -734,12 +734,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 12.9471391,
+                "pp": 13.2778104,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3]"
               },
-              "about_equal_ev": 11.7428641,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -796,12 +796,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.23055428,
+                "pp": 10.6826919,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, F]"
               },
-              "about_equal_ev": 3.85625008,
+              "about_equal_ev": 10.9128553,
               "not_good": [
                 {
                   "what": "decision",
@@ -849,7 +849,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.23675167,
+                "pp": 6.50385156,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, F, R15]"
@@ -913,7 +913,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.9114075,
+                "pp": 2.92266987,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8]"
@@ -972,7 +972,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.4598762,
+                "pp": 19.3094574,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8, R20]"
@@ -1031,12 +1031,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 3.79027006,
+                "pp": 0.0112144718,
                 "target_pp": 1.5,
-                "still": false,
+                "still": true,
                 "line": "[R2.3, C1.8, R20, F]"
               },
-              "about_equal_ev": 49.3938353,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -1090,7 +1090,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 3.17980828,
+                "pp": 4.68118216,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8, R20, C12.7]"
@@ -1149,7 +1149,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 12.1736485,
+                "pp": 10.898024,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59]"
@@ -1213,7 +1213,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.0812734,
+                "pp": 7.00055939,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, F]"
@@ -1272,12 +1272,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.2010673,
+                "pp": 18.4538689,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, F, R15]"
               },
-              "about_equal_ev": 22.8760382,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -1331,7 +1331,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.1394388,
+                "pp": 18.3297939,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, R20]"
@@ -1390,7 +1390,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.68204735,
+                "pp": 9.42173726,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, R20, F]"
@@ -1524,7 +1524,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 9.82542714,
+                "pp": 10.7956395,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20]"
@@ -1577,7 +1577,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.69324992,
+                "pp": 7.65286244,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20, F]"
@@ -1636,7 +1636,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.41285692,
+                "pp": 8.34041897,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20, C19]"
@@ -1694,12 +1694,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.67975738,
+                "pp": 10.0557996,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15]"
               },
-              "about_equal_ev": 9.43008079,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
@@ -1747,12 +1747,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.82871792,
+                "pp": 9.89042753,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, F]"
               },
-              "about_equal_ev": 6.28067614,
+              "about_equal_ev": 11.9414633,
               "not_good": [
                 {
                   "what": "decision",
@@ -1811,7 +1811,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 17.0434941,
+                "pp": 18.5197955,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, C14.5]"
@@ -1870,7 +1870,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 17.2154585,
+                "pp": 20.483922,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, C14.5, R20]"
@@ -1929,7 +1929,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.86462517,
+                "pp": 8.4605889,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, R20]"
@@ -2055,7 +2055,7 @@
             "bound": "at_least"
           },
           "moved": {
-            "pp": 24.1883906,
+            "pp": 20.1687856,
             "target_pp": 1.5,
             "still": false,
             "line": "[F, C0.5, R3]"
@@ -2068,10 +2068,10 @@
             "missing": [
               "fewer than 35 million hands",
               "all seats together can still gain 0.17 to 0.23bb",
-              "SB after SB limp, BB iso to 3bb moved 24.2 points"
+              "SB after SB limp, BB iso to 3bb moved 20.2 points"
             ]
           },
-          "about_equal_ev": 3.53276436,
+          "about_equal_ev": 0.474781569,
           "not_good": [
             {
               "what": "decision",
@@ -2345,10 +2345,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "6e22f20e4f675979",
+        "$sha": "e566dd55348b5308",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.15bb, 6.1% of the pot by playing otherwise; frequencies moved up to 24 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.17 to 0.23bb, SB after SB limp, BB iso to 3bb moved 24.2 points; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
+          "quality: not converged: all players together could still win at least 0.15bb, 6.1% of the pot by playing otherwise; frequencies moved up to 20 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.17 to 0.23bb, SB after SB limp, BB iso to 3bb moved 20.2 points; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
           "BTN   start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -2424,12 +2424,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.64270242,
+                "pp": 4.4240562,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[]"
               },
-              "about_equal_ev": 4.19938547,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -2491,12 +2491,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.82425283,
+                "pp": 6.97566919,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F]"
               },
-              "about_equal_ev": 3.63450903,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -2562,12 +2562,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.07290406,
+                "pp": 8.14990203,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5]"
               },
-              "about_equal_ev": 3.74909022,
+              "about_equal_ev": 14.709777,
               "not_good": [
                 {
                   "what": "decision",
@@ -2633,7 +2633,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.8810676,
+                "pp": 10.4073201,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3]"
@@ -2697,7 +2697,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.89474082,
+                "pp": 8.70028101,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3, R7.8]"
@@ -2756,7 +2756,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 9.12944632,
+                "pp": 11.950438,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, C0.5, R3, R7.8, R20]"
@@ -2815,7 +2815,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.34144539,
+                "pp": 0.785374432,
                 "target_pp": 1.5,
                 "still": true,
                 "line": "[F, C0.5, R3, R20]"
@@ -2868,12 +2868,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 0.762785213,
+                "pp": 0.00736259335,
                 "target_pp": 1.5,
                 "still": true,
                 "line": "[F, C0.5, R20]"
               },
-              "about_equal_ev": 13.2050342,
+              "about_equal_ev": 59.3459499,
               "not_good": [
                 {
                   "what": "decision",
@@ -2926,7 +2926,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.7690627,
+                "pp": 10.4370276,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, R3.5]"
@@ -2979,7 +2979,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 9.14391249,
+                "pp": 10.6923289,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, R3.5, R20]"
@@ -3032,7 +3032,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.41046047,
+                "pp": 6.09147827,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[F, R20]"
@@ -3095,12 +3095,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 15.5132049,
+                "pp": 16.923831,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3]"
               },
-              "about_equal_ev": 5.75266533,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -3157,12 +3157,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.1248454,
+                "pp": 13.1978823,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, F]"
               },
-              "about_equal_ev": 4.02038677,
+              "about_equal_ev": 5.12729905,
               "not_good": [
                 {
                   "what": "decision",
@@ -3210,7 +3210,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.92121959,
+                "pp": 5.40433277,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, F, R15]"
@@ -3274,7 +3274,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.64156764,
+                "pp": 4.86219798,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8]"
@@ -3333,7 +3333,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 2.78512792,
+                "pp": 2.5997662,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8, R20]"
@@ -3392,12 +3392,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.1245533,
+                "pp": 2.82113031,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8, R20, F]"
               },
-              "about_equal_ev": 23.7691196,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -3451,12 +3451,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 2.63814374,
+                "pp": 1.81589824,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
-              "about_equal_ev": 38.0908432,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -3510,7 +3510,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.9269979,
+                "pp": 9.34563969,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59]"
@@ -3574,12 +3574,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.03288703,
+                "pp": 4.87145122,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, F]"
               },
-              "about_equal_ev": 23.6566025,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -3633,12 +3633,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 18.2434281,
+                "pp": 20.556103,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, F, R15]"
               },
-              "about_equal_ev": 11.470663,
+              "about_equal_ev": 41.5981161,
               "not_good": [
                 {
                   "what": "decision",
@@ -3692,7 +3692,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.24154063,
+                "pp": 9.40430562,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, R20]"
@@ -3751,12 +3751,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.74925791,
+                "pp": 8.89037377,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, R20, F]"
               },
-              "about_equal_ev": 45.1459323,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -3810,7 +3810,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 15.5423158,
+                "pp": 14.2114775,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R7.59, R20, C12.7]"
@@ -3869,7 +3869,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.2603408,
+                "pp": 8.91305946,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20]"
@@ -3928,7 +3928,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.71528967,
+                "pp": 8.72008367,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20, F]"
@@ -3987,7 +3987,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 9.0409528,
+                "pp": 11.1583967,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R2.3, R20, C19]"
@@ -4045,12 +4045,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.13025584,
+                "pp": 6.86065123,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15]"
               },
-              "about_equal_ev": 10.412957,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -4098,12 +4098,12 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.39339814,
+                "pp": 8.04631818,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, F]"
               },
-              "about_equal_ev": 9.56492985,
+              "about_equal_ev": 0.492864956,
               "not_good": [
                 {
                   "what": "decision",
@@ -4162,7 +4162,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.883281,
+                "pp": 17.8827132,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, C14.5]"
@@ -4221,7 +4221,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.5155588,
+                "pp": 11.1492636,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, C14.5, R20]"
@@ -4280,7 +4280,7 @@
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.2467477,
+                "pp": 12.4286986,
                 "target_pp": 1.5,
                 "still": false,
                 "line": "[R15, R20]"
@@ -4421,7 +4421,7 @@
             "bound": "at_least"
           },
           "moved": {
-            "pp": 16.883281,
+            "pp": 17.8827132,
             "target_pp": 1.5,
             "still": false,
             "line": "[R15, C14.5]"
@@ -4434,10 +4434,10 @@
             "missing": [
               "fewer than 35 million hands",
               "all seats together can still gain 0.19 to 0.25bb",
-              "BB after BTN open to 15bb, SB call moved 16.9 points"
+              "BB after BTN open all-in 15bb, SB call moved 17.9 points"
             ]
           },
-          "about_equal_ev": 4.19938547,
+          "about_equal_ev": 0.492864956,
           "not_good": [
             {
               "what": "decision",
@@ -4711,10 +4711,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "4b5ca7413ce813eb",
+        "$sha": "6e5e4b9e174d60f9",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.16bb, 6.5% of the pot by playing otherwise; frequencies moved up to 17 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.19 to 0.25bb, BB after BTN open to 15bb, SB call moved 16.9 points; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
+          "quality: not converged: all players together could still win at least 0.16bb, 6.5% of the pot by playing otherwise; frequencies moved up to 18 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.19 to 0.25bb, BB after BTN open all-in 15bb, SB call moved 17.9 points; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
           "BTN   start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",

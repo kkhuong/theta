@@ -59,6 +59,22 @@ fn it_stops_by_itself_with_the_answer_of_as_many_hands() {
     );
 }
 
+/// A number that is no doubling: the hand that had settled at the first look has not settled here, and the answer says when its hands last doubled. Opened
+/// again it is dealt until they have doubled since.
+#[test]
+fn between_two_looks_nothing_is_settled() {
+    let dir = TempDir::new("settles-between");
+    let file = dir.path().join("hand.theta");
+    let between = 2 * FIRST_LOOK - 1_000_000;
+    let out = call("nash", &hand(json!({"iterations": between, "save": file}))).unwrap().json;
+    let rule = settled(&out);
+    assert!(!rule.settled && rule.still.is_some(), "{rule:?}");
+    assert_eq!(rule.missing, [format!("how far the play moves is known only up to {} million hands, where they last doubled", FIRST_LOOK / 1_000_000)]);
+    let on = call("load", &json!({"path": file, "until_settled": true, "threads": 1})).unwrap().json;
+    assert_eq!(on["iterations"], between);
+    assert!(settled(&on).settled && settled(&on).deals == 2 * between);
+}
+
 /// A number is a number, Fast mode has its own, and a target of the call's own ends at its most.
 #[test]
 fn a_number_is_dealt_exactly() {
