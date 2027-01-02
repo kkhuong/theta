@@ -346,6 +346,7 @@ pub(super) struct Around {
 
 #[derive(Deserialize)]
 pub(super) struct InPot {
+    pub name: Option<String>,
     pub stack: Option<f64>,
     pub seat: Option<usize>,
     pub range: Option<Value>,

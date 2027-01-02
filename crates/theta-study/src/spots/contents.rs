@@ -193,7 +193,7 @@ fn own_sizes_as_kept(a: &SolveArgs) -> Result<(), theta_runtime::error::Error> {
     use super::bets::{two_players, IN_POSITION, OUT_OF_POSITION};
     let old = |v: &Value| v.as_object().is_some_and(|m| m.contains_key(OUT_OF_POSITION) || m.contains_key(IN_POSITION));
     let rules = a.runout_bets.as_ref().and_then(|r| super::runout::rules_json(r).ok()).unwrap_or_default();
-    if two_players(a.seats.as_ref())[0] != OUT_OF_POSITION && (a.bets.as_ref().is_some_and(old) || rules.iter().any(old)) {
+    if two_players(a.seats.as_ref(), a.at_the_table())[0] != OUT_OF_POSITION && (a.bets.as_ref().is_some_and(old) || rules.iter().any(old)) {
         return Err(said::earlier_theta("one player's own bet sizes under the player's seat", "solve the spot again"));
     }
     Ok(())

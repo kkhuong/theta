@@ -7,8 +7,7 @@
 //! A hand with `differs_from_hrc` is Theta's own answer where HRC is wrong (the entries of docs/reference/hrc-differences.md).
 //! `GOLDEN_UPDATE=1` records it for every hand that differs from its recording; the test then fails until the reason is named.
 
-use theta_preflop::fgs::review::{Outcome, Settings};
-use theta_study::review::review_all;
+use theta_study::review::{review_all, Outcome, Settings};
 use theta_history as history;
 use serde_json::{json, Value};
 use std::path::PathBuf;

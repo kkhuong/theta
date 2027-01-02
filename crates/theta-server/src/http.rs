@@ -86,6 +86,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/badugitool.js", "text/javascript; charset=utf-8"),
     asset!("app/js/badugimodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/badugistudy.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/badugitables.js", "text/javascript; charset=utf-8"),
     asset!("app/js/betsizeform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/betsizes.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),

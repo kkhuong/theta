@@ -176,7 +176,7 @@ impl Linear {
         }
         let (xs, outs) = (x.chunks(ROWS * inputs), out.chunks_mut(ROWS * n));
         for (x, out) in xs.zip(outs) {
-            if x.len() == ROWS * inputs && n % LANES == 0 {
+            if x.len() == ROWS * inputs && n.is_multiple_of(LANES) {
                 self.rows(x, out);
             } else {
                 let each = x.chunks(inputs).zip(out.chunks_mut(n));

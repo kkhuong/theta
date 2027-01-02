@@ -2465,8 +2465,10 @@ export interface Answers {
         board: string;
         caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
         chip_unit: number;
+        parts_of_a_chip: number;
         pot: number;
         runout_rules: Array<never>;
+        sits_out: Array<boolean>;
         stacks: Array<number>;
       };
     };

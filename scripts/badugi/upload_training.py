@@ -94,9 +94,12 @@ def main():
             print(time.strftime("%H:%M"), "uploaded", flush=True)
         if over:
             return
-        # The end of a training is seen at once: a rented computer must not wait for the next turn.
-        until = time.time() + 60 * a.every
-        while time.time() < until and not (a.folder / "done").exists():
+        # A save or the end of a training is seen at once: nothing waits on a machine that may go, and a rented one costs money.
+        wait_until = time.time() + 60 * a.every
+        while not (a.folder / "done").exists():
+            new = strategy.exists() and strategy.stat().st_mtime > sent
+            if new and (sent == 0 or time.time() > wait_until - 300):
+                break
             time.sleep(10)
 
 

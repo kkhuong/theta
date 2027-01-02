@@ -12,7 +12,8 @@ use rayon::prelude::*;
 
 use crate::multiway::tree::MAX_PLAYERS;
 pub(crate) use crate::solver::fast::Buf;
-use crate::solver::fast::{no_reach, regret_match_into};
+pub(crate) use crate::solver::fast::no_reach;
+use crate::solver::fast::regret_match_into;
 use crate::solver::Discount;
 
 pub(crate) mod measure;
@@ -302,8 +303,15 @@ pub(crate) fn rows_of<'r, const N: usize, G: Game<N>>(
 }
 
 /// Whether every opponent of `me` comes here with some hand.
-fn all_come<const N: usize>(reach: &Reaches<'_, N>, me: usize) -> bool {
+#[inline(always)]
+pub(crate) fn all_come<const N: usize>(reach: &Reaches<'_, N>, me: usize) -> bool {
     (0..N).all(|p| p == me || !no_reach(reach[p]))
+}
+
+/// `all_come` at the offsets `at` of `rows`. (Only the opponents' rows are looked up.)
+#[inline(always)]
+fn all_come_at<const N: usize, G: Game<N>>(g: &G, rows: &[f32], at: [usize; N], me: usize) -> bool {
+    (0..N).all(|p| p == me || !no_reach(&rows[at[p]..at[p] + g.hands(p)]))
 }
 
 /// Whether `node`'s street has at most `kernel::PHASE_ROWS` action rows from here.
@@ -312,6 +320,7 @@ pub(crate) fn fits<T: Node>(node: &T) -> bool {
 }
 
 /// The walk below `node`: the walker's values into `out`, its decisions updated.
+#[inline(always)]
 pub(crate) fn enter<const N: usize, G: Game<N>>(
     g: &G,
     node: &mut G::Node,
@@ -457,7 +466,7 @@ fn down<'n, const N: usize, G: Game<N>>(
     let me = g.walker();
     let nt = g.hands(me);
     let own = node.decision().is_some_and(|a| a.player() == me);
-    if (!own || !G::DISCOUNTS_WHERE_NOBODY_COMES) && !all_come(&rows_of(g, &s.rows, at), me) {
+    if (!own || !G::DISCOUNTS_WHERE_NOBODY_COMES) && !all_come_at(g, &s.rows, at, me) {
         nodes(g, node, rows_of(g, &s.rows, at), &mut s.vals[out..out + nt]);
         s.steps.push(Step::Leaf);
         return;

@@ -20,6 +20,13 @@ The regrets are the same in all three; only the average strategy differs. Same l
 | | | draw 2 | 1.20 | | 1.44 |
 | | | draw 3 | 2.01 | | 2.12 |
 
+A perfect opponent for the whole rest of the hand (3-max, 10bb, 50,000 passes), also for mixes, named by the powers used before draw 1, then on draws 1, 2 and 3:
+
+| From | `t` everywhere | 4-4-1-1 | 4-4-2-1 | 4-4-4-1 | `t^4` everywhere |
+|---|---|---|---|---|---|
+| draw 1 to the end | 17.40 | 18.91 | 19.57 | 20.52 | 21.34 |
+| draw 2 to the end | 6.33 | 6.87 | 7.39 | 8.18 | 8.94 |
+
 At the table the order turns round: at 2-max with 12bb after 20,000 passes `t^4` wins 0.36 chips a hand from `t`, `t^2` wins 0.18. A strategy that
 beats another is not the one that is harder to beat. What counts for study is the second, so passes count `t`. For some hours this night
 the trainings ran by `t^4`; the trainer takes those up and goes on by `t`. The name of each version kept in the dataset says which it was

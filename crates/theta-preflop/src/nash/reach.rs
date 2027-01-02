@@ -14,7 +14,7 @@ impl Solver {
         while let Some((above, position)) = self.nodes[at].parent {
             if let NodeKind::Decision(d) = &self.nodes[above].kind {
                 if d.actor == player && position >= d.first_moved() {
-                    crate::rare::play_on(&mut want, &d.strategy[position]);
+                    crate::reach::play_on(&mut want, &d.strategy[position]);
                 }
             }
             at = above;

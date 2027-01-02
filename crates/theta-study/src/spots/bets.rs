@@ -328,21 +328,17 @@ fn no_flag(place: &str) -> Error {
 // ---------------------------------------------------------------- two players' names
 
 /// What the two players of a spot are called in `bets`: by their seats where `seats` gives both, else out of position and in position.
-pub fn two_players(seats: Option<&Seats>) -> [String; 2] {
+/// `at_the_table`: [`super::icm::dealt_in`].
+pub fn two_players(seats: Option<&Seats>, at_the_table: Option<usize>) -> [String; 2] {
     seats
-        .and_then(Seats::of_two)
+        .and_then(|seats| seats.of_two(at_the_table))
         .unwrap_or_else(|| [OUT_OF_POSITION, IN_POSITION].map(String::from))
 }
 
 /// [`two_players`] of a spot's arguments.
 pub(crate) fn two_players_of(spot: &Value) -> Result<[String; 2], Error> {
-    #[derive(serde::Deserialize)]
-    struct Said {
-        #[serde(default)]
-        seats: Option<Seats>,
-    }
-    let said: Said = serde::Deserialize::deserialize(spot)?;
-    Ok(two_players(said.seats.as_ref()))
+    let said: super::who_sits::WhoSits = serde::Deserialize::deserialize(spot)?;
+    Ok(two_players(said.seats.as_ref(), said.at_the_table()))
 }
 
 // ---------------------------------------------------------------- what whole chips do to a size

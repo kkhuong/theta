@@ -429,6 +429,19 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     let args = &*door::enter(name, args)?;
+    if !name.starts_with("postflop_") {
+        return entered(name, args);
+    }
+    let mut out = postflop::multiway::in_any_order(args, |args| entered(name, args))?;
+    if let (Some(read), Some(answer)) = (theta_study::spots::who_sits::how_read(args), out.json.as_object_mut()) {
+        out.text.push_str(&format!("\nwarning: {read}"));
+        theta_runtime::warnings::add(answer, vec![read.into()]);
+    }
+    Ok(out)
+}
+
+/// [`call`] of arguments the schema allows.
+fn entered(name: &str, args: &Value) -> Result<Output, String> {
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
     // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
