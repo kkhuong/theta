@@ -17,15 +17,17 @@
 import { APP, SOLVER } from './defaults.js';
 import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { CHANGED, staleWatch } from './stale.js';
-import { asking, letSolveGo, notSolved, WAIT, wasAsked } from './formandsolve.js';
+import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
+import { createSolve, isAtWork } from './solvestate.js';
+import { SILENT, sleep } from './follower.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, watchJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
 import { argumentsOf, startOver } from './refusals.js';
-import { asProblem, isOffline, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
+import { Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -109,10 +111,6 @@ export function postflopPage() {
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
   const again = () => argumentsOf(formBody, () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
-  /** What solves the spot, by a button or by a key. It goes by numbers of the form, so it fails while one cannot be read, as a job fails. `build` makes its arguments. */
-  const solveJob = (op, build, onProgress) => {
-    try { return runJob(op, argumentsOf(formBody, build), onProgress); } catch (why) { return { promise: Promise.reject(why), cancel() {} }; }
-  };
   let accIn = null, itersIn = null;
   const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
@@ -126,7 +124,7 @@ export function postflopPage() {
   const pb = progressBar();
   pb.el.hidden = true;
   const solveBtn = button('Solve', () => startSolve(), { kind: 'primary', keys: '⌘↵' });
-  const stopBtn = button('Stop', () => job?.cancel(), { ico: 'stop' });
+  const stopBtn = button('Stop', () => solve.stop(), { ico: 'stop' });
   stopBtn.hidden = true;
   // The accuracy the last solve reached, and Exact after a Fast answer.
   const accEl = h('div', { class: 'acc-line small', role: 'status', hidden: true });
@@ -295,7 +293,9 @@ export function postflopPage() {
   }
 
   // ---------- solving ----------
-  let job = null;
+  const solve = createSolve({ operation: 'postflop_solve', key: 'postflop.job', form: 'postflop.form', draw: drawSolve, fail: (why) => { showProblem(formErr, why, formBody); if (!handle) stale.clear(); } });
+  /** Work on the open spot goes by numbers of the form: it fails while one of them cannot be read. `build` makes its arguments. */
+  const byTheForm = (build) => argumentsOf(formBody, build);
   let handle = null;
   let path = 'r:0';
   let node = null;
@@ -316,15 +316,13 @@ export function postflopPage() {
   let ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
   let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
-  let closing = null; // the spot before is being closed, for the next solve
-  let watched = null; // the `job` that is the solve itself: the page that is opened next follows it
-  let left = false; // another page is shown: a solve goes on, and is followed by the page that is opened next
   async function startSolve() {
-    if (job || closing) return;
+    if (solve.isBusy) return;
     clearProblem(formErr, formBody);
     let args;
     try { args = argsOf(); asksAnte(f); } catch (error) { formError(error); return; }
-    if (!await foldsKnown() || job || closing || left) return;
+    const isTooLate = () => solve.isBusy || solve.isLeft;
+    if (!await foldsKnown() || isTooLate()) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
     try { args = argsOf(); } catch (error) { formError(error); return; }
     // Ask before a big tree.
@@ -346,10 +344,12 @@ export function postflopPage() {
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
-    if (job || closing || left) return;
+    if (isTooLate()) return;
     const nodelocks = handle ? await locks.keep(solveInfo?.board).catch(() => null) : null;
-    if (job || closing || left) return;
-    closing = letGo();
+    if (isTooLate()) return;
+    // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
+    // keep the list of who shows what.)
+    const closing = Promise.race([letGo(), sleep(2000)]);
     handle = null;
     node = null;
     path = 'r:0';
@@ -358,113 +358,79 @@ export function postflopPage() {
     trustState = { level: 1, points: [], on: false, hero: null };
     locks.reset();
     ladderReset();
-    const started = Date.now();
     const goingOn = again(); // (What a second solve for the nodelocks goes by: the form of now, not of when this one ends.)
-    setBusy(true);
     showIn(f, args);
-    pb.set(null, 'Building the tree…');
     store.set('postflop.form', f);
-    const taken = asking('postflop.form');
     stale.solved(args);
-    // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
-    // keep the list of who shows what.)
-    await Promise.race([closing, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
-    closing = null;
-    job = runJob('postflop_solve', args, (report) => progress(report, started));
-    job.taken.then(taken);
-    job.id.then((id) => store.set('postflop.job', { id, own: true, nodelocks }));
-    watched = job;
-    if (left) job.leave();
-    await solveDone(args, started, nodelocks, goingOn);
+    await solve.begin(args, { doing: 'Building the tree…', carried: { nodelocks }, before: closing, shown: (result, ask, say) => showSolved(result, args, { nodelocks, goingOn, ask, say }) });
   }
 
   /** A solve the server has already, begun by this page before a reload or by another tab: the form, the progress and Stop of it, and then its answer. */
-  async function followSolve({ id, own = false, asked = null, nodelocks = null }) {
-    try {
-      const { operation, arguments: args } = await jobs.asked(id);
-      // (A server that was restarted counts its jobs anew: another one may have the number.)
-      if (operation !== 'postflop_solve') throw new Error('another job');
-      if (job || left) return true;
-      // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
-      if (!own) {
-        const { fields, note } = solveSpotFields(args, 1, f.amounts);
-        f = spotForm(f, fields);
-        store.set('postflop.form', f);
-        wasAsked('postflop.form');
-        drawForm();
-        if (note) toast(`The form was set up in ${note}.`);
-        else asked = formNow(); // (the same question, in the form's words)
-      } else drawForm();
-      asked ??= args;
-      store.set('postflop.job', { id, own: true, asked, nodelocks });
-      stale.solved(asked, formNow());
-      const { started } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
-      if (left) return true;
-      showSetup();
-      setBusy(true);
-      showIn(f, args);
-      pb.set(null, 'Solving…');
-      job = watched = watchJob('postflop_solve', id, (report) => progress(report, started ?? Date.now()));
-      solveDone(asked, started ?? Date.now(), nodelocks, againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
-      return true;
-    } catch (error) { if (left) return true; showProblem(formErr, error, formBody); if (!isOffline(error)) store.set('postflop.job', null); return false; }
+  function followSolve() {
+    let with_nodelocks = null;
+    let goingOn = null;
+    return solve.follow({
+      fill(args, { own = false, asked = null, nodelocks = null }) {
+        // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
+        if (!own) {
+          const { fields, note } = solveSpotFields(args, 1, f.amounts);
+          f = spotForm(f, fields);
+          store.set('postflop.form', f);
+          wasAsked('postflop.form');
+          drawForm();
+          if (note) toast(`The form was set up in ${note}.`);
+          else asked = formNow(); // (the same question, in the form's words)
+        } else drawForm();
+        asked ??= args;
+        stale.solved(asked, formNow());
+        showSetup();
+        showIn(f, args);
+        with_nodelocks = nodelocks;
+        goingOn = againArgs(f, accuracyOf(), maxItersOf(), ruleTyped);
+        return { asked, carried: { nodelocks } };
+      },
+      shown: (result, ask, say, { asked }) => showSolved(result, asked, { nodelocks: with_nodelocks, goingOn, ask, say }),
+    });
   }
 
-  /** Waits for the solve `job` and shows it. `nodelocks`: those of the spot before, to put back; `goingOn`: what a second solve for them goes by. */
-  async function solveDone(args, started, nodelocks, goingOn) {
-    let goes_on = false; // the server does not answer; it may still solve
-    try {
-      const result = await job.promise;
-      if (left) return;
-      handle = result.handle;
-      solveInfo = result;
-      store.set('postflop.handle', handle);
-      holders.hold(`spot:${handle}`);
-      store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: args.seats?.oop ?? f.oopPos, ip: args.seats?.ip ?? f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: args.board });
-      stale.solved(args, formNow());
-      locks.refresh();
-      treeFile = null;
-      treeAuto = null;
-      autosaveTree();
-      showAccuracy(result, args);
-      // A range that says something twice, or a weight above 1, is solved as the warning says: told, with whose range it is. (A
-      // piece that cannot be read is refused before.)
-      if (result.range_warnings?.length) {
-        const isIp = result.range_warnings[0].range === args.ip_range;
-        const warning = new Problem(`${isIp ? 'IP' : 'OOP'}'s range: ${result.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: isIp ? 'ip_range' : 'oop_range', details: result.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
-        showProblem(formErr, warning, formBody);
-        toast(warning, 'error');
-      }
-      const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, started, !result.run?.cancelled) : '';
-      toast(kept || stopText(result) || (result.accuracy?.text ? `Solved: ${result.accuracy.text}` : `Solved: ${fmt.share(result.exploitability_pct)} of the pot exploitable on average${weakerBeside(result)}`));
-      await go('r:0');
-      if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...result, range_warnings: null })); }
-    } catch (error) {
-      showProblem(formErr, error, formBody);
-      goes_on = isOffline(error);
-      if (!goes_on) notSolved('postflop.form');
-      if (!handle) stale.clear();
-    } finally {
-      if (!left) {
-        if (!goes_on) store.set('postflop.job', null);
-        job = null;
-        setBusy(false);
-      }
+  /** The answer of the page's solve. `nodelocks`: those of the spot before, to put back; `goingOn`: what a second solve for them goes by. */
+  async function showSolved(result, args, { nodelocks, goingOn, ask, say }) {
+    handle = result.handle;
+    solveInfo = result;
+    store.set('postflop.handle', handle);
+    holders.hold(`spot:${handle}`);
+    store.set('postflop.solvedArgs', args);
+    store.set('postflop.solvedSpot', { oop: args.seats?.oop ?? f.oopPos, ip: args.seats?.ip ?? f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: args.board });
+    stale.solved(args, formNow());
+    locks.refresh();
+    treeFile = null;
+    treeAuto = null;
+    autosaveTree();
+    showAccuracy(result, args);
+    // A range that says something twice, or a weight above 1, is solved as the warning says: told, with whose range it is. (A
+    // piece that cannot be read is refused before.)
+    if (result.range_warnings?.length) {
+      const isIp = result.range_warnings[0].range === args.ip_range;
+      const warning = new Problem(`${isIp ? 'IP' : 'OOP'}'s range: ${result.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: isIp ? 'ip_range' : 'oop_range', details: result.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
+      showProblem(formErr, warning, formBody);
+      toast(warning, 'error');
     }
+    const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, !result.run?.cancelled, { ask, say }) : '';
+    toast(kept || stopText(result) || (result.accuracy?.text ? `Solved: ${result.accuracy.text}` : `Solved: ${fmt.share(result.exploitability_pct)} of the pot exploitable on average${weakerBeside(result)}`));
+    await go('r:0');
+    if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...result, range_warnings: null })); }
   }
 
   /** The nodelocks of the spot solved before, in this one: put back, and solved with. Resolves to what to say of it. `kept`: exploit.js keep; `goingOn`: the accuracy and limits of the
    *  solve it belongs to. */
-  async function nodelockAgain(kept, goingOn, started, solve) {
+  async function nodelockAgain(kept, goingOn, isWhole, { ask, say }) {
     const back = await locks.putBack(kept, solveInfo?.board);
     // (Stopped: they are in the tree, and the next Re-solve goes on with them.)
     const stopped = 'Stopped. Your nodelocks are set, and the answer is not solved with them to the end: Re-solve goes on.';
-    if (back.put && !solve) { await locks.refresh(); return stopped; }
+    if (back.put && !isWhole) { await locks.refresh(); return stopped; }
     if (back.put) {
-      pb.set(null, 'Solving again with the nodelocks…');
-      job = runJob('postflop_resolve', { handle, ...goingOn }, (p) => progress(p, started));
-      const r = await job.promise;
+      say('Solving again with the nodelocks…');
+      const r = await ask('postflop_resolve', { handle, ...goingOn });
       await solvedAgain(r);
       locks.solved();
       await locks.refresh();
@@ -583,16 +549,10 @@ export function postflopPage() {
 
   /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */
   async function exactSolve(fastArgs) {
-    if (job || !handle) return;
+    if (solve.isBusy || !handle) return;
     const args = { ...fastArgs, mode: 'default', accuracy: accuracyOf(), handle };
-    const started = Date.now();
-    startPct = null;
-    setBusy(true);
-    pb.set(null, 'Solving to the Default accuracy…');
-    job = solveJob('postflop_solve', () => args, (p) => progress(p, started));
-    job.exact = true;
-    try {
-      const r = await job.promise;
+    await solve.during({ doing: 'Solving to the Default accuracy…', is_exact: true }, async (ask) => {
+      const r = await ask('postflop_solve', byTheForm(() => args));
       handle = r.handle;
       solveInfo = r;
       solveTick++;
@@ -600,12 +560,7 @@ export function postflopPage() {
       showAccuracy(r, args);
       toast(stopText(r) || (r.run?.continued_from != null ? `Exact (continued the Fast solve): ${r.accuracy?.text || ''}` : `Exact: ${r.accuracy?.text || ''}`));
       await go(path);
-    } catch (e) {
-      showProblem(formErr, e, formBody);
-    } finally {
-      job = null;
-      setBusy(false);
-    }
+    }).catch((why) => showProblem(formErr, why, formBody));
   }
 
   /** Fast packs: the server's packs, how many spots are ready; run one (a job), or open one of its spots. */
@@ -636,15 +591,11 @@ export function postflopPage() {
   }
 
   async function runPack(name) {
-    if (job) return;
-    const started = Date.now();
-    setBusy(true);
-    pb.set(null, `Fast pack ${name}…`);
-    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmt.time((Date.now() - started) / 1000)}`); });
-    try {
-      const r = await job.promise;
+    if (solve.isBusy) return;
+    await solve.during({ doing: `Fast pack ${name}…` }, async (ask) => {
+      const r = await ask('fast_pack', { action: 'run', pack: name });
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
-    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
+    }).catch((why) => toast(why, 'error'));
   }
 
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
@@ -657,9 +608,23 @@ export function postflopPage() {
     startSolve();
   }
 
-  function progress(report, started) {
-    if (left) return;
+  /** The gain of the first report, which the bar counts from. */
+  let first_gain_pct = null;
+  /** Solve, Stop, the progress bar and the top bar, from what the server does (solvestate.js). */
+  function drawSolve(now) {
+    const is_busy = isAtWork(now);
+    if (solveBtn.disabled !== is_busy) desktop.refreshMenu();
+    solveBtn.disabled = is_busy;
+    stopBtn.hidden = !is_busy;
+    pb.el.hidden = !is_busy;
+    if (!is_busy || !now.report) first_gain_pct = null;
+    if (!is_busy) setStatus();
+    else if (now.report || now.state === 'silent') drawProgress(now);
+    else pb.set(null, now.about.doing);
+  }
+  function drawProgress({ state, about: { started, is_exact }, report }) {
     const elapsed_s = (Date.now() - started) / 1000;
+    if (state === 'silent') { pb.set(null, `${SILENT}, ${fmt.time(elapsed_s)}`); return; }
     const estimate = report.estimate;
     let standing = report.status || '';
     if (report.exploitability_pct != null) standing = `${fmt.share(report.exploitability_pct)} exploitable on average${weakerBeside(report)}, ${fmt.num(report.iterations, 0)} it`;
@@ -670,26 +635,17 @@ export function postflopPage() {
     // Progress toward the accuracy target (log scale), else iterations.
     let share_done = report.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
-    const target = studyMode() === 'fast' && !job?.exact ? SOLVER.fastAccuracy : accuracyOf();
+    const target = studyMode() === 'fast' && !is_exact ? SOLVER.fastAccuracy : accuracyOf();
     const gain_pct_of_pot = heldPct(report, report.accuracy_of);
     if (gain_pct_of_pot > 0 && target > 0) {
-      const start = Math.max(gain_pct_of_pot, startPct ??= gain_pct_of_pot * 1.0001);
+      const start = Math.max(gain_pct_of_pot, first_gain_pct ??= gain_pct_of_pot * 1.0001);
       share_done = Math.max(share_done || 0, Math.min(1, Math.log(start / gain_pct_of_pot) / Math.log(start / target)));
     }
     pb.set(share_done, standing);
+    if (report.ladder) { setStatus(`Ladder step ${report.ladder.step} of ${report.ladder.steps} (+${report.ladder.points})`); return; }
     const mini = progressBar();
     mini.set(share_done, '');
     setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed_s)}`), mini.el);
-  }
-  let startPct = null;
-
-  function setBusy(on) {
-    if (left) return; // (The top bar is another page's.)
-    solveBtn.disabled = on;
-    stopBtn.hidden = !on;
-    pb.el.hidden = !on;
-    if (!on) { setStatus(); startPct = null; }
-    desktop.refreshMenu();
   }
 
   // ---------- browsing ----------
@@ -757,7 +713,7 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
-        noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
+        noSolveOn: () => (solve.isBusy ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: solvedFromHere,
         save: saveTree,
         lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
@@ -1083,7 +1039,7 @@ export function postflopPage() {
       node,
       picked: ladder.picked,
       reply: ladder.reply,
-      busy: !!job,
+      busy: solve.isBusy,
       unit: unitOf(),
       setup: ladderSetup,
       saved: ladder.saved,
@@ -1114,21 +1070,16 @@ export function postflopPage() {
     });
   }
   async function runLadder() {
-    if (!handle || job || node?.type !== 'decision') return;
+    if (!handle || solve.isBusy || node?.type !== 'decision') return;
     let args;
     try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, accuracyOf: ruleTyped || f.accuracyOf, saveTo: `work/ladders/${unique()}` }); } catch (e) { toast(e, 'error'); return; }
-    const started = Date.now();
-    setBusy(true);
-    pb.set(null, 'Ladder: solving the steps…');
-    job = solveJob('postflop_ladder', () => args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
-    stopBtn.hidden = false;
-    try {
-      const r = await job.promise;
+    await solve.during({ doing: 'Ladder: solving the steps…' }, async (ask) => {
+      const r = await ask('postflop_ladder', byTheForm(() => args));
       closeSteps();
       ladder = { ...ladder, record: r, base: { handle, path }, picked: 'theory', reply: 0, savedIndex: r.index, loadedFor: null };
       toast(r.cancelled ? 'Ladder stopped: the steps so far' : 'Ladder solved');
       draw();
-    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); setStatus(); }
+    }).catch((why) => toast(why, 'error'));
   }
   /** Open a step's tree (Theory: back to the spot); the line stays the ladder's decision. */
   async function pickStep(c) {
@@ -1204,36 +1155,33 @@ export function postflopPage() {
   const noLock = () => (strategiesAlone() ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
 
   async function resolveAgain() {
-    if (!handle || job) return;
-    const started = Date.now();
-    setBusy(true);
-    pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
+    if (!handle || solve.isBusy) return;
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = solveJob('postflop_resolve', () => ({ handle, ...again(), ...(from_start && { from_start }) }), (p) => progress(p, started));
-    try {
-      const r = await job.promise;
+    await solve.during({ doing: noLock() ? 'Solving from the start…' : 'Solving again with the locks…' }, async (ask) => {
+      const r = await ask('postflop_resolve', byTheForm(() => ({ handle, ...again(), ...(from_start && { from_start }) })));
       await solvedAgain(r);
       lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
       locks.solved();
       toast(stopText(solveInfo) || 'Solved again');
       await go(path);
-    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
+    }).catch((why) => toast(why, 'error'));
   }
 
   /** Play as model (models.js) as a job with the page's progress. */
   async function runModel(op, args) {
-    if (!handle || job) return null;
-    const started = Date.now();
-    setBusy(true);
-    pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = solveJob(op, () => ({ ...again(), ...args }), (p) => progress(p, started));
-    try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
+    if (!handle || solve.isBusy) return null;
+    return solve.during({ doing: args.off ? 'Removing the model…' : 'Locking the model and solving…' }, async (ask) => {
+      const r = await ask(op, byTheForm(() => ({ ...again(), ...args })));
+      await solvedAgain(r);
+      lockCompare = null;
+      return r;
+    });
   }
 
   const asModel = {
-    handle: () => handle, model: () => locks.model, toStudy: () => !!noLock(), busy: () => !!job, runJobFn: runModel,
+    handle: () => handle, model: () => locks.model, toStudy: () => !!noLock(), busy: () => solve.isBusy, runJobFn: runModel,
     onDone: async () => {
       solveTick++;
       locks.solved();
@@ -1252,13 +1200,10 @@ export function postflopPage() {
   }
 
   async function runTrust(level) {
-    if (!handle || job) return;
-    const started = Date.now();
-    setBusy(true);
-    pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
-    job = solveJob('postflop_trust', () => ({ handle, ...again(), ...(level === 'sweep' ? { sweep: true } : { trust: level }) }), (p) => progress(p, started));
-    try {
-      const r = await job.promise;
+    if (!handle || solve.isBusy) return;
+    const doing = level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`;
+    await solve.during({ doing }, async (ask) => {
+      const r = await ask('postflop_trust', byTheForm(() => ({ handle, ...again(), ...(level === 'sweep' ? { sweep: true } : { trust: level }) })));
       await solvedAgain(r);
       lockCompare = null;
       solveTick++;
@@ -1271,7 +1216,7 @@ export function postflopPage() {
       await locks.refresh();
       toast(level == null ? 'Trust the read: off' : `Trust ${Math.round((r.trust ?? 0) * 100)}%: ${r.hero} plays this level now${stopText(solveInfo) ? `. ${stopText(solveInfo)}` : ''}`);
       await go(path);
-    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
+    }).catch((why) => toast(why, 'error'));
   }
 
   function drawChance() {
@@ -1452,16 +1397,10 @@ export function postflopPage() {
     const solveNow = lockOpts.solve !== false;
     const beforeLock = await locks.capture(path).catch(() => null);
     extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
-    pb.el.hidden = false;
-    pb.set(null, extra.unlock ? 'Unlocking and solving again…' : 'Locking and solving again…');
-    solveBtn.disabled = true;
-    const started = Date.now();
     const lockedPath = path;
-    const before = await responses(lockedPath).catch(() => []);
-    job = solveJob('postflop_lock', () => ({ handle, line: path, ...goingOn, ...extra }), (p) => progress(p, started));
-    stopBtn.hidden = false;
-    try {
-      const r = await job.promise;
+    await solve.during({ doing: extra.unlock ? 'Unlocking and solving again…' : 'Locking and solving again…' }, async (ask) => {
+      const before = await responses(lockedPath).catch(() => []);
+      const r = await ask('postflop_lock', byTheForm(() => ({ handle, line: path, ...goingOn, ...extra })));
       heedWarnings(r, lockedPath);
       const after = await responses(lockedPath).catch(() => []);
       if (solveNow) await solvedAgain(r);
@@ -1472,7 +1411,7 @@ export function postflopPage() {
       if (solveNow) locks.solved();
       toast(`${extra.unlock ? 'Unlocked' : 'Nodelocked'}${!solveNow ? ': Re-solve when ready' : stopText(solveInfo) ? `. ${stopText(solveInfo)}` : '; solved again'}`);
       await go(path);
-    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
+    }).catch((why) => toast(why, 'error'));
   }
 
   /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
@@ -1485,15 +1424,12 @@ export function postflopPage() {
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
       runLock: async (args) => {
         const goingOn = again(); // (Read before the locks are: as in doLock.)
-        return locks.around(async () => {
-          pb.el.hidden = false;
-          pb.set(null, 'Nodelocking and solving again…');
-          solveBtn.disabled = true;
-          const started = Date.now();
-          job = solveJob('postflop_lock', () => ({ ...goingOn, ...args }), (p) => progress(p, started));
-          stopBtn.hidden = false;
-          try { const r = await job.promise; heedWarnings(r, lockedPath); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
-        });
+        return locks.around(() => solve.during({ doing: 'Nodelocking and solving again…' }, async (ask) => {
+          const r = await ask('postflop_lock', byTheForm(() => ({ ...goingOn, ...args })));
+          heedWarnings(r, lockedPath);
+          if (args.max_iterations !== 0) await solvedAgain(r);
+          return r;
+        }));
       },
       // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
       onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
@@ -1616,7 +1552,7 @@ export function postflopPage() {
   }
   /** Resolves to whether the page keeps what it has now: the file, or the solve it could not replace. */
   async function openTree(path, kind) {
-    if (job) { toast(WAIT); return true; }
+    if (solve.isBusy) { toast(WAIT); return true; }
     setStatus(`Opening ${path}…`);
     try {
       let study = false;
@@ -1694,7 +1630,7 @@ export function postflopPage() {
   }
   /** The switch "bb / Chips": what is on screen of the open spot follows it. (A solve that runs is shown in it when it is there.) */
   function shownNow() {
-    if (job) { showIn(f, { ...viewNow(), big_blind: viewNow().big, equity: viewNow().payouts ? { model: 'icm' } : null }); return; }
+    if (solve.isBusy) { showIn(f, { ...viewNow(), big_blind: viewNow().big, equity: viewNow().payouts ? { model: 'icm' } : null }); return; }
     if (!handle) return;
     solveTick++; // (views kept in the other unit)
     ladderReset();
@@ -1786,7 +1722,7 @@ export function postflopPage() {
   }
   /** Save (⌘S): into the tree's .theta file when it has one, else Save As. */
   async function saveInPlace() {
-    if (!handle || job) { await saveTree(); return; }
+    if (!handle || solve.isBusy) { await saveTree(); return; }
     if (!treeFile) { await saveTree(); return; }
     try {
       await run('postflop_save', { handle, save: treeFile, overwrite: true });
@@ -1797,7 +1733,7 @@ export function postflopPage() {
   }
   const fileActions = {
     save: saveInPlace, saveAs: () => saveTree(),
-    state: () => ({ save: !!handle && !job }),
+    state: () => ({ save: !!handle && !solve.isBusy }),
   };
 
   function exportCsv(rows, deco) {
@@ -1836,7 +1772,7 @@ export function postflopPage() {
       if (e.shiftKey) locks.redo(); else locks.undo();
       return true;
     }
-    if (e.key === 'Escape' && job) { job.cancel(); return true; }
+    if (e.key === 'Escape' && solve.isBusy) { solve.stop(); return true; }
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'CANVAS')) return false;
     if (e.metaKey || e.ctrlKey || e.altKey || !node) return false;
@@ -1863,9 +1799,9 @@ export function postflopPage() {
   // A spot solved before (this server, this browser): show it again.
   const saved = store.get('postflop.handle', null);
   const asked = pendingOpenEntry('postflop');
-  const runs = store.get('postflop.job', null);
   const goOn = async () => {
-    if (runs?.id != null) { emptyState(); if (await followSolve(runs)) return; }
+    emptyState();
+    if (await followSolve()) return;
     showSaved();
   };
   if (asked) openTree(asked.path, asked.as).then((opened) => { if (!opened) goOn(); });
@@ -1883,7 +1819,7 @@ export function postflopPage() {
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { left = true; watched?.leave(); clearTimeout(memTimer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { solve.leave(); clearTimeout(memTimer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------

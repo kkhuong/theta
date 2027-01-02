@@ -110,7 +110,7 @@ export default async function (t) {
   check('and Stop gives them what it has', (await waited).result?.exploitability_pct > 0);
   click(/^Show$/, line(/Qh9c3d7s/));
   check('Show follows it: its board, its seats and its Stop', await until(() => stop() && /Qh ?9c ?3d ?7s/.test($('[aria-label="Board"]')?.value ?? ''), 10000), $('[aria-label="Board"]')?.value);
-  check('no second solve was begun', (await fetch(new URL('/api/jobs', SERVER)).then((r) => r.json())).jobs.filter((x) => x.state === 'running').map((x) => x.id).join() === String(job));
+  check('no second solve was begun', (await fetch(new URL('/api/jobs', SERVER)).then((r) => r.json())).jobs.filter((work) => work.state === 'running' && !work.caller_waits).map((work) => work.id).join() === String(job));
   stop().click();
   check('and its answer is shown', await until(() => !stop() && $$('.act-btn').length > 0, 60000), text('#main').slice(0, 160));
 
