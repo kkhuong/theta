@@ -5228,10 +5228,13 @@ export interface Answers {
       loss: number;
       off: null;
       options: Array<{ action: string; freq: number; value: number; }>;
+      outside_choices: boolean;
+      pot: number;
       rough: boolean;
       source: string;
       street: string;
       verdict: string;
+      words: string;
     }>;
     judged: number;
     not_judged: number;

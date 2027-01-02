@@ -188,6 +188,7 @@ impl HuPlay {
         };
         self.taken.push(Taken {
             street,
+            pot: self.hand.pot(),
             hole: self.hand.hole(self.human),
             dead: self.dead[self.human],
             act,

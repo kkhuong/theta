@@ -52,7 +52,7 @@ Fixed on 2026-12-30: the solver weighted one player's value by the other player'
 - Decisions are matched by round, chips in, actions taken and latest draw counts, so other stack sizes use the same blueprint. A line outside its tree (a fifth bet, four cards drawn, a short all-in) hands the rest of that hand to the quick bot, and the page says so.
 - The page shows the measured lower bound on the blueprint's exploitability. The post-burn split 8 M blueprint's warm-started responder wins 0.295 ± 0.053 chips per hand. A 3,200-deal match against the quick bot, each deal played twice with the cards swapped, reads −0.87 ± 0.64 chips per hand. The error bar still covers zero.
 
-**Review** (`badugi_play_review`). For each decision: the solver's strategy, the value of each option in chips, and the loss against the best. Blueprint values come from 4,000 play-outs against the bot's range and carry a sampling error. A decision counts as good when the solver takes it at least 10% of the time or the loss is within 0.5 chips or twice the sampling error, and then shows no loss. A discard the blueprint does not offer is marked as outside its choices.
+**Review** (`badugi_play_review`). For each decision: the solver's strategy, the value of each option in chips, and the loss against the best. Blueprint values come from 4,000 play-outs against the bot's range and carry a sampling error. The verdict is the one rule's (`theta-grade/src/verdict.rs`), by value alone: best, close when the loss is under 1% of the pot or twice the sampling error (the larger; it then shows no loss), else a mistake. A discard the blueprint does not offer is not judged, and marked as outside its choices.
 
 **Quick bot** (`bot: "quick"`, the default of the operation).
 

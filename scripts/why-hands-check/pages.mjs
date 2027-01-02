@@ -43,7 +43,7 @@ try {
     const readable = (loc) => loc.evaluate((el) => { el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return el.contains(top) || (top?.contains(el) ?? false); });
     const open = async (sims) => {
       await page.goto(url);
-      await page.evaluate(([s, b]) => { for (const [k, v] of Object.entries({ handle: 'pages', simView: s, simPath: 'r:0', view: 'why', solvedSpot: { oop: 'BB', ip: 'BTN', model: 'chip', pot: 5.9, stack: 16.8, board: b } })) localStorage.setItem(`theta.postflop.${k}`, JSON.stringify(v)); }, [sims, board]);
+      await page.evaluate(([s, b]) => { for (const [k, v] of Object.entries({ handle: 'pages', simView: s, simPath: 'r:0', view: 'why', solvedSpot: { oop: 'BB', ip: 'BTN', model: 'chip', pot: 5.9, stack: 16.8, board: b } })) for (const kept of [localStorage, sessionStorage]) kept.setItem(`theta.postflop.${k}`, JSON.stringify(v)); }, [sims, board]);
       await page.goto(`${url}#/postflop`);
       await page.reload();
     };

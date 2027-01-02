@@ -1,4 +1,5 @@
-use super::super::review::{JudgedBy, Verdict};
+use super::super::review::JudgedBy;
+use super::super::Verdict;
 use super::*;
 use theta_draw::solve::pairs::{Grouping, SamplerSpec};
 use theta_draw::solve::strategy::Method;
@@ -33,6 +34,7 @@ fn a_review_judges_by_value() {
         let g = for_hand(&hand, Hands::all(), None, [ones.clone(), ones], Some(4)).unwrap();
         Taken {
             street: Street::Draw3,
+            pot: hand.pot(),
             hole,
             dead,
             act: Act::Bet(act),
@@ -133,7 +135,7 @@ fn leaving_the_blueprint_tree_falls_back() {
     assert!(g.view().bot_status.contains("outside its tree"));
     finish(&mut g);
     let r = g.review().unwrap();
-    assert_eq!(r[1].verdict, Verdict::OutsideChoices);
+    assert!(r[1].verdict == Verdict::NotJudged && r[1].outside_choices && r[1].loss.is_none(), "{:?}", r[1]);
     assert_eq!(r[2].source, JudgedBy::CheckDown);
 }
 
