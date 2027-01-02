@@ -44,6 +44,8 @@ export function measuredText(q) {
 
 /** What the mark of a rare decision says (rarespots.js), in the server's words. */
 const OF_THE_MARK = ['rare_line', 'decision'];
+/** What is so of every decision of a hand, and stands at its first. */
+const OF_THE_HAND = ['later_streets', 'fewer_hands'];
 
 /**
  * The note of an answer that is not good: { kind, title, text, more: what else is not good, todo }; null where it is, and where the server said nothing.
@@ -54,7 +56,7 @@ export function qualityWords(q, { marked = false, gain = true } = {}) {
   if (!q || q.verdict === 'good') return null;
   const others = (q.not_good || []).filter((n) => !(marked && OF_THE_MARK.includes(n.what)));
   const measured = q.gain && q.gain.pct <= q.gain.good_pct && !(q.moved && q.moved.pp > q.moved.target_pp);
-  if (marked && measured && !others.length) return null;
+  if (marked && measured && others.every((n) => OF_THE_HAND.includes(n.what))) return null;
   const [title, lead] = WORDS[q.verdict];
   const more = others.map((n) => `${n.text[0].toUpperCase()}${n.text.slice(1)}.`);
   return { kind: q.verdict, title, text: [lead, gain ? measuredText(q) : ''].filter(Boolean).join(' '), more, todo: q.to_do || null };

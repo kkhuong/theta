@@ -16,7 +16,7 @@ exports, the Library.
 | `moved` | sampled hands before the flop: how many points the frequencies moved for the last doubling of the deals, at the decision (`line`) where it was most; up to `target_pp` it is good |
 | `about_equal_ev` | the one rule of what is about equal (`Quality::too_close`), for grades too: two actions of one hand whose EVs are nearer than this are about equal. In the unit of the answer's EVs. Null: nobody knows, which does not mean that they are equal |
 | `not_good` | `what` is not: `hand`, `decision` (`line`), `hands`, `rare_line` (solved, for ranges that hardly ever come), `model` (EVs against a player model), `stale`, `stopped`, `later_streets`, `fewer_hands` (good before the flop, and not finished: fewer hands than a solve deals that stops by itself), `unknown` |
-| `to_do` | what helps: `solve_on` (to this `accuracy`, or by this many `iterations`), `solve_spot` (`postflop_solve_on` from this decision), `measure` (`load` the whole file) |
+| `to_do` | what helps: `solve_on` (to this `accuracy`, or by this many `iterations`), `solve_spot` (after the flop `postflop_solve_on` from this decision; before it `rare_spots` with it, in `load` or `nash`), `measure` (`load` the whole file) |
 
 ## The limits
 

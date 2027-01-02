@@ -105,10 +105,7 @@
         "path": "string",
         "player": "number",
         "quality": {
-          "about_equal_ev": [
-            "null",
-            "number"
-          ],
+          "about_equal_ev": "number",
           "gain": {
             "bb": "number",
             "bound": "string",

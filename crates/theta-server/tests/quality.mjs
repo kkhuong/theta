@@ -28,6 +28,8 @@ assert.equal(unknown.text, 'How good these numbers are is not known.');
 // A rare decision has its mark beside the note: said once, and no note where nothing else is wrong.
 const rare = { not_good: [{ what: 'rare_line', text: 'hardly any hand comes here' }] };
 assert.equal(qualityWords(quality({ ...rare, gain: { of: 'decision', pct: 0.1, good_pct: 0.2 } }), { marked: true }), null);
+const ofTheHand = { ...rare, gain: { of: 'all_seats_before_the_flop', pct: 0.1, good_pct: 0.2 }, not_good: [...rare.not_good, { what: 'later_streets', text: 'not measured' }] };
+assert.equal(qualityWords(quality(ofTheHand), { marked: true }), null);
 assert.deepEqual(qualityWords(quality(rare), { marked: true }).more, []);
 assert.equal(qualityWords(quality(rare), { marked: true, gain: false }).text, 'This shows which hands do what, not exactly how often.');
 

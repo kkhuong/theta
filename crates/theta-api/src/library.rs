@@ -655,7 +655,14 @@ mod tests {
     fn export_of_a_solved_hand() {
         let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 50,
                           "export": {"format": "csv", "action": 1}});
-        let csv = call("nash", &hand).unwrap().json["export"]["content"].as_str().unwrap().to_string();
+        // (How good the numbers are is the first line.)
+        let table = |args: &serde_json::Value| {
+            let answer = call("nash", args).unwrap().json;
+            let (quality, csv) = answer["export"]["content"].as_str().unwrap().split_once('\n').unwrap();
+            assert!(quality.starts_with("# quality: "), "{quality}");
+            csv.to_string()
+        };
+        let csv = table(&hand);
         assert!(csv.starts_with("Hand,Played,EV\n22,1.000,"));
         assert_eq!(csv.lines().count(), 170);
         // The page needs HRC's template, which is not in the repository.
@@ -670,7 +677,7 @@ mod tests {
         mc["engine"] = json!("monte_carlo");
         mc["iterations"] = json!(20000);
         mc["threads"] = json!(1);
-        let csv = call("nash", &mc).unwrap().json["export"]["content"].as_str().unwrap().to_string();
+        let csv = table(&mc);
         assert!(csv.starts_with("Hand,Played,EV\n22,") && csv.lines().count() == 170);
     }
 }

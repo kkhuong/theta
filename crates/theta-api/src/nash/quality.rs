@@ -75,6 +75,27 @@ struct Entry {
     path: String,
     /// Of a rare decision ([`theta_preflop::rare`]).
     mark: Option<Mark>,
+    /// Deals can be aimed at it (`rare_spots`).
+    #[serde(default)]
+    solvable: bool,
+}
+
+/// A decision of a sampled hand that the hand hardly ever comes to: its mark says what its numbers are worth, and how far it moved is no question.
+struct Rare {
+    mark: Mark,
+    solvable: bool,
+}
+
+impl Rare {
+    /// What helps where the hand itself is good: deals of its own, for more deals of the whole hand do not come there.
+    fn to_do(&self) -> Option<ToDo> {
+        (self.mark == Mark::NotSolvedYet && self.solvable).then(|| ToDo {
+            what: Help::SolveSpot,
+            text: "Solve this spot with deals of its own (rare_spots)".into(),
+            accuracy: None,
+            iterations: None,
+        })
+    }
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -195,6 +216,7 @@ impl Sampled<'_> {
         &self,
         decision: Option<&Learnt>,
         moved: Option<quality::Moved>,
+        rare: Option<Rare>,
         not_good: Vec<NotGood>,
     ) -> Quality {
         let noise = decision
@@ -204,13 +226,18 @@ impl Sampled<'_> {
         let only_new_deals_would_tell = only_new_deals_would_tell(&moved, &gain, &not_good);
         let solving_on_is_no_help =
             only_new_deals_would_tell || self.accuracy.is_some_and(|a| a.holds_a_frequency);
+        let hand_is_good = matches!(&gain, Known::Gain(g) if g.pct <= g.good_pct);
         let mut not_good = not_good;
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
         not_good.extend(self.accuracy.and_then(fewer_hands));
         let known = Measured {
             gain,
             one_player_pct,
-            settled: moved.map_or(Settled::NotMeasured, Settled::Moved),
+            settled: match (&rare, moved) {
+                (Some(_), _) => Settled::ByTheGain,
+                (None, Some(moved)) => Settled::Moved(moved),
+                (None, None) => Settled::NotMeasured,
+            },
             pot_value: Some(self.pot.value),
             ev_noise: noise,
             not_good,
@@ -230,10 +257,11 @@ impl Sampled<'_> {
                 iterations: None,
             },
         };
-        Quality::of(Measured {
-            to_do: (!solving_on_is_no_help).then_some(to_do),
-            ..known
-        })
+        let to_do = match rare {
+            Some(rare) if hand_is_good => rare.to_do(),
+            _ => (!solving_on_is_no_help).then_some(to_do),
+        };
+        Quality::of(Measured { to_do, ..known })
     }
 
     /// Of the whole hand.
@@ -270,29 +298,32 @@ impl Sampled<'_> {
         if self.stopped {
             not_good.push(stopped());
         }
-        self.of(common().next(), moved, not_good)
+        self.of(common().next(), moved, None, not_good)
     }
 
     /// Of one decision on the hand's first street; `solved`: enough deals came by. Without a measure of it (it is a rare one) the mark of the rare spots says it.
-    fn decision(&self, line: &str, solved: bool) -> Quality {
+    fn decision(&self, entry: &Entry, solved: bool) -> Quality {
+        let line = entry.path.as_str();
         let here = self
             .accuracy
             .and_then(|a| a.decisions.iter().find(|d| d.line == line));
-        let mut not_good = vec![];
+        let (mut not_good, mut rare) = (vec![], None);
         let moved = match here {
             Some(d) => d
                 .moved
                 .map(|m| quality::Moved::at(line, m.points, SETTLED_MOVE_POINTS)),
             None if self.accuracy.is_some() => {
-                not_good.push(rare_words::not_good(
-                    if solved {
-                        Mark::RareLine
-                    } else {
-                        Mark::NotSolvedYet
-                    },
-                    TooLittle::Deals,
-                    line,
-                ));
+                let by_its_deals = if solved {
+                    Mark::RareLine
+                } else {
+                    Mark::NotSolvedYet
+                };
+                let mark = entry.mark.unwrap_or(by_its_deals);
+                not_good.push(rare_words::not_good(mark, TooLittle::Deals, line));
+                rare = Some(Rare {
+                    mark,
+                    solvable: entry.solvable,
+                });
                 None
             }
             None => None,
@@ -303,15 +334,16 @@ impl Sampled<'_> {
                 ..NotGood::new(Problem::Decision, "too few deals came by here")
             });
         }
-        self.of(here, moved, not_good)
+        self.of(here, moved, rare, not_good)
     }
 
     /// Into the entries of decisions. `solved`: whether enough deals came by at one, by its path; None: it is not on the hand's first street.
     pub(super) fn put(&self, nodes: &mut [Value], solved: impl Fn(&str) -> Option<bool>) {
         for (entry, node) in decisions(nodes) {
             let quality = match solved(&entry.path) {
-                Some(solved) => self.decision(&entry.path, solved),
+                Some(solved) => self.decision(&entry, solved),
                 None => self.of(
+                    None,
                     None,
                     None,
                     vec![NotGood::new(
@@ -492,6 +524,56 @@ pub(super) fn of_enumerated(
 mod tests {
     use super::*;
     use theta_runtime::quality::Bound::{AtLeast, AtMost};
+
+    /// At a rare decision of a good hand the mark says it all: a solved one is as good as its ranges and nothing helps, one that is not solved takes deals of
+    /// its own where somebody gets there. More deals of the whole hand help where that is not good.
+    #[test]
+    fn a_rare_decision_goes_by_its_mark() {
+        let told = |could_win: f64, mark, solvable| {
+            let gain = Won {
+                at_least: could_win,
+                error: 0.0,
+                at_most: could_win,
+            };
+            let measured = Accuracy {
+                learnt_from: MIN_DEALS,
+                deals_each: 1,
+                plays_on: false,
+                holds_a_frequency: false,
+                gains: vec![gain, gain],
+                decisions: vec![],
+            };
+            let hand = Sampled {
+                accuracy: Some(&measured),
+                pot: Pot {
+                    value: 1.5,
+                    big_blind: 1.0,
+                },
+                factor: 1.0,
+                stopped: false,
+                unsolved: false,
+                measured_when: AT_THE_END,
+            };
+            let entry = Entry {
+                kind: Kind::Decision,
+                path: "[F]".into(),
+                mark: Some(mark),
+                solvable,
+            };
+            let quality = hand.decision(&entry, mark == Mark::RareLine);
+            (quality.verdict, quality.to_do.map(|t| t.what))
+        };
+        use Help::{SolveOn, SolveSpot};
+        use Mark::{NotSolvedYet, RareLine};
+        use Verdict::{NotConverged, Rough};
+        assert_eq!(told(1e-4, RareLine, false), (Rough, None));
+        assert_eq!(
+            told(1e-4, NotSolvedYet, true),
+            (NotConverged, Some(SolveSpot))
+        );
+        assert_eq!(told(1e-4, NotSolvedYet, false), (NotConverged, None));
+        assert_eq!(told(0.5, RareLine, false), (NotConverged, Some(SolveOn)));
+    }
 
     /// The gain of a hand of two whose second player could win so much, % of the pot. A big blind is 40 % of it: settled is 4 % with play after the flop and
     /// 0.4 % without; rough is 4 % and 1.6 %, for it is at most 2 % for each of them.

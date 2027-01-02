@@ -1447,7 +1447,7 @@
                 "bb": 0.153451483,
                 "bound": "at_least"
               },
-              "about_equal_ev": null,
+              "about_equal_ev": 0.474781569,
               "not_good": [
                 {
                   "what": "decision",
