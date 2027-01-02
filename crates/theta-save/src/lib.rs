@@ -206,17 +206,10 @@ impl Save {
         if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
             return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
         }
-        let mut parents = vec![None; solver.nodes.len()];
-        for (index, node) in solver.nodes.iter().enumerate() {
-            for &child in node.decision().map_or(&[][..], |d| &d.children) {
-                parents[child] = Some(index);
-            }
-        }
         let nodes = solver
             .nodes
             .iter()
-            .zip(parents)
-            .map(|(node, parent)| {
+            .map(|node| {
                 let body = match &node.kind {
                     NodeKind::Decision(d) => Body::Decision {
                         street: d.street as u8,
@@ -245,7 +238,7 @@ impl Save {
                     },
                 };
                 SavedNode {
-                    parent,
+                    parent: node.parent.map(|(above, _)| above),
                     actions: node.edge.clone(),
                     body,
                 }

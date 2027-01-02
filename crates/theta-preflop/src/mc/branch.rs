@@ -12,7 +12,7 @@
 
 use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
-use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
+use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Growth, Tree, Worker, WHOLE_HAND};
 use crate::betting::{ActionKind, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
@@ -302,36 +302,6 @@ fn carry_over(old: &Store, new: &Store, from: &[Option<usize>]) {
 }
 
 impl McSolver {
-    /// The parent of every node (`None` for the root).
-    pub fn parents(&self) -> Vec<Option<usize>> {
-        let mut parents = vec![None; self.nodes.len()];
-        for (index, node) in self.nodes.iter().enumerate() {
-            for &child in node.decision().map_or(&[][..], |d| &d.children) {
-                parents[child] = Some(index);
-            }
-        }
-        parents
-    }
-
-    /// The decisions on the way from the root to `node`, each with the
-    /// index of the action taken there; the root comes first.
-    pub fn line_to(&self, node: usize) -> Vec<(usize, usize)> {
-        self.line_by(&self.parents(), node)
-    }
-
-    /// The same when the parents ([`Self::parents`]) are known, for many nodes.
-    pub fn line_by(&self, parents: &[Option<usize>], node: usize) -> Vec<(usize, usize)> {
-        let mut line = Vec::new();
-        let mut at = node;
-        while let Some(parent) = parents[at] {
-            let action = self.nodes[parent].decision().unwrap().children.iter().position(|&c| c == at).unwrap();
-            line.push((parent, action));
-            at = parent;
-        }
-        line.reverse();
-        line
-    }
-
     /// How often each bucket takes `action` at a decision (`mf.b(int)`).
     pub fn action_strategy(&self, node: usize, action: usize) -> Vec<f64> {
         let d = self.nodes[node].decision().expect("not a decision");
@@ -343,7 +313,7 @@ impl McSolver {
     /// action taken at each of the player's decisions on the way. All of
     /// those must be preflop decisions.
     pub fn reach_classes(&self, node: usize, player: usize) -> Vec<f64> {
-        self.reach_along(&self.line_to(node), player)
+        self.reach_along(&self.nodes.line_to(node), player)
     }
 
     /// [`Self::reach_classes`] at the end of a line ([`Self::line_to`]).
@@ -397,7 +367,7 @@ impl McSolver {
     /// samplers for them (`McRunner.m1950_a`): what [`Self::branch`] samples
     /// with, and what hands played out from a node are dealt from.
     pub(super) fn branch_ranges(&self, node: usize) -> Result<Branch, Error> {
-        self.can_branch(node, &self.line_to(node))?;
+        self.can_branch(node, &self.nodes.line_to(node))?;
         self.class_branch(node)
     }
 
@@ -421,7 +391,7 @@ impl McSolver {
     /// The same for any decision reached by preflop decisions only, the
     /// root included (`RangeSampler.m1789_a` on `TreeNode.m1709_f`).
     pub(super) fn class_branch(&self, node: usize) -> Result<Branch, Error> {
-        let line = self.line_to(node);
+        let line = self.nodes.line_to(node);
         self.branch_with(node, (0..self.setup.players()).map(|p| self.reach_along(&line, p)).collect())
     }
 
@@ -560,7 +530,7 @@ impl McSolver {
                 self.walk_one(worker, deal, d.children[a], player, 0, 0.0, below)
             };
         }
-        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
+        d.own.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
         worker.buffer[at + n + sampled]
     }
 
@@ -579,7 +549,7 @@ impl McSolver {
     /// The seed [`Self::branch_generators`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
     /// node's updates, apart from the counts of the runs over the whole tree ([`Self::run_seed`]).
     pub fn branch_seed(&self, node: usize, seed: u64) -> u64 {
-        match self.nodes[node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed)) {
+        match self.nodes[node].decision().map_or(0, |d| d.own.store.visits.load(std::sync::atomic::Ordering::Relaxed)) {
             0 => seed,
             visits => Self::seed_after(seed, visits, SeedOf::Branch),
         }
@@ -693,7 +663,7 @@ impl McSolver {
         };
         let mut sub = Vec::new();
         {
-            let tree = Tree {
+            let tree = Growth {
                 setup: &setup,
                 valuation: &self.valuation,
                 max_active,
@@ -749,22 +719,22 @@ impl McSolver {
             d.drop_targets();
         }
         let d = self.nodes[node].decision().unwrap();
-        let (buckets, store_kind, actions) = (d.buckets(), d.store.kind, plan.len());
-        let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
+        let (buckets, store_kind, actions) = (d.buckets(), d.own.store.kind, plan.len());
+        let mut old: Vec<Option<Node>> = self.nodes.take().into_iter().map(Some).collect();
         let mut out = Vec::with_capacity(old.len() + sub.len());
         let mut sub = Some(sub);
         let mut added = 0;
         emit(&mut old, &mut out, 0, node, &plan, &mut sub, &mut added);
-        self.nodes = out;
+        self.nodes = Tree::new(out);
         let children = self.nodes[node].decision().unwrap().children.clone();
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        let old_store = std::mem::replace(&mut d.store, Store::new(buckets, actions, store_kind));
-        let old_locks = std::mem::replace(&mut d.locks, vec![None; actions]);
+        let old_store = std::mem::replace(&mut d.own.store, Store::new(buckets, actions, store_kind));
+        let old_locks = std::mem::replace(&mut d.own.locks, vec![None; actions]);
         // Only the action whose tree was rebuilt (or that was added)
         // starts again; the others keep what they learned and their locks.
         let fresh: Vec<Option<usize>> = plan.iter().zip(&origin).map(|(kept, &was)| kept.and(was)).collect();
-        carry_over(&old_store, &d.store, &fresh);
-        for (lock, was) in d.locks.iter_mut().zip(&origin) {
+        carry_over(&old_store, &d.own.store, &fresh);
+        for (lock, was) in d.own.locks.iter_mut().zip(&origin) {
             *lock = was.and_then(|o| old_locks[o].clone());
         }
         if let Some(targets) = &targets {
@@ -811,7 +781,7 @@ impl McSolver {
         boards: &[CardSet],
         buckets: &mut super::BucketsOf,
     ) -> Result<Vec<f64>, String> {
-        let line = self.line_to(node);
+        let line = self.nodes.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
         let street = self.nodes[node].decision().ok_or("not a decision")?.street;
         Ok(remove_known_board(range, street, boards))
@@ -977,17 +947,17 @@ mod seed_tests {
             let d = mc.nodes[jam(&mc)].decision().unwrap();
             let named: Vec<String> = d.children.iter().map(|&c| mc.nodes[c].edge[0].to_string()).collect();
             assert_eq!(named, ["F", "R900"], "R{to}");
-            assert!(d.locks[1].is_some() && d.locks[0].is_none());
+            assert!(d.own.locks[1].is_some() && d.own.locks[0].is_none());
         }
     }
 
     /// The buckets (hand classes) of the node whose regrets or sums `f` changes: the hands dealt to its player.
     fn touched(mc: &mut McSolver, node: usize, f: impl FnOnce(&mut McSolver)) -> Vec<usize> {
-        let bits = |mc: &McSolver| mc.nodes[node].decision().unwrap().store.data.iter().map(|c| c.get().to_bits()).collect::<Vec<_>>();
+        let bits = |mc: &McSolver| mc.nodes[node].decision().unwrap().own.store.data.iter().map(|c| c.get().to_bits()).collect::<Vec<_>>();
         let before = bits(mc);
         f(mc);
         let after = bits(mc);
-        let store = &mc.nodes[node].decision().unwrap().store;
+        let store = &mc.nodes[node].decision().unwrap().own.store;
         let (header, row) = (store.kind.header(store.actions), store.kind.row(store.actions));
         let mut buckets: Vec<usize> = (header..before.len()).filter(|&i| before[i] != after[i]).map(|i| (i - header) / row).collect();
         buckets.dedup();

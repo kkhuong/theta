@@ -286,7 +286,7 @@ impl McSolver {
     fn holds_a_frequency(&self) -> bool {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let mut decisions = self.nodes.iter().filter_map(Node::decision);
-        decisions.any(|d| d.street == street && d.store.target.is_some())
+        decisions.any(|d| d.street == street && d.own.store.target.is_some())
     }
 
     /// Whether there is betting on a street after the first.
@@ -347,7 +347,7 @@ impl McSolver {
     fn by_the_regrets(&self, own: &Own, hands: f64) -> Vec<f64> {
         let mut out = vec![0.0; own.len];
         for d in &own.decisions {
-            let store = &self.nodes[d.node].decision().expect("one of his").store;
+            let store = &self.nodes[d.node].decision().expect("one of his").own.store;
             let visits = store.data[0].get();
             if visits <= 0.0 || !store.kind.weight() || store.kind == StoreKind::Target {
                 continue;
@@ -402,11 +402,11 @@ impl McSolver {
             let d = self.nodes[own.decisions[i].node]
                 .decision()
                 .expect("one of his");
-            let free = |a: usize| d.locks[a].is_none() && !(a == 0 && d.fold_despite_check);
+            let free = |a: usize| d.own.locks[a].is_none() && !(a == 0 && d.own.fold_despite_check);
             let best = (0..brings.len())
                 .filter(|&a| free(a))
                 .max_by(|&a, &b| brings[a].total_cmp(&brings[b]));
-            if let Some(best) = best.filter(|_| !d.holds(bucket) && d.store.target.is_none()) {
+            if let Some(best) = best.filter(|_| !d.holds(bucket) && d.own.store.target.is_none()) {
                 reply[i][bucket] = best as u8;
             }
             Self::replied(
@@ -435,7 +435,7 @@ impl McSolver {
 
     /// The locked part of a strategy stays as it is; `action` gets the rest.
     fn replied(action: u8, d: &Decision, plays: &[f64], brings: &[f64]) -> f64 {
-        let locked = |a: usize| action == AS_PLAYED || d.locks[a].is_some();
+        let locked = |a: usize| action == AS_PLAYED || d.own.locks[a].is_some();
         let (mut value, mut left) = (0.0, 1.0);
         for a in (0..brings.len()).filter(|&a| locked(a)) {
             value += plays[a] * brings[a];

@@ -90,15 +90,16 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
         .enumerate()
         .filter_map(|(i, n)| n.decision().map(|d| (i, d)))
         .map(|(i, d)| {
-            let kept = d.store.data.iter().map(Cell::get).collect();
+            let kept = d.own.store.data.iter().map(Cell::get).collect();
             let edges = d
+                .own
                 .store
                 .target
                 .iter()
                 .flat_map(target_cells)
                 .map(Cell::get)
                 .collect();
-            (i, d, d.visits(), d.store.data[0].get(), kept, edges)
+            (i, d, d.visits(), d.own.store.data[0].get(), kept, edges)
         })
         .collect();
     let index = WalkIndex::new(&s.nodes);
@@ -118,9 +119,9 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
                 "a decision updated twice by one deal"
             );
             let class = combos().class[worker.hands[d.actor]] as usize;
-            let n = d.store.actions;
-            let row = d.store.regrets(class);
-            let change = |at: usize| d.store.data[at].get() - kept[at];
+            let n = d.own.store.actions;
+            let row = d.own.store.regrets(class);
+            let change = |at: usize| d.own.store.data[at].get() - kept[at];
             // The weight beside the regrets grows by the update's time (with a frequency target by one: only the sums know the time).
             let weight = change(row + n);
             let gains: Vec<f64> = (0..n).map(|a| change(row + a) / weight).collect();
@@ -128,17 +129,17 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
             let strategy: Vec<f64> = (0..n).map(|a| change(row + n + 1 + a) / time).collect();
             layout.update(&mut m, *node, class, &strategy, &gains);
             let cells = row..row + 2 * n + 1;
-            for (cell, value) in d.store.data[cells.clone()].iter().zip(&kept[cells]) {
+            for (cell, value) in d.own.store.data[cells.clone()].iter().zip(&kept[cells]) {
                 cell.set(*value);
             }
-            if let Some(t) = &d.store.target {
+            if let Some(t) = &d.own.store.target {
                 target_cells(t).zip(edges).for_each(|(c, v)| c.set(*v));
                 for a in 0..n {
-                    d.store.data[1 + a].set(kept[1 + a]);
+                    d.own.store.data[1 + a].set(kept[1 + a]);
                 }
             }
-            d.store.data[0].set(*count);
-            d.store.visits.store(*visits, Ordering::Relaxed);
+            d.own.store.data[0].set(*count);
+            d.own.store.visits.store(*visits, Ordering::Relaxed);
         }
     }
     m.deals = deals as f64;
@@ -248,7 +249,7 @@ fn the_kernel_samples_what_the_cpu_samples() {
                 s.run_parallel(100_000, 1, 3);
             }
             for d in s.nodes.iter().filter_map(Node::decision) {
-                d.store.data[0].set(d.visits() as f64);
+                d.own.store.data[0].set(d.visits() as f64);
             }
             let plan = s.gpu_plan().unwrap();
             let snap = s.gpu_snapshot(&plan);

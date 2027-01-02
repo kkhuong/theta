@@ -59,7 +59,7 @@ impl GpuPath {
 
 /// Whether the kernel gets the strategy of `d` rather than its regrets ([`g::FLAG_GIVEN`]): locked actions, or a frequency target.
 fn given(d: &Decision) -> bool {
-    d.is_locked() || d.store.target.is_some()
+    d.is_locked() || d.own.store.target.is_some()
 }
 
 /// A refusal of [`McSolver::gpu_refusal`] or [`Plan::check`], as the answers say it.
@@ -135,9 +135,9 @@ impl McSolver {
                 if d.street != 0 {
                     return Some("betting after the flop".into());
                 }
-                if !matches!(d.store.kind, StoreKind::BucketSums | StoreKind::Target)
-                    || d.store.actions != d.children.len()
-                    || d.store.buckets() != g::CLASSES
+                if !matches!(d.own.store.kind, StoreKind::BucketSums | StoreKind::Target)
+                    || d.own.store.actions != d.children.len()
+                    || d.own.store.buckets() != g::CLASSES
                 {
                     return Some(format!("decision {i}: not a plain preflop store"));
                 }
@@ -422,13 +422,13 @@ impl McSolver {
                     let n = d.children.len();
                     plan.amax = plan.amax.max(n);
                     let mut flags = g::DECISION;
-                    if d.check_continues {
+                    if d.own.check_continues {
                         flags |= g::FLAG_CHECK_CONTINUES;
                     }
                     if given(d) {
                         // Its strategy comes from the host ([`Decision::current`]), the rule about the fold in it.
                         flags |= g::FLAG_GIVEN;
-                    } else if d.fold_despite_check {
+                    } else if d.own.fold_despite_check {
                         flags |= g::FLAG_FOLD_DESPITE_CHECK;
                     }
                     plan.nodes.extend([
@@ -452,8 +452,8 @@ impl McSolver {
                         plan.eq.len() as u32,
                     ]);
                     plan.ends.extend(end.players.iter().map(|&p| p as u32));
-                    plan.ends.extend(end.order.iter().map(|&o| o as u32));
-                    plan.eq.extend(end.equity.iter().map(|&v| v as f32));
+                    plan.ends.extend(end.own.order.iter().map(|&o| o as u32));
+                    plan.eq.extend(end.own.equity.iter().map(|&v| v as f32));
                 }
             }
         }
@@ -466,7 +466,7 @@ impl McSolver {
     /// plays it now ([`Decision::current`], [`Self::sample`]), and whether the class is explored.
     fn given_row(&self, d: &Decision, class: usize, out: &mut [f64]) -> bool {
         d.current(class, out);
-        if d.locks.iter().all(Option::is_some) {
+        if d.own.locks.iter().all(Option::is_some) {
             // What the locks leave open is the first action's: the sampler ends there.
             out[0] += (1.0 - out.iter().sum::<f64>()).max(0.0);
         }
@@ -499,7 +499,7 @@ impl McSolver {
                 if r.abs() < f32::MIN_POSITIVE { 0.0 } else { r }
             };
             let explored = if explore {
-                (1.0 / (d.store.data[0].get() + 10000.0).sqrt()) as f32
+                (1.0 / (d.own.store.data[0].get() + 10000.0).sqrt()) as f32
             } else {
                 0.0
             };
@@ -515,9 +515,9 @@ impl McSolver {
                 return;
             }
             for class in 0..g::CLASSES {
-                let base = d.store.regrets(class);
+                let base = d.own.store.regrets(class);
                 for a in 0..n {
-                    out[class * n + a] = word(d.store.data[base + a].get());
+                    out[class * n + a] = word(d.own.store.data[base + a].get());
                 }
             }
             *p = explored;
@@ -564,11 +564,11 @@ impl McSolver {
                     buffer[n + a] = f32::from_bits(e[3 + amax + a]) as f64;
                 }
                 let (class, kind) = ((e[2] & 0xFFFF) as usize, e[2] >> 16);
-                if held && (d.store.target.is_some() || d.holds(class)) {
+                if held && (d.own.store.target.is_some() || d.holds(class)) {
                     d.current(class, &mut buffer[..n]);
                 }
                 let reach = if kind == 0 { 1.0 } else { 0.0 };
-                d.store
+                d.own.store
                     .update(&mut rng, &buffer, 0, class, 1.0, reach, false);
             }
         });
@@ -609,7 +609,7 @@ impl McSolver {
             .nodes
             .iter()
             .find_map(Node::decision)
-            .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+            .map_or(0, |d| d.own.store.visits.load(Ordering::Relaxed));
         // The seed as every later run of the hand has it; the index is one no CPU thread has.
         Keys { numbers: Rng::for_worker(self.run_seed(seed), 0x0067_7075), seen: first.max(self.warm_up + self.iterations) }
     }

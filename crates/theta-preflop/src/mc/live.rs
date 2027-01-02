@@ -15,9 +15,8 @@ use super::{McSolver, NodeKind};
 pub fn read_back(solver: &mut McSolver) -> Result<(), String> {
     solver.round_as_saved()?;
     // The flags the builder gives a decision (which a pruned decision may have kept) are not in
-    // the file; nor is the room a changed tree kept for nodes and actions.
+    // the file; nor is the room a changed tree kept for actions.
     solver.relink();
-    solver.nodes.shrink_to_fit();
     for node in &mut solver.nodes {
         node.edge.shrink_to_fit();
         node.path.shrink_to_fit();

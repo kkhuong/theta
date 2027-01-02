@@ -1,7 +1,7 @@
 //! HRC's two commands that cut a tree back (`PruneactionHandler` with its
 //! job `PruneActionJob`, `PrunechildrenHandler` with `PruneChildrenJob`).
 
-use super::{link, McSolver, Node, NodeKind, Store};
+use super::{link, McSolver, Node, NodeKind, Store, Tree};
 
 /// Copies the tree below old node `index` to `out` in pre-order, leaving
 /// out what is no longer referenced. `children(index)` gives the children a
@@ -44,10 +44,9 @@ impl McSolver {
         if action >= n {
             return Err(format!("the decision has {n} actions"));
         }
-        let parents = self.parents();
         if n == 2 {
             let sibling = d.children[1 - action];
-            if parents[node].is_none() && self.nodes[sibling].decision().is_none() {
+            if self.nodes[node].parent.is_none() && self.nodes[sibling].decision().is_none() {
                 // HRC cancels without a word: an end of the hand cannot be the root.
                 return Err("the other action of the first decision ends the hand: nothing would be left of the tree".into());
             }
@@ -55,43 +54,43 @@ impl McSolver {
             let mut edge = self.nodes[node].edge.clone();
             edge.extend(self.nodes[sibling].edge.iter().copied());
             self.nodes[sibling].edge = edge;
-            let above = parents[node];
+            let above = self.nodes[node].parent.map(|(above, _)| above);
             let flags = above.map(|p| {
                 let d = self.nodes[p].decision().unwrap();
-                (d.fold_despite_check, d.check_continues)
+                (d.own.fold_despite_check, d.own.check_continues)
             });
-            let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
+            let mut old: Vec<Option<Node>> = self.nodes.take().into_iter().map(Some).collect();
             let mut out = Vec::with_capacity(old.len());
             let replace = |_: usize, kids: &[usize]| -> Vec<usize> { kids.iter().map(|&k| if k == node { sibling } else { k }).collect() };
             let root = if above.is_none() { sibling } else { 0 };
             emit(&mut old, &mut out, root, &replace);
-            self.nodes = out;
+            self.nodes = Tree::new(out);
             if let Some(above) = above {
                 // Indices up to the decision's parent are unchanged by the rebuild.
                 let children = self.nodes[above].decision().unwrap().children.clone();
                 link(&mut self.nodes, above, children);
                 if let (true, Some((fold, check)), NodeKind::Decision(d)) = (sampled, flags, &mut self.nodes[above].kind) {
-                    d.fold_despite_check = fold;
-                    d.check_continues = check;
+                    d.own.fold_despite_check = fold;
+                    d.own.check_continues = check;
                 }
             }
             return Ok(());
         }
-        let (buckets, kind) = (d.buckets(), d.store.kind);
-        let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
+        let (buckets, kind) = (d.buckets(), d.own.store.kind);
+        let mut old: Vec<Option<Node>> = self.nodes.take().into_iter().map(Some).collect();
         let mut out = Vec::with_capacity(old.len());
         let drop = |index: usize, kids: &[usize]| -> Vec<usize> {
             kids.iter().enumerate().filter(|&(i, _)| !(index == node && i == action)).map(|(_, &k)| k).collect()
         };
         emit(&mut old, &mut out, 0, &drop);
-        self.nodes = out;
+        self.nodes = Tree::new(out);
         // `McDecisionNode.m1927_a`: a new node with a new store of the same kind.
         let children = self.nodes[node].decision().unwrap().children.clone();
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        d.store = Store::new(buckets, n - 1, kind);
-        d.warm_up = 0;
-        d.warm_values = Box::default();
-        d.locks = vec![None; n - 1];
+        d.own.store = Store::new(buckets, n - 1, kind);
+        d.own.warm_up = 0;
+        d.own.warm_values = Box::default();
+        d.own.locks = vec![None; n - 1];
         link(&mut self.nodes, node, children);
         Ok(())
     }
@@ -120,24 +119,24 @@ impl McSolver {
         if end == child {
             return Ok(false);
         }
-        let flags = (d.fold_despite_check, d.check_continues);
+        let flags = (d.own.fold_despite_check, d.own.check_continues);
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         d.lock_current(action)?;
         // The end is now reached by everything played after the decision.
         let from = self.nodes[node].path.len();
         self.nodes[end].edge = self.nodes[end].path[from..].to_vec();
-        let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
+        let mut old: Vec<Option<Node>> = self.nodes.take().into_iter().map(Some).collect();
         let mut out = Vec::with_capacity(old.len());
         let replace = |index: usize, kids: &[usize]| -> Vec<usize> {
             kids.iter().enumerate().map(|(i, &k)| if index == node && i == action { end } else { k }).collect()
         };
         emit(&mut old, &mut out, 0, &replace);
-        self.nodes = out;
+        self.nodes = Tree::new(out);
         let children = self.nodes[node].decision().unwrap().children.clone();
         link(&mut self.nodes, node, children);
         if let (true, NodeKind::Decision(d)) = (sampled, &mut self.nodes[node].kind) {
-            d.fold_despite_check = flags.0;
-            d.check_continues = flags.1;
+            d.own.fold_despite_check = flags.0;
+            d.own.check_continues = flags.1;
         }
         Ok(true)
     }

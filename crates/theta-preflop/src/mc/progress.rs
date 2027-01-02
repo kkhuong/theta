@@ -543,7 +543,7 @@ mod tests {
             stop.store(p.deals >= until_stopped_at, Ordering::Relaxed);
         };
         let mut step = |mc: &mut McSolver, deals: u64| {
-            let before = mc.nodes[0].decision().unwrap().store.visits.fetch_add(deals, Ordering::Relaxed);
+            let before = mc.nodes[0].decision().unwrap().own.store.visits.fetch_add(deals, Ordering::Relaxed);
             mc.times_to_remember(before, before + deals).into_iter().for_each(|at| mc.remember(at));
             mc.accuracy = None;
             Ok(deals)

@@ -153,7 +153,7 @@ impl McSolver {
     pub(super) fn learnt_from(&self) -> u64 {
         self.nodes[0]
             .decision()
-            .map_or(0, |d| d.store.visits.load(Ordering::Relaxed))
+            .map_or(0, |d| d.own.store.visits.load(Ordering::Relaxed))
     }
 
     /// Before a run: a hand that has learnt and remembers nothing of what it is now (out of its file, after a lock, with another branch) begins here.
@@ -200,7 +200,6 @@ impl McSolver {
         let doubling = remembered.last_doubling().filter(|(before, _)| before.decisions.len() == self.nodes.len());
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let by_class = self.subtree().is_none() && self.buckets_are_classes(0);
-        let parents = by_class.then(|| self.parents());
         let first_street = self
             .nodes
             .iter()
@@ -208,7 +207,7 @@ impl McSolver {
             .filter_map(|(i, n)| Some((i, n.decision().filter(|d| d.street == street)?)));
         first_street
             .filter_map(|(i, d)| {
-                let (reached, range) = self.comes_here(i, d, parents.as_deref(), deals);
+                let (reached, range) = self.comes_here(i, d, by_class, deals);
                 let moved = doubling.and_then(|(before, after)| {
                     let doubling = (before.decisions[i].as_ref()?, after.decisions[i].as_ref()?);
                     Some(d.moved(doubling, &range, |bucket| self.share_of_deals(i, bucket)))
@@ -229,17 +228,17 @@ impl McSolver {
         &self,
         index: usize,
         d: &Decision,
-        parents: Option<&[Option<usize>]>,
+        by_class: bool,
         deals: u64,
     ) -> (f64, Vec<f64>) {
-        let by_class = |way: &Vec<(usize, usize)>| {
+        let all_by_class = |way: &Vec<(usize, usize)>| {
             way.iter().all(|&(at, _)| {
                 self.nodes[at]
                     .decision()
                     .is_some_and(|d| d.buckets() == NUM_CLASSES)
             })
         };
-        let way = parents.map(|p| self.line_by(p, index)).filter(by_class);
+        let way = by_class.then(|| self.nodes.line_to(index)).filter(all_by_class);
         let Some(way) = way else {
             return (
                 d.visits() as f64 / deals.max(1) as f64,

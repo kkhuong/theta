@@ -329,7 +329,7 @@ pub(super) fn sample_more(
 /// over all hands is below 0.0001 the line is "never reached" and refused.
 pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Value>, String> {
     let n = solver.setup.players();
-    let line = solver.line_to(node);
+    let line = solver.nodes.line_to(node);
     if line.iter().any(|&(parent, _)| solver.nodes[parent].decision().is_some_and(|d| d.street > 0)) {
         return Ok(None);
     }

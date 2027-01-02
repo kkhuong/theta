@@ -142,7 +142,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         None => Format::Tournament,
     };
     let start = crate::nash::decision_named(&*solver, &a.from)?;
-    if let Some(parent) = solver.line_to(start).last().map(|&(parent, _)| parent) {
+    if let Some(parent) = solver.nodes.line_to(start).last().map(|&(parent, _)| parent) {
         // The dialog offers the two filters for an action of a decision on the first street.
         let first = solver.nodes[0].decision().map_or(0, |d| d.street);
         if solver.nodes[parent].decision().is_some_and(|d| d.street != first) {

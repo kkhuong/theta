@@ -2,7 +2,7 @@
 //! around it: what HRC's viewer does for each node it shows (`IndexedSaveReader`
 //! builds an `McDecisionNode` from the record and asks it).
 
-use super::{buckets_of, Decision, Store, StoreKind};
+use super::{buckets_of, Decision, Learning, Store, StoreKind};
 
 impl Decision {
     /// The decision a saved record describes: `values` in the layout `kind`
@@ -20,17 +20,7 @@ impl Decision {
         let actions = children.len();
         let store_kind = StoreKind::from_code(kind).ok_or_else(|| format!("the saved node has data of the unsupported type {kind}"))?;
         let buckets = buckets_of(kind, actions, values.len()).filter(|&b| b > 0).ok_or("the saved node has no buckets")?;
-        let mut decision = Decision {
-            warm_up: 0,
-            warm_values: Box::default(),
-            actor,
-            street,
-            children,
-            store: Store::new(buckets, actions, store_kind),
-            fold_despite_check: false,
-            check_continues: false,
-            locks: vec![None; actions],
-        };
+        let mut decision = Decision { actor, street, children, own: Learning::of(Store::new(buckets, actions, store_kind), actions) };
         decision.restore(kind, values)?;
         for (action, frequencies) in locked {
             decision.lock(*action, frequencies)?;

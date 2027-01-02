@@ -31,7 +31,7 @@ impl Rare {
 /// ones on the way, and those below `to`, whose answers it plays against. An error for a calculation without decisions before the flop.
 pub fn at(solver: &McSolver, to: usize) -> Result<Spots, Error> {
     let rare = rare_decisions(solver)?;
-    let line = solver.line_to(to);
+    let line = solver.nodes.line_to(to);
     let on_the_way = |at: usize| at == to || line.iter().any(|&(above, _)| above == at);
     let unsolved = rare.iter().filter(|rare| rare.is_unsolved());
     let mut wanted: HashSet<usize> = unsolved
