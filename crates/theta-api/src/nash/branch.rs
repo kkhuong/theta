@@ -532,15 +532,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         }
         Ok(board)
     };
-    let class = &theta_preflop::hands::combos().class;
-    let buckets_on = |board: &Board, street: usize, player: usize| -> Result<Vec<i32>, String> {
-        match &set {
-            None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => set
-                .combo_buckets(street, &board.streets[..=street], player)?
-                .ok_or_else(|| format!("the abstraction has no buckets on street {street}")),
-        }
-    };
+    let buckets_on = |board: &Board, street: usize, player: usize| theta_preflop::abstraction::buckets_on(set.as_ref(), &board.streets, street, player);
     // The decision, its board, the actions that lead to it and each player's range there.
     let (street, board, path, reach): (usize, Board, Vec<theta_preflop::betting::Action>, Vec<Vec<f64>>) = if save.is_complete() {
         let abstraction = theta_save::setup::buckets(set.as_ref());

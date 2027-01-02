@@ -779,6 +779,16 @@ impl McSolver {
         Ok(added)
     }
 
+    /// Every player's range at the decision `node` on `boards` ([`Self::reach_combos`]), to deal hands from. A player who never gets there cannot be
+    /// dealt a hand: that is the error `never_here(seat)`.
+    pub(super) fn ranges_to_deal(&self, node: usize, boards: &[CardSet], buckets: &mut super::BucketsOf, never_here: impl Fn(usize) -> String) -> Result<Vec<Option<Vec<f64>>>, String> {
+        let of = |player| {
+            let range = self.reach_combos(node, player, boards, buckets)?;
+            if range.iter().all(|&w| w == 0.0) { Err(never_here(player)) } else { Ok(Some(range)) }
+        };
+        (0..self.setup.players()).map(of).collect()
+    }
+
     /// The weight of each of the 1326 combos in `player`'s range at the
     /// decision `node` when the board is `boards` (`lq.a(DecisionNode, oj,
     /// long[], int)`): the range at the parent times the strategy of the

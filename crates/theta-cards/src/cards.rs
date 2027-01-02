@@ -137,6 +137,11 @@ impl Board {
         Self::of(&cards?)
     }
 
+    /// The board somebody gave for a hand that is played after the flop: [`Self::parse`], three to five cards.
+    pub fn given(text: &str) -> Result<Self, &'static str> {
+        Self::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")
+    }
+
     /// The board of cards in the order they were dealt: none, or three to five.
     pub fn of(cards: &[Card]) -> Option<Self> {
         if cards.is_empty() {

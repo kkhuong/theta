@@ -506,10 +506,7 @@ pub(crate) fn combo_node(
     let d = solver.stored(index).ok_or("not a decision")?;
     let street = d.street;
     let n = d.children.len();
-    let mut buckets = |at: usize, player: usize| -> Result<Vec<i32>, String> {
-        let shown = boards.get(..=at).ok_or_else(|| format!("the board has no cards for street {at}"))?;
-        set.combo_buckets(at, shown, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {at}"))
-    };
+    let mut buckets = |at: usize, player: usize| theta_preflop::abstraction::buckets_on(Some(set), boards, at, player);
     let weight = solver.combo_reach(index, d.actor, boards, &mut buckets)?;
     let bucket = buckets(street, d.actor)?;
     let dead = boards[street];
