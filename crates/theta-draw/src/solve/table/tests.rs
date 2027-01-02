@@ -190,7 +190,7 @@ fn late_passes_still_count() {
     let mut rows = HashMap::new();
     // The sum of all passes before, were each to add 1.
     let passes = 1e8f64;
-    let before = passes.powi(5) / 5.0;
+    let before = passes.powi(2) / 2.0;
     rows.insert(
         view,
         Row {
@@ -211,7 +211,7 @@ fn late_passes_still_count() {
     }
     let grown = rows[&view].sums[0] - before;
     assert!(
-        (grown / (1000.0 * passes.powi(4) * 0.001) - 1.0).abs() < 1e-3,
+        (grown / (1000.0 * passes * 0.001) - 1.0).abs() < 1e-3,
         "{grown}"
     );
 }

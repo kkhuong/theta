@@ -268,9 +268,17 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 ## Think-through, how much early passes count (2027-01-02)
 
 1. **Who else uses this?** `trainer::add` writes the sums of every table training and of the responders of `grade_table`. Strategy files are shares and do not change. The live solver between two players (`duel::fade`) has weights of its own.
-2. **What was tried:** 2-max, 12 big blinds, 20,000 passes, the same random numbers, so that trainings with the same regrets learn the same and differ in the average alone. Chips a hand won among the average by `t`, two million hands a seat: by `t^2` 0.18, by `t^4` 0.36 (0.015 the error). Regrets by `t^1.5` or `t^2` were no better than by `t`.
-3. **Silent mistakes:** an old training gone on with. Its sums are by `t`, so the first new passes outweigh all of them, and right after its average is that of few passes; after as many passes again nothing of it is left. Nobody is told, so a training is not stopped right after it was taken up.
-4. **Can the sums run over?** No: ten million passes sum to some 1e34, an `f64` ends at 1e308, and one pass more is still a hundred million times its rounding.
+2. **What was tried:** the same training averaged by `t`, `t^2` and `t^4`, so that only the average differs. Beside each other at a table the more forgetful win: `t^4` takes 0.36 chips a hand from `t` at 2-max with 12 big blinds after 20,000 passes, 0.35 to 0.46 at 3-max with 10 after 50,000. But a perfect opponent wins more from them, on the same lines, in % of the pot:
+
+| 3-max, 10bb, 50,000 passes | `t` | `t^2` | `t^4` |
+|---|---|---|---|
+| draw 1 alone | 2.88 | 3.10 | 3.78 |
+| draw 2 alone | 3.81 | 4.46 | 5.93 |
+| draw 3 | 3.70 | 4.01 | 4.49 |
+
+   After millions of passes (3-max, 6bb; 2,365,160 by `t`, 4,117,840 by `t^4` from there on): draw 2 1.20 against 1.44, draw 3 2.01 against 2.12. So passes count `t`. Regrets by `t^1.5` or `t^2` were no better than by `t`.
+3. **A lesson:** who wins a match is not who is harder to beat. Averages are compared by what a perfect opponent wins from them, on the same lines (`grade_spots … LINES_OF`).
+4. **Silent mistakes:** a training gone on with that was averaged otherwise: its sums by `t^4` would outweigh every later pass for good, or by `t` be nothing beside later ones. Files now say how they were averaged; those before (`THBDTT06`) give it away by how much their first decision weighs, and sums are scaled to what so many passes weigh now (`a_training_averaged_otherwise_goes_on`).
 
 ## Think-through, one solver for larger tables, in parts (2027-01-01)
 
