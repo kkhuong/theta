@@ -67,6 +67,8 @@ export interface Progress {
   iterations?: number;
   exploitability?: number;
   exploitability_pct?: number;
+  /** What it solves to, % of the pot, held against `accuracy_of`. */
+  target_exploitability_pct?: number;
   accuracy_of?: string;
   ev?: number[];
   estimate?: Answers['postflop_solve']['estimate'] | null;
