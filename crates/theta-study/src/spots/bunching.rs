@@ -90,7 +90,7 @@ fn classes_to_range(c: &[f64]) -> Result<Range, String> {
             .ok_or(format!("class {name}"))?;
         grid[gi] = w.clamp(0.0, 1.0);
     }
-    range_from_classes(&grid)
+    Ok(range_from_classes(&grid)?)
 }
 
 /// Parse a range of a folded player.
@@ -108,7 +108,7 @@ fn range(v: &Value) -> Result<Range, String> {
     let w: Vec<f64> = match (v, given) {
         (Value::String(t), _) => theta_library::gtow::range_from_text(t)?,
         (_, Weights { combos: Some(w), .. }) => w,
-        (_, Weights { classes: Some(c), .. }) => return range_from_classes(&c),
+        (_, Weights { classes: Some(c), .. }) => return Ok(range_from_classes(&c)?),
         (_, Weights { gtow: Some(src), .. }) => crate::gtow::weights(&src)?,
         _ => return Err("a folded range: text, {\"combos\": [1326]}, {\"classes\": [169]} or {\"gtow\": {..}}".into()),
     };

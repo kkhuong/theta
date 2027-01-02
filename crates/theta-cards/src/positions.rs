@@ -42,8 +42,8 @@ impl Position {
     }
 
     /// [`Position::of`], or an error that lists the names.
-    pub fn read(name: &str) -> Result<Position, String> {
-        Self::of(name).ok_or_else(|| format!("unknown seat '{name}' ({})", NAMES.join(" ")))
+    pub fn read(name: &str) -> Result<Position, UnknownSeat> {
+        Self::of(name).ok_or_else(|| UnknownSeat(name.into()))
     }
 
     /// The position of a name at a table of `players`: ours, or GTO Wizard's (UTG, UTG+1 or UTG1, .. from the first seat, up to the LJ;
@@ -100,6 +100,24 @@ pub struct Table {
     pub dealt_in: Option<usize>,
     /// Nobody sat in the small blind.
     pub dead_sb: bool,
+}
+
+/// A name that is none of our seats.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownSeat(pub String);
+
+impl fmt::Display for UnknownSeat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unknown seat '{}' ({})", self.0, NAMES.join(" "))
+    }
+}
+
+impl std::error::Error for UnknownSeat {}
+
+impl theta_runtime::error::Case for UnknownSeat {
+    fn fault(&self) -> Option<theta_runtime::fault::Fault> {
+        None
+    }
 }
 
 /// Why players cannot sit as a call says.
@@ -354,7 +372,7 @@ mod tests {
         for (i, p) in Position::ALL.into_iter().enumerate() {
             assert_eq!((p as usize, p.name(), Position::read(&p.name().to_lowercase())), (i, NAMES[i], Ok(p)));
         }
-        assert_eq!(Position::read("BU").unwrap_err(), "unknown seat 'BU' (U9 U8 U7 LJ HJ CO BTN SB BB)");
+        assert_eq!(Position::read("BU").unwrap_err().to_string(), "unknown seat 'BU' (U9 U8 U7 LJ HJ CO BTN SB BB)");
         let table = |n, dead| (0..n).map(|s| Position::at(s, n, dead).map_or("-", Position::name)).collect::<Vec<_>>().join(" ");
         assert_eq!((table(4, false).as_str(), table(4, true).as_str()), ("CO BTN SB BB", "HJ CO BTN BB"));
         assert_eq!((table(9, true).as_str(), Position::at(3, 3, false)), ("- U9 U8 U7 LJ HJ CO BTN BB", None));

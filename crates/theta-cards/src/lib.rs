@@ -16,6 +16,10 @@
 //!   panel.
 
 
+theta_runtime::as_text!(
+    bunching::BunchingError, bunching::FoldTableError, combo_range::ComboRangeError, positions::UnknownSeat, range::RangeError
+);
+
 pub mod badugi;
 pub mod bunching;
 pub mod cards;
