@@ -55,7 +55,7 @@ fn as_range(r: &[f64]) -> Range {
 }
 
 /// Each class's (EQ, matchup weight) against one range (exact two-way table).
-fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
+fn against_one(villain: &Range) -> Equities {
     (0..NUM_CLASSES)
         .map(|h| {
             let (mut num, mut den) = (0.0, 0.0);
@@ -73,7 +73,7 @@ fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
 
 /// The same against two ranges at once (exact three-way table): the first player's share of each
 /// outcome, as `rangetools::class_equity` adds them up.
-fn against_two(a: &Range, b: &Range) -> Result<Vec<(Option<f64>, f64)>, String> {
+fn against_two(a: &Range, b: &Range) -> Result<Equities, String> {
     let table = preflop3::table()?;
     let first: Vec<usize> = (0..NUM_CLASSES).filter(|&y| a[y] > 0.0).collect();
     let second: Vec<usize> = (0..NUM_CLASSES).filter(|&z| b[z] > 0.0).collect();
@@ -109,9 +109,12 @@ pub struct Decision<'a> {
     pub chip_ev: bool,
 }
 
+/// The equity of each class and the weight it has.
+type Equities = Vec<(Option<f64>, f64)>;
+
 impl Decision<'_> {
     /// The equity of every class against those still in the hand, and the weight it has there; else why there is none.
-    fn equities(&self, opponents: &[usize]) -> Result<Result<Vec<(Option<f64>, f64)>, String>, String> {
+    fn equities(&self, opponents: &[usize]) -> Result<Result<Equities, String>, String> {
         let range = |seat: usize| Ok::<_, String>(as_range(&(self.reach)(seat)?));
         Ok(match *opponents {
             [] => Err("nobody else is in the hand here".into()),
@@ -151,16 +154,8 @@ impl Decision<'_> {
 
 /// The mean of `value` over the classes that have one, by `weight`.
 fn mean(weight: &[f64], value: impl Fn(usize) -> Option<f64>) -> Option<f64> {
-    let (mut s, mut d) = (0.0, 0.0);
-    for (h, &w) in weight.iter().enumerate() {
-        if let (true, Some(x)) = (w > 0.0, value(h)) {
-            if x.is_finite() {
-                s += w * x;
-                d += w;
-            }
-        }
-    }
-    (d > 0.0).then(|| s / d)
+    let values: Vec<f64> = (0..weight.len()).map(|h| value(h).unwrap_or(f64::NAN)).collect();
+    crate::spots::mean(&values, weight, &(0..weight.len()).collect::<Vec<_>>())
 }
 
 /// EQ and EQR at a decision.

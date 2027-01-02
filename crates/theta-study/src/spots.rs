@@ -16,6 +16,9 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
+mod by_frequency;
+mod call_value;
+mod rarely_played;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -1939,7 +1942,7 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
 /// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
 /// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
 /// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
-fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
+pub(crate) fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     let (mut s, mut w) = (0.0, 0.0);
     for &i in idx {
         if weights[i] > 0.0 && values[i].is_finite() {
@@ -2658,3 +2661,7 @@ mod ways_in_tests;
 mod words_tests;
 #[cfg(test)]
 mod pio_lock_tests;
+#[cfg(test)]
+mod rare_bet_tests;
+#[cfg(test)]
+mod several_frequencies_tests;

@@ -40,7 +40,7 @@ use theta_runtime::err;
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::kernel::Aux;
 use crate::method::{KeptIn, SolvedBy};
-use crate::solver::Game;
+use crate::solver::{positive_shares, Game};
 use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, Write};
 use theta_runtime::sha256::Sha256;
@@ -220,18 +220,6 @@ fn hands_of(a: &crate::tree::ActionNode) -> usize {
     len / n
 }
 
-/// The average strategy (`actions x hands`, action-major) from strategy sums. A hand without a sum above 0 plays every action alike.
-pub(crate) fn average(sums: &[f32], actions: usize, hands: usize) -> Vec<f32> {
-    let mut out = vec![0f32; actions * hands];
-    for h in 0..hands {
-        let total: f32 = (0..actions).map(|a| sums[a * hands + h].max(0.0)).sum();
-        for a in 0..actions {
-            out[a * hands + h] = if total > 0.0 { sums[a * hands + h].max(0.0) / total } else { 1.0 / actions as f32 };
-        }
-    }
-    out
-}
-
 /// A strategy as 16-bit fractions of 65535: a hand's add up to it.
 pub(crate) fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u16> {
     let mut q = vec![0u16; actions * hands];
@@ -357,7 +345,7 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, pr
                 // Low memory, not parked, holds no sums: `sums` gives the regrets floored at 0 (the last iterate).
                 None => a.sums().into_owned(),
             };
-            put_u16s(out, quantize(&average(&sums, actions, hands), actions, hands));
+            put_u16s(out, quantize(&positive_shares(&sums, actions, hands), actions, hands));
         }
     }
     if let Some(lock) = a.strategy_lock() {
@@ -370,7 +358,7 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, pr
     }
     match free {
         // (His average, as the record's own: the accuracy of a trusted read is measured against it.)
-        Some((_, s)) if kind == KIND_STRATEGY16 => put_u16s(out, quantize(&average(s, actions, hands), actions, hands)),
+        Some((_, s)) if kind == KIND_STRATEGY16 => put_u16s(out, quantize(&positive_shares(s, actions, hands), actions, hands)),
         Some((r, s)) => {
             put_f32s(out, r);
             put_f32s(out, s);
@@ -758,7 +746,7 @@ fn parse(rec: &[u8]) -> Result<Decision, Error> {
     match kind {
         KIND_F32 => {
             let (r, s) = (c.f32s(n)?, c.f32s(n)?);
-            d.strategy = average(&s, actions, hands);
+            d.strategy = positive_shares(&s, actions, hands);
             d.regrets = Some(r);
             d.strat_sum = Some(s);
         }
@@ -766,7 +754,7 @@ fn parse(rec: &[u8]) -> Result<Decision, Error> {
             let scales = c.f32s(2)?;
             let r = c.u16s(n)?.into_iter().map(|v| v as i16).collect();
             let s = c.u16s(n)?;
-            d.strategy = average(&s.iter().map(|&v| f32::from(v)).collect::<Vec<_>>(), actions, hands);
+            d.strategy = positive_shares(&s.iter().map(|&v| f32::from(v)).collect::<Vec<_>>(), actions, hands);
             d.packed = Some((scales[0], scales[1], r, s));
         }
         KIND_STRATEGY16 => d.strategy = c.frequencies(n)?,
@@ -1063,7 +1051,7 @@ mod tests {
             let last = index.paths.len() - 1;
             let d = index.decision(&mut file, last).unwrap();
             let (_, a) = &decisions(&g, &[])[last];
-            assert_eq!(d.strategy, average(&a.strat_sum, a.actions.len(), hands_of(a)));
+            assert_eq!(d.strategy, positive_shares(&a.strat_sum, a.actions.len(), hands_of(a)));
             // A game of the other isomorphism does not take the file.
             file.set_position(0);
             assert!(install(&mut game(!iso), &mut file).is_err());
@@ -1110,7 +1098,7 @@ mod tests {
             if x.board.len() == 5 {
                 rivers += 1;
                 let (n, k) = (hands_of(x), x.actions.len());
-                let (sx, sy) = (average(&x.sums(), k, n), average(&y.sums(), k, n));
+                let (sx, sy) = (positive_shares(&x.sums(), k, n), positive_shares(&y.sums(), k, n));
                 let gap = sx.iter().zip(&sy).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
                 assert!(gap < 0.1, "{path}: a frequency off by {gap}");
                 worst = worst.max(gap);
@@ -1136,7 +1124,7 @@ mod tests {
             let mut index = Index::read(&mut file).unwrap();
             for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
                 let d = index.decision(&mut file, i).unwrap();
-                let exact = average(&a.sums(), a.actions.len(), hands_of(a));
+                let exact = positive_shares(&a.sums(), a.actions.len(), hands_of(a));
                 assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
             }
         }
@@ -1193,7 +1181,7 @@ mod tests {
         let mut index = Index::read(&mut small).unwrap();
         for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
             let d = index.decision(&mut small, i).unwrap();
-            let exact = average(&a.strat_sum, a.actions.len(), hands_of(a));
+            let exact = positive_shares(&a.strat_sum, a.actions.len(), hands_of(a));
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
         }
     }

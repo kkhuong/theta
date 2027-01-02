@@ -18,7 +18,7 @@
 //! what it put in since the root. They sum to the dead pot at the root (zero-sum).
 
 use rayon::prelude::*;
-use theta_postflop::multiway::solver::{average, regret_match};
+use theta_postflop::solver::positive_shares;
 use theta_runtime::gains::{Gains, Rule};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,8 +265,7 @@ impl MGame {
         let p = node.player.unwrap();
         let n = self.mat.n[p];
         let k = node.children.len();
-        let mut s = vec![0.0f32; k * n];
-        regret_match(&self.regrets[i], k, n, &mut s);
+        let mut s = positive_shares(&self.regrets[i], k, n);
         self.tremble(i, &mut s);
         s
     }
@@ -293,7 +292,9 @@ impl MGame {
             return l.clone();
         }
         let p = node.player.expect("a decision");
-        let mut out = average(&self.ssum[i], node.children.len(), self.mat.n[p]);
+        let n = self.mat.n[p];
+        let k = node.children.len();
+        let mut out = positive_shares(&self.ssum[i], k, n);
         self.tremble(i, &mut out);
         out
     }

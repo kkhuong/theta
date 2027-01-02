@@ -69,7 +69,7 @@ theta-update lookup 2
 theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
-app copied 785
+app copied 777
 theta-api copied 1131
 theta-cards copied 78
 theta-check copied 201
@@ -82,11 +82,11 @@ theta-library copied 274
 theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
-theta-postflop copied 4736
+theta-postflop copied 4029
 theta-preflop copied 1421
 theta-runtime copied 79
 theta-save copied 77
 theta-script copied 19
 theta-server copied 80
-theta-study copied 511
+theta-study copied 507
 theta-update copied 38

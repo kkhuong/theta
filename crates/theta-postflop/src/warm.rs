@@ -44,7 +44,7 @@ use theta_runtime::err;
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::solver::{twin_child, Frame, Game, Tables};
+use crate::solver::{positive_shares, twin_child, Frame, Game, Tables};
 use crate::tree::{Action, ActionNode, Node, StreetSizes, TreeConfig};
 
 /// How the coarse solve's numbers enter the fine game (module docs).
@@ -256,7 +256,7 @@ fn read_sums(a: &ActionNode) -> Option<Vec<f32>> {
 /// A coarse decision's answer, per hand normalised (`actions x hands`): its average strategy where it keeps sums,
 /// else the regret match of its regrets (the last iterate). A hand with nothing positive plays uniformly.
 fn read_strategy(a: &ActionNode, n: usize) -> Vec<f32> {
-    crate::save::average(&read_sums(a).unwrap_or_else(|| read_regrets(a)), a.actions.len(), n)
+    positive_shares(&read_sums(a).unwrap_or_else(|| read_regrets(a)), a.actions.len(), n)
 }
 
 /// Whether a fine decision keeps strategy sums.
