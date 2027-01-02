@@ -114,7 +114,7 @@ The hand itself is there once already: a new solve makes the list, both engines 
 meets it at the sizes and caps.
 
 **For the app (F6), in C2:** every answer that gives a handle, or finds one again, has the `SpotCall` the spot was made from as `spot`: a solve and its job, `postflop_load` (which has it today),
-`postflop_resolve`, and one question for a handle that is open. Not `postflop_node`, which is asked at every click: `postflop_spot` answers it, and without a handle lists the open spots (today `postflop_close` does). So a page keeps no copy of its own. Place and shape are settled with that session first.
+`postflop_resolve`, and one question for a handle that is open. Not `postflop_node`, which is asked at every click: `postflop_spot` answers it, and without a handle lists the open spots (today `postflop_close` does). So a page keeps no copy of its own. Settled with that session: a handle that is gone answers with the code `gone`; the amounts in `spot` are in the question's own chips, with `big_blind` where it was said; what was not typed is absent; `spot_fingerprint` takes a `SpotCall` and says the same for its players in any order. The exact shape goes to them before C2.
 
 ## What could go wrong without a word
 
