@@ -34,7 +34,7 @@ pub(crate) mod symmetry;
 #[path = "measure.rs"]
 mod measure;
 pub use measure::both_values;
-use measure::{both_values_counted, values, Mode};
+use measure::{values, Mode};
 // Simultaneous updates (an experiment, off: results/speed_exp_2026-12-22).
 #[path = "simultaneous.rs"]
 mod simultaneous;
@@ -442,11 +442,9 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let mut d = Discount::weighted(self.iteration, averaging);
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
-            d.pos = 1.0;
-        }
-        d
+        let d = Discount::weighted(self.iteration, averaging);
+        // (`Step::held`.)
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) { Discount { pos: 1.0, ..d } } else { d }
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -609,7 +607,8 @@ impl Game {
     /// Root values per hand of `p` on the f64 walk.
     fn f64_values(&self, p: usize, mode: Mode) -> Vec<f64> {
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
-        values(&self.t, &self.root, p, &self.t.weights[1 - p], mode, rake, true, false, &self.apart)
+        let [v] = values(&self.t, &self.root, p, &self.t.weights[1 - p], [mode], rake, true, &self.apart);
+        v
     }
 
     /// The same per hand pair, both players.
@@ -1675,11 +1674,12 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (ev, mes) = both_values_counted(
+        let [ev, mes] = values(
             &self.t,
             &self.root,
             player,
             &self.t.weights[1 - player],
+            [Mode::Average, Mode::PioMes],
             rake,
             true,
             &self.apart,
@@ -1718,14 +1718,13 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let v = values(
+        let [v] = values(
             &self.t,
             node,
             player,
             reach_opp,
-            Mode::Average,
+            [Mode::Average],
             rake,
-            true,
             true,
             &self.apart,
         );
@@ -1741,7 +1740,7 @@ impl Game {
 
     /// Per-hand lock-aware MES and matchup weight at `node`.
     ///
-    /// MES is `both_values`'s second component divided by the opponent
+    /// MES is `Mode::PioMes`'s values divided by the opponent
     /// matchup. A locked node of this player follows the average strategy.
     /// The weight is the same matchup times our reach as `node_ev_weight`.
     pub fn node_mes_weight(
@@ -1755,7 +1754,7 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (_ev, mes) = both_values_counted(&self.t, node, player, reach_opp, rake, true, &self.apart);
+        let [mes] = values(&self.t, node, player, reach_opp, [Mode::PioMes], rake, true, &self.apart);
         let m = fold_values(&self.t, player, reach_opp, 1.0);
         let mes = mes.into_iter().zip(&m).map(|(x, d)| x / d).collect();
         let w = m
@@ -1880,37 +1879,6 @@ pub(crate) struct Discount {
     pub(crate) strat: f32,
 }
 
-/// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
-/// walk, `crate::gpu_split`, applies them as `fast::walk` does).
-// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
-#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
-    let d = Discount::weighted(t, averaging);
-    (d.pos, d.neg, d.strat)
-}
-
-impl Discount {
-    /// The DCFR discounts of iteration `t` (1-based).
-    fn at(t: u32) -> Discount {
-        let t = t as f64;
-        let prev = t - 1.0;
-        Discount {
-            // t^1.5 as t * sqrt(t) and x^2 as x * x: IEEE-exact on every platform (no libm pow).
-            pos: if prev > 0.0 {
-                let p = prev * prev.sqrt();
-                (p / (p + 1.0)) as f32
-            } else {
-                0.0
-            },
-            neg: if prev > 0.0 { 0.5 } else { 0.0 },
-            strat: {
-                let r = prev / t;
-                (r * r) as f32
-            },
-        }
-    }
-}
-
 
 /// Terminal rake from `set_rake`: `min((2 * min(oop, ip) + pot) * fraction, cap)`.
 /// A zero fraction or a zero cap still runs this min; both zero removes nothing.
@@ -2026,9 +1994,7 @@ fn cfr(
             invested[trav],
         ),
         Node::Chance(ch) => {
-            let w = ch.weight;
             let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
             let one = |child: &mut Node, c: Card| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
@@ -2048,10 +2014,7 @@ fn cfr(
                     *slot = child.with(|x| one(x, c));
                 }
             }
-            if !ch.mirrors.is_empty() {
-                return measure::chance_rows_sum(g, trav, ch, &rows, |_| None, n).into_iter().map(|x| x * w).collect();
-            }
-            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * w).collect()
+            measure::chance_rows_sum(g, trav, ch, |i| &rows[i], |_| None)
         }
         Node::Action(a) => {
             let p = a.player;
@@ -2113,7 +2076,8 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                     let vals: Vec<Vec<f64>> = a
                         .children
                         .iter()
-                        .map(|c| values(g, c, player, reach_o, Mode::BestResponse, rake, false, false, &AtomicU64::new(0)))
+                        .map(|c| values(g, c, player, reach_o, [Mode::BestResponse], rake, false, &AtomicU64::new(0)))
+                        .map(|[v]| v)
                         .collect();
                     let mut choice = vec![0usize; n];
                     let mut best = vec![f64::NEG_INFINITY; n];

@@ -10,26 +10,24 @@
 //! nodelock change does: the regrets stay, the clock goes to 10. Two weights never share one average.
 
 use super::{Discount, Game};
-use crate::kernel::CfrVariant;
+use crate::kernel::{averages_factor, CfrVariant};
 
 /// The weight's exponent of the default DCFR.
 pub(crate) const DEFAULT: u8 = 2;
 
-/// The factor on the strategy sums at iteration `t` (1-based), `((t - 1) / t)^g`: repeated products, as
-/// `CfrVariant::step` (no libm `pow`). The GPU kernels take it as a number, so any `g` runs in the same shader.
-pub(crate) fn factor(t: u32, g: u8) -> f32 {
-    let r = (t as f64 - 1.0) / t as f64;
-    (0..g).fold(1.0f64, |x, _| x * r) as f32
-}
-
 impl Discount {
     /// DCFR's discounts of iteration `t` (1-based) with averaging weights `t^g`.
-    pub(super) fn weighted(t: u32, g: u8) -> Discount {
-        let d = Discount::at(t);
-        if g == DEFAULT {
-            return d;
-        }
-        Discount { strat: factor(t, g), ..d }
+    pub(crate) fn weighted(t: u32, g: u8) -> Discount {
+        let s = CfrVariant::Dcfr.step(t);
+        Discount { pos: s.pos, neg: s.neg, strat: averages_factor(t, g) }
+    }
+
+    /// As a GPU of two players takes them: DCFR, or DCFR+ where the answer is the last iterate (its negative regrets go, and there are no sums).
+    // (Only a build with a GPU asks.)
+    #[allow(dead_code)]
+    pub(crate) fn on_gpu(t: u32, g: u8, last_iterate: bool) -> Discount {
+        let d = Discount::weighted(t, g);
+        if last_iterate { Discount { neg: CfrVariant::DcfrPlus.step(t).neg, ..d } } else { d }
     }
 }
 

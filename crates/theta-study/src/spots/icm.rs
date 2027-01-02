@@ -462,6 +462,14 @@ impl Payoffs {
         Ok(super::resolved::PotWorth { won_by: rows(self.pot_won(pot)?), all_in_won_by: rows([all_in(0)?, all_in(1)?]) })
     }
 
+    /// What a pot of `pot` chips is worth to `player` (OOP 0, IP 1) with `behind` in front of the two: [`crate::equity::pot_swing`].
+    pub fn pot_swing(&self, player: usize, behind: [f64; 2], pot: f64) -> Result<Option<f64>, theta_runtime::error::Error> {
+        let [oop, ip] = behind;
+        let won_by = [(0, [oop + pot, ip]), (1, [oop, ip + pot])];
+        let won_by: Result<Vec<_>, theta_runtime::error::Error> = won_by.into_iter().map(|(winner, stacks)| Ok((winner, self.final_stacks(stacks, false, false)?.to_vec()))).collect();
+        Ok(crate::equity::pot_swing(player, &won_by?))
+    }
+
     /// What the pot is worth in the model's units: half of each player's value of winning it over
     /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
     /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
@@ -493,16 +501,9 @@ impl Payoffs {
     /// for places 1 to the players left (bounties not included). `None` for models without a plain
     /// ladder (chip EV, milestone satellites).
     pub fn units_parts(&self, pot: f64) -> Option<Result<(f64, f64), String>> {
-        let (payouts, elsewhere): (&[f64], &[f64]) = match &self.valuation.model {
-            EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
-            EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
-            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
-        };
-        let table: i64 = self.behind.iter().sum();
         let grain = self.setup.grain;
-        let chips = grain.chips(table) + elsewhere.iter().map(|&s| grain.outer(s)).sum::<f64>() + pot;
-        let players = self.behind.len() + elsewhere.len();
-        Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
+        let at_table = grain.chips(self.behind.iter().sum()) + pot;
+        crate::equity::chips_and_prizes(&self.valuation.model, grain, at_table, self.behind.len())
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).
@@ -757,6 +758,14 @@ mod tests {
     }
 
     /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
+    /// What the pot is worth of the whole spot is the mean of what it is worth to each of the two.
+    #[test]
+    fn the_pots_worth_is_the_mean_of_the_two_swings() {
+        let payoffs = payoffs(json!({"model": "icm", "payouts": [50, 30, 20]}), vec![300.0]);
+        let swing = |player: usize| payoffs.pot_swing(player, payoffs.start(), 60.0).unwrap().unwrap();
+        assert!(swing(0) > 0.0 && ((swing(0) + swing(1)) / 2.0 - payoffs.pot_value(60.0).unwrap()).abs() < 1e-9);
+    }
+
     #[test]
     fn the_pot_is_worth_what_its_ends_pay() {
         let p = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), vec![1500.0, 500.0]);

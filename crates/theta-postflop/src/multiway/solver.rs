@@ -6,6 +6,7 @@
 
 use theta_runtime::error::Error;
 use crate::lock_error::LockError;
+use crate::kernel::Step;
 use crate::method::CfrVariant;
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
@@ -527,29 +528,18 @@ pub struct Game {
     pub rake: Option<crate::multiway::payoff::RakeRule>,
 }
 
+/// How a round learns: the rule's numbers (`CfrVariant::step`, the one table) and whether the game keeps strategy sums (not in low-memory mode).
 #[derive(Clone, Copy)]
 pub(super) struct Disc {
-    pub(super) pos: f32,
-    pub(super) neg: f32,
-    pub(super) strat: f32,
-    /// CFR+: regrets floored at 0 after the update.
-    pub(super) plus: bool,
-    /// Predictive: keep the instantaneous regrets for the next strategy.
-    pub(super) pred: bool,
-    /// Multiplier of R in the predicted regrets, the prediction's fixed step, the adaptive
-    /// step's cap (APCFR+), the weight of this iteration's regret in the update.
-    pub(super) hat: f32,
-    pub(super) pred_step: f32,
-    pub(super) adaptive: Option<f32>,
-    pub(super) inst: f32,
-    /// Keep strategy sums (false in low-memory mode).
+    pub(super) step: Step,
     pub(super) sums: bool,
 }
 
 impl Disc {
     /// DCFR and nothing more: what `street::learn` does.
     pub(super) fn is_plain(&self) -> bool {
-        !self.pred && !self.plus && self.sums && self.inst == 1.0 && self.adaptive.is_none()
+        let Step { predictive, clip, inst, adaptive, .. } = self.step;
+        !predictive && !clip && self.sums && inst == 1.0 && adaptive.is_none()
     }
 }
 
@@ -916,39 +906,8 @@ impl Game {
 
     /// What the rule says for this round (`iterations`, from 1).
     pub(super) fn disc(&self) -> Disc {
-        let t = self.iterations as f32;
-        // x^1.5 as x * sqrt(x): IEEE-exact on every OS (no C library `pow`), as the 2-way kernel.
-        let ta = { let x = (t - 1.0).max(0.0); x * x.sqrt() };
-        let lin = (t - 1.0) / t;
-        let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
-        let d = match self.algorithm {
-            CfrVariant::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, ..base },
-            CfrVariant::DcfrG3 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin, ..base },
-            CfrVariant::DcfrG4 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin * lin, ..base },
-            CfrVariant::DcfrPf => {
-                // Iteration t (1-based) as postflop-solver's 0-based count c = t - 1.
-                let c = self.iterations - 1;
-                let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
-                let tg = (c - base4) as f32;
-                let g = tg / (tg + 1.0);
-                Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: g * g * g, ..base }
-            }
-            CfrVariant::CfrPlus => Disc { strat: lin, plus: true, ..base },
-            CfrVariant::Linear => Disc { pos: lin, neg: lin, strat: lin, ..base },
-            CfrVariant::Vanilla | CfrVariant::Mccfr => base,
-            CfrVariant::PcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, ..base },
-            CfrVariant::DcfrPlus => Disc { pos: ta / (ta + 1.0), neg: 0.0, strat: lin * lin * lin * lin, plus: true, ..base },
-            CfrVariant::SapcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, pred_step: 1.0 / 3.0, ..base },
-            CfrVariant::ApcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, adaptive: Some(5.0), ..base },
-            CfrVariant::PdcfrPlus | CfrVariant::SapdcfrPlus | CfrVariant::IroPrmPlus | CfrVariant::IregPrmPlus => unreachable!("support.rs refuses {} here", self.algorithm.name()),
-            CfrVariant::ApdcfrPlus => {
-                let tb = t * t.sqrt();
-                let dt = 20.0 * tb / (500.0 + tb);
-                Disc { neg: 0.0, strat: lin * lin * lin.sqrt(), plus: true, pred: true, hat: dt, inst: dt, adaptive: Some(9.0), ..base }
-            }
-        };
-        let hold = self.hold_from.is_some_and(|h| self.iterations >= h);
-        if hold { Disc { pos: d.pos.max(1.0), hat: d.hat.max(1.0), ..d } } else { d }
+        // (`support.rs` refuses the rules this walk does not have.)
+        Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate }
     }
 
     /// One iteration (every player updates once).
@@ -1332,6 +1291,7 @@ pub(super) fn unseen_cards(board: u64, players: usize) -> usize {
 /// The traverser's decision after its children: the node's value from the action rows `rows` and the strategy it
 /// played (`play`), then the regret and strategy-sum updates (`own`: its reach).
 pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32]>, rows: &[f32], own: &[f32], out: &mut [f32], d: Disc) {
+    let step = d.step;
     let nt = out.len();
     let nh = nt;
     let na = a.actions.len();
@@ -1344,11 +1304,11 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32
     let outv: &[f32] = out;
     // APCFR+: the old prediction for |r_t - r_t-1|^2.
     let mut acc = std::mem::take(&mut a.acc);
-    let old_pred = if d.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
-    if d.adaptive.is_some() && acc.len() != 2 * nh {
+    let old_pred = if step.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
+    if step.adaptive.is_some() && acc.len() != 2 * nh {
         acc = vec![0.0; 2 * nh];
     }
-    if d.pred {
+    if step.predictive {
         if a.pred.len() != na * nh {
             a.pred = vec![0.0; na * nh];
         }
@@ -1358,7 +1318,7 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32
             }
         }
     }
-    let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
+    let plain = step.inst == 1.0 && step.adaptive.is_none() && d.sums;
     a.update_decoded(decoded, |regrets, strat_sum| {
         if plain {
             for (((rrow, srow), v), st) in regrets
@@ -1369,12 +1329,12 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32
             {
                 for h in 0..nh {
                     let r = &mut rrow[h];
-                    let disc = if *r > 0.0 { d.pos } else { d.neg };
+                    let disc = if *r > 0.0 { step.pos } else { step.neg };
                     *r = *r * disc + (v[h] - outv[h]);
-                    if d.plus && *r < 0.0 {
+                    if step.clip && *r < 0.0 {
                         *r = 0.0;
                     }
-                    srow[h] = srow[h] * d.strat + own[h] * st[h];
+                    srow[h] = srow[h] * step.strat + own[h] * st[h];
                 }
             }
             return;
@@ -1383,10 +1343,10 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32
             for h in 0..nh {
                 let r = &mut rrow[h];
                 let old = *r;
-                let disc = if *r > 0.0 { d.pos } else { d.neg };
+                let disc = if *r > 0.0 { step.pos } else { step.neg };
                 let inst = v[h] - outv[h];
-                *r = *r * disc + d.inst * inst;
-                if d.plus && *r < 0.0 {
+                *r = *r * disc + step.inst * inst;
+                if step.clip && *r < 0.0 {
                     *r = 0.0;
                 }
                 if let Some(op) = old_pred.as_deref() {
@@ -1400,7 +1360,7 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32
         if d.sums && !strat_sum.is_empty() {
             for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
                 for h in 0..nh {
-                    srow[h] = srow[h] * d.strat + own[h] * st[h];
+                    srow[h] = srow[h] * step.strat + own[h] * st[h];
                 }
             }
         }

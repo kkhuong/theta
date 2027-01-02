@@ -121,9 +121,9 @@ Options:
       --lock <LOCK>
           Fix a range before solving: 'DECISION|ACTION|RANGE', e.g. '|R1000|22+, A2s+' for the first decision or 'R1000|C900|TT+'. Decision and action may also be given by position. Repeatable. With --engine mc, a decision after the flop: 'DECISION|ACTION|RANGE|BOARD' maps the range (combos or classes) onto the decision's buckets through the board; RANGE 'current' locks the action as it is played. In a postflop calculation (--board with ranges) BOARD may be left out on the calculation's street; after it, give the later cards ('..|..|AhKh|7c')
       --frequency-lock <FREQUENCY_LOCK>
-          With --engine mc: HRC's "frequency lock" on a decision: 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
+          A "frequency lock" on a decision (--engine mc: HRC's, with edges): 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
       --lock-after <LOCK_AFTER>
-          With --lock: iterations to solve before the locks are applied [default: 0]
+          With --lock or --frequency-lock: iterations to solve before the locks are applied [default: 0]
       --full
           JSON: include the frequency of every hand class and the end nodes
       --trace <TRACE>
