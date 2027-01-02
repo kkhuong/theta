@@ -112,7 +112,7 @@ hands to theta-preflop's `realize::compute`, and the 3-player mode values hand e
 `multiway::payoff::EndValue` that theta-api builds from theta-preflop's `Valuation`. Solver code moved out of
 theta-api in phase 2: Play's matrix DCFR (theta-play's `matrix`), rare-line marking (`theta_preflop::rare`),
 preflop memory prices (`theta_preflop::memory`), the live Monte Carlo sessions' sampling part
-(`theta_preflop::mc::live`), and the exploit / trust / why maths (`theta_postflop::exploit`). Model fitting, Play's
+(`theta_preflop::mc::live`); the exploit and trust maths is theta-study's (`spots::exploit::maths`). Model fitting, Play's
 exact re-solve driver and the preflop model locks stay in theta-api until phase 4 (theta-study, theta-play).
 
 `crates/theta-pio` exists (refactor phase 3, 2026-12-16; [README](../crates/theta-pio/README.md)): theta-upi renamed

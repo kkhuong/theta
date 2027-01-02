@@ -250,7 +250,7 @@ done
 # Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
-# postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
+# postflop/exploit.rs (theta-study `spots::exploit::maths`; the operations and JSON stay), and theta-realize (theta-preflop
 # `realize`, its flop solve theta-postflop `realize`). Moved in phase 4: play/ (theta-play, with play/exact.rs),
 # models/corrections.rs, models/preflop.rs (theta-study `models`; the preflop_trust operation stays in models.rs),
 # the fitting of postflop/model.rs (theta-study `models::postflop`; the operation is postflop/as_model.rs).
