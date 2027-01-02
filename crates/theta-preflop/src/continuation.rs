@@ -368,7 +368,10 @@ pub fn setup_of(spec: &Spec, s: &[u16], unit: f64) -> HandSetup {
     setup
 }
 
-/// Solve every state's hand (`dead`: with a dead small blind) against `model`; (values, largest exploitability) per state.
+/// What a state's hand is worth to each player, and the largest exploitability of its solution.
+type SolvedState = (Vec<f64>, f64);
+
+/// Solve every state's hand (`dead`: with a dead small blind) against `model`.
 #[allow(clippy::too_many_arguments)]
 fn solve_states(
     spec: &Spec,
@@ -379,10 +382,10 @@ fn solve_states(
     solvers: &mut [Option<Solver>],
     threads: usize,
     iterate: bool,
-) -> Result<Vec<(Vec<f64>, f64)>, Error> {
+) -> Result<Vec<SolvedState>, Error> {
     let threads = threads.max(1);
     let chunk = all.len().div_ceil(threads).max(1);
-    let results: Vec<Result<Vec<(Vec<f64>, f64)>, Error>> = std::thread::scope(|scope| {
+    let results: Vec<Result<Vec<SolvedState>, Error>> = std::thread::scope(|scope| {
         let handles: Vec<_> = all
             .chunks(chunk)
             .zip(solvers.chunks_mut(chunk))

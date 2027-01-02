@@ -136,7 +136,7 @@ pub(crate) fn settle_hand(
     end: &EndState,
     bounty: Option<&Bounty>,
     played: bool,
-    next_value: &mut dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, Error>,
+    next_value: &mut NextHandValues,
 ) -> Result<Vec<f64>, Error> {
     let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty, played);
     let survivors = next_value(&next, next_bounty.as_ref())?;
@@ -328,6 +328,12 @@ impl EquityModel {
         Ok(())
     }
 }
+
+/// What a hand's end is worth to each player.
+type EndValues = Result<Vec<f64>, Error>;
+
+/// What the next hand is worth to each player who is still in.
+type NextHandValues<'a> = dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, Error> + 'a;
 
 /// An equity model applied to one hand.
 #[derive(Clone)]
@@ -544,8 +550,8 @@ impl EndSet {
             }
             done
         };
-        let mut values: Vec<Option<Result<Vec<f64>, Error>>> = (0..total).map(|_| None).collect();
-        let parts: Vec<Vec<(usize, Result<Vec<f64>, Error>)>> = if threads <= 1 {
+        let mut values: Vec<Option<EndValues>> = (0..total).map(|_| None).collect();
+        let parts: Vec<Vec<(usize, EndValues)>> = if threads <= 1 {
             vec![work(false)]
         } else {
             std::thread::scope(|scope| {

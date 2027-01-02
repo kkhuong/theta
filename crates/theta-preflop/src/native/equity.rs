@@ -53,8 +53,8 @@ impl Counts {
         let out_of = total as f64;
         let mut counts = Vec::with_capacity(bytes.len() / 8);
         let mut ulps = Vec::with_capacity(bytes.len() / 8);
-        for (entry, eight) in bytes.chunks_exact(8).enumerate() {
-            let equity = f64::from_le_bytes(eight.try_into().unwrap());
+        for (entry, eight) in bytes.as_chunks::<8>().0.iter().enumerate() {
+            let equity = f64::from_le_bytes(*eight);
             let count = (equity * out_of).round();
             if !(0.0..=u32::MAX as f64).contains(&count) {
                 return Err(err!("entry {entry} ({equity}) is not a 32-bit count"));

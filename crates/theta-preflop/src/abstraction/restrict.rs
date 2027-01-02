@@ -39,10 +39,8 @@ fn reached_buckets(
             }
         }
     }
-    let mut next = 0;
-    for entry in map.iter_mut().filter(|number| **number == 0) {
-        *entry = next;
-        next += 1;
+    for (number, entry) in (0..).zip(map.iter_mut().filter(|entry| **entry == 0)) {
+        *entry = number;
     }
     Ok(map)
 }

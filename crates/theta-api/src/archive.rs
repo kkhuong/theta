@@ -269,6 +269,9 @@ pub fn options_schema() -> Value {
     })
 }
 
+/// The bucket of every combo on a street of the boards, for a player.
+type BucketsOnBoard<'a> = dyn FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, Error> + 'a;
+
 /// A hand as the export gets it.
 struct Source<'a> {
     tree: &'a dyn ExportTree,
@@ -280,7 +283,7 @@ struct Source<'a> {
     /// The decision a text names.
     decision: &'a dyn Fn(&str) -> Result<usize, String>,
     /// The bucket of every combo on a street of a board, for a player.
-    buckets: &'a mut dyn FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, Error>,
+    buckets: &'a mut BucketsOnBoard<'a>,
 }
 
 /// The buckets of a saved hand's own abstraction, read when first needed.

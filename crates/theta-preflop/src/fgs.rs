@@ -1494,7 +1494,9 @@ impl Calculator {
     /// all-in (`qT`, and `DirectEndEquitySource` when nothing is simulated).
     fn end_equities(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>, parallel: bool) -> Result<EndEquities, Error> {
         let n = setup.players();
-        let equities = |players: &[usize]| -> Result<Vec<Vec<f64>>, Error> {
+        /// By player, what each way the all-in can end is worth.
+        type OfAnAllIn = Result<Vec<Vec<f64>>, Error>;
+        let equities = |players: &[usize]| -> OfAnAllIn {
             let states = end_states_of(&all_in_state(setup, players), None, &[]);
             let mut by_player = vec![vec![0.0; states.len()]; n];
             for (outcome, state) in states.iter().enumerate() {
@@ -1510,12 +1512,12 @@ impl Calculator {
         // outcome does not depend on the number of threads.
         let parallel = parallel && !NESTED.with(|n| n.get());
         let threads = if parallel { crate::resources::threads_for(crate::tuning::Workload::Fgs).min(sets.len()) } else { 1 };
-        let mut results: Vec<Option<Result<Vec<Vec<f64>>, Error>>> = Vec::new();
+        let mut results: Vec<Option<OfAnAllIn>> = Vec::new();
         if threads <= 1 {
             results.extend(sets.iter().map(|set| Some(equities(set))));
         } else {
             let next = std::sync::atomic::AtomicUsize::new(0);
-            let slots: Vec<Mutex<Option<Result<Vec<Vec<f64>>, Error>>>> = sets.iter().map(|_| Mutex::new(None)).collect();
+            let slots: Vec<Mutex<Option<OfAnAllIn>>> = sets.iter().map(|_| Mutex::new(None)).collect();
             std::thread::scope(|scope| {
                 for _ in 0..threads {
                     scope.spawn(|| {

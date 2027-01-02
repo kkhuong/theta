@@ -134,7 +134,7 @@ pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<
     for (&board, row) in boards.iter().zip(table.chunks_exact_mut(NUM_COMBOS)) {
         data.read_exact(&mut chunk).context("unexpected end of the abstraction data")?;
         digest.update(&chunk);
-        let mut values = chunk.chunks_exact(2).map(|bytes| i16::from_le_bytes([bytes[0], bytes[1]]));
+        let mut values = chunk.as_chunks::<2>().0.iter().map(|bytes| i16::from_le_bytes(*bytes));
         for (combo, entry) in row.iter_mut().enumerate() {
             if combo_cards[combo] & board == 0 {
                 *entry = values.next().unwrap_or(-1);

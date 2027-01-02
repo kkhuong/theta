@@ -251,8 +251,8 @@ impl Section<'_> {
         }
         Ok(match width {
             1 => bytes.into_iter().map(u32::from).collect(),
-            2 => bytes.chunks_exact(2).map(|pair| u32::from(u16::from_le_bytes([pair[0], pair[1]]))).collect(),
-            4 => bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect(),
+            2 => bytes.as_chunks::<2>().0.iter().map(|pair| u32::from(u16::from_le_bytes(*pair))).collect(),
+            4 => bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect(),
             width => return Err(DataFileError::ElementWidth(width).into()),
         })
     }

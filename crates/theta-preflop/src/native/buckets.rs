@@ -158,7 +158,7 @@ pub fn table(bytes: &[u8]) -> Result<(BucketsInfo, Vec<i16>), Error> {
                 crate::interrupt::check()?;
             }
             reader.read_exact(&mut chunk).context("the abstraction data ends early")?;
-            let mut values = chunk.chunks_exact(2).map(|bytes| i16::from_le_bytes([bytes[0], bytes[1]]));
+            let mut values = chunk.as_chunks::<2>().0.iter().map(|bytes| i16::from_le_bytes(*bytes));
             for (combo, entry) in row.iter_mut().enumerate() {
                 if cards[combo] & board == 0 {
                     *entry = values.next().unwrap_or(-1);
