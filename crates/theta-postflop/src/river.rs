@@ -9,9 +9,7 @@
 //!
 //! Every decision and every terminal does the node-by-node walk's operations on its numbers in its order (decisions do not
 //! read each other's rows within a walk), so the bits are the same: test `river_phases_give_the_recursive_bits`.
-//!
-//! An earlier version (results/pf_perf_2026-12-15, before the arena storage) lost end to end on an M3: a smaller gain
-//! per showdown (its lanes read every reach row apart) and a larger scratch. Safe code only.
+//! Safe code only.
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -435,7 +433,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
 }
 
 impl Measure<'_> {
-    fn worth(&self) -> Worth {
+    pub(super) fn worth(&self) -> Worth {
         if self.avg { Worth::Played } else { Worth::Best }
     }
 }

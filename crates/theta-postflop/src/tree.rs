@@ -509,13 +509,7 @@ impl ActionNode {
     /// The nodelocked hands' rows of an action-major strategy: their nodelock. For storages whose rows do not hold it
     /// (8-bit and 16-bit rows, and regrets without sums).
     pub(crate) fn play_locked(&self, strategy: &mut [f32]) {
-        if let Some(NodeLock { strategy: st, mask }) = self.strategy_lock() {
-            for (row, lrow) in strategy.chunks_exact_mut(mask.len()).zip(st.chunks_exact(mask.len())) {
-                for ((x, &l), _) in row.iter_mut().zip(lrow).zip(mask).filter(|(_, m)| **m) {
-                    *x = l;
-                }
-            }
-        }
+        crate::street::play_locked(self, strategy);
     }
 
     /// The per-combo strategy lock (`Game::lock_strategy`).

@@ -77,8 +77,8 @@ pub(crate) type Reaches<'r, const N: usize> = [&'r [f32]; N];
 
 /// A game of `N` players as one player walks it. Reaches are offsets into the walk's `rows`, one for each seat.
 pub(crate) trait Game<const N: usize>: Sync + Sized {
-    /// Whether a decision of the walker that neither an opponent nor he reaches still has its regrets discounted when the walk comes straight to it. Two
-    /// players do; three and more leave it alone, as both 3-way GPU kernels do (they ask the decision's own reach only).
+    /// Whether a decision of the walker that neither an opponent nor he reaches still has its regrets discounted when the walk comes straight to it. The
+    /// two-player solver does; the general one leaves it alone, with two players too, as both 3-way GPU kernels do (they ask the decision's own reach only).
     const DISCOUNTS_WHERE_NOBODY_COMES: bool;
     type Node: Node;
     /// The ends noted on the way down.
@@ -335,10 +335,8 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
     let nt = out.len();
     let own = node.decision().is_some_and(|a| a.player() == me);
     // Where an opponent does not come everything is worth 0, but our decisions still learn: DCFR discounts their regrets and adds
-    // our own reach to their strategy sums whatever the opponents do. Skipped (until 2026-12-23) their averages stayed uniform or
-    // stale below an action the opponent had stopped taking, the best response steered there, and solves stalled at several % of
-    // the pot (results/b200_stall_2026-12-23, results/multiway_zero_reach_2026-12-23). Where we do not come either, nothing a
-    // reader sees would change.
+    // our own reach to their strategy sums whatever the opponents do. Skipping them stalls a solve (results/b200_stall_2026-12-23,
+    // results/multiway_zero_reach_2026-12-23). Where we do not come either, nothing a reader sees would change.
     if (!own || !G::DISCOUNTS_WHERE_NOBODY_COMES) && !all_come(&reach, me) {
         out.fill(0.0);
         if no_reach(reach[me]) || g.nothing_to_learn(node) {
@@ -615,13 +613,14 @@ pub(crate) fn play<D: Decision>(
         );
     }
     regret_match_into(unpacked.as_deref().unwrap_or(a.regrets()), n, strat);
-    play_locked(a, n, strat);
+    play_locked(a, strat);
     come_after(base, strat, reach);
 }
 
 /// Locked hands play their locked rows.
-pub(crate) fn play_locked<D: Decision>(a: &D, n: usize, strat: &mut [f32]) {
+pub(crate) fn play_locked<D: Decision>(a: &D, strat: &mut [f32]) {
     let Some((mask, rows)) = a.lock() else { return };
+    let n = mask.len();
     for (srow, lrow) in strat.chunks_exact_mut(n).zip(rows.chunks_exact(n)) {
         for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(mask) {
             if m {
@@ -696,43 +695,57 @@ pub(crate) fn learn<D: Decision>(
     if !a.learns() {
         return;
     }
-    let (pos, neg, gamma) = (d.pos, d.neg, d.strat);
     let to = a.stored();
     let held = to.held;
     let regrets: &mut [f32] = match unpacked {
         Some(b) => b,
         None => to.regrets,
     };
+    learn_regrets(regrets, held, d, cfv, out);
+    if let Some(pk) = to.packed {
+        pk.store_regrets(regrets, n);
+        let mut sums = Buf::new(cfv.len());
+        pk.load_sums(&mut sums);
+        learn_sums(&mut sums, held, d, reach);
+        pk.store_sums(&sums);
+    } else {
+        learn_sums(to.sums, held, d, reach);
+    }
+}
+
+/// DCFR's update of a decision's regrets from its actions' values `cfv` and its own `out`; the hands `held` learn nothing.
+pub(crate) fn learn_regrets(
+    regrets: &mut [f32],
+    held: Option<&[bool]>,
+    d: Discount,
+    cfv: &[f32],
+    out: &[f32],
+) {
+    let n = out.len();
+    let learned = |r: f32, c: f32, v: f32| r * if r > 0.0 { d.pos } else { d.neg } + (c - v);
     for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
         match held {
             None => {
-                for ((r, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *r > 0.0 { pos } else { neg };
-                    *r = *r * coef + (c - v);
+                for ((r, &c), &v) in rrow.iter_mut().zip(crow).zip(out) {
+                    *r = learned(*r, c, v);
                 }
             }
             Some(held) => {
-                for (((r, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(held) {
+                for (((r, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out).zip(held) {
                     if !m {
-                        let coef = if *r > 0.0 { pos } else { neg };
-                        *r = *r * coef + (c - v);
+                        *r = learned(*r, c, v);
                     }
                 }
             }
         }
     }
-    let add = |sums: &mut [f32]| {
+}
+
+/// DCFR's update of a decision's strategy sums: the player's own reach after each action is added.
+pub(crate) fn learn_sums(sums: &mut [f32], held: Option<&[bool]>, d: Discount, reach: &[f32]) {
+    holding(sums, held, |sums| {
         for (s, &r) in sums.iter_mut().zip(reach) {
-            *s = *s * gamma + r;
+            *s = *s * d.strat + r;
         }
-    };
-    if let Some(pk) = to.packed {
-        pk.store_regrets(regrets, n);
-        let mut sums = Buf::new(cfv.len());
-        pk.load_sums(&mut sums);
-        holding(&mut sums, held, add);
-        pk.store_sums(&sums);
-    } else {
-        holding(to.sums, held, add);
-    }
+    });
 }
