@@ -56,30 +56,30 @@ struct Guard {
 
 impl Guard {
     /// The share of the choice that comes, now.
-    fn comes(&self, h: usize) -> f32 {
-        let [come, stay] = [0, 1].map(|k| self.regrets[k][h].max(0.0));
+    fn comes(&self, hand: usize) -> f32 {
+        let [come, stay] = [0, 1].map(|choice| self.regrets[choice][hand].max(0.0));
         if come + stay > 0.0 { come / (come + stay) } else { 0.5 }
     }
 
-    fn came_on_average(&self, h: usize) -> f32 {
-        if self.counted > 0.0 { self.came[h] / self.counted } else { self.comes(h) }
+    fn came_on_average(&self, hand: usize) -> f32 {
+        if self.counted > 0.0 { self.came[hand] / self.counted } else { self.comes(hand) }
     }
 
     /// His range at the entrance when each hand comes with `share`.
     fn range(&self, comes_anyway: &[f32], share: impl Fn(&Self, usize) -> f32) -> Vec<f32> {
-        comes_anyway.iter().enumerate().map(|(h, &r)| r + self.most[h] * share(self, h)).collect()
+        comes_anyway.iter().enumerate().map(|(hand, &anyway)| anyway + self.most[hand] * share(self, hand)).collect()
     }
 
     /// His choice learns from `values`, what each hand is worth when it comes.
-    fn learn(&mut self, values: &[f32], d: Discount) {
-        self.counted = self.counted * d.strat + 1.0;
-        for (h, &comes) in values.iter().enumerate() {
-            let share = self.comes(h);
-            self.came[h] = self.came[h] * d.strat + share;
-            let mean = share * comes + (1.0 - share) * self.stays[h];
-            for (regrets, value) in self.regrets.iter_mut().zip([comes, self.stays[h]]) {
-                let r = regrets[h];
-                regrets[h] = r * if r > 0.0 { d.pos } else { d.neg } + (value - mean);
+    fn learn(&mut self, values: &[f32], discount: Discount) {
+        self.counted = self.counted * discount.strat + 1.0;
+        for (hand, &comes) in values.iter().enumerate() {
+            let share = self.comes(hand);
+            self.came[hand] = self.came[hand] * discount.strat + share;
+            let mean = share * comes + (1.0 - share) * self.stays[hand];
+            for (regrets, value) in self.regrets.iter_mut().zip([comes, self.stays[hand]]) {
+                let regret = regrets[hand];
+                regrets[hand] = regret * if regret > 0.0 { discount.pos } else { discount.neg } + (value - mean);
             }
         }
     }
@@ -123,26 +123,26 @@ pub struct Numbers {
     rows: Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>,
 }
 
-fn decision<'a>(v: &PathNode<'a>, path: &str) -> Result<&'a ActionNode, Error> {
-    match v.node {
-        Node::Action(a) => Ok(a),
+fn decision<'a>(at: &PathNode<'a>, path: &str) -> Result<&'a ActionNode, Error> {
+    match at.node {
+        Node::Action(action) => Ok(action),
         _ => Err(NoNode::NotADecision { path: path.into() }.into()),
     }
 }
 
 /// 1 for each hand of `weights` that is in the range and holds no card of `board`, else 0.
 fn held_on(hands: &[(Card, Card)], weights: &[f32], board: &[Card]) -> Vec<f32> {
-    hands.iter().zip(weights).map(|(&(a, b), &w)| f32::from(u8::from(w > 0.0 && !board.contains(&a) && !board.contains(&b)))).collect()
+    hands.iter().zip(weights).map(|(&(one, two), &weight)| f32::from(u8::from(weight > 0.0 && !board.contains(&one) && !board.contains(&two)))).collect()
 }
 
 /// Whether anything is attached to a decision from `n` on; an error where it is a lock only the rows know (a PioSolver command's).
-fn attached(n: &Node) -> Result<bool, Error> {
-    let any = |list: &[Node]| list.iter().try_fold(false, |any, c| Ok::<_, Error>(attached(c)? | any));
-    match n {
-        Node::Action(a) if a.locked || a.frozen().is_some() => Err("a decision from here on is locked by a PioSolver command".into()),
-        Node::Action(a) => Ok(any(&a.children)? | a.extra.is_some()),
+fn attached(node: &Node) -> Result<bool, Error> {
+    let any = |list: &[Node]| list.iter().try_fold(false, |any, child| Ok::<_, Error>(attached(child)? | any));
+    match node {
+        Node::Action(action) if action.locked || action.frozen().is_some() => Err("a decision from here on is locked by a PioSolver command".into()),
+        Node::Action(action) => Ok(any(&action.children)? | action.extra.is_some()),
         // (Shared river subtrees hold no attachments.)
-        Node::Chance(c) => any(c.built_children()),
+        Node::Chance(chance) => any(chance.built_children()),
         _ => Ok(false),
     }
 }
@@ -151,23 +151,23 @@ impl Game {
     /// How exact this hand is from the decision at `path` on: both players' best responses there against the strategies of the whole hand,
     /// the ranges those bring. Any storage, payouts, folded players' cards, nodelocks (a locked hand has no better play).
     pub fn gains_at(&self, path: &str) -> Result<GainsAt, Error> {
-        let v = self.walk_path(path)?;
-        let a = decision(&v, path)?;
-        let pot = a.pot + a.invested[0] + a.invested[1];
-        let comes = [0, 1].map(|p| {
-            let held = held_on(&self.t.hands[p], &self.t.weights[p], &v.board);
-            let sum = |of: &[f32]| of.iter().zip(&held).map(|(&w, &k)| (w * k) as f64).sum::<f64>();
-            sum(&v.reach[p]) / sum(&self.t.weights[p])
+        let here = self.walk_path(path)?;
+        let action = decision(&here, path)?;
+        let pot = action.pot + action.invested[0] + action.invested[1];
+        let comes = [0, 1].map(|player| {
+            let held = held_on(&self.t.hands[player], &self.t.weights[player], &here.board);
+            let sum = |of: &[f32]| of.iter().zip(&held).map(|(&weight, &holds)| (weight * holds) as f64).sum::<f64>();
+            sum(&here.reach[player]) / sum(&self.t.weights[player])
         });
         let mut gains = [0.0; 2];
-        for (p, gain) in gains.iter_mut().enumerate() {
-            let ((best, weights), (now, _)) = (self.node_hand_values(path, p, true)?, self.node_hand_values(path, p, false)?);
-            let met = || weights.iter().enumerate().filter(|(_, &w)| w > 0.0);
-            let deals: f64 = met().map(|(_, &w)| w).sum();
+        for (player, gain) in gains.iter_mut().enumerate() {
+            let ((best, weights), (now, _)) = (self.node_hand_values(path, player, true)?, self.node_hand_values(path, player, false)?);
+            let met = || weights.iter().enumerate().filter(|(_, &weight)| weight > 0.0);
+            let deals: f64 = met().map(|(_, &weight)| weight).sum();
             if deals <= 0.0 {
                 return Ok(GainsAt { gain: None, comes, pot });
             }
-            *gain = met().map(|(h, &w)| w * (best[h] - now[h])).sum::<f64>() / deals;
+            *gain = met().map(|(hand, &weight)| weight * (best[hand] - now[hand])).sum::<f64>() / deals;
         }
         Ok(GainsAt { gain: Some(gains), comes, pot })
     }
@@ -187,12 +187,12 @@ impl Game {
     pub fn own_path(&self, path: &str) -> Result<String, Error> {
         let (mut asked, mut own) = (String::from("r:0"), String::from("r:0"));
         for tok in path_tokens(path)? {
-            let v = self.walk_path(&asked)?;
+            let here = self.walk_path(&asked)?;
             asked = format!("{asked}:{tok}");
-            let name = match v.node {
-                Node::Chance(c) => {
-                    let card = parse_card(&tok).map(|card| v.map[card as usize]).ok_or_else(|| crate::tree::missing(v.node, &tok, path))?;
-                    let stands_for_it = c.mirrors.iter().find(|m| m.card == card).map_or(card, |m| c.cards[m.rep]);
+            let name = match here.node {
+                Node::Chance(chance) => {
+                    let card = parse_card(&tok).map(|card| here.map[card as usize]).ok_or_else(|| crate::tree::missing(here.node, &tok, path))?;
+                    let stands_for_it = chance.mirrors.iter().find(|mirror| mirror.card == card).map_or(card, |mirror| chance.cards[mirror.rep]);
                     crate::cards::card_str(stands_for_it)
                 }
                 _ => tok,
@@ -206,8 +206,8 @@ impl Game {
     fn who_acted(&self, path: &str) -> Result<[bool; 2], Error> {
         let (mut at, mut acted) = (String::from("r:0"), [false; 2]);
         for tok in path_tokens(path)? {
-            if let Node::Action(a) = self.walk_path(&at)?.node {
-                acted[a.player] = true;
+            if let Node::Action(action) = self.walk_path(&at)?.node {
+                acted[action.player] = true;
             }
             at = format!("{at}:{tok}");
         }
@@ -230,23 +230,23 @@ impl Game {
         if self.trust.is_some() {
             return Err("the hand is solved with a trusted read: a part of it cannot be solved on its own".into());
         }
-        let v = self.walk_path(path)?;
-        let from = decision(&v, path)?;
-        let attachments = attached(v.node)?;
+        let entry = self.walk_path(path)?;
+        let from = decision(&entry, path)?;
+        let attachments = attached(entry.node)?;
         if !more_sizes.is_empty() && from.extra.is_some() {
             return Err("this decision is nodelocked or has a bonus on an action, and other sizes have no place in that: take the nodelock or the bonus off first".into());
         }
-        let held = [0, 1].map(|p| held_on(&self.t.hands[p], &self.t.weights[p], &v.board));
-        let [(oop, most_oop), (ip, most_ip)] = [0, 1].map(|p| {
-            let here: Vec<f32> = v.reach[p].iter().zip(&held[p]).map(|(r, k)| r * k).collect();
+        let held = [0, 1].map(|player| held_on(&self.t.hands[player], &self.t.weights[player], &entry.board));
+        let [(oop, most_oop), (ip, most_ip)] = [0, 1].map(|player| {
+            let here: Vec<f32> = entry.reach[player].iter().zip(&held[player]).map(|(reach, holds)| reach * holds).collect();
             let largest = here.iter().copied().fold(0.0, f32::max);
-            (here.iter().map(|r| r / largest).collect(), largest)
+            (here.iter().map(|reach| reach / largest).collect(), largest)
         });
         let largest = [most_oop, most_ip];
-        if largest.iter().any(|&l| l <= 0.0) {
+        if largest.iter().any(|&most| most <= 0.0) {
             return Err(err!("no hand of the range comes to {path}"));
         }
-        let cfg = self.config_from(&v, path, more_sizes)?;
+        let cfg = self.config_from(&entry, path, more_sizes)?;
         // Attachments can tell suit twins apart, and folded players' cards rivers that are alike without them.
         let (reduced, dead) = (!attachments, self.t.bunching.is_none());
         let mut game = Game::of_hands(cfg, self.t.hands.clone(), [oop, ip], false, reduced, Some(reduced && dead && crate::dead_rivers::on_cpu()))?;
@@ -255,32 +255,32 @@ impl Game {
         game.t.bunching = self.t.bunching.clone();
         game.verify_twins()?;
         game.averaging = AVERAGING;
-        let frame = v.perm.clone().map(|perm| Frame { cards: v.map, perm });
-        attach_below(&mut game.root, v.node, &self.t, frame.as_ref())?;
+        let frame = entry.perm.clone().map(|perm| Frame { cards: entry.map, perm });
+        attach_below(&mut game.root, entry.node, &self.t, frame.as_ref())?;
         let solved_for = match entrance {
             Entrance::AsTheyCome => None,
             Entrance::Guarded { player } => Some(player),
         };
         let acted = self.who_acted(path)?;
-        let guard = solved_for.filter(|player| acted[1 - player]).map(|player| self.guard_at(&v, player, &held[1 - player], largest[player]));
+        let guard = solved_for.filter(|player| acted[1 - player]).map(|player| self.guard_at(&entry, player, &held[1 - player], largest[player]));
         Ok(CutOut { game, held, largest, guard, solved_for })
     }
 
     /// What the other player may choose at `v` while the play of `player` is solved: `held`, the other's hands that can be held there; `largest`, the largest
     /// weight of `player`'s range there, which is 1 in the cut-out.
-    fn guard_at(&self, v: &PathNode<'_>, player: usize, held: &[f32], largest: f32) -> Guard {
+    fn guard_at(&self, entry: &PathNode<'_>, player: usize, held: &[f32], largest: f32) -> Guard {
         let other = 1 - player;
         // What he could win at best with each hand in the hand as it stands, against the same range as the cut-out's.
-        let best = self.node_raw_values(v, other, true, false);
-        let n = best.len();
+        let best = self.node_raw_values(entry, other, true, false);
+        let hands = best.len();
         let dealt = &self.t.weights[other];
         let most_dealt = dealt.iter().copied().fold(0.0, f32::max);
         Guard {
             player,
-            stays: best.iter().map(|x| x / largest).collect(),
-            most: held.iter().zip(dealt).map(|(k, w)| k * w / most_dealt * GUARD_WEIGHT).collect(),
-            regrets: [vec![0.0; n], vec![0.0; n]],
-            came: vec![0.0; n],
+            stays: best.iter().map(|value| value / largest).collect(),
+            most: held.iter().zip(dealt).map(|(holds, weight)| holds * weight / most_dealt * GUARD_WEIGHT).collect(),
+            regrets: [vec![0.0; hands], vec![0.0; hands]],
+            came: vec![0.0; hands],
             counted: 0.0,
         }
     }
@@ -296,26 +296,26 @@ impl Game {
     }
 
     /// The settings of the tree that begins at `path`.
-    fn config_from(&self, v: &PathNode<'_>, path: &str, more_sizes: &[f64]) -> Result<TreeConfig, Error> {
+    fn config_from(&self, entry: &PathNode<'_>, path: &str, more_sizes: &[f64]) -> Result<TreeConfig, Error> {
         let inside = Inside { first_cards: self.cfg.first_cards(), path: path_tokens(path)?, more_sizes: more_sizes.to_vec() };
-        Ok(TreeConfig { board: v.board.clone(), inside: Some(inside), ..self.cfg.clone() })
+        Ok(TreeConfig { board: entry.board.clone(), inside: Some(inside), ..self.cfg.clone() })
     }
 
     /// The numbers from the decision at `path` ([`Self::own_path`]) on as they are now, to go back to ([`Self::go_back`]).
     pub fn numbers_from(&self, path: &str) -> Result<Numbers, Error> {
         let mut rows = vec![];
-        self.walk_path(path)?.node.each_decision(&mut |a| rows.push((a.regrets.to_vec(), a.strat_sum.to_vec(), a.packed.as_deref().cloned())));
+        self.walk_path(path)?.node.each_decision(&mut |here| rows.push((here.regrets.to_vec(), here.strat_sum.to_vec(), here.packed.as_deref().cloned())));
         Ok(Numbers { rows })
     }
 
     /// The numbers from `path` on as [`Self::numbers_from`] found them, whatever was put there since.
     pub fn go_back(&mut self, path: &str, to: Numbers) -> Result<(), Error> {
         let mut rows = to.rows.into_iter();
-        crate::tree::find_mut(&mut self.root, path)?.each_decision_mut(&mut |a| {
+        crate::tree::find_mut(&mut self.root, path)?.each_decision_mut(&mut |here| {
             let (regrets, sums, packed) = rows.next().expect("the same decisions");
-            a.regrets.copy_from_slice(&regrets);
-            a.strat_sum.copy_from_slice(&sums);
-            if let (Some(now), Some(was)) = (a.packed.as_deref_mut(), packed) {
+            here.regrets.copy_from_slice(&regrets);
+            here.strat_sum.copy_from_slice(&sums);
+            if let (Some(now), Some(was)) = (here.packed.as_deref_mut(), packed) {
                 *now = was;
             }
         });
@@ -333,13 +333,13 @@ impl Game {
         self.unpark_last_iterate();
         // As much as the hand's own iterations would have left for a hand that always comes.
         let sums = self.iteration.max(1) as f32 / (self.averaging as f32 + 1.0);
-        let g = &piece.game;
+        let solved = &piece.game;
         let node = crate::tree::find_mut(&mut self.root, path)?;
-        let same = same_tree(node, &g.root, &g.t, None, LeftOut::Any);
+        let same = same_tree(node, &solved.root, &solved.t, None, LeftOut::Any);
         if same {
-            let of = [0, 1].map(|p| piece.solved_for.is_none_or(|player| player == p));
-            let by = crate::warm::WrittenAs { hands: [0, 1].map(|p| g.t.hands[p].len()), of, sums, regrets: [piece.largest[1], piece.largest[0]] };
-            crate::warm::put_strategies(node, &g.root, &g.t, None, &by);
+            let of = [0, 1].map(|side| piece.solved_for.is_none_or(|player| player == side));
+            let by = crate::warm::WrittenAs { hands: [0, 1].map(|side| solved.t.hands[side].len()), of, sums, regrets: [piece.largest[1], piece.largest[0]] };
+            crate::warm::put_strategies(node, &solved.root, &solved.t, None, &by);
         }
         if parked {
             self.park_last_iterate();
@@ -366,10 +366,10 @@ impl CutOut {
     }
 
     /// The ranges the decision is solved against: what comes, and what the guarded player's opponent brings beside it.
-    fn range(&self, p: usize, share: impl Fn(&Guard, usize) -> f32) -> Vec<f32> {
-        let comes = &self.game.t.weights[p];
+    fn range(&self, player: usize, share: impl Fn(&Guard, usize) -> f32) -> Vec<f32> {
+        let comes = &self.game.t.weights[player];
         match &self.guard {
-            Some(g) if g.player != p => g.range(comes, share),
+            Some(guard) if guard.player != player => guard.range(comes, share),
             _ => comes.clone(),
         }
     }
@@ -377,16 +377,16 @@ impl CutOut {
     /// One iteration: DCFR, OOP then IP, as `Game::iterate`.
     pub fn iterate(&mut self) {
         self.game.iteration += 1;
-        let d = Discount::weighted(self.game.iteration, AVERAGING);
-        for p in 0..2 {
-            let other = self.range(1 - p, Guard::comes);
-            let mut out = vec![0.0f32; self.held[p].len()];
-            let g = &mut self.game;
-            let kind = fast::PayKind::of(g.payoff.as_deref(), super::Rake { fraction: g.rake_fraction, cap: g.rake_cap }, g.rake_folds);
-            let pay = fast::Pay::new(kind, &g.cfg.board);
-            fast::walk(&g.t, &mut g.root, p, &self.held[p], &other, d, pay, &mut out);
-            if let Some(guard) = self.guard.as_mut().filter(|guard| guard.player != p) {
-                guard.learn(&out, d);
+        let discount = Discount::weighted(self.game.iteration, AVERAGING);
+        for player in 0..2 {
+            let other = self.range(1 - player, Guard::comes);
+            let mut out = vec![0.0f32; self.held[player].len()];
+            let game = &mut self.game;
+            let kind = fast::PayKind::of(game.payoff.as_deref(), super::Rake { fraction: game.rake_fraction, cap: game.rake_cap }, game.rake_folds);
+            let pay = fast::Pay::new(kind, &game.cfg.board);
+            fast::walk(&game.t, &mut game.root, player, &self.held[player], &other, discount, pay, &mut out);
+            if let Some(guard) = self.guard.as_mut().filter(|guard| guard.player != player) {
+                guard.learn(&out, discount);
             }
         }
         self.game.tie_suit_twins();
@@ -395,25 +395,25 @@ impl CutOut {
     /// What each player could still win in the game being solved, per deal that comes here, in the payoffs' units: 0 for both when it is solved.
     /// As they come, this is how exact the decision is; guarded, the other player's choice at the entrance counts too.
     pub fn gains(&self) -> [f64; 2] {
-        let g = &self.game;
+        let game = &self.game;
         let apart = AtomicU64::new(0);
-        let deals = g.pair_weight();
-        [0, 1].map(|p| {
-            let other = self.range(1 - p, Guard::came_on_average);
+        let deals = game.pair_weight();
+        [0, 1].map(|player| {
+            let other = self.range(1 - player, Guard::came_on_average);
             let values = |avg: bool| {
-                let mut out = vec![0.0f32; self.held[p].len()];
-                fast::br_walk(&g.t, &g.root, p, &other, g.pay(), fast::Measure { avg, apart: &apart }, &mut out);
+                let mut out = vec![0.0f32; self.held[player].len()];
+                fast::br_walk(&game.t, &game.root, player, &other, game.pay(), fast::Measure { avg, apart: &apart }, &mut out);
                 out
             };
             let (best, now) = (values(false), values(true));
-            let comes = |h: usize| g.t.weights[p][h] as f64 * (best[h] as f64 - now[h] as f64);
-            let choice = |guard: &Guard, h: usize| {
-                let share = guard.came_on_average(h) as f64;
-                let mean = share * now[h] as f64 + (1.0 - share) * guard.stays[h] as f64;
-                guard.most[h] as f64 * (best[h].max(guard.stays[h]) as f64 - mean)
+            let comes = |hand: usize| game.t.weights[player][hand] as f64 * (best[hand] as f64 - now[hand] as f64);
+            let choice = |guard: &Guard, hand: usize| {
+                let share = guard.came_on_average(hand) as f64;
+                let mean = share * now[hand] as f64 + (1.0 - share) * guard.stays[hand] as f64;
+                guard.most[hand] as f64 * (best[hand].max(guard.stays[hand]) as f64 - mean)
             };
-            let guard = self.guard.as_ref().filter(|guard| guard.player != p);
-            (0..best.len()).map(|h| comes(h) + guard.map_or(0.0, |guard| choice(guard, h))).sum::<f64>() / deals
+            let guard = self.guard.as_ref().filter(|guard| guard.player != player);
+            (0..best.len()).map(|hand| comes(hand) + guard.map_or(0.0, |guard| choice(guard, hand))).sum::<f64>() / deals
         })
     }
 
@@ -442,8 +442,8 @@ impl Solve for Solving<'_> {
     fn iterations(&self) -> u64 {
         self.part.iterations() as u64
     }
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
-        (0..n).for_each(|_| self.part.iterate());
+    fn iterate(&mut self, times: u64, _: bool) -> Result<(), Error> {
+        (0..times).for_each(|_| self.part.iterate());
         Ok(())
     }
     /// The larger gain (the payoffs' units).

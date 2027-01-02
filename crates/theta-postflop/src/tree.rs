@@ -220,7 +220,7 @@ pub struct Inside {
 impl TreeConfig {
     /// The cards on the board when the hand began.
     pub fn first_cards(&self) -> usize {
-        self.inside.as_ref().map_or(self.board.len(), |i| i.first_cards)
+        self.inside.as_ref().map_or(self.board.len(), |inside| inside.first_cards)
     }
 }
 
@@ -1732,25 +1732,25 @@ pub enum Node {
 
 impl Node {
     /// Calls `f` on every decision from here on, each before those after it. A shared river deal shows the cards that are built.
-    pub fn each_decision(&self, f: &mut impl FnMut(&ActionNode)) {
+    pub fn each_decision(&self, visit: &mut impl FnMut(&ActionNode)) {
         match self {
-            Node::Action(a) => {
-                f(a);
-                a.children.iter().for_each(|c| c.each_decision(f));
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter().for_each(|child| child.each_decision(visit));
             }
-            Node::Chance(c) => c.built_children().iter().for_each(|c| c.each_decision(f)),
+            Node::Chance(chance) => chance.built_children().iter().for_each(|child| child.each_decision(visit)),
             _ => {}
         }
     }
 
     /// [`Self::each_decision`], writable.
-    pub fn each_decision_mut(&mut self, f: &mut impl FnMut(&mut ActionNode)) {
+    pub fn each_decision_mut(&mut self, visit: &mut impl FnMut(&mut ActionNode)) {
         match self {
-            Node::Action(a) => {
-                f(a);
-                a.children.iter_mut().for_each(|c| c.each_decision_mut(f));
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter_mut().for_each(|child| child.each_decision_mut(visit));
             }
-            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| c.each_decision_mut(f)),
+            Node::Chance(chance) => chance.built_children_mut().iter_mut().for_each(|child| child.each_decision_mut(visit)),
             _ => {}
         }
     }
@@ -2155,16 +2155,16 @@ impl<'a> Builder<'a> {
             street_line: LINE_ROOT,
             first: false,
         };
-        let path = self.cfg.inside.as_ref().map_or(&[][..], |i| &i.path);
+        let path = self.cfg.inside.as_ref().map_or(&[][..], |inside| &inside.path);
         // (`plays_on`: somebody acts there; else a card comes, or the hand is over.)
         let (mut at, mut plays_on) = (hand, true);
         for tok in path {
             let missing = || err!("the hand's tree has no '{tok}' in {}", path.join(":"));
             if plays_on {
-                let play = self.menu(&at).into_iter().find(|&a| self.token(&at, a) == *tok).filter(|&a| a != Play::Fold).ok_or_else(missing)?;
+                let play = self.menu(&at).into_iter().find(|&play| self.token(&at, play) == *tok).filter(|&play| play != Play::Fold).ok_or_else(missing)?;
                 plays_on = self.play(&mut at, play);
             } else {
-                let card = crate::cards::parse_card(tok).filter(|c| at.board.len() < 5 && !at.board.contains(c)).ok_or_else(missing)?;
+                let card = crate::cards::parse_card(tok).filter(|card| at.board.len() < 5 && !at.board.contains(card)).ok_or_else(missing)?;
                 at = Self::deal(&at, card);
                 plays_on = !Self::all_in(&at);
             }
@@ -2181,11 +2181,11 @@ impl<'a> Builder<'a> {
     }
 
     /// The path token of `a` at `s`, as `child_id` names it: a bet by the player's chips since the hand began.
-    fn token(&self, s: &State, a: Play) -> String {
-        match a {
+    fn token(&self, at: &State, play: Play) -> String {
+        match play {
             Play::Fold => "f".into(),
             Play::Check | Play::Call => "c".into(),
-            Play::Bet(total) => format!("b{}", fmt_chips(self.money.invested(self.invested(s, s.to_act) + total - s.seats[s.to_act].bet))),
+            Play::Bet(total) => format!("b{}", fmt_chips(self.money.invested(self.invested(at, at.to_act) + total - at.seats[at.to_act].bet))),
         }
     }
 
@@ -2442,7 +2442,7 @@ impl<'a> Builder<'a> {
     /// The actions offered at `s` (`crate::betting_rules`), from its menu.
     fn menu(&self, s: &State) -> Vec<Play> {
         let p = s.to_act;
-        let more = self.cfg.inside.as_ref().filter(|_| s.first).map_or(&[][..], |i| &i.more_sizes);
+        let more = self.cfg.inside.as_ref().filter(|_| s.first).map_or(&[][..], |inside| &inside.more_sizes);
         let sizes = self.street_sizes(s, p).with_more(more);
         let offer = Offer { sizes: &sizes, last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
         Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s)).plays(&self.money, &offer)
