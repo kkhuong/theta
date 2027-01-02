@@ -287,15 +287,15 @@ impl SplitRun {
         }
         let (nt, maxh) = self.gpu.hands(trav);
         let (size, top, _) = self.gpu.split_tree();
-        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t, game.averaging());
         let li = self.gpu.is_last_iterate();
+        let crate::solver::Discount { pos, neg, strat: gamma } = crate::solver::Discount::on_gpu(t, game.averaging(), li);
         let (root, tables) = (&mut game.root, &game.t);
         let board: Vec<Card> = game.cfg.board.clone();
         let c = Top {
             trav,
             li,
             pos,
-            neg: if li { 0.0 } else { neg },
+            neg,
             gamma,
             hands: &tables.hands,
             size,
@@ -326,14 +326,14 @@ impl SplitRun {
     fn top_pass(&mut self, game: &mut Game, trav: usize, t: u32, cpu_rows: Vec<OnceLock<Vec<f32>>>) {
         let (nt, maxh) = self.gpu.hands(trav);
         let (size, top, vslot) = self.gpu.split_tree();
-        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t, game.averaging());
         let li = self.gpu.is_last_iterate();
+        let crate::solver::Discount { pos, neg, strat: gamma } = crate::solver::Discount::on_gpu(t, game.averaging(), li);
         let (root, tables) = (&mut game.root, &game.t);
         let c = Top {
             trav,
             li,
             pos,
-            neg: if li { 0.0 } else { neg },
+            neg,
             gamma,
             hands: &tables.hands,
             size,

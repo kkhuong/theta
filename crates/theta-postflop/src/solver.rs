@@ -439,11 +439,9 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let mut d = Discount::weighted(self.iteration, averaging);
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
-            d.pos = 1.0;
-        }
-        d
+        let d = Discount::weighted(self.iteration, averaging);
+        // (`Step::held`.)
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) { Discount { pos: 1.0, ..d } } else { d }
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -1876,37 +1874,6 @@ pub(crate) struct Discount {
     pub(crate) pos: f32,
     pub(crate) neg: f32,
     pub(crate) strat: f32,
-}
-
-/// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
-/// walk, `crate::gpu_split`, applies them as `fast::walk` does).
-// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
-#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
-    let d = Discount::weighted(t, averaging);
-    (d.pos, d.neg, d.strat)
-}
-
-impl Discount {
-    /// The DCFR discounts of iteration `t` (1-based).
-    fn at(t: u32) -> Discount {
-        let t = t as f64;
-        let prev = t - 1.0;
-        Discount {
-            // t^1.5 as t * sqrt(t) and x^2 as x * x: IEEE-exact on every platform (no libm pow).
-            pos: if prev > 0.0 {
-                let p = prev * prev.sqrt();
-                (p / (p + 1.0)) as f32
-            } else {
-                0.0
-            },
-            neg: if prev > 0.0 { 0.5 } else { 0.0 },
-            strat: {
-                let r = prev / t;
-                (r * r) as f32
-            },
-        }
-    }
 }
 
 

@@ -18,6 +18,7 @@
 //! what it put in since the root. They sum to the dead pot at the root (zero-sum).
 
 use rayon::prelude::*;
+use theta_postflop::kernel::{CfrVariant, Step};
 use theta_postflop::solver::positive_shares;
 use theta_runtime::gains::{Gains, Rule};
 
@@ -170,13 +171,6 @@ pub struct MGame {
     hand_sum: Vec<f32>,
     /// The opponent's initial reach before any gadget (what entered the subgame).
     pub entering: Vec<f32>,
-}
-
-#[derive(Clone, Copy)]
-struct Discount {
-    pos: f32,
-    neg: f32,
-    strat: f32,
 }
 
 impl MGame {
@@ -364,7 +358,7 @@ impl MGame {
         }
     }
 
-    fn walk(&mut self, i: usize, t: usize, rt: &[f32], ro: &[f32], d: Discount) -> Vec<f32> {
+    fn walk(&mut self, i: usize, t: usize, rt: &[f32], ro: &[f32], d: Step) -> Vec<f32> {
         let Some(p) = self.nodes[i].player else {
             return self.terminal(i, t, ro);
         };
@@ -416,18 +410,7 @@ impl MGame {
 
     pub fn iterate(&mut self) {
         self.iteration += 1;
-        let t = self.iteration as f64;
-        let prev = t - 1.0;
-        let d = Discount {
-            pos: if prev > 0.0 {
-                let p = prev * prev.sqrt();
-                (p / (p + 1.0)) as f32
-            } else {
-                0.0
-            },
-            neg: if prev > 0.0 { 0.5 } else { 0.0 },
-            strat: ((prev / t) * (prev / t)) as f32,
-        };
+        let d = CfrVariant::Dcfr.step(self.iteration);
         let mm = self.gadget.as_ref().filter(|g| g.kind == GadgetKind::MaxMargin).map(|g| g.player);
         if let Some(p) = mm {
             self.init[p] = self.hand_choice();

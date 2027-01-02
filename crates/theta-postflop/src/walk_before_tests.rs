@@ -832,7 +832,7 @@ mod tests {
                         };
                         let pay = Pay::new(kind, &g.cfg.board);
                         let (ours, theirs, d) =
-                            (&g.t.weights[trav], &g.t.weights[1 - trav], Discount::at(t));
+                            (&g.t.weights[trav], &g.t.weights[1 - trav], Discount::weighted(t, crate::solver::averaging::DEFAULT));
                         let mut out = vec![1.0f32; ours.len()];
                         let step = variants::Ctx::unpruned(&kernel, t);
                         match (step_walk, new) {
