@@ -319,6 +319,13 @@ impl TwinTable {
         &self.sets.iter().find(|s| s.0 == *live).expect("a set of swaps some deal leaves").1[seat]
     }
 
+    /// Of `hands` hands of `seat` the first twin of each on `board`, a river too.
+    pub(crate) fn first_twins(&self, seat: usize, board: &[Card], hands: usize) -> Vec<u32> {
+        let live = live_pairs(&board[self.root..], &self.sym);
+        let class = self.sets.iter().find(|set| set.0 == live).map(|set| &set.1[seat]);
+        class.map_or_else(|| (0..hands as u32).collect(), |class| class.first_twins(hands))
+    }
+
     /// `seat`'s twins at its decision on `board`, or `None` where no swap holds or no card is dealt any more (a river).
     pub(crate) fn at(&self, seat: usize, board: &[Card]) -> Option<&Class> {
         let live = live_pairs(&board[self.root..], &self.sym);
