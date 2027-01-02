@@ -12,12 +12,13 @@ use theta_library::units::{self, Unit};
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
 
-fn put<T: Into<Value>>(o: &mut Map<String, Value>, key: &str, v: Result<T, String>) {
-    o.insert(
-        key.to_string(),
-        v.map(Into::into)
-            .unwrap_or_else(|_| Value::String("ERR".into())),
-    );
+/// An answer, or "ERR": the cases do not hold the sentences.
+fn put<T: Into<Value>, E>(o: &mut Map<String, Value>, key: &str, v: Result<T, E>) {
+    set(o, key, v.map_or_else(|_| "ERR".into(), Into::into));
+}
+
+fn set(o: &mut Map<String, Value>, key: &str, v: impl Into<Value>) {
+    o.insert(key.to_string(), v.into());
 }
 
 fn str_of<'a>(c: &'a Value, key: &str) -> &'a str {
@@ -48,15 +49,15 @@ fn floats(v: &Value) -> [f32; 169] {
 }
 
 fn editor(e: &StructureEditor, o: &mut Map<String, Value>) {
-    put(o, "json", Ok(e.structure_data("Name").to_gson().pretty()));
+    set(o, "json", e.structure_data("Name").to_gson().pretty());
     put(o, "payouts", e.payouts());
-    put(o, "number", Ok(e.number_prizes()));
-    put(o, "bubble", Ok(e.bubble_index()));
+    set(o, "number", e.number_prizes());
+    set(o, "bubble", e.bubble_index());
     put(o, "total", e.total());
     if let Some(bounty) = e.bounty() {
         o.insert("bounty".into(), bounty.into());
     }
-    put(o, "factor", Ok(e.progressive_factor()));
+    set(o, "factor", e.progressive_factor());
     if let Some(chips) = e.total_chips {
         o.insert("chips".into(), chips.into()); // Gson leaves a null out
     }
@@ -75,10 +76,10 @@ fn editor(e: &StructureEditor, o: &mut Map<String, Value>) {
         );
     }
     o.insert("prize".into(), prize.into());
-    put(
+    set(
         o,
         "jumps",
-        Ok((0..8).map(|i| e.is_prize_jump(i)).collect::<Vec<_>>()),
+        (0..8).map(|i| e.is_prize_jump(i)).collect::<Vec<_>>(),
     );
 }
 
@@ -105,19 +106,19 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                     .map_err(Clone::clone),
             );
             match TournamentStructure::parse(text) {
-                Err(e) => put::<Value>(&mut o, "json", Err(e)),
+                Err(_) => set(&mut o, "json", "ERR"),
                 Ok(s) => {
-                    put(&mut o, "json", Ok(s.to_gson().pretty()));
-                    put(&mut o, "compact", Ok(s.to_gson().compact()));
+                    set(&mut o, "json", s.to_gson().pretty());
+                    set(&mut o, "compact", s.to_gson().compact());
                     put(&mut o, "name", s.name().ok_or_else(|| "null".to_string()));
-                    put(&mut o, "paid", Ok(s.paid_spots()));
-                    put(&mut o, "steps", Ok(s.steps()));
+                    set(&mut o, "paid", s.paid_spots());
+                    set(&mut o, "steps", s.steps());
                     put(&mut o, "payouts", s.payouts());
                     let mut e = Map::new();
                     match StructureEditor::from_structure(&s) {
-                        Err(err) => put::<Value>(&mut e, "apply", Err(err)),
+                        Err(_) => set(&mut e, "apply", "ERR"),
                         Ok(ed) => {
-                            put(&mut e, "apply", Ok("ok"));
+                            set(&mut e, "apply", "ok");
                             editor(&ed, &mut e);
                         }
                     }
@@ -125,7 +126,7 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                 }
             }
         }
-        "sanitize" => put(&mut o, "s", Ok(structure::sanitize_name(str_of(c, "s")))),
+        "sanitize" => set(&mut o, "s", structure::sanitize_name(str_of(c, "s"))),
         "simplify" => {
             let mut m: BTreeMap<i32, f64> = c["prizes"]
                 .as_object()
@@ -134,12 +135,12 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                 .map(|(k, v)| (k.parse().unwrap(), v.as_f64().unwrap()))
                 .collect();
             if m.is_empty() {
-                put::<Value>(&mut o, "prizes", Err("empty".into()));
+                set(&mut o, "prizes", "ERR");
             } else {
                 structure::simplify_prizes(&mut m);
                 let out: Map<String, Value> =
                     m.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
-                put(&mut o, "prizes", Ok(Value::Object(out)));
+                set(&mut o, "prizes", Value::Object(out));
             }
         }
         "edit" => {
@@ -202,15 +203,15 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                     u.label(),
                     jfmt::double_to_string(u.factor)
                 );
-                put(&mut o, kind, Ok(s));
+                set(&mut o, kind, s);
             }
-            put(&mut o, "short", Ok(units::short_number(x)));
-            put(&mut o, "f0", Ok(jfmt::fixed(x, 0, false)));
-            put(&mut o, "f1", Ok(jfmt::fixed(x, 1, true)));
-            put(&mut o, "f2", Ok(jfmt::fixed(x, 2, false)));
-            put(&mut o, "f3", Ok(jfmt::fixed(x, 3, false)));
-            put(&mut o, "d", Ok(jfmt::double_to_string(x)));
-            put(&mut o, "f", Ok(jfmt::float_to_string(x as f32)));
+            set(&mut o, "short", units::short_number(x));
+            set(&mut o, "f0", jfmt::fixed(x, 0, false));
+            set(&mut o, "f1", jfmt::fixed(x, 1, true));
+            set(&mut o, "f2", jfmt::fixed(x, 2, false));
+            set(&mut o, "f3", jfmt::fixed(x, 3, false));
+            set(&mut o, "d", jfmt::double_to_string(x));
+            set(&mut o, "f", jfmt::float_to_string(x as f32));
             let df: Vec<String> = [
                 "0.0#",
                 "0.##",
@@ -225,7 +226,7 @@ pub fn run_case(c: &Value, full: bool) -> Value {
             .iter()
             .map(|p| DecimalFormat::new(p).format(x))
             .collect();
-            put(&mut o, "df", Ok(df));
+            set(&mut o, "df", df);
         }
         "blinds" => {
             let b: Vec<i64> = c["b"]
@@ -234,12 +235,12 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                 .iter()
                 .map(|x| x.as_i64().unwrap())
                 .collect();
-            put(&mut o, "s", Ok(units::blinds_text([b[0], b[1], b[2]])));
+            set(&mut o, "s", units::blinds_text([b[0], b[1], b[2]]));
         }
         "text" => {
             let r = floats(&c["range"]);
-            put(&mut o, "percent", Ok(export::threshold_text(&r, true)));
-            put(&mut o, "plain", Ok(export::threshold_text(&r, false)));
+            set(&mut o, "percent", export::threshold_text(&r, true));
+            set(&mut o, "plain", export::threshold_text(&r, false));
         }
         "table" => {
             let r = RangeEv {
@@ -254,13 +255,13 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                     export::template().map(|t| export::html(&t, &r, &u, str_of(c, "title"))),
                 );
             } else {
-                put(
+                set(
                     &mut o,
                     "section",
-                    Ok(export::section(&r, &u, str_of(c, "title"))),
+                    export::section(&r, &u, str_of(c, "title")),
                 );
             }
-            put(&mut o, "csv", Ok(export::csv(&r, &u)));
+            set(&mut o, "csv", export::csv(&r, &u));
         }
         "hand" => {
             if let Err(e) = hand(c, full, &mut o) {
@@ -353,20 +354,13 @@ fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), String>
             t.insert("title".into(), title.clone().into());
             let shown = RangeEv::of_nash(&solver, index, action)?;
             match &template {
-                Some(tp) => put(&mut t, "html", Ok(export::html(tp, &shown, &unit, &title))),
-                None => put(
-                    &mut t,
-                    "section",
-                    Ok(export::section(&shown, &unit, &title)),
-                ),
+                Some(tp) => set(&mut t, "html", export::html(tp, &shown, &unit, &title)),
+                None => set(&mut t, "section", export::section(&shown, &unit, &title)),
             }
-            put(
+            set(
                 &mut t,
                 "csv",
-                Ok(export::csv(
-                    &RangeEv::of_nash_reached(&solver, index, action)?,
-                    &unit,
-                )),
+                export::csv(&RangeEv::of_nash_reached(&solver, index, action)?, &unit),
             );
             tables.push(Value::Object(t));
         }

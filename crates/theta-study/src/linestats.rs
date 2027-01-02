@@ -16,6 +16,7 @@ use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::cards::Board;
 use sampling::{Frequency, LineSampler, PlayerStats, Summary};
 use theta_preflop::mc::Rng;
+use theta_runtime::error::Error;
 use theta_library::jfmt::fixed;
 use theta_library::units::Unit;
 use serde::Deserialize;
@@ -341,7 +342,7 @@ pub fn sample(
     started: Started,
     solver: &McSolver,
     node: usize,
-    bucket_source: &dyn Fn() -> Result<Option<AbstractionSet>, String>,
+    bucket_source: &dyn Fn() -> Result<Option<AbstractionSet>, Error>,
     unit_of: &dyn Fn(&str) -> Result<Unit, String>,
 ) -> Result<Output, String> {
     let control = theta_runtime::control::current();

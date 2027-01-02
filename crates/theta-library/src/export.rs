@@ -600,7 +600,7 @@ pub fn csv(r: &RangeEv, unit: &Unit) -> String {
 }
 
 /// HRC's HTML template, from the data directory (see [`theta_hrc::data::data_file`]).
-pub fn template() -> Result<String, String> {
+pub fn template() -> Result<String, theta_runtime::error::Error> {
     theta_hrc::data::data_file(TEMPLATE_FILE)
 }
 
