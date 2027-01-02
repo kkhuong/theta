@@ -81,4 +81,21 @@ export default async function (t) {
   const why = text('.solve-bar');
   check('Ctrl Enter waits for it too', !solved() && /Not a sizing/.test(why), `${solved()} ${why}`);
   globalThis.fetch = answers;
+
+  // ---------- the tournament form: what the page looks up by itself, one question after another ----------
+  await go('#/tools');
+  for (const storage of [sessionStorage, localStorage]) storage.setItem('theta.preflop.kind', '"quick"');
+  await go('#/preflop');
+  const numbers = () => $$('.pane-l input.num-in').filter((field) => !field.closest('[hidden]') && field.value !== '');
+  await until(() => numbers().length > 2, 8000);
+  await sleep(2500);
+  hold('payout_ladder');
+  const [one, other] = numbers();
+  input(one, one.value);
+  check('the page asks for the payouts', await until(() => calls('payout_ladder').length, 3000));
+  input(other, 'abc');
+  await sleep(HELD_MS + 1000);
+  const later = asked.filter(([name]) => /^(mtt_stacks|preflop_memory|spot_fingerprint)$/.test(name)).map(([name]) => name).join();
+  check('beside a text that is refused meanwhile it asks nothing more', other.dataset.unread && !later, later);
+  globalThis.fetch = answers;
 }

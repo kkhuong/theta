@@ -109,7 +109,7 @@ export function preflopPage() {
   const spotKey = (sp) => (sp && !sp.open ? { ...sp.args, engine: sp.engine } : null);
   async function formSpotArgs() {
     try {
-      const sp = await form.spot();
+      const sp = await form.spot({ as_it_stands: true });
       const models = modelsArg(seatModels);
       return spotKey({ ...sp, args: models ? { ...sp.args, models } : sp.args });
     } catch { return null; }

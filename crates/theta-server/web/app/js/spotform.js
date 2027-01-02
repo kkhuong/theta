@@ -596,10 +596,21 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : { ...sp.args, engine: 'enumerated' };
   }
 
-  const memoryArgs = async () => (kind === 'quick' ? { ...(await argumentsOf(places, () => quickSpot(qForm))).args, engine: 'enumerated' } : fullArgs(kind));
+  const look = () => argumentsOf(places, () => null);
+  const memoryArgs = async () => {
+    look();
+    const args = kind === 'quick' ? { ...(await quickSpot(qForm, look)).args, engine: 'enumerated' } : await fullArgs(kind);
+    look(); // (A text may have been refused while the server was asked.)
+    return args;
+  };
 
-  const spot = async () => argumentsOf(places, spotNow);
-  async function spotNow() {
+  /** `as_it_stands`: for what the page looks up by itself, which ends when a text is refused meanwhile. A press solves what the form said then. */
+  const spot = async ({ as_it_stands = false } = {}) => {
+    const now = await argumentsOf(places, () => spotNow(as_it_stands ? look : undefined));
+    if (as_it_stands) look();
+    return now;
+  };
+  async function spotNow(look_again) {
     let s;
     if (kind === 'cash') {
       const { form, args } = await cashNow();
@@ -611,7 +622,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         seats: seatLabels(form.players), bb: Number(form.bb), increment: form.increment, model: 'chip',
       };
     } else if (kind === 'quick') {
-      s = await quickSpot(qForm);
+      s = await quickSpot(qForm, look_again);
     } else {
       s = await spotOf(tForm);
     }

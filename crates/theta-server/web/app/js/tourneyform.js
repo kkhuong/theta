@@ -51,10 +51,12 @@ export async function refreshLadder(form) {
   return r;
 }
 
-export async function quickSpot(edited) {
+/** `look`: throws once the form holds a text that is not read, asked before each question to the server; for what goes by the form of now and not of a press. */
+export async function quickSpot(edited, look = () => {}) {
   const form = structuredClone(edited); // (As it is at the press: who edits it while the server is asked edits the next one.)
   // (The ladder is read a moment after it is typed: what it says now is what is solved, or why it is not read.)
   await refreshLadder(form);
+  look();
   const args = await requestOf(form, generate);
   const left = Math.round(Number(form.left));
   return {
