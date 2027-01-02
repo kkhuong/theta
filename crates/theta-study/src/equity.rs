@@ -413,7 +413,7 @@ pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 /// What `pot` chips are worth before the flop where chips are not the unit: their share of the table's `chips`, of the players' equities before the
 /// hand. An approximation that says what share of the pot something is.
 pub fn worth_of_the_pot(pot: f64, chips: f64, start_equity: f64) -> Option<f64> {
-    (pot > 0.0 && chips > 0.0 && start_equity > 0.0).then(|| pot / chips * start_equity)
+    (pot > 0.0 && chips > 0.0 && start_equity > 0.0).then_some(pot / chips * start_equity)
 }
 
 /// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still

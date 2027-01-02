@@ -1222,7 +1222,7 @@ pub(crate) struct FrequencyLockArgs {
 impl FrequencyLockArgs {
     /// Per action the share wanted; None: no target.
     pub(super) fn wanted(&self) -> Vec<Option<f64>> {
-        self.targets.iter().map(|&target| (!(target < 0.0)).then_some(target)).collect()
+        self.targets.iter().map(|&target| (target >= 0.0 || target.is_nan()).then_some(target)).collect()
     }
 }
 
