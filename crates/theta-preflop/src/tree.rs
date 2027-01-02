@@ -342,9 +342,7 @@ fn small_blind_seat(pos: &Position) -> Option<usize> {
 
 /// Whether `a` acts after `b` on later streets (`qp.isPlayerInPosition`).
 fn in_position(pos: &Position, a: usize, b: usize) -> bool {
-    let (button, n) = (pos.setup.button(), pos.setup.players());
-    let order = |seat: usize| if seat > button { seat - button } else { seat + n - button };
-    order(a) > order(b)
+    pos.setup.postflop_place(a) > pos.setup.postflop_place(b)
 }
 
 /// `qp.getStackPotRatio`.
@@ -638,7 +636,7 @@ fn is_donk_bet(pos: &Position) -> bool {
         }
         let player = action.player as usize;
         if action.kind == ActionKind::Raise {
-            return Some(player) != actor && state.stacks[player] > 0 && acted_after & (1 << player) == 0;
+            return Some(player) != actor && !state.is_all_in(player) && acted_after & (1 << player) == 0;
         }
         acted_after |= 1 << player;
     }

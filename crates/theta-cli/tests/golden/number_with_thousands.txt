@@ -3,4 +3,4 @@ exit: 2
 --- stdout
 
 --- stderr
-error: --hands <HANDS>: "1,000" is no number: write 1000
+error: --hands <HANDS>: "1,000" is no whole number: write 1000

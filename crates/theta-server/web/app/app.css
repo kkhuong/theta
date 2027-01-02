@@ -359,6 +359,28 @@ dialog > .toasts { position: absolute; }
 .card.c-c { background: #2b8a4b; }
 .card.blank { background: var(--surface-3); color: var(--text-3); border: 1px dashed var(--line-strong); }
 
+/* Badugi (Tools › Badugi): Play, last-round solve, ranking. */
+.bd-tool { display: flex; flex-direction: column; gap: var(--s4); max-width: 640px; }
+.bd-hand { display: flex; flex-direction: column; gap: 6px; }
+.bd-cards { display: flex; gap: 8px; }
+.bd-card { padding: 0; border: 2px solid transparent; border-radius: 5px; background: none; cursor: pointer; }
+.bd-card .card { width: 40px; height: 54px; font-size: 18px; }
+.bd-card.live { border-color: var(--accent, #1a4a8a); }
+.bd-card.dead { opacity: 0.45; }
+.bd-card:disabled { cursor: default; }
+.bd-card.throw { border-color: #b0574a; opacity: 0.6; transform: translateY(-6px); }
+.bd-table[hidden], .bd-log[hidden] { display: none; }
+.bd-card.throw .card { outline: 2px dashed #b0574a; }
+.bd-result { font-weight: 600; min-height: 1.4em; }
+.bd-table { display: flex; flex-direction: column; gap: var(--s3); }
+.bd-review { display: flex; flex-direction: column; gap: 8px; }
+.bd-review[hidden] { display: none; }
+.bd-rev { border-left: 3px solid var(--line, #ccc); padding-left: 8px; }
+.bd-rev.good { border-color: #3c8d5a; }
+.bd-rev.small-mistake { border-color: #c9962b; }
+.bd-rev.mistake { border-color: #b0574a; }
+.bd-log { max-height: 180px; overflow: auto; font-size: 12px; background: var(--panel, #f6f6f8); padding: 8px; white-space: pre-wrap; }
+
 /* ---------- pages ---------- */
 
 .page { height: 100%; overflow: auto; }
@@ -564,7 +586,15 @@ dialog > .toasts { position: absolute; }
 .rp-short summary { cursor: pointer; }
 .rp-short ul { margin: 4px 0 6px 18px; padding: 0; }
 .rp-short li { margin: 2px 0; }
-.pf-rare { border-left: 3px solid var(--warn, #d08a00); padding: 6px 10px; margin: 6px 0; background: color-mix(in srgb, var(--warn, #d08a00) 8%, transparent); }
+.rp-queue ul.rp-wait { list-style: none; margin: 2px 0 6px; padding: 0; }
+.rp-queue ul.rp-wait li { display: flex; align-items: center; gap: 6px; }
+/* The note above a decision the solver hardly works on (rarenote.js), on both preflop screens. */
+.rare-note { font-size: 12.5px; line-height: 1.45; border-left: 3px solid var(--line-2, #B4B4AE); padding: 6px 10px; margin: 6px 0; background: #F6F6F4; border-radius: 0 6px 6px 0; }
+.rare-note.rare-not_solved_yet { border-left-color: var(--warn, #d08a00); background: color-mix(in srgb, var(--warn, #d08a00) 8%, #fff); }
+.rare-note p { margin: 0; }
+.rare-note p + p { margin-top: 4px; }
+.rare-run { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+.rare-run .pb { flex: 1 1 auto; }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
 /* side by side grids (js/sidebyside.js) */
@@ -1749,6 +1779,11 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); grid-template-rows: repeat(13, minmax(0, 1fr)); gap: 2px; width: 520px; height: 520px; container-type: inline-size; }
 .sm-cell { position: relative; display: flex; align-items: flex-end; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px; overflow: hidden; cursor: pointer; background: #EDEDED; }
 .sm-cell.sm-out { background: #F2F2F2; }
+/* A hand without a strategy (rarespots.js): hatched, no action's colour (hatch.js on the canvas grids). */
+.sm-unsolved { background: repeating-linear-gradient(135deg, #EDEDED 0 4px, #BDBDB6 4px 5.5px); }
+/* (Its text asks for no width: the card stays as wide as the grid, and the panels beside it keep theirs.) */
+.sm-spotnote { width: 0; min-width: 100%; }
+.sm-spotnote .rare-note { margin: 0; }
 .sm-cell.sm-sel { outline: 3px solid #00175A; outline-offset: 1px; z-index: 1; }
 .sm-fill { display: flex; width: 100%; }
 .sm-fill > span { display: block; height: 100%; }
@@ -1914,7 +1949,8 @@ dd.im-v-mistake { color: var(--danger); }
 .ts-leftrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ts-fl { font-size: 13px; }
 .ts-stepper { display: flex; align-items: center; gap: 8px; }
-.ts-step { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #006FCF; background: #FFFFFF; color: #006FCF; font-size: 22px; line-height: 1; cursor: pointer; }
+.ts-stepper input { min-width: 0; }
+.ts-step { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #006FCF; background: #FFFFFF; color: #006FCF; font-size: 22px; line-height: 1; cursor: pointer; }
 .ts-step:hover { background: #EEF4FC; }
 .ts-page input.ts-left { width: 72px; height: 44px; text-align: center; font-size: 20px; }
 .ts-stages { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; }
@@ -2670,3 +2706,23 @@ dd.im-v-mistake { color: var(--danger); }
 .pt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .pt-all td { font-weight: 600; }
 .sm-locked { display: inline-flex; align-items: center; margin-left: 4px; color: #00175A; }
+
+/* Badugi study: squares of hands by their live cards. */
+.bs-strip { container: smpage / inline-size; margin-bottom: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bs-strip button { font-family: inherit; }
+.bs-where { margin: 6px 0; font-weight: 600; }
+.bs-target { align-items: center; gap: 10px; margin: 6px 0; }
+.bs-mix { margin-bottom: 14px; } .bs-mix p { margin: 6px 0 0; }
+.bs-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.bs-halves { display: flex; justify-content: space-between; padding: 0 0 6px 20px; font-size: 13px; font-weight: 600; } .bs-low { max-width: 400px; } .bs-grid + .bs-halves { padding-top: 20px; }
+.bs-grid { display: grid; grid-template-columns: 18px repeat(var(--n), minmax(0, 1fr)); gap: 2px; font-size: 12px; }
+.bs-grid > span { display: grid; place-items: center; font-weight: 600; opacity: .7; }
+.bs-cell { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: #f0f2f6; color: #10182c; font: inherit; cursor: pointer; }
+.bs-cell.none { opacity: .45; } .bs-cell.sel { outline: 3px solid #10182c; outline-offset: -1px; z-index: 1; } .bs-cell b { position: relative; font-weight: 600; }
+.bs-cell .bs-bar { position: absolute; inset: 0; height: 100%; border-radius: 0; }
+.bs-bar { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: #f0f2f6; } .bs-bar i { height: 100%; }
+.bs-tool h3 { margin: 22px 0 8px; } .bs-tool .bd-cards { margin: 10px 0; }
+.bs-tables { display: flex; flex-wrap: wrap; gap: 8px; }
+.bs-list { display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
+.bs-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; } .bs-row > span:last-child { text-align: right; }
+@media (max-width: 760px) { .bs-cols { grid-template-columns: minmax(0, 1fr); } .bs-grid { font-size: 10px; } .bs-list { max-height: none; } }

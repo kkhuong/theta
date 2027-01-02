@@ -79,6 +79,18 @@ postflop_resolve           Solve an open postflop spot further as it stands (its
 postflop_why               Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid).
 postflop_ladder            Exploit ladder on a solved 2-way postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before.
 postflop_ladders           The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one.
+badugi_hand                Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count).
+badugi_deal                Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.
+badugi_draw                Replace named cards of a 4-card Badugi hand.
+badugi_showdown            Compare two 4-card Badugi hands.
+badugi_solve_last_round    Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands.
+badugi_study               One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices.
+badugi_play_new            Start heads-up Badugi Play vs a bot.
+badugi_play_act            Heads-up Badugi Play: fold, check, call, bet or raise.
+badugi_play_draw           Heads-up Badugi Play: draw. discard lists the cards to throw, in any order.
+badugi_play_next           Heads-up Badugi Play: deal the next hand once this one is over.
+badugi_play_review         Heads-up Badugi Play: review your decisions in the hand just finished.
+badugi_play_state          Heads-up Badugi Play: the current table, without acting.
 play_new                   Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance).
 play_act                   Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy.
 play_state                 Play vs theta: the table and session stats of a session, without acting.

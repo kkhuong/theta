@@ -1,6 +1,6 @@
 //! What a 3-way file holds of a call and says of its solve (docs/reference/saves.md).
 
-use super::{route, Call, Kind, Parsed};
+use super::{route, Build, Call, Kind, Parsed};
 use theta_runtime::gains::Rule;
 use theta_study::spots::summary;
 use theta_study::spots::resolved::{named, PotWorth};
@@ -117,7 +117,7 @@ impl Contents {
         let unread = |e: String| theta_study::spots::unread(path, &e);
         // (Another word for an algorithm, as it was typed: in the files of before 2026-12-29.)
         let mut settings = index.settings().clone();
-        theta_runtime::choice::as_written::<theta_postflop::multiway::solver::Algorithm>(&mut settings, "/spot/algorithm");
+        theta_runtime::choice::as_written::<theta_postflop::method::CfrVariant>(&mut settings, "/spot/algorithm");
         let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(String::from).map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
@@ -134,6 +134,8 @@ impl Contents {
         }
         theta_study::spots::board_as_kept(&said.spot.board).map_err(|e| unread(e.into()))?;
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
+        // (Read right, and no hand that can be: said as it is of a call.)
+        said.spot.check_seats().map_err(|e| format!("{path}: settings.spot: {e}"))?;
         Ok((said, notes))
     }
 
@@ -215,15 +217,15 @@ pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time:
 }
 
 /// `e`, where it says that the tree of the file `path` does not fit, in the words of somebody who opens a file: its bets are what they are.
-pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: String) -> String {
+pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, how: &Build, e: String) -> String {
     use theta_runtime::fault;
-    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff);
+    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, &Build { compress: None, ..*how });
     match (path, sizes) {
         (Some(path), Ok(s)) if fault::of(&e).is_some_and(|f| f.code == fault::Code::Memory) => {
             let mb = |b: usize| b as f64 / 1e6;
-            fault::said::memory_file(mb(s.bytes.min(s.bytes_packed)), mb(max_mem)).text(format!(
+            fault::said::memory_file(mb(s.bytes.min(s.bytes_packed)), mb(how.max_memory)).text(format!(
                 "{path}: its tree needs {:.0} MB in f32 or {:.0} MB in 16 bits, more than the memory limit {:.0} MB (memory_limit_mb, or the memory available). Close other spots, or open it on a computer with more memory",
-                mb(s.bytes), mb(s.bytes_packed), mb(max_mem)
+                mb(s.bytes), mb(s.bytes_packed), mb(how.max_memory)
             ))
         }
         _ => e,

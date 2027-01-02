@@ -68,6 +68,11 @@ pub fn parse_card_hrc(s: &str) -> Option<u8> {
     Some(rank_index(r)? * 4 + suit_index(su)?)
 }
 
+/// Whether a step of a line is a dealt card ("Ah", as Theta and Pio write it) and no action ("c", "f", "b33").
+pub fn is_card_name(step: &str) -> bool {
+    !step.starts_with(|c: char| c.is_ascii_lowercase()) && parse_card_hrc(step).is_some()
+}
+
 /// Card index for a two-character card such as `"As"`, `"AS"` or `"as"` (hiros-rs's reading).
 pub fn parse_card(s: &str) -> Option<Card> {
     let mut it = s.chars();
@@ -285,7 +290,7 @@ impl From<NoBoard> for String {
 
 /// Parse a board such as `Ks7h2d` or `Ks 7h 2d`, never with commas (the owner, 2027-01-01; any number of cards, no repeats).
 pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
-    let bad = || NoBoard::Unread(format!("bad board '{s}'"));
+    let bad = || NoBoard::Unread(theta_runtime::fault::said::WRITE_BOARD.into());
     let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     if compact.len() % 2 != 0 || compact.contains(',') {
         return Err(bad());
@@ -314,6 +319,24 @@ pub fn board_str(b: &[Card]) -> String {
 
 pub fn mask_of(cards: &[Card]) -> u64 {
     cards.iter().fold(0u64, |m, &c| m | (1u64 << c))
+}
+
+/// Two cards as bits (`mask_of` for the inner loops).
+#[inline(always)]
+pub fn mask_of_two(a: usize, b: usize) -> u64 {
+    1 << a | 1 << b
+}
+
+/// The cards of a mask, lowest first.
+#[inline(always)]
+pub fn cards_in(mut mask: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = mask.trailing_zeros() as usize;
+        (mask != 0).then(|| {
+            mask &= mask - 1;
+            card
+        })
+    })
 }
 
 /// Index of the combo made of two distinct cards.
@@ -351,6 +374,12 @@ pub fn combo_str(c: (Card, Card)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_step_is_a_card_or_an_action() {
+        assert!(["Ah", "Td", "2c"].iter().all(|t| is_card_name(t)));
+        assert!(!["c", "f", "x", "b3", "b33", "r5", "ah", "AH", "10h", "", "1c"].iter().any(|t| is_card_name(t)));
+    }
 
     #[test]
     fn card_indices_match_hrc_layout() {

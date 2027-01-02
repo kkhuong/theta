@@ -17,6 +17,7 @@
 
 import { run, fs } from './api.js';
 import { h, clear, fmt, field, listField, num, button, toast, dialog, copyText, select, problemEl, showProblem } from './ui.js';
+import { atEveryEdit } from './refusals.js';
 import { settings } from './settings.js';
 import { askText, askPath, confirmAsk, fullPath } from './ask.js';
 import { createRangeViewer } from './rangeviewer.js';
@@ -74,7 +75,7 @@ export async function editStructure(existing) {
       } catch (e) { summary.textContent = e.message; }
     }, 150);
   };
-  for (const el of [prizes, type, bounty, factor, chips]) { el.addEventListener('input', describe); el.addEventListener('change', describe); }
+  atEveryEdit([prizes, type, bounty, factor, chips], describe);
   describe();
   for (;;) {
     const ok = await dialog({

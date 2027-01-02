@@ -91,6 +91,18 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
 | [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved 2-way postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
 | [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
+| [`badugi_hand`](#badugi_hand) | Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). |
+| [`badugi_deal`](#badugi_deal) | Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed. |
+| [`badugi_draw`](#badugi_draw) | Replace named cards of a 4-card Badugi hand. |
+| [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
+| [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
+| [`badugi_study`](#badugi_study) | One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
+| [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
+| [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
+| [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
+| [`badugi_play_next`](#badugi_play_next) | Heads-up Badugi Play: deal the next hand once this one is over. |
+| [`badugi_play_review`](#badugi_play_review) | Heads-up Badugi Play: review your decisions in the hand just finished. |
+| [`badugi_play_state`](#badugi_play_state) | Heads-up Badugi Play: the current table, without acting. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -219,14 +231,15 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `export` | object |  |  | Also export a decision's range as HRC's range view does ("Export" there). With the Monte Carlo engine the EV is the one the node has sampled for the action, against its first action, and n/a for a hand never dealt there. A decision after the flop (of a whole hand with board, or of a postflop calculation) is exported in this port's own layout, HRC's export being broken there: csv has a line per combo on the board (Hand,Class,Reach,Strategy,Played,EV), html the 13x13 table as a summary per hand class, each combo weighted by how often the player arrives with it. |
 | `pio_export` | object |  |  | Enumerated engine: HRC's Pio export of a node (see the pio_export operation); the result has the file's text under pio_export. |
 | `json_export` | object |  |  | Enumerated engine: also export the solved hand as HRC's "Export to JSON" does (the json_export operation's settings, without path). A saved Monte Carlo hand is exported by the json_export operation. |
-| `add_branch` | object |  |  | Monte Carlo, after the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The decision itself starts learning anew, the new nodes are empty, the rest of the tree keeps what it has learned. |
+| `add_branch` | object |  |  | Monte Carlo, after the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The action and everything below it start empty; the decision keeps its locks and what it has learned about its other actions, and so does the rest of the tree. |
 | `solve_branch` | object |  |  | Monte Carlo, last: HRC's "Selected Subtree" sampling. Samples only deals that reach one decision, each player holding the range that gets there, and updates the tree from that decision down. For a decision of a whole-hand calculation whose parent is a preflop decision, as in HRC. |
+| `rare_spots` | "all" \| "time" \| object |  |  | Monte Carlo, last: solve rare spots. {"node": …}: the decision that is looked at, after those on the way to it; "all": every one of the hand (default: none), which can take many times as long as the solve; "time": about how long that would be (the answer's rare_spots: spots to solve, decisions that learn for it, seconds): no strategy is changed, but a hand on a GPU goes on on the CPU, and a live session counts it as a run. Each decision marked not_solved_yet (reached under 0.1 % of the time, with under 100000 visits) gets 400000 deals of its own. The rare decisions of a line learn together, each against what the others play by then, and those that were solved before learn on with them (under chip EV some of these come out a little worse, about 0.04 big blinds a hand: mostly a player's answer to a re-raise). Every decision that is not rare stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. `node` gets them too when it is no rare one but has hands without a strategy (unsolved). One whose ranges never fit together (three players on AA) is refused and said. The answer's rare_spots has what was done; after "all" the hand and its file keep it too (rare_pass). |
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
 | `estimate_only` | boolean |  | `false` | Monte Carlo: solve nothing; return under memory what the run will need. memory.own {bytes, size, streets, ends} is what this program will hold for the tree (to the byte what a built tree measures; locks and frequency_locks given with the call are counted), memory.tables {bytes, size, parts} the lookup tables the run loads (abstractions, evaluator, with FGS the equity tables; measured, shared by all runs of a process) and memory.total their sum. The fields directly under memory (decisions, bytes, size, streets, ends) are HRC's own estimate of the tree, as its tree page shows it while a hand is set up: a formula modelled on a JVM, within a few percent of memory.own either way, without tables. No node is created, so this also answers for trees that are too large to solve. It fails where building the tree would (a setting that cannot be read, an abstraction that has no bucket for a player with a decision), and when the tree has more nodes than estimate_limit. |
 | `estimate_limit` | integer |  | `100000000` | With estimate_only: the walk gives up when the tree has more nodes than this (a million nodes take about a second). 0: no limit, as HRC's tree page counts on; run as a job, the walk stops when the job is cancelled. |
-| `detail` | array of ("evs" \| "reach" \| "locks" \| "eq" \| "table") |  | `[]` | More about every decision, as HRC's views show it. evs: per action "ev" (EV of the action for each hand minus that of the first action, HRC's "EVs, compared to folding") and "ev_vs_best" (minus the best other action); null where there is none. reach: the decision's "reach" (the weight each hand arrives with after the player's own earlier actions; hands at 0 are HRC's grey cells), and per action "combos" (hand combinations in the action's range), "range_reached" and "frequency_reached" (the range and its share of all hands counting reach) and "range_text" (the same as the Range column of HRC's tree words it: the hands played more than half the time). locks: per action "locked", and "frequency_lock" {targets, actual, edge} on a decision that has one. eq: GTO Wizard's EQ and EQR of the acting player's hand classes at a preflop decision (theta_preflop::eqr), as "eq": {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; EQ only against one or two opponents; not for hands opened in the viewer. table: the state of the hand by the engine's own betting, at the decision ("table") and after each action (the action's "table", before the next street is dealt; and "all_in": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; null where nobody acts), still_to_act (the seats after him if nobody raises)}, in the hand's chips, seats in the order of "seats"; null where a file has a line that cannot be played. Adds "order_after_flop", the seats in the order they act after the flop. Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks 2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, 32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the decision's "hands" list, with "played" (the frequency of the action per hand) added. |
+| `detail` | array of ("evs" \| "reach" \| "locks" \| "eq" \| "table") |  | `[]` | More about every decision, as HRC's views show it. evs: per action "ev" (EV of the action for each hand minus that of the first action, HRC's "EVs, compared to folding") and "ev_vs_best" (minus the best other action); null where there is none. reach: the decision's "reach" (the weight each hand arrives with after the player's own earlier actions; hands at 0 are HRC's grey cells), and per action "combos" (hand combinations in the action's range), "range_reached" and "frequency_reached" (the range and its share of all hands counting reach) and "range_text" (the same as the Range column of HRC's tree words it: the hands played more than half the time). locks: per action "locked", and "frequency_lock" {targets, actual, edge} on a decision that has one. eq: GTO Wizard's EQ (equity) and EQR (the share of it that is realised) of the acting player's hand classes at a preflop decision, as "eq": {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; EQ only against one or two opponents; not for hands opened in the viewer. table: the state of the hand by the engine's own betting, at the decision ("table") and after each action (the action's "table", before the next street is dealt; and "all_in": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; null where nobody acts), still_to_act (the seats after him if nobody raises), raise (null where he cannot; else {least, all_in}: the least total he can raise to, and his all-in, the whole stack or as much as anybody left can call)}, in the hand's chips, seats in the order of "seats"; null where a file has a line that cannot be played. Adds "order_after_flop", the seats in the order they act after the flop. Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks 2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, 32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the decision's "hands" list, with "played" (the frequency of the action per hand) added. |
 | `display` | "table_equity" \| "regular_prizes" \| "base" |  |  | Show start_equity, ev, exploitability, the per-hand EVs of detail and the edges of frequency locks in one of HRC's display units instead of the model's own: table_equity is HRC's default (chip EV: big blinds; tournaments: percent of the players' equity before the hand), regular_prizes HRC's other preference (percent of the prizes), base the unit without conversion (chips or $). Adds "unit" (kind, symbol, title, factor, column names, and "base", the next unit of HRC's tooltips) and "stack_info" (per seat: chips, blinds, adj_blinds, m_factor, as the tooltip of HRC's stack column). |
 | `steps` | array of object |  | `[]` | What is done to the hand after its first run, in order, as a user of HRC would: the calls keep no hand, so a session is replayed (the enumerated engine and a seeded Monte Carlo run on one thread repeat exactly). The result is the hand after the last step. |
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
@@ -553,6 +566,14 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 | `iterations` | integer | yes |  | Deals to sample below it. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before the sampling, from the decision down: HRC's Reset Strategies (sums) or Reset Regret (all). |
 
+#### `rare_spots`: one of
+
+**`{"node": ..}`**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `node` | integer \| string | yes |  | The decision: its position among the decisions or its path. |
+
 #### `steps` (each item): one of
 
 **`{"iterate": ..}`**
@@ -698,13 +719,14 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `runout` | string |  |  | For a postflop calculation: later board cards ("2c" or "2c 5d") to show the decisions of later streets on, as nash's subtree.runout. |
 | `node` | integer |  |  | Return only the node with this id (0 = root), read through the file's index without loading the rest, as HRC's viewer does. |
 | `lazy` | boolean |  | `false` | With nodes (decisions named by path) and nothing sampled or changed: read only the decisions shown and the lines to them, through the file's index, instead of the whole hand; in a fraction of a second for any size of file. The result is the same, without memory and with selection.decisions null, and says "lazy": true, with "deals". Where it cannot (a postflop calculation, an old index, raw, sampling, steps, full, ..) an error starting with "lazy:" says why: load it without lazy. |
-| `add_branch` | object |  |  | After the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The decision itself starts learning anew, the new nodes are empty, the rest of the tree keeps what it has learned. |
+| `add_branch` | object |  |  | After the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The action and everything below it start empty; the decision keeps its locks and what it has learned about its other actions, and so does the rest of the tree. |
 | `solve_branch` | object |  |  | Last: HRC's "Selected Subtree" sampling. Samples only deals that reach one decision, each player holding the range that gets there, and updates the tree from that decision down. For a decision of a whole-hand calculation whose parent is a preflop decision, as in HRC. |
+| `rare_spots` | "all" \| "time" \| object |  |  | Monte Carlo, last: solve rare spots. {"node": …}: the decision that is looked at, after those on the way to it; "all": every one of the hand (default: none), which can take many times as long as the solve; "time": about how long that would be (the answer's rare_spots: spots to solve, decisions that learn for it, seconds): no strategy is changed, but a hand on a GPU goes on on the CPU, and a live session counts it as a run. Each decision marked not_solved_yet (reached under 0.1 % of the time, with under 100000 visits) gets 400000 deals of its own. The rare decisions of a line learn together, each against what the others play by then, and those that were solved before learn on with them (under chip EV some of these come out a little worse, about 0.04 big blinds a hand: mostly a player's answer to a re-raise). Every decision that is not rare stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. `node` gets them too when it is no rare one but has hands without a strategy (unsolved). One whose ranges never fit together (three players on AA) is refused and said. The answer's rare_spots has what was done; after "all" the hand and its file keep it too (rare_pass). |
 | `target_ci` | number |  |  | HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
 | `export` | object |  |  | Also export a decision's range as HRC's range view does ("Export" there). With the Monte Carlo engine the EV is the one the node has sampled for the action, against its first action, and n/a for a hand never dealt there. A decision after the flop (of a whole hand with board, or of a postflop calculation) is exported in this port's own layout, HRC's export being broken there: csv has a line per combo on the board (Hand,Class,Reach,Strategy,Played,EV), html the 13x13 table as a summary per hand class, each combo weighted by how often the player arrives with it. |
-| `detail` | array of ("evs" \| "reach" \| "locks" \| "eq" \| "table") |  | `[]` | More about every decision, as HRC's views show it. evs: per action "ev" (EV of the action for each hand minus that of the first action, HRC's "EVs, compared to folding") and "ev_vs_best" (minus the best other action); null where there is none. reach: the decision's "reach" (the weight each hand arrives with after the player's own earlier actions; hands at 0 are HRC's grey cells), and per action "combos" (hand combinations in the action's range), "range_reached" and "frequency_reached" (the range and its share of all hands counting reach) and "range_text" (the same as the Range column of HRC's tree words it: the hands played more than half the time). locks: per action "locked", and "frequency_lock" {targets, actual, edge} on a decision that has one. eq: GTO Wizard's EQ and EQR of the acting player's hand classes at a preflop decision (theta_preflop::eqr), as "eq": {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; EQ only against one or two opponents; not for hands opened in the viewer. table: the state of the hand by the engine's own betting, at the decision ("table") and after each action (the action's "table", before the next street is dealt; and "all_in": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; null where nobody acts), still_to_act (the seats after him if nobody raises)}, in the hand's chips, seats in the order of "seats"; null where a file has a line that cannot be played. Adds "order_after_flop", the seats in the order they act after the flop. Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks 2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, 32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the decision's "hands" list, with "played" (the frequency of the action per hand) added. |
+| `detail` | array of ("evs" \| "reach" \| "locks" \| "eq" \| "table") |  | `[]` | More about every decision, as HRC's views show it. evs: per action "ev" (EV of the action for each hand minus that of the first action, HRC's "EVs, compared to folding") and "ev_vs_best" (minus the best other action); null where there is none. reach: the decision's "reach" (the weight each hand arrives with after the player's own earlier actions; hands at 0 are HRC's grey cells), and per action "combos" (hand combinations in the action's range), "range_reached" and "frequency_reached" (the range and its share of all hands counting reach) and "range_text" (the same as the Range column of HRC's tree words it: the hands played more than half the time). locks: per action "locked", and "frequency_lock" {targets, actual, edge} on a decision that has one. eq: GTO Wizard's EQ (equity) and EQR (the share of it that is realised) of the acting player's hand classes at a preflop decision, as "eq": {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; EQ only against one or two opponents; not for hands opened in the viewer. table: the state of the hand by the engine's own betting, at the decision ("table") and after each action (the action's "table", before the next street is dealt; and "all_in": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; null where nobody acts), still_to_act (the seats after him if nobody raises), raise (null where he cannot; else {least, all_in}: the least total he can raise to, and his all-in, the whole stack or as much as anybody left can call)}, in the hand's chips, seats in the order of "seats"; null where a file has a line that cannot be played. Adds "order_after_flop", the seats in the order they act after the flop. Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks 2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, 32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the decision's "hands" list, with "played" (the frequency of the action per hand) added. |
 | `display` | "table_equity" \| "regular_prizes" \| "base" |  |  | Show start_equity, ev, exploitability, the per-hand EVs of detail and the edges of frequency locks in one of HRC's display units instead of the model's own: table_equity is HRC's default (chip EV: big blinds; tournaments: percent of the players' equity before the hand), regular_prizes HRC's other preference (percent of the prizes), base the unit without conversion (chips or $). Adds "unit" (kind, symbol, title, factor, column names, and "base", the next unit of HRC's tooltips) and "stack_info" (per seat: chips, blinds, adj_blinds, m_factor, as the tooltip of HRC's stack column). |
 | `steps` | array of object |  | `[]` | What is done to the hand after its first run, in order, as a user of HRC would: the calls keep no hand, so a session is replayed (the enumerated engine and a seeded Monte Carlo run on one thread repeat exactly). The result is the hand after the last step. |
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
@@ -730,6 +752,14 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `node` | integer \| string | yes |  | The decision to sample from: position or path. |
 | `iterations` | integer | yes |  | Deals to sample below it. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before the sampling, from the decision down: HRC's Reset Strategies (sums) or Reset Regret (all). |
+
+#### `rare_spots`: one of
+
+**`{"node": ..}`**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `node` | integer \| string | yes |  | The decision: its position among the decisions or its path. |
 
 #### `export`: fields
 
@@ -1337,13 +1367,13 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `stack` | number | yes |  | Effective stack behind, in chips. |
 | `oop_range` | string \| object | yes |  | OOP's range: Pio ("AA,KK:0.5,AhKh", or 1326 weights in Pio's hand order) or HRC notation ("22+, A2s+, KTo+, 76s:0.5") as a string; or {"gtow": {text \| combos \| file, line, actor}} (GTO Wizard, see gtow_range); or {"combos": [1326 weights]}. |
 | `ip_range` | any | yes |  | IP's range, as oop_range. |
-| `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then re-raises; the last level repeats). Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
+| `bets` | object |  |  | Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given ("BB", "BTN"), else "oop" and "ip". The more exact place wins. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then the re-raise and later), or an array of lists. "a" in any list of a player's street offers that player the all-in there as every bet and every raise, in a donk list too. The last to act has no donk bet: a donk list for everybody counts for the others, "a" and all, and one under the last player's name is refused. |
 | `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4; 0: checked down). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
 | `tree_preset` | "gtow_library" |  |  | Whole tree settings by name, filled in where the call does not give them. "gtow_library": GTO Wizard's library trees for 2-way single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first. |
 | `chip_unit` | number |  |  | Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly. |
-| `runout_bets` | array of object \| object |  |  | Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {"file": path} of a JSON file holding the list (or {"rules": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {"street": "turn"\|"river", "cards": "4h 9s" (cards dealt after the board, turn first; "*" any card; absent: any runout), "line": "c:c" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; "" the street's first decision at the root; absent: any line), "spr": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), "oop" / "ip": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage. |
+| `runout_bets` | array of object \| object |  |  | Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {"file": path} of a JSON file holding the list (or {"rules": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {"street": "turn"\|"river", "cards": "4h 9s" (cards dealt after the board, turn first; "*" any card; absent: any runout), "line": "c:c" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; "" the street's first decision at the root; absent: any line), "spr": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), and a player's own {bet, raise, donk} as in bets, under the player's name there: "oop" / "ip", or the two seats where seats are given ("BB", "BTN"); kinds left out keep bets}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage. |
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
 | `bunching` | object \| string |  |  | The bunching effect: the cards of the players who folded before the flop are not random. "none": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({"gtow": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
@@ -1405,16 +1435,17 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
-| `oop` | object |  |  |  |
-| `ip` | object |  |  |  |
+| `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
+| `raise` | string \| number \| array of (number \| string \| array) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "60,a" (every raise level). By raise level: levels split by "\|" ("33,55 \| a": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], ["a"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. "a" adds an all-in on the street, as a first bet too. |
+| `donk` | string \| number \| array of (number \| string) |  |  | Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
 
 #### `allin_commit`: fields
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | number |  |  | % of the pot. |
-| `turn` | number |  |  | % of the pot. |
-| `river` | number |  |  | % of the pot. |
+| `flop` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
+| `turn` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
+| `river` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
 
 #### `rake`: fields
 
@@ -1432,7 +1463,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `max_bet_total` | number |  |  | Largest total a player may bet on a street. |
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet on each street. |
 | `bet_increment` | number |  |  | Bet and raise totals are multiples of this, in chips. |
-| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
+| `min_bet` | number \| string |  |  | The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet. |
 
 #### `bunching`: fields
 
@@ -1585,7 +1616,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `line` | string |  |  | The decision to nodelock, as postflop_node's line. Needed except with unlock_all, undo_all, or undo of the last edit. |
 | `strategy` | object |  |  | Frequencies of the node's actions in postflop_node's order, per "all" (every hand), hand class ("AKs", "AK", "QQ") or hand ("AhKh"); the more specific wins and rows are normalised. Also "combos": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once. |
 | `ranges` | object |  |  | A range per action (key: an action as in a line: "check", "bet 33", "allin", "f", or its token "b33"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {"bet 75": "AA,KK,AK,65s:0.5", "check": "QQ-22"}. |
-| `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
+| `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. Folds to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least fold, against a range filled up to 1 % (every hand bets more often, by as much as is missing), not against the few hands the solve happened to leave there. Only the bet faced counts, not the play before it; hands whose bet somebody nodelocked bet as they were set to. A bet or raise the solve makes under 3 % of the time: warnings in the answer says how rarely, and that which hands make it and the EV against it depend on the solve. |
 | `painted` | object |  |  | The hands of one action, painted: how often each takes it. What is left of a hand goes to the other actions as it shared it in the solve; of a hand that took none of them, to the best of them by EV. On the river a hand that nothing in the other range beats never folds, unless the fold is the action painted. Hands left out play as they did (with partial they stay free). |
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy, ranges or painted); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
@@ -1601,7 +1632,8 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `undo` | boolean |  | `false` | Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit). |
 | `undo_all` | boolean |  | `false` | Undo every nodelock edit since the solve (Pio's undo_all_edits). |
 | `fit` | "ev" \| "scale" \| "exploit" |  | `"ev"` | How a frequency lock reaches its number: "ev" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), "scale" (every hand's frequency of the action scaled by one factor, its other actions in proportion, or, where it hardly took any of them (under 0.1 % together), its best other one; a hand that never took the action still does not when the frequency goes down) or "exploit" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). On the river a hand that nothing in the other player's range beats (the nuts, a tie for them) never folds, with any fit: where the number is then out of reach, fit in the answer says what was asked, what was reached and why. |
-| `filled` | array of number |  |  | With strategy: it was not written hand by hand but filled to these shares of the range, one per action in postflop_node's order (the app's Set frequencies). A hand that never folds (fit) then does not here either; without it a strategy is nodelocked as written. |
+| `frequencies` | array of (number \| null) |  |  | Several actions' shares of the range at once (0..1), in postflop_node's order; null: left to the others, which share what remains of each hand as in the solve. With none null they add up to 1. The range gives up as little EV as it can for every number to be met, the fold being one action like the others; only against a bet the solve makes under 1 % of the time the folds are given out before the rest, by what the call is worth. A hand that never folds (fit) does not here either. |
+| `preview` | boolean |  | `false` | Only answer the strategy this would set: strategy {hand: [share per action]}, and its warnings. Nothing is nodelocked, unlocked or solved. |
 
 #### `frequency`: fields
 
@@ -1628,7 +1660,7 @@ The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio pat
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
 | `combos` | boolean |  | `false` | Also each nodelock's hands: 1326 numbers in Pio's hand order, 1 = nodelocked (Pio's show_locked_combos). |
-| `line` | string |  |  | A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river. No fit to a frequency lets them fold. |
+| `line` | string |  |  | A decision, as postflop_node's line: also unbeaten, the hands of the player who acts there that nothing in the other player's range beats on the river (no fit to a frequency lets them fold). |
 
 
 ## postflop_incentives
@@ -1702,10 +1734,11 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `pot` | number | yes |  | chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says |
 | `players` | array of object | yes |  | postflop action order: the first acts first |
 | `folded_invested` | array of number |  |  | What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained). |
-| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
-| `cap` | integer |  | `4` | 0 or more. |
+| `bets` | object |  |  | Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given ("BB", "BTN"), else "oop" and "ip". The more exact place wins. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then the re-raise and later), or an array of lists. "a" in any list of a player's street offers that player the all-in there as every bet and every raise, in a donk list too. The last to act has no donk bet: a donk list for everybody counts for the others, "a" and all, and one under the last player's name is refused. |
+| `cap` | integer |  |  | Bets and raises per street, the first bet included (default 4, or one more than caps.max_raises_per_street). |
 | `allin_threshold` | number |  | `0` | A bet that leaves less than this share of the pot behind is all-in. |
-| `round_to` | number |  | `1` | bet totals rounded to this many chips |
+| `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
+| `round_to` | number |  |  | Bet totals are rounded to this many chips (default: whole chips, or hundredths where whole chips would move a bet by more than 3 %). |
 | `caps` | object |  |  | The betting limits of a cash game. |
 | `rake` | object |  |  | {fraction, cap} |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
@@ -1752,28 +1785,28 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `name` | string |  |  |  |
 | `stack` | number | yes |  | chips behind |
 | `range` | string \| object | yes |  | range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {"gtow": {file, line, actor}} as postflop_solve's |
-| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
 | `invested` | number |  |  | chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts |
 | `seat` | integer |  |  | seat at the table, with table_stacks |
 | `sit_out` | boolean |  |  |  |
 
-#### `bets`: one of
-
-**object**
+#### `bets`: fields
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
-| `raise` | string \| number \| array of (number \| string) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
-| `allin` | boolean |  |  | always offer an all-in |
+| `raise` | string \| number \| array of (number \| string \| array) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "60,a" (every raise level). By raise level: levels split by "\|" ("33,55 \| a": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], ["a"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. "a" adds an all-in on the street, as a first bet too. |
+| `donk` | string \| number \| array of (number \| string) |  |  | Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
 
-**object**
+#### `allin_commit`: fields
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | object |  |  |  |
-| `turn` | object |  |  |  |
-| `river` | object |  |  |  |
+| `flop` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
+| `turn` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
+| `river` | number |  |  | A share of the player's chips behind, 0 to 1: 0.65 is 65 %. |
 
 #### `caps`: fields
 
@@ -1783,7 +1816,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `max_bet_total` | number |  |  | Chips. |
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet. |
 | `bet_increment` | number |  |  | Chips. |
-| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
+| `min_bet` | number \| string |  |  | The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet. |
 
 #### `rake`: fields
 
@@ -2750,6 +2783,153 @@ The exploit ladders of an open postflop spot (postflop_ladder; saved in its .the
 | `file` | string |  |  | With index: write the export to this file. |
 | `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
 | `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
+
+
+## badugi_hand
+
+Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the Badugi size, name, live cards and a strength key (larger is better).
+
+`theta --json call badugi_hand '{..}'` · `POST /api/badugi_hand` · MCP tool `badugi_hand`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+
+
+## badugi_deal
+
+Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.
+
+`theta --json call badugi_deal '{..}'` · `POST /api/badugi_deal` · MCP tool `badugi_deal`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Shuffle seed. The same seed always deals the same cards. |
+| `hands` | integer |  | `1` | 1 or 2 hands. |
+
+
+## badugi_draw
+
+Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same deck: no card is in both hands, and nobody draws a card either held.
+
+`theta --json call badugi_draw '{..}'` · `POST /api/badugi_draw` · MCP tool `badugi_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3dKc". |
+| `discard` | string | yes |  | Cards to throw, e.g. "Kc". Empty stands pat. |
+| `seed` | integer | yes |  | Shuffle seed for the remaining deck. |
+| `other` | string |  |  | A second hand, whose cards are not in the deck. The answer has it as other. |
+| `other_discard` | string |  | `""` | Cards the second hand throws. |
+
+
+## badugi_showdown
+
+Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. The hands must not share a card.
+
+`theta --json call badugi_showdown '{..}'` · `POST /api/badugi_showdown` · MCP tool `badugi_showdown`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `hero` | string | yes |  | Hero's four cards. |
+| `villain` | string | yes |  | Villain's four cards. |
+
+
+## badugi_solve_last_round
+
+Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random deal with no betting. Returns the average strategy of one hand at the first action, exploitability in chips, and bunching: none.
+
+`theta --json call badugi_solve_last_round '{..}'` · `POST /api/badugi_solve_last_round` · MCP tool `badugi_solve_last_round`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+| `iterations` | integer |  | `40` | CFR iterations, 1 to 500. More is slower and tighter. |
+| `cap` | boolean |  | `true` | Raise cap of one bet and four raises. Heads-up Play turns the cap off. |
+
+
+## badugi_study
+
+One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. All else is only read: tables lists the table sizes this computer has, stacks_bb the stacks of this size in big blinds, everyone the same, and stack_bb is the one shown. Above deep_above_bb nobody can be all in, so every stack above it, equal or not, is the same game and has one strategy. seats are the players still in, in the order they act after a draw. history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the net that values what follows (draw2.net beside the tables), so exact can solve the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; at larger tables each folded range is held against each hand by itself.
+
+`theta --json call badugi_study '{..}'` · `POST /api/badugi_study` · MCP tool `badugi_study`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. Heads-up the button acts first before the first draw, the big blind first after it. |
+| `exact` | boolean |  | `false` | Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null. |
+| `exact_target_pct` | number |  | `0.2` | With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer. |
+| `players` | integer |  | `2` | Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats. |
+| `stack_bb` | integer |  |  | Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables. |
+
+
+## badugi_play_new
+
+Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
+
+`theta --json call badugi_play_new '{..}'` · `POST /api/badugi_play_new` · MCP tool `badugi_play_new`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Deal seed. |
+| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+
+
+## badugi_play_act
+
+Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
+
+`theta --json call badugi_play_act '{..}'` · `POST /api/badugi_play_act` · MCP tool `badugi_play_act`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+| `action` | string | yes |  | fold, check, call, bet or raise. |
+
+
+## badugi_play_draw
+
+Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
+
+`theta --json call badugi_play_draw '{..}'` · `POST /api/badugi_play_draw` · MCP tool `badugi_play_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+| `discard` | string | yes |  | Cards to throw, e.g. "KcQh". Empty stands pat. |
+
+
+## badugi_play_next
+
+Heads-up Badugi Play: deal the next hand once this one is over. The button moves.
+
+`theta --json call badugi_play_next '{..}'` · `POST /api/badugi_play_next` · MCP tool `badugi_play_next`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+
+
+## badugi_play_review
+
+Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
+
+`theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+
+
+## badugi_play_state
+
+Heads-up Badugi Play: the current table, without acting.
+
+`theta --json call badugi_play_state '{..}'` · `POST /api/badugi_play_state` · MCP tool `badugi_play_state`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 
 
 ## play_new

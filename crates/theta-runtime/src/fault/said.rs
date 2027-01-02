@@ -92,9 +92,11 @@ pub fn board(problem: &str) -> Fault {
     .field("board")
 }
 
+pub const WRITE_BOARD: &str = "Write the board like Kh7d2c.";
+
 /// A text that is no board, or has commas in it.
 pub fn board_unread(text: &str) -> Fault {
-    board(&format!("\"{}\" is not a board.", text.trim())).fix("Write the board like Kh7d2c.")
+    board(&format!("\"{}\" is not a board.", text.trim())).fix(WRITE_BOARD)
 }
 
 // ---------------------------------------------------------------- pot, stacks, blinds, sizes, rake
@@ -281,6 +283,26 @@ pub fn seating() -> Fault {
     .field("equity")
 }
 
+/// Players listed in another order than their positions act in after the flop.
+pub fn seats_order() -> Fault {
+    say(Code::Seating, "The player who acts first after the flop has to come first.", "Swap the two positions, with their ranges.").field("seats")
+}
+
+/// The same of the two blinds, where nobody said how many were dealt in.
+pub fn seats_order_of_the_blinds() -> Fault {
+    say(
+        Code::Seating,
+        "The small blind acts first after the flop at a table of three or more, the big blind heads-up.",
+        "Heads-up: set \"Players at the table\" to 2. Else swap the two positions, with their ranges.",
+    )
+    .field("seats")
+}
+
+/// Positions that the table does not have, or that two players share.
+pub fn seats_of_the_table() -> Fault {
+    say(Code::Seating, "These positions do not fit the table.", "Choose other positions, or change \"Players at the table\".").field("seats")
+}
+
 pub fn fgs_depth() -> Fault {
     say(
         Code::FgsDepth,
@@ -382,6 +404,15 @@ pub fn storage_lock() -> Fault {
         "This spot was solved in a smaller storage to save memory, and that storage cannot hold a nodelock or a player model.",
         "Solve it again with fewer bet sizes or narrower ranges, so that it fits in full, then lock.",
     )
+}
+
+pub fn lock_without_hands() -> Fault {
+    say(
+        Code::Nodelock,
+        "No hand gets to this decision, so there is no range whose frequency could be set.",
+        "Nodelock an earlier decision so that hands get here, or give the hands here a strategy of their own.",
+    )
+    .field("frequency")
 }
 
 pub fn lock_frequency() -> Fault {
@@ -631,12 +662,12 @@ pub fn files_there(paths: &[&str]) -> Fault {
     say(Code::FileThere, format!("{} {exist} already.", names.join(" and ")), format!("Choose another name, or say that {they_are} to be replaced."))
 }
 
-/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code).
-pub fn value(name: &str, what: &str) -> Fault {
+/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code). `advice`: ": write 1.5, without quotes", or nothing.
+pub fn value(name: &str, what: &str, advice: &str) -> Fault {
     let plain = |text: &str| text.replace('_', " ");
     let (name, what) = (plain(name), plain(what.split(", not ").next().unwrap_or(what)));
     let name = name.chars().take(1).flat_map(char::to_uppercase).chain(name.chars().skip(1)).collect::<String>();
-    say(Code::Value, format!("{name} {what}."), "Change it and try again.")
+    say(Code::Value, format!("{name} {what}{advice}."), "Change it and try again.")
 }
 
 pub fn broke_down() -> Fault {
@@ -723,7 +754,7 @@ mod tests {
             broke_down(),
             files_there(&["b.theta"]),
             files_there(&["b.theta", "b.hrcv"]),
-            value("max_iterations", "must be at least 0, not -1"),
+            value("max_iterations", "must be at least 0, not -1", ""),
             internal(),
         ];
         for f in all {

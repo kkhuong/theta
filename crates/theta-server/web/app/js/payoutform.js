@@ -155,17 +155,21 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   listField(area);
   area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
-  const make = button('Generate', async () => {
-    try { argumentsOf(make, () => null); } catch (e) { toast(e, 'error'); return; }
+  /** What the generator is asked, in chips at 100 a big blind: it makes whole chips. `blind`: the form's own. */
+  function asked() {
     const left = Math.round(Number(f.fieldLeft)); const at = tableSize(f);
-    if (!(left > at)) { toast(`Players left: more than the ${at} at this table.`, 'error'); return; }
-    if (!(Number(f.fieldAvg) > 0)) { toast('Enter the average stack.', 'error'); return; }
+    if (!(left > at)) throw new Error(`Players left: more than the ${at} at this table.`);
+    if (!(Number(f.fieldAvg) > 0)) throw new Error('Enter the average stack.');
     const here = bySeat(f) ? numbersIn(f.table) : [...(numbersIn(f.behind).length === 2 ? numbersIn(f.behind) : [Number(f.stack), Number(f.stack)]), ...numbersIn(f.others)];
+    const blind = blindOf(f);
+    return { blind, stacks: here.map((x) => Math.round((x / blind) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blind) * 100 };
+  }
+  const make = button('Generate', async () => {
     make.disabled = true;
     try {
-      // In chips at 100 a big blind: the generator makes whole chips.
-      const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round((x / blindOf(f)) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blindOf(f)) * 100 });
-      f.fieldStacks = listText(r.other_stacks.map((x) => exact(inBb(x, 100) * blindOf(f))));
+      const { blind, ...args } = argumentsOf(make, asked);
+      const r = await run('mtt_stacks', args);
+      f.fieldStacks = listText(r.other_stacks.map((x) => exact(inBb(x, 100) * blind)));
       save(); redraw();
     } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });

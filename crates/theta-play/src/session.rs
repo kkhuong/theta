@@ -11,7 +11,6 @@ use theta_runtime::err;
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
-use crate::review;
 use crate::rules::{NotAllowed, other, AnteType, Kind, Move, Structure, Table};
 use crate::solve;
 use crate::tree::{self, Menu, Step};
@@ -522,11 +521,7 @@ pub fn label(t: &Table, m: Move) -> String {
 }
 
 pub fn fmt_bb(x: f64) -> String {
-    if theta_runtime::amount::is_whole(x) {
-        format!("{}bb", x.round())
-    } else {
-        format!("{:.1}bb", x)
-    }
+    format!("{}bb", theta_runtime::amount::big_blinds_text(x))
 }
 
 fn line_text(t: &Table) -> String {
@@ -1489,7 +1484,7 @@ impl Session {
             source = r.source;
             mapped = false;
         }
-        let g = review::grade(&evs, &freqs, chosen, 0.5);
+        let g = theta_grade::grade(&evs, &freqs, chosen, 0.5);
         // A solve whose first decisions had not settled is not graded: no mistake, no EV loss counted.
         let (verdict, ev_loss_bb, counted_loss_bb) = if settled {
             (g.verdict.to_string(), g.ev_loss, g.counted_loss)

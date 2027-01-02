@@ -15,7 +15,7 @@
 
 import { weakerSide } from './problem.js';
 import { PASSIVE } from './actions.js';
-import { sizeIn, sizeParts } from './typed.js';
+import { readSizes, sizeIn, sizeParts } from './typed.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./simsmodel.js').Pos} Pos */
@@ -29,6 +29,11 @@ export const LEAKS = [
   ['underbluff', 'under-bluffs', 'Bets and raises with the least equity become checks (folds facing a bet)'],
   ['passive', 'bets / raises less', 'Bets and raises become checks or calls, the smallest EV gain first; +100: never'],
 ];
+
+/** The steps as their field looks at them: why a part is none, or what was read where a comma could have been meant otherwise. @param {string} text @returns {{ why?: string, shown?: string }} */
+export function readSteps(text) {
+  return text.trim() ? { ...readSizes(text.replaceAll('+', ' '), { unit: '', allIn: [], like: '+5 +10 +20' }) } : {};
+}
 
 /** @param {string | null | undefined} text */
 export function parseSteps(text) {

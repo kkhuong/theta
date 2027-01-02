@@ -17,12 +17,12 @@ import { CLASS_NAMES, RANKS } from './range.js';
 import { bb, orderActions } from './simsmodel.js';
 
 /** @typedef {import('./simsmodel.js').Num} Num */
-/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], then?: string }} TableState */
+/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], raise?: { least: number, all_in: number } | null, then?: string }} TableState */
 /** @typedef {{ token: string, kind: string, amount?: number | null, frequency?: number, strategy?: number[], ev?: Num[], evAvg?: Num, locked?: unknown }} PreflopAct */
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   icmUnits?: { chips_in_play: number, prizes_left: number, cste_bb_per_ev: number } | null, unit?: string, locked?: unknown, reachedText?: string }} PreflopInput
+ *   icmUnits?: { chips_in_play: number, prizes_left: number, cste_bb_per_ev: number } | null, unit?: string, locked?: unknown, reachedText?: string, unsolved?: Weights | null }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */
@@ -62,7 +62,8 @@ function evWordsOf(icmUnits, unit, bigBlind) {
  *      acts: [{ token, kind: allin|raise|call|check|fold, amount (bb, raise-to), frequency, strategy[169] (server
  *              order), ev[169] (the solve's unit) }],
  *      reach[169], eq[169] | null, eqr[169] | null, icmUnits (nash's `icm_units`: what writes the EVs as CSTE in bb; without it they stay in `unit`, the
- *      symbol of nash's `unit`), locked, reachedText }
+ *      symbol of nash's `unit`), locked, reachedText,
+ *      unsolved[169] | null: 1 for a hand without a strategy here }
  * @param {PreflopInput} d
  */
 export function preflopNode(d) {
@@ -78,7 +79,7 @@ export function preflopNode(d) {
   const scale = d.icmUnits?.cste_bb_per_ev ?? 1;
   const actions = orderActions(d.acts.map((a) => ({
     kind: a.kind, size: a.kind === 'allin' ? 1e9 : a.amount ?? 0, token: a.token,
-    label: preflopLabel(a), short: preflopLabel(a).replace(/ .*/, ''), freq: a.frequency ?? 0,
+    label: preflopLabel(a), short: preflopLabel(a).replace(/ .*/, ''), freq: a.frequency ?? null,
     ev: a.evAvg != null ? a.evAvg * scale : null, locked: !!a.locked,
   })));
   /** @type {Record<string, import('./simsmodel.js').Cell>} */
@@ -90,7 +91,7 @@ export function preflopNode(d) {
     const actionEv = d.acts.map((a) => { const x = a.ev?.[k]; return x != null && Number.isFinite(x) ? x * scale : null; });
     const ev = actionEv.some((x) => x != null) ? strategy.reduce((sum, s, i) => sum + s * (actionEv[i] ?? 0), 0) : null;
     const cls = CLASS_NAMES[k];
-    cells[cls] = { cls, combos: w * combosOf(k), share: w, strategy, ev, equity: d.eq?.[k] ?? null, eqr: d.eqr?.[k] ?? null, actionEv };
+    cells[cls] = { cls, combos: w * combosOf(k), share: w, strategy, ev, equity: d.eq?.[k] ?? null, eqr: d.eqr?.[k] ?? null, actionEv, ...(d.unsolved?.[k] ? { unsolved: true } : {}) };
   }
   const combos = Object.values(cells).reduce((s, c) => s + c.combos, 0);
   return {

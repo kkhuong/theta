@@ -1,13 +1,12 @@
 //! What an action gains over another, averaged over the hands of each class ("AKs"): the cells of the app's Insights and Fold views. (By kind of
-//! hand: `theta_postflop::exploit::why_by_kind`, the `lines` of `postflop_why`.) An EV, so the gain and its parts too, is averaged by how often
+//! hand: `crate::why::kinds::why_by_kind`, the `lines` of `postflop_why`.) An EV, so the gain and its parts too, is averaged by how often
 //! each hand is dealt there (its reach x the other player's combos it leaves); how often an action is taken, by the reach alone.
 
 use super::exploit::r5;
 use crate::named::Named;
+use crate::why::split::{WhySplit, NP, PARTS};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use theta_postflop::exploit::{NP, WHY_PARTS};
-use theta_postflop::solver::why::WhySplit;
 use theta_preflop::hands;
 
 /// A hand of the split that counts.
@@ -73,10 +72,7 @@ impl Sums {
             frequency: of_range(self.taken),
             base_frequency: of_range(self.base_taken),
             gain: of_deals(self.gain),
-            parts: WHY_PARTS
-                .into_iter()
-                .zip(self.parts.map(of_deals))
-                .collect(),
+            parts: PARTS.into_iter().zip(self.parts.map(of_deals)).collect(),
             kinds: most_common_first(self.kinds),
             bets: most_common_first(self.bets),
         }

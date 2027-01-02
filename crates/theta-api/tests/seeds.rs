@@ -19,7 +19,7 @@ fn with(mut a: Value, more: Value) -> Value {
 fn many_ways(players: usize, board: &str) -> Value {
     let all = [("SB", 100, "KK,QQ,65s,AK"), ("BB", 100, "QQ,AK,KQ,JTs"), ("CO", 60, "AA,T9s,77,AQ"), ("BTN", 100, "77,KJs,22,A5s")];
     let players: Vec<Value> = all[..players].iter().map(|(name, stack, range)| json!({"name": name, "stack": stack, "range": range})).collect();
-    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 150, "check_every": 5, "threads": 1})
 }
 
@@ -144,8 +144,8 @@ fn every_source_of_random_numbers_is_on_the_list() {
     for row in known.values() {
         assert!(doc.contains(&format!("| {row} |")), "saves.md has no row {row:?}");
     }
-    // The shapes generators have here: theirs of the preflop engine, a xorshift step, the constants of splitmix and its like, the system's.
-    const SHAPES: [&str; 10] = ["Rng::new(", "Rng::for_worker(", "<< 13", "9e3779b9", "2545f491", "bf58476d", "5deece66d", "RandomState", "getrandom", "thread_rng"];
+    // The shapes generators have here: theirs of the preflop engine, the shared SplitMix64, a xorshift step, the constants of splitmix and its like, the system's.
+    const SHAPES: [&str; 11] = ["Rng::new(", "Rng::for_worker(", "SplitMix64::new(", "<< 13", "9e3779b9", "2545f491", "bf58476d", "5deece66d", "RandomState", "getrandom", "thread_rng"];
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();

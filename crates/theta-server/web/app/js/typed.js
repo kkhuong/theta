@@ -24,13 +24,13 @@ export const plain = (x) => (typeof x === 'number' && !Number.isFinite(x) ? '' :
 
 /** @param {string} t @returns {Read & { why: string }} */
 const noNumber = (t) => ({ why: `"${t}" is not a number.` });
-/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t @returns {Read & { why: string }} */
-function whyNot(t) {
-  const mend = (/** @type {string} */ why) => ({ why, mend: true });
-  if (/^\d*,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replace(',', '.').replace(/^\./, '0.')}.`);
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ',')}.`);
-  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return mend(`Write ${t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ',')}.`);
-  return noNumber(t);
+/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t @param {string} [sign] before them @param {string} [many] the K or M after them @returns {Read & { why: string }} */
+function whyNot(t, sign = '', many = '') {
+  const mend = (/** @type {string} */ why, /** @type {string} */ number) => ({ why: `${why} ${sign}${number}${many}.`, mend: true });
+  if (/^\d*,\d+$/.test(t)) return mend('Use a point for decimals:', t.replace(',', '.').replace(/^\./, '0.'));
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return mend('Use a point for decimals:', t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ','));
+  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return mend('Write', t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ','));
+  return noNumber(`${sign}${t}${many}`);
 }
 
 /** One amount: "1,000", "12.5", "$1,000.50", "2.5K". @param {unknown} text @returns {Read} */
@@ -39,7 +39,7 @@ export function readAmount(text) {
   if (!t) return { value: null };
   const m = t.match(/^([-−]?)\s*[$€£]?\s*([\d.,\s'’]*[\d.])\s*([kKmM]?)\s*[$€£]?$/);
   if (!m) return noNumber(t);
-  if (!AMERICAN.test(m[2])) return whyNot(m[2]);
+  if (!AMERICAN.test(m[2])) return whyNot(m[2], m[1] && '-', m[3]);
   const value = Number(m[2].replaceAll(',', ''));
   if (value > Number.MAX_SAFE_INTEGER) return { why: `${t} is too large.`, mend: true };
   const many = MANY[/** @type {'k' | 'm'} */ (m[3].toLowerCase())];
@@ -102,10 +102,38 @@ export const sizeParts = (text) => String(text ?? '').replace(/\s+%/g, '%').spli
 export const sizeIn = (part) => amountIn(part.replace(/^b(?=[\d.])/i, '').replace(/%$/, '')) ?? NaN;
 /** The sizes of a list. @param {unknown} text */
 export const sizesIn = (text) => sizeParts(text).map(sizeIn);
+/** How a list of sizes is written: `unit`: what may stand behind a number, `allIn`: the words for all-in, `levels`: with "|" between the raises of each level.
+ *  @typedef {{ unit: string, allIn: string[], like: string, levels?: boolean }} SizeNotation */
+/** Of the pot, as the solver reads a menu (theta-study's size_tokens). @type {SizeNotation} */
+export const POT_SIZES = { unit: '%', allIn: ['a', 'allin', 'all-in', 'jam'], like: '33, 75, a' };
+/** @type {SizeNotation} */
+export const POT_RAISES = { ...POT_SIZES, levels: true };
+/** Of a raise before the flop and after it, each with its own unit or the field's. @type {SizeNotation} */
+export const RAISE_SIZES = { unit: 'bb|x|%|g|e', allIn: ['all-in', 'allin', 'ai'], like: '3, 5 (or 2.5bb, 3x, 75%, all-in)' };
+/** One size of such a list; null for what is none. @param {string} part @param {SizeNotation} notation @returns {{ allIn: true } | { allIn?: undefined, size: number, unit: string } | null} */
+export function sizeAs(part, { unit, allIn }) {
+  const t = part.toLowerCase();
+  if (allIn.includes(t)) return { allIn: true };
+  const m = t.match(new RegExp(`^b?(\\d+(?:\\.\\d*)?|\\.\\d+)(${unit})?$`));
+  return m && Number(m[1]) > 0 ? { size: Number(m[1]), unit: m[2] ?? '' } : null;
+}
+/** A comma without a space that can be meant as the decimal point: 2,5 and 2,25, not 33,75. */
+const MAYBE_DECIMAL = /^(?:\d+,\d|\d,\d{1,2})$/;
+/** A list of sizes as a field looks at it: `why` a part is none, or `shown`: what was read, where a comma could have been meant otherwise.
+ *  @param {unknown} text @param {SizeNotation} notation @returns {{ why?: string, shown?: string }} */
+export function readSizes(text, notation) {
+  const typed = notation.levels ? String(text ?? '').replaceAll('|', ' ') : String(text ?? '');
+  const parts = sizeParts(typed);
+  const wrong = parts.find((part) => !sizeAs(part, notation));
+  if (wrong !== undefined) return { why: noSize(wrong, notation.like) };
+  return typed.split(/[;\s]+/).some((part) => MAYBE_DECIMAL.test(part)) ? { shown: parts.join(' · ') } : {};
+}
+/** @param {string} part @param {string} like */
+const noSize = (part, like) => `"${part}" is not read here. Write numbers like ${like}.`;
 /** The part of a list of sizes that is none, said; null: all are read. `fits`: what else a size has to be, `like`: how the list is written. @param {unknown} text @param {(size: number) => boolean} [fits] @param {string} [like] */
 export function whyNoSizes(text, fits = (size) => size > 0, like = '33, 66') {
   const wrong = sizeParts(text).find((part) => !fits(sizeIn(part)));
-  return wrong === undefined ? null : `"${wrong}" is not read here. Write numbers like ${like}.`;
+  return wrong === undefined ? null : noSize(wrong, like);
 }
 
 const LIST = 'Write numbers with a comma and a space between them: 1,000, 500, 250.';

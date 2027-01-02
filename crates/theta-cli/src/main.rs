@@ -880,6 +880,13 @@ struct MoreArgs {
     /// 'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree").
     #[arg(long)]
     solve_branch: Option<String>,
+    /// After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how
+    /// long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`. --save writes the solve before it begins, and Ctrl-C stops it and keeps what is finished.
+    #[arg(long)]
+    rare_spots: bool,
+    /// The same for one 'DECISION' and those on the way to it.
+    #[arg(long, conflicts_with = "rare_spots")]
+    rare_spot: Option<String>,
     /// Stop sampling once HRC's convergence indicator is below this.
     #[arg(long)]
     target_ci: Option<f64>,
@@ -899,15 +906,55 @@ fn call(name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     Ok(theta_api::call(name, args)?)
 }
 
-/// Runs a Monte Carlo operation, with its progress on standard error if asked for.
-fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
-    if !progress {
+/// Puts the arguments that were given into a call's.
+fn put_given<'a>(arguments: &mut Value, given: impl IntoIterator<Item = (&'a str, Option<Value>)>) {
+    for (name, value) in given {
+        if let Some(value) = value {
+            arguments[name] = value;
+        }
+    }
+}
+
+/// What of an operation's progress goes to standard error.
+#[derive(Clone, Copy, PartialEq)]
+enum Told {
+    Nothing,
+    /// That the rare spots are solved now and how long all of them will take, once, when it begins: it can be many times as long as the solve.
+    TimeOfRareSpots,
+    Everything,
+}
+
+/// How a long operation is run.
+struct Watch {
+    told: Told,
+    /// It ends with deals aimed at rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
+    aims: bool,
+}
+
+impl Watch {
+    fn told(progress: bool) -> Self {
+        Watch { told: if progress { Told::Everything } else { Told::Nothing }, aims: false }
+    }
+
+    fn of(more: &MoreArgs) -> Self {
+        let aims = more.rare_spots || more.rare_spot.is_some();
+        match aims {
+            true if !more.progress => Watch { told: Told::TimeOfRareSpots, aims },
+            _ => Watch { aims, ..Watch::told(more.progress) },
+        }
+    }
+}
+
+/// Runs an operation, with its progress on standard error as far as it is asked for.
+fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+    if told == Told::Nothing {
         return call(name, args);
     }
     /// What any operation may say of itself while it runs.
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct Progress {
+        phase: Option<String>,
         status: Option<String>,
         deals: u64,
         total: u64,
@@ -915,11 +962,16 @@ fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::O
         fraction: f64,
         deals_per_second: Option<f64>,
     }
-    let tell = |p: &Value| {
+    let said = std::sync::atomic::AtomicBool::new(false);
+    let tell = move |p: &Value| {
         let p: Progress = match theta_runtime::words::part(p) {
             Ok(p) => p,
             Err(e) => return eprintln!("progress: {e}"),
         };
+        let is_wanted = told == Told::Everything || (p.phase.as_deref() == Some("rare_spots") && !said.swap(true, std::sync::atomic::Ordering::Relaxed));
+        if !is_wanted {
+            return;
+        }
         let seconds = p.elapsed_ms / 1000.0;
         match p.status.filter(|s| !s.is_empty()) {
             Some(status) => eprintln!("{seconds:7.1}s  {status}"),
@@ -927,6 +979,14 @@ fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::O
         }
     };
     let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
+    if let Some(stopped) = aims.then(|| control.cancel.clone()) {
+        // (A second one ends the program at once.)
+        let stop = move |_| {
+            stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+            eprintln!("stopping: what is solved so far is kept (once more: end at once)");
+        };
+        theta_runtime::os::on_stop(Box::new(stop))?;
+    }
     Ok(theta_api::control::call_with(name, args, control)?)
 }
 
@@ -986,13 +1046,14 @@ fn more_arguments(more: &MoreArgs, arguments: &mut Value) -> Result<(), Error> {
         let deals = deals.trim().parse::<u64>().map_err(|_| "--solve-branch: DEALS is not a number")?;
         arguments["solve_branch"] = json!({"node": selector(node), "iterations": deals});
     }
-    if let Some(target) = more.target_ci {
-        arguments["target_ci"] = json!(target);
-        arguments["ci_interval"] = json!(more.ci_interval);
-    }
-    if let Some(path) = &more.save_viewer {
-        arguments["save_viewer"] = json!(path);
-    }
+    let opened = more.rare_spot.as_ref().map(|node| json!({"node": selector(node)}));
+    let optional = [
+        ("rare_spots", more.rare_spots.then(|| json!("all")).or(opened)),
+        ("target_ci", more.target_ci.map(|v| json!(v))),
+        ("ci_interval", more.target_ci.map(|_| json!(more.ci_interval))),
+        ("save_viewer", more.save_viewer.as_ref().map(|v| json!(v))),
+    ];
+    put_given(arguments, optional);
     Ok(())
 }
 
@@ -1601,7 +1662,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Icm { stacks, payouts } => call("icm", &json!({"stacks": stacks, "payouts": payouts})),
         Command::Eval { cards } => call("eval", &json!({"cards": cards})),
-        Command::Nash(args) => call_watched(args.more.progress, "nash", &nash_arguments(args)?),
+        Command::Nash(args) => call_watched(Watch::of(&args.more), "nash", &nash_arguments(args)?),
         Command::Structures { file } => {
             call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
         }
@@ -1615,11 +1676,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 ("chips", chips.map(|v| json!(v))),
                 ("save_to", save_to.as_ref().map(|v| json!(v))),
             ];
-            for (key, value) in optional {
-                if let Some(v) = value {
-                    args[key] = v;
-                }
-            }
+            put_given(&mut args, optional);
             call("structure", &args)
         }
         Command::Ranges { file, add } => {
@@ -1653,7 +1710,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 args["node"] = json!(node);
             }
             more_arguments(more, &mut args)?;
-            call_watched(more.progress, "load", &args)
+            call_watched(Watch::of(more), "load", &args)
         }
         Command::SubtreeFrom {
             file,
@@ -1705,11 +1762,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 ("target_ci", target_ci.map(|v| json!(v))),
                 ("save_viewer", save_viewer.as_ref().map(|v| json!(v))),
             ];
-            for (name, value) in optional {
-                if let Some(value) = value {
-                    args[name] = value;
-                }
-            }
+            put_given(&mut args, optional);
             call("subtree_from", &args)
         }
         Command::Import { file, with_text } => {
@@ -1891,7 +1944,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             if let Some(p) = pack {
                 args["pack"] = json!(p);
             }
-            call_watched(*progress, "fast_pack", &args)
+            call_watched(Watch::told(*progress), "fast_pack", &args)
         }
         Command::Cache { action } => {
             let cache = theta_api::cache::Cache::from_env()
@@ -2110,7 +2163,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
                     args[k] = v;
                 }
             }
-            call_watched(*progress, "postflop_solve", &args)
+            call_watched(Watch::told(*progress), "postflop_solve", &args)
         }
         PostflopAction::Node { file, line, hands, resolve } => {
             let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;
@@ -2354,13 +2407,18 @@ fn nothing_stays_open(e: Error) -> Error {
 fn refuse_arguments(e: clap::Error) -> ! {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
     use std::error::Error;
+    use theta_runtime::number_text::{no_number, Asked};
     let named = |kind| match e.get(kind) {
         Some(ContextValue::String(text)) => Some(text.as_str()),
         _ => None,
     };
-    let is_number = e.source().is_some_and(|why| why.is::<std::num::ParseFloatError>() || why.is::<std::num::ParseIntError>());
-    if let (ErrorKind::ValueValidation, true, Some(argument), Some(text)) = (e.kind(), is_number, named(ContextKind::InvalidArg), named(ContextKind::InvalidValue)) {
-        eprintln!("error: {argument}: {}", theta_runtime::number_text::no_number(text));
+    let asked = e.source().and_then(|why| match () {
+        () if why.is::<std::num::ParseIntError>() => Some(Asked::Whole),
+        () if why.is::<std::num::ParseFloatError>() => Some(Asked::Any),
+        () => None,
+    });
+    if let (ErrorKind::ValueValidation, Some(asked), Some(argument), Some(text)) = (e.kind(), asked, named(ContextKind::InvalidArg), named(ContextKind::InvalidValue)) {
+        eprintln!("error: {argument}: {}", no_number(text, asked));
         std::process::exit(2);
     }
     e.exit()

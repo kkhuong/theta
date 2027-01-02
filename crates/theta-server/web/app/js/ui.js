@@ -4,7 +4,7 @@
 import { signOf } from './gridnumber.js';
 import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
-import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
+import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSED, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
 import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
@@ -193,16 +193,17 @@ export function field(label, control, hint) {
 
 // ---------- fields ----------
 
-/** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
-export function listField(el) {
+/** A field with a list, of amounts unless `read` reads something else: what is not read is marked, and where a comma could have been meant otherwise the numbers stand under it.
+ *  @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @param {(text: string) => { why?: string, shown?: string }} [read] @returns {E} */
+export function listField(el, read = readList) {
   const note = h('small', { class: 'fld-h list-read', role: 'status' });
   const look = () => {
-    const { shown } = readList(el.value);
+    const { shown } = read(el.value);
     note.textContent = shown ? `Read as ${shown}` : '';
     if (shown && !note.isConnected) el.after(note);
     if (!shown) note.remove();
   };
-  checked(el, (t) => readList(t).why);
+  checked(el, (t) => read(t).why);
   el.addEventListener('input', look);
   queueMicrotask(look);
   return el;
@@ -210,7 +211,7 @@ export function listField(el) {
 
 /**
  * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it, as is what is under `min`, not over `above`, over `max`
- * or, with `int`, no whole number. `onInput` gets null for an empty one and hears nothing of a refused one; `needs`: an empty one is refused too. `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
+ * or, with `int`, no whole number. `onInput` gets null for an empty one and hears nothing of a refused one; `needs`: an empty one is refused too. `value` is the number as text ("" for none); to read the one of a refused field throws its refusal. The arrow keys go by `step`.
  * @param {number | string | null | undefined} value
  * @param {{ min?: number, max?: number, above?: number, int?: boolean, needs?: boolean, limits?: boolean, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string, key?: string }} [options] `key`: what the field is, where its label changes (a player who takes another position)
  */
@@ -222,8 +223,8 @@ export function num(value, { min, max, above, int = false, needs = false, limits
     readsTextBy(el, typed);
     Object.defineProperty(el, 'value', {
       configurable: true,
-      get: () => { const r = readAmount(typed()); return r.why ? typed() : String(r.value ?? ''); },
-      set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, null); },
+      get: () => { if (el.dataset.unread !== undefined) throw refusalOf(el); return String(amountIn(typed()) ?? ''); },
+      set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, readAmount(typed()).why ?? null); },
     });
   }
   checked(el, (text, byHand) => {
@@ -238,7 +239,7 @@ export function num(value, { min, max, above, int = false, needs = false, limits
   });
   if (needs) el.dataset.needs = '';
   if (key) el.dataset.key = key;
-  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) e.stopImmediatePropagation(); });
+  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) { e.stopImmediatePropagation(); el.dispatchEvent(new Event(REFUSED)); } });
   if (onInput) el.addEventListener('input', () => onInput(amountIn(typed())));
   el.addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;

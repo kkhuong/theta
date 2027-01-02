@@ -41,6 +41,7 @@ eq('csv with a header', M.parseLevels('sb,bb,ante,ante_type\n10,20,0,none\n15,30
 eq('compact lines', M.parseLevels('100/200(200)\n100(25)/200(25)').levels, [{ sb: 100, bb: 200, ante: 200, ante_type: 'bb' }, { sb: 100, bb: 200, ante: 25, ante_type: 'regular' }]);
 eq('json with the structure', M.parseLevels('{"starting_stack": 3000, "level_hands": 12, "levels": [{"sb": 10, "bb": 20, "ante": 0}]}'),
   { levels: [{ sb: 10, bb: 20, ante: 0, ante_type: 'none' }], starting_stack: 3000, level_hands: 12 });
+for (const first of ['x,200,0', 'small,100,200']) { let why = ''; try { M.parseLevels(`${first}\n100,200,0`); } catch (e) { why = e.message; } eq(`a first line with a number in it is no header: ${first}`, why.includes('blinds are numbers'), true); }
 let err = null;
 try { M.parseLevels('nothing here'); } catch (e) { err = e.message; }
 eq('no levels is an error', !!err, true);

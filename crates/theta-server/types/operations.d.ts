@@ -293,6 +293,7 @@ export interface Arguments {
       three_way?: boolean;
       type: "leafnet";
     };
+    rare_spots?: "all" | "time" | { node: number | string; };
     rng_state?: Array<number>;
     runouts?: number;
     sampling?: "plain" | "explore" | "pruned";
@@ -524,6 +525,7 @@ export interface Arguments {
     nodes?: { depth?: number; open?: Array<string | number>; selected?: string | number; };
     overwrite?: boolean;
     path: string;
+    rare_spots?: "all" | "time" | { node: number | string; };
     raw?: boolean;
     reset?: "none" | "sums" | "all";
     rng_state?: Array<number>;
@@ -816,45 +818,14 @@ export interface Arguments {
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
     bets?: {
+      bet?: string | number | Array<number | string>;
+      donk?: string | number | Array<number | string>;
       flop?: {
         bet?: string | number | Array<number | string>;
         donk?: string | number | Array<number | string>;
         raise?: string | number | Array<number | string | Array<unknown>>;
       } | string | number | Array<number | string>;
-      ip?: {
-        flop?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-        river?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-        turn?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-      };
-      oop?: {
-        flop?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-        river?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-        turn?: {
-          bet?: string | number | Array<number | string>;
-          donk?: string | number | Array<number | string>;
-          raise?: string | number | Array<number | string | Array<unknown>>;
-        } | string | number | Array<number | string>;
-      };
+      raise?: string | number | Array<number | string | Array<unknown>>;
       river?: {
         bet?: string | number | Array<number | string>;
         donk?: string | number | Array<number | string>;
@@ -970,9 +941,9 @@ export interface Arguments {
     all_runouts?: boolean;
     check_every?: number;
     earlier?: "none" | "line" | "player" | "streets";
-    filled?: Array<number>;
     fit?: "ev" | "scale" | "exploit";
     freeze_line?: boolean;
+    frequencies?: Array<number | null>;
     frequency?: { action: string; frequency: number; };
     handle: string;
     hands?: boolean;
@@ -980,6 +951,7 @@ export interface Arguments {
     max_iterations?: number;
     painted?: { action: string; hands: Record<string, number>; };
     partial?: boolean;
+    preview?: boolean;
     ranges?: Record<string, string>;
     strategy?: Record<string, Array<number>>;
     undo?: boolean;
@@ -1009,13 +981,29 @@ export interface Arguments {
   postflop_close: { handle: string; };
   postflop_solve_multiway: {
     algorithm?: "dcfr" | "dcfr-g3" | "dcfr-g4" | "cfr+" | "dcfr+" | "vanilla" | "mccfr" | string;
+    allin_commit?: number | { flop?: number; river?: number; turn?: number; };
     allin_threshold?: number;
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
-    bets?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; } | {
-      flop?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
-      river?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
-      turn?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
+    bets?: {
+      bet?: string | number | Array<number | string>;
+      donk?: string | number | Array<number | string>;
+      flop?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      raise?: string | number | Array<number | string | Array<unknown>>;
+      river?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      turn?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
     };
     big_blind?: number;
     board: string;
@@ -1087,11 +1075,6 @@ export interface Arguments {
     overwrite?: boolean;
     parts_of_a_chip?: 100 | 10000 | 1000000;
     players: Array<{
-      bets?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; } | {
-        flop?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
-        river?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
-        turn?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
-      };
       invested?: number;
       name?: string;
       range: string | { gtow: { actor?: string; combos?: Array<number>; file?: string; line?: string; text?: string; }; };
@@ -1397,6 +1380,18 @@ export interface Arguments {
     steps?: Array<number>;
   };
   postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; overwrite?: boolean; remove?: boolean; };
+  badugi_hand: { cards: string; };
+  badugi_deal: { hands?: number; seed: number; };
+  badugi_draw: { cards: string; discard: string; other?: string; other_discard?: string; seed: number; };
+  badugi_showdown: { hero: string; villain: string; };
+  badugi_solve_last_round: { cap?: boolean; cards: string; iterations?: number; };
+  badugi_study: { exact?: boolean; exact_target_pct?: number; line?: Array<string>; players?: number; stack_bb?: number; };
+  badugi_play_new: { bot?: "quick" | "blueprint"; seed: number; };
+  badugi_play_act: { action: string; session: number; };
+  badugi_play_draw: { discard: string; session: number; };
+  badugi_play_next: { session: number; };
+  badugi_play_review: { session: number; };
+  badugi_play_state: { session: number; };
   play_new: unknown;
   play_act: {
     action?: "fold" | "check" | "call" | "bet" | "raise" | "allin" | "deal" | "pause" | "resume";
@@ -1582,17 +1577,22 @@ export interface Answers {
         pot: number;
         range: { eq: number; eqr: null | number; ev: null | number; };
       };
+      gain?: number;
+      gain_text?: string;
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-      not_a_strategy?: boolean;
+      mark?: string;
+      mark_text?: string;
       path: string;
       player: number;
       reach?: Array<number>;
       reached: number;
       reached_text: string;
       seat: string;
+      solvable?: boolean;
       street?: number;
-      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     plots?: Array<{
@@ -1728,7 +1728,7 @@ export interface Answers {
         combos?: number;
         ev?: Array<number>;
         ev_vs_best?: Array<number>;
-        frequency?: number;
+        frequency?: null | number;
         frequency_reached?: number;
         locked?: boolean;
         range?: string;
@@ -1746,8 +1746,10 @@ export interface Answers {
       reached?: number;
       reached_text?: string;
       seat?: string;
+      solvable?: boolean;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     seats?: Array<string>;
@@ -1816,7 +1818,7 @@ export interface Answers {
       total: { bytes: number; size: string; };
     };
     nodes: Array<{
-      actions?: Array<{ action: string; frequency: number; range: string; strategy: Array<number>; }>;
+      actions?: Array<{ action: string; frequency: null | number; range: string; strategy: Array<null | number>; }>;
       buckets?: number;
       equity?: Array<Array<number>>;
       path: string;
@@ -1826,6 +1828,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     ranges: Array<string>;
@@ -2761,7 +2764,7 @@ export interface Answers {
     smallest_bet: number;
     spot: {
       ante: number;
-      bets: { allin: boolean; bet: Array<number>; raise: Array<never>; };
+      bets: { bet: Array<number | string>; raise: Array<never>; };
       big_blind: number;
       board: string;
       bunching: { by_default: boolean; counting: string; default: string; depth_bb: number; in_pot: Array<string>; method: string; };
@@ -3072,6 +3075,7 @@ export interface Answers {
       bets: Array<number>;
       folded: Array<boolean>;
       pot: number;
+      raise: { all_in: number; least: number; };
       stacks: Array<number>;
       still_to_act: Array<number>;
       then: string;
@@ -4514,6 +4518,173 @@ export interface Answers {
     ladders?: Array<{ cancelled: boolean; index: number; leak: string; line: string; name: string; path: string; player: string; steps: Array<number>; }>;
     removed?: number;
   };
+  badugi_hand: { cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; };
+  badugi_deal: { hands: Array<{ cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; }>; };
+  badugi_draw: {
+    cards: string;
+    dead: string;
+    key: number;
+    live: string;
+    name: string;
+    other?: { cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; };
+    pat: boolean;
+    ranks: Array<number>;
+    size: number;
+  };
+  badugi_showdown: {
+    hero: { cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; };
+    villain: { cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; };
+    winner: number;
+  };
+  badugi_solve_last_round: {
+    bunching: string;
+    cards: string;
+    exploitability: number;
+    hands: number;
+    iterations: number;
+    name: string;
+    off: number;
+    pot: number;
+    strategy: Array<{ action: string; freq: number; }>;
+  };
+  badugi_study: never;
+  badugi_play_new: {
+    actor: number;
+    bot: null;
+    bot_kind: string;
+    bot_status: string;
+    bot_training: boolean;
+    bunching: string;
+    button: number;
+    cap: boolean;
+    draw_counts: Array<Array<number>>;
+    draw_hint: null;
+    drawing: boolean;
+    draws_done: Array<number>;
+    drew: Array<Array<never>>;
+    hand_no: number;
+    hero: { cards: string; live: number; name: string; size: number; };
+    human: number;
+    last_exploitability: null;
+    last_iterations: number;
+    last_off: null;
+    last_pot: number;
+    legal: Array<string>;
+    log: Array<string>;
+    phase: string;
+    pot: number;
+    session: number;
+    stacks: Array<number>;
+    street: string;
+    your_turn: boolean;
+  };
+  badugi_play_act: {
+    actor: null;
+    bot: null;
+    bot_kind: string;
+    bot_status: string;
+    bot_training: boolean;
+    bunching: string;
+    button: number;
+    cap: boolean;
+    draw_counts: Array<Array<number>>;
+    draw_hint: null;
+    drawing: boolean;
+    draws_done: Array<number>;
+    drew: Array<Array<never>>;
+    hand_no: number;
+    hero: { cards: string; live: number; name: string; size: number; };
+    human: number;
+    last_exploitability: null;
+    last_iterations: number;
+    last_off: null;
+    last_pot: number;
+    legal: Array<never>;
+    log: Array<string>;
+    phase: string;
+    pot: number;
+    session: number;
+    stacks: Array<number>;
+    street: string;
+    your_turn: boolean;
+  };
+  badugi_play_draw: never;
+  badugi_play_next: {
+    actor: number;
+    bot: null;
+    bot_kind: string;
+    bot_status: string;
+    bot_training: boolean;
+    bunching: string;
+    button: number;
+    cap: boolean;
+    draw_counts: Array<Array<number>>;
+    draw_hint: null;
+    drawing: boolean;
+    draws_done: Array<number>;
+    drew: Array<Array<never>>;
+    hand_no: number;
+    hero: { cards: string; live: number; name: string; size: number; };
+    human: number;
+    last_exploitability: null;
+    last_iterations: number;
+    last_off: null;
+    last_pot: number;
+    legal: Array<string>;
+    log: Array<string>;
+    phase: string;
+    pot: number;
+    session: number;
+    stacks: Array<number>;
+    street: string;
+    your_turn: boolean;
+  };
+  badugi_play_review: {
+    decisions: Array<{
+      action: string;
+      cards: string;
+      draw: boolean;
+      error: number;
+      loss: number;
+      options: Array<{ action: string; freq: number; value: number; }>;
+      source: string;
+      street: string;
+      verdict: string;
+    }>;
+    judged: number;
+    not_judged: number;
+    total_loss: number;
+  };
+  badugi_play_state: {
+    actor: number;
+    bot: null;
+    bot_kind: string;
+    bot_status: string;
+    bot_training: boolean;
+    bunching: string;
+    button: number;
+    cap: boolean;
+    draw_counts: Array<Array<number>>;
+    draw_hint: null;
+    drawing: boolean;
+    draws_done: Array<number>;
+    drew: Array<Array<never>>;
+    hand_no: number;
+    hero: { cards: string; live: number; name: string; size: number; };
+    human: number;
+    last_exploitability: null;
+    last_iterations: number;
+    last_off: null;
+    last_pot: number;
+    legal: Array<string>;
+    log: Array<string>;
+    phase: string;
+    pot: number;
+    session: number;
+    stacks: Array<number>;
+    street: string;
+    your_turn: boolean;
+  };
   play_new: {
     ended: boolean;
     hand: {
@@ -5746,13 +5917,14 @@ export interface Answers {
       nodes: Array<{
         actions: Array<{ action: string; frequency: number; range: string; }>;
         led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-        not_a_strategy?: boolean;
+        mark?: string;
+        mark_text?: string;
         path: string;
         player: number;
         reached: number;
         reached_text: string;
         seat: string;
-        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
       seats: Array<string>;

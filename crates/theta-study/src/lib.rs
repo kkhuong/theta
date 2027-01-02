@@ -18,13 +18,15 @@
 //!   ranges as 1326 weights (`gtow_range`);
 //! - [`mode`]: Fast mode and Default mode (the study modes of `postflop_solve` and `nash`); [`packs`]: fast packs,
 //!   spots solved ahead of time into the solve cache;
-//! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
+//! - [`why`]: why a hand bets: the gain of an action taken apart, its kinds and their words.
 
 pub mod accuracy;
 pub mod best_size;
 pub mod cash;
 pub mod defaults;
 pub mod equity;
+/// EV, EQ and EQR of the hand classes of a preflop decision (GTO Wizard's numbers).
+pub mod eqr;
 pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
@@ -47,6 +49,9 @@ pub mod postflop;
 pub mod practice;
 pub mod progress;
 pub mod rangeev;
+/// All-in equity of two or three ranges, and a range filled to a share of hands.
+pub mod rangetools;
+pub mod rarespots;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;

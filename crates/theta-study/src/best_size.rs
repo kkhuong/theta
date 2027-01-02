@@ -84,11 +84,14 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Opti
     let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let pot = own.pot.ok_or("spot: pot")?;
     crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
+    let players = crate::spots::bets::two_players_of(&spot)?;
+    let named = &players[usize::from(player == "ip")];
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
+    crate::spots::bets::by_street(bets, &players, &crate::spots::bets::STREETS);
     // The player's flop bet is the candidate alone; its flop raises, turn and river stay as the tree has them (no flop
     // raise given anywhere: none, rather than the engine's default).
-    let raise = crate::postflop::flop_raise(bets, player).unwrap_or(json!(""));
-    let flop = crate::postflop::flop_menu(bets, player, json!({}));
+    let raise = crate::postflop::flop_raise(bets, named).unwrap_or(json!(""));
+    let flop = crate::postflop::flop_menu(bets, named, json!({}));
     flop["bet"] = json!(format!("{size}"));
     flop["raise"] = raise;
     let mut args = json!({"spot": spot, "flops": flops});

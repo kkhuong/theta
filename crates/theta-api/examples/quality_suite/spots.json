@@ -1394,10 +1394,10 @@
       ],
       "bets": {
        "bet": [
-        50
+        50,
+        "a"
        ],
-       "raise": [],
-       "allin": true
+       "raise": []
       },
       "iterations": 200,
       "target_exploitability": 2.0,
@@ -1437,10 +1437,10 @@
       ],
       "bets": {
        "bet": [
-        50
+        50,
+        "a"
        ],
-       "raise": [],
-       "allin": true
+       "raise": []
       },
       "iterations": 200,
       "target_exploitability": 2.0,
@@ -1481,10 +1481,10 @@
       "bets": {
        "bet": [
         33,
-        75
+        75,
+        "a"
        ],
-       "raise": [],
-       "allin": true
+       "raise": []
       },
       "iterations": 600,
       "target_exploitability": 0.5,
@@ -1525,12 +1525,12 @@
       "bets": {
        "bet": [
         50,
-        100
+        100,
+        "a"
        ],
        "raise": [
         100
-       ],
-       "allin": true
+       ]
       },
       "iterations": 1500,
       "target_exploitability": 0.3,

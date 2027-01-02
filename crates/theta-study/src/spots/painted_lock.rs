@@ -10,7 +10,7 @@ use super::lock::{
 use super::{read_node, row, Spot, NUM_COMBOS};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-use theta_postflop::exploit::range_frequencies;
+use theta_postflop::settle::range_frequencies_by_row;
 use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
 
@@ -92,20 +92,24 @@ impl Painted {
                 .map(|(hand, _, evs)| (hand, evs.into_iter().map(known).collect()))
                 .collect();
         let mut missed = Missed::default();
+        let mut set = vec![None; on.actions.len()];
         for (&hand, &weight) in &weights {
             on.named[hand] = true;
             // (A hand that is not there has no EVs, and nothing to share.)
             let Some(evs) = values.get(&hand) else {
                 continue;
             };
-            missed.without_ev += usize::from(share_rest(on.strategy, hand, painted, weight, evs));
+            set[painted] = Some(weight);
+            missed.without_ev += usize::from(share_rest(on.strategy, hand, &set, evs));
         }
         let Some(fold) = fold_of(on.actions).filter(|&fold| fold != painted) else {
             return Ok(missed);
         };
         let range =
             row(&spot.range(on.player, on.path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-        let asked = range_frequencies(on.strategy, &range, on.actions.len())[painted];
+        // (Empty: no hand gets there, and nothing can be missed.)
+        let asked = range_frequencies_by_row(on.strategy, &range);
+        let asked = asked.get(painted).copied().unwrap_or(0.0);
         keep_from_folding(
             spot,
             on.path,
@@ -113,7 +117,7 @@ impl Painted {
             on.labels,
             on.strategy,
             fold,
-            Some(painted),
+            &[painted],
         )?;
         missed.fit = Fit::short_of(
             spot,

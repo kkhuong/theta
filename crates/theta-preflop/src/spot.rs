@@ -19,7 +19,7 @@
 use crate::betting::{end_states_of, Action, ActionKind, BettingState, EndState, HandSetup};
 use crate::hands::NUM_CLASSES;
 use crate::jmath;
-use crate::mc::McSolver;
+use crate::mc::{or_nothing, McSolver};
 use crate::nash::{EquityModel, Solver, Valuation};
 
 /// What the export reads from a solved tree; both engines provide it.
@@ -32,6 +32,7 @@ pub trait SpotTree {
     /// For a decision: who acts, on which street, and the child nodes.
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])>;
     /// How often each hand class takes the `action`-th action of a preflop decision.
+    /// A hand that is not solved there ([`crate::mc::Decision::shown`]) takes none.
     fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String>;
 }
 
@@ -77,7 +78,7 @@ impl SpotTree for McSolver {
         if decision.street != 0 || !self.buckets_are_classes(0) || decision.buckets() != NUM_CLASSES {
             return Err("the export needs preflop strategies per hand class".into());
         }
-        Ok((0..NUM_CLASSES).map(|class| decision.average(class)[action]).collect())
+        Ok((0..NUM_CLASSES).map(|class| or_nothing(decision.shown(class)[action])).collect())
     }
 }
 
@@ -136,18 +137,6 @@ fn parents(tree: &dyn SpotTree) -> Vec<Option<(usize, usize)>> {
     parents
 }
 
-/// The chips after the actions of a path (`lC.a(List)`).
-fn state_at(setup: &HandSetup, path: &[Action]) -> BettingState {
-    let mut state = BettingState::new(setup);
-    for action in path {
-        while action.street > state.street {
-            state = state.next_street();
-        }
-        state = state.apply(*action);
-    }
-    state
-}
-
 /// The node HRC exports when `selected` is chosen in its range view
 /// (`PioexportHandler.execute`). A node after the flop stands for the flop
 /// decision above it; from a preflop decision the first action (the fold,
@@ -179,8 +168,8 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
             }
             node = parent;
         }
-        let state = state_at(tree.setup(), tree.path(node));
-        if state.stacks.iter().any(|&s| s == 0) {
+        let state = BettingState::after(tree.setup(), tree.path(node));
+        if (0..state.players()).any(|p| state.is_all_in(p)) {
             return Err(NOT_EXPORTABLE.into());
         }
         let two_left = state.live_players() == 2;
@@ -215,9 +204,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
     for &(parent, action) in steps.iter().rev() {
         if tree.decision(parent).is_some_and(|(actor, _, _)| actor == seat) {
             let strategy = tree.strategy(parent, action)?;
-            for (r, s) in range.iter_mut().zip(&strategy) {
-                *r *= s;
-            }
+            crate::rare::play_on(&mut range, &strategy);
         }
     }
     Ok(range)
@@ -235,8 +222,8 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
 pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let setup = tree.setup();
     let n = setup.players();
-    let state = state_at(setup, tree.path(node));
-    let mut seats: Vec<usize> = (0..n).filter(|&p| state.stacks[p] != 0 && !state.is_folded(p)).collect();
+    let state = BettingState::after(setup, tree.path(node));
+    let mut seats: Vec<usize> = (0..n).filter(|&p| !state.is_all_in(p) && !state.is_folded(p)).collect();
     if seats.len() != 2 {
         return Err(NOT_EXPORTABLE.into());
     }

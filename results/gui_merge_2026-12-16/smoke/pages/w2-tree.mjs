@@ -36,6 +36,13 @@ export default async function (t) {
   const before = $$('.act-btn').length;
   d = await open('Add or replace action…');
   const sizing = [...d.querySelectorAll('input[type=text]')].find((x) => x.getAttribute('aria-label') === 'Sizing');
+  // A sizing that is not read leaves no chips of its first digits, and no branch is made of it.
+  input(sizing, '2');
+  input(sizing, '2,5bb');
+  check('a sizing that is not read leaves no chips', sizing.dataset.unread && d.querySelector('input.num-in').value === '', d.querySelector('input.num-in').value);
+  press('Create branch', d);
+  await sleep(300);
+  check('no branch of a sizing that is not read', dialog() === d && sizing.value === '2,5bb', text(d).slice(-200));
   input(sizing, '4x');
   check('sizing fills chips', Number([...d.querySelectorAll('input.num-in')][0].value) > 0, [...d.querySelectorAll('input.num-in')][0].value);
   press('Create branch', d);

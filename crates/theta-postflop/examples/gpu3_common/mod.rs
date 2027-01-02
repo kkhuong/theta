@@ -10,7 +10,8 @@ use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
+use theta_postflop::multiway::tree::{TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 
 struct ChipEv;
 impl EndValue for ChipEv {
@@ -76,14 +77,14 @@ fn range(seed: u64, density: f32) -> Vec<f32> {
     (0..1326u64).map(|c| if rnd(seed * 7919 + c) < density { 0.2 + 0.8 * rnd(seed * 104729 + c) } else { 0.0 }).collect()
 }
 
-fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
-    StreetMenu { bet: bet.to_vec(), raise: raise.to_vec(), allin }
+fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetSizes {
+    StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), allin, ..Default::default() }
 }
 
 /// The spot of a tree class; the env var BOARD puts it on another board.
 pub fn game(class: &str) -> Game {
     let board_env = std::env::var("BOARD").ok();
-    let (board, pot, stacks, menus, cap, dens, compress): (&str, f64, [f64; 3], [StreetMenu; 3], u32, [f32; 3], bool) = match class {
+    let (board, pot, stacks, menus, cap, dens, compress): (&str, f64, [f64; 3], [StreetSizes; 3], u32, [f32; 3], bool) = match class {
         "river" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
         // The river with the ranges growing in seat order: every second opponent has the larger range.
         "river_growing" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.2, 0.25, 0.35], false),
@@ -118,6 +119,7 @@ pub fn game(class: &str) -> Game {
         menus: vec![menus.clone(); 3],
         cap,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Default::default(),
         round_to: UNIT,
         chip: theta_postflop::multiway::tree::UNIT,

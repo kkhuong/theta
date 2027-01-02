@@ -159,7 +159,7 @@ export const COMMANDS = {
       buttons: [['Cancel', null], ['Reset', 'reset'], ['Lock', true, 'primary']],
     });
     if (!ok) return;
-    const vals = inputs.map((x) => (x.value === '' ? null : Number(x.value)));
+    const vals = ok === 'reset' ? [] : inputs.map((x) => (x.value === '' ? null : Number(x.value)));
     const lock = ok === 'reset'
       ? { node: name(path), targets: d.node.actions.map(() => -1), edge: [] }
       : mode === 'freq'

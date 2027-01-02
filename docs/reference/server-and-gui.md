@@ -149,7 +149,7 @@ of the tree twice while it happens):
 | Request | Answer |
 |---|---|
 | `POST /api/live` with `{"path": file.hrcz}`, or the arguments of `nash` with `"engine": "monte_carlo"`; both with `"work"` (the working file) and `"autosave_seconds"` | `{"session": id}` at once (202); the hand is read (or built and written to `work`) in the background |
-| `GET /api/live/<id>` | as above, and `engine` `"monte_carlo"`, `work`, `dirty` (changes the working file does not have), `written_ms`, `autosave_seconds`, `readers`, `deals`; `progress` is that of a sampling job, `last` `{"error", "cancelled", "ci", "warnings", "deals", "range_warnings"}` |
+| `GET /api/live/<id>` | as above, and `engine` `"monte_carlo"`, `work`, `dirty` (changes the working file does not have), `written_ms`, `autosave_seconds`, `readers`, `deals`, `save_waits` (a save was asked for and waits until a group of rare spots is done, up to half a minute); `progress` is that of a sampling job, `last` `{"error", "cancelled", "ci", "warnings", "deals", "range_warnings"}` |
 | `POST /api/live/<id>/run` with the arguments of `load` without `path` and `save`, and `"wait"` | what `load {"path": W, .., "save": W}` does to the working file W, done to the hand in memory: 202 and the status; with `wait` 200 and the status with `result` and `text` (what `load` returned), or 400 with `error` and `status`. 409 while it calculates; refused while an operation reads the hand |
 | `POST /api/live/<id>/result` with `load`'s arguments that change nothing (`detail`, `display`, `full`, `runout`, `export`, `save_viewer`) or `check_branch` | what `load` shows of the hand (`check_branch`: the warnings of a run on that subtree); during a run, the hand between two chunks of 25,000 deals |
 | `POST /api/live/<id>/save` `{"path", "viewer", "precision"}` | writes the hand (default: to the working file; also during a run); the path's extension picks the format (`.theta` or none: theta's, `.hrcz`: HRC's); `"precision": "strategy16"` (a `.theta` only) keeps the average strategies in 16 bits. A hand of the enumerated engine: `path` is needed, a `.theta` file; `POST /api/live` with its `path` opens it |
@@ -286,7 +286,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; a board as text and its shorthand; study tabs; exploit tools; flop reports; turn cards |
 | `autosizing.js`, `autosizingmodel.js` | the Auto sizes screen (`postflop_auto_sizing`); its request, progress and tables (no DOM) |
 | `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
-| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |
+| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `badugitool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, Badugi Play, last-round solve, and ranking, structures, API console; heat scales; small path dialogs |
 | `files.js`, `filebrowser.js`, `library.js` | Open / Save with a browser of the theta folder (upload, new folder, download), recent files; the Files page |
 | `importer.js`, `tracker.js`, `myhands.js` | the Import page (hand histories, tracker rows, Quick analyze); My hands |
 | `play.js`, `models.js` | Play vs theta; player models |

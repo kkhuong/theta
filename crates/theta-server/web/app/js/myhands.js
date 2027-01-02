@@ -17,6 +17,7 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
+import { formSizes } from './betsizes.js';
 import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
@@ -444,6 +445,7 @@ export function myHandsPage() {
    */
   function sizingLevels(d) {
     const real = d.open.sizes || {};
+    const own = formSizes(d.open.spot.bets);
     const COMMON = { bet: [33, 75, 125], raise: [60] };
     const merge = (st, kind, commons) => {
       const mine = (real[st]?.[kind] || []).filter((x) => x !== 'a').map(Number);
@@ -458,7 +460,7 @@ export function myHandsPage() {
       for (const st of ['flop', 'turn', 'river']) {
         const keep = !drop.includes(st);
         const bet = keep ? COMMON.bet.filter((c) => !(st === 'flop' && drop.includes('flop-over') && c === 125)) : [];
-        bets[st] = [merge(st, 'bet', bet) || (d.open.spot.bets?.[st]?.bet ?? '50'), merge(st, 'raise', keep ? COMMON.raise : []) || 'a'];
+        bets[st] = [merge(st, 'bet', bet) || own[st][0], merge(st, 'raise', keep ? COMMON.raise : []) || 'a'];
       }
       return bets;
     };
@@ -468,7 +470,7 @@ export function myHandsPage() {
   async function openPostflop(d, r) {
     const s = d.open.spot;
     const bb = r.big_blind || 1;
-    const own = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
+    const own = formSizes(s.bets);
     let bets = own;
     let note = 'the review\'s own sizes (no room for more)';
     try {

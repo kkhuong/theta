@@ -114,6 +114,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   brushSeg.dataset.insteadOf = 'Custom brush weight in percent';
   const custom = num('', { min: 0, max: 100, step: 1, placeholder: 'custom %', width: '86px', label: 'Custom brush weight in percent' });
   custom.addEventListener('input', () => { const v = Number(custom.value); if (custom.value !== '' && v >= 0 && v <= 100) { brush = v / 100; brushSeg.setValue(''); setErase(false); } });
+  /** What the brush paints with. Not the weight before while the custom one is refused: that is said instead. */
+  const weight = () => { void custom.value; return brush; };
   const modeSeg = segmented([['paint', 'Brush'], ['erase', 'Eraser']], 'paint', (v) => setErase(v === 'erase'), { label: 'Mode' });
   function setErase(on) { erase = on; modeSeg.setValue(on ? 'erase' : 'paint'); }
 
@@ -129,7 +131,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     rule('Connectors', (k) => kindOf(k) !== 'pair' && gap(k) === 1),
     rule('Suited gappers', (k) => kindOf(k) === 'suited' && gap(k) === 2),
     rule('Ax', (k) => kindOf(k) !== 'pair' && Math.max(Math.floor(k / 13), k % 13) === 12),
-    h('button', { type: 'button', class: 'preset', title: 'Every hand in the range out, every hand out of it in (at the brush weight)', onclick: () => apply((x) => x.map((v) => (v > 0 ? 0 : brush))) }, 'Invert'));
+    h('button', { type: 'button', class: 'preset', title: 'Every hand in the range out, every hand out of it in (at the brush weight)', onclick: () => { const on = weight(); apply((x) => x.map((v) => (v > 0 ? 0 : on))); } }, 'Invert'));
 
   // top X% by a ranking (the server's: HRC's range editor ranking, or the hands' EVs when known).
   // The slider takes the best hands from the top (exact: whole classes, the last one in part) or,
@@ -180,7 +182,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
         const x = w[idx[n]];
         const b = h('button', { type: 'button', class: x > 0 ? '' : 'off', title: `${name}: ${fmt.pct(x)} — click to set to the brush weight, again to remove` },
           cardsText(name), h('span', { class: 'ce-w' }, fmt.pct(x)), h('span', { class: 'ce-fill', style: { width: `${x * 100}%` } }));
-        b.addEventListener('click', () => apply((v) => { const y = v.slice(); y[idx[n]] = (y[idx[n]] > 0 && Math.abs(y[idx[n]] - (erase ? 0 : brush)) < 1e-9) || erase ? 0 : brush; return y; }));
+        b.addEventListener('click', () => apply((v) => { const y = v.slice(); y[idx[n]] = (y[idx[n]] > 0 && Math.abs(y[idx[n]] - (erase ? 0 : weight())) < 1e-9) || erase ? 0 : weight(); return y; }));
         return b;
       })));
     }
@@ -493,7 +495,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   function paintClasses(test, group = null) {
     apply((v) => {
       const y = v.slice();
-      for (let k = 0; k < 169; k++) if (test(k)) for (const i of comboIndexes(k)) y[i] = erase ? 0 : brush;
+      for (let k = 0; k < 169; k++) if (test(k)) for (const i of comboIndexes(k)) y[i] = erase ? 0 : weight();
       return y;
     }, { group });
   }
@@ -619,7 +621,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (e.shiftKey) {
       // Shift+click: this hand and every better one of its kind, at the brush weight (or out).
       const m0 = classMeans(w)[k];
-      const target = erase ? 0 : Math.abs(m0 - brush) < 1e-9 ? 0 : brush;
+      const target = erase ? 0 : Math.abs(m0 - weight()) < 1e-9 ? 0 : weight();
       const set = betterHands(k);
       apply((v) => { const y = v.slice(); for (const c of set) for (const i of comboIndexes(c)) y[i] = target; return y; });
       return;
@@ -629,7 +631,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     painted.clear();
     // Clicking a hand that already has the brush weight takes it out (a toggle); a drag keeps that choice.
     const m = classMeans(w)[k];
-    dragTarget = erase ? 0 : Math.abs(m - brush) < 1e-9 ? 0 : brush;
+    dragTarget = erase ? 0 : Math.abs(m - weight()) < 1e-9 ? 0 : weight();
     undo.push({ w, group: null }); // the drag is one step
     redo.length = 0;
     const before = undo.length;
@@ -659,7 +661,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     else if (e.key === 'ArrowDown') i = Math.min(12, i + 1);
     else if (e.key === 'ArrowLeft') j = Math.max(0, j - 1);
     else if (e.key === 'ArrowRight') j = Math.min(12, j + 1);
-    else if (e.key === ' ') { const m = classMeans(w)[k]; const t = erase ? 0 : Math.abs(m - brush) < 1e-9 ? 0 : brush; apply((v) => { const y = v.slice(); for (const ii of comboIndexes(k)) y[ii] = t; return y; }); e.preventDefault(); return; }
+    else if (e.key === ' ') { const m = classMeans(w)[k]; const t = erase ? 0 : Math.abs(m - weight()) < 1e-9 ? 0 : weight(); apply((v) => { const y = v.slice(); for (const ii of comboIndexes(k)) y[ii] = t; return y; }); e.preventDefault(); return; }
     else if (e.key === 'Enter') { openClass = k; drawCombos(); showTab('combos'); draw(); e.preventDefault(); return; }
     else return;
     e.preventDefault();
@@ -681,7 +683,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (e.key === 'b') { setErase(false); return true; }
     if (e.key === 'e') { setErase(true); return true; }
     const b = { 1: 1, 2: 0.75, 3: 0.5, 4: 0.25 }[e.key];
-    if (b) { brush = b; brushSeg.setValue(String(b)); setErase(false); return true; }
+    if (b) { brush = b; custom.value = ''; brushSeg.setValue(String(b)); setErase(false); return true; }
     return false;
   }
 

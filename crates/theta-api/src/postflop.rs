@@ -17,6 +17,7 @@ pub(crate) use theta_study::spots::{
     with_cash,
 };
 use theta_study::spots as hu;
+use theta_study::spots::bunching::Seats;
 
 // The 2-way operations: theta-study's, wrapped in theta-api's `Output`.
 pub(crate) fn solve(args: &Value) -> Result<Output, String> {
@@ -110,7 +111,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let (board, pot) = read.board_and_pot();
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {
-        None => json!("none"),
+        // (Nobody folded: that says how many were dealt in, and a file made of this one says it on.)
+        None => call.bunching.take().filter(crate::postflop_bunching::nobody_folded).unwrap_or(json!("none")),
         Some(f) => {
             let same = |said: &Value| said.is_object() && theta_study::spots::resolved::Folds::of(said, true).is_ok_and(|s| s == *f);
             call.bunching.take().filter(same).map_or_else(|| f.argument(), Ok)?
@@ -121,7 +123,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
         compress: None,
         // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
-        board: board.into(), pot, bunching: Some(folds), seats: None, cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
+        board: board.into(), pot, bunching: Some(folds), cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
         isomorphism: if index.isomorphic() { call.isomorphism } else { Some(false) },
         iterations: Some(index.iteration() + a.iterations.unwrap_or(0)),
         target_exploitability: a.target_exploitability.or(call.target_exploitability), check_every: a.check_every.or(call.check_every),
@@ -157,22 +159,39 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
     let given = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
-    Ok((multiway::Call::read(&with_cash(&given)?)?, given))
+    Ok((multiway::read(&with_cash(&given)?)?, given))
 }
 
-/// Taken out of `call`: `bunching` as asked, and where it counts.
-fn who_folded(call: &mut multiway::Call) -> Result<(Option<Value>, Option<Value>), String> {
-    (call.cash, call.seats) = (None, None);
+/// Whether an operation would take who sits where in its call, or in the call's spot: words that the solve cache's question leaves out, and a call refused for
+/// them is no question.
+pub(crate) fn seats_fit(name: &str, args: &Value) -> bool {
+    let spot = args.get("spot").filter(|spot| spot.is_object()).unwrap_or(args);
+    !name.starts_with("postflop_") || if spot.get("players").is_some() { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
+}
+
+/// What a call says of the play before the flop.
+struct Before {
+    /// `bunching` as asked.
+    asked: Option<Value>,
+    /// The same, where it counts.
+    folds: Option<Value>,
+    /// `seats`, and where nobody folded how many that makes of those in the pot.
+    seats: Option<Seats>,
+}
+
+/// Taken out of `call`.
+fn who_folded(call: &mut multiway::Call) -> Result<Before, String> {
+    call.cash = None;
     let asked = call.bunching.take();
+    let seats = multiway::order::with_nobody_folded(call.seats.take(), asked.as_ref(), call.players.len());
     let counts = asked.as_ref().map(crate::postflop_bunching::method).transpose()?.flatten().is_some();
-    Ok((asked.clone(), asked.filter(|_| counts)))
+    Ok(Before { folds: asked.clone().filter(|_| counts), asked, seats })
 }
 
 /// `given`: the settings for a save, as given (cash preset, bunching). `file`: the game of a file and how it was solved, which win over what `call` names;
 /// `passed_over`: what is to be said of it.
 fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, multiway::Contents)>, passed_over: Vec<String>) -> Result<Output, String> {
-    let seats = call.seats.clone();
-    let (asked, bunching) = who_folded(&mut call)?;
+    let Before { asked, folds: bunching, seats } = who_folded(&mut call)?;
     if call.save.is_some() {
         call.save_settings = given;
     }

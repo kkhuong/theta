@@ -31,10 +31,9 @@ thread_local! {
 /// Runs `f` and returns, beside its result, the warnings of every range text the parser read
 /// on this thread meanwhile (each text once). Calls nest: an inner call keeps its own.
 pub fn collect<T>(f: impl FnOnce() -> T) -> (T, Vec<RangeWarning>) {
-    let outer = SINK.with(|s| s.borrow_mut().replace(Vec::new()));
+    let _for_now = theta_runtime::scoped::for_now(&SINK, Some(Vec::new()));
     let result = f();
-    let mine = SINK.with(|s| std::mem::replace(&mut *s.borrow_mut(), outer)).unwrap_or_default();
-    (result, mine)
+    (result, SINK.take().unwrap_or_default())
 }
 
 /// Called by the parser for each text it reads: records its warnings while [`collect`] runs.
@@ -272,6 +271,13 @@ fn trim_float(x: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reading that panics does not leave the thread collecting.
+    #[test]
+    fn collecting_ends_however_the_reading_does() {
+        assert!(std::panic::catch_unwind(|| collect(|| panic!("for the test"))).is_err());
+        assert!(SINK.with(|s| s.borrow().is_none()));
+    }
 
     /// The same card twice is no hand.
     #[test]

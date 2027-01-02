@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod archive;
+mod badugi_ops;
 mod bunching;
 pub mod cache;
 mod convert;
@@ -395,6 +396,7 @@ pub fn operations() -> Vec<Operation> {
     list.extend(simslib::operations());
     list.extend(study_ops::operations());
     list.extend(postflop::exploit_operations());
+    list.extend(badugi_ops::operations());
     list.extend(play_ops::operations());
     list.extend(models::operations());
     cache::document(&mut list);
@@ -555,7 +557,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
         "play_structures" => play::play_structures(args),
-        _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => badugi_ops::call(name, args).or_else(|| postflop::exploit_call(name, args)).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
@@ -627,8 +629,8 @@ mod tests {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
-            // packs: list; Play's tournament presets; the Sims Library's list of everything).
-            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots"].contains(&op.name) {
+            // packs: list; Play's tournament presets; the Sims Library's list of everything; badugi's first decision and a new game of it).
+            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots", "badugi_study", "badugi_play_new"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.
@@ -653,6 +655,7 @@ mod tests {
         let i = call("icm", &json!({"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]})).unwrap();
         assert!((i.json["equities"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum::<f64>() - 100.0).abs() < 1e-9);
         assert_eq!(call("eval", &json!({"cards": "AsKsQsJsTs2c3d"})).unwrap().json["strength"], 7462);
+        assert_eq!(call("badugi_hand", &json!({"cards": "As2h3d4c"})).unwrap().json["name"], "pat A234");
         assert!(call("range", &json!({"range": "AA", "extra": 1})).is_err());
     }
 
@@ -759,8 +762,10 @@ mod tests {
         for (a, b) in nodes.iter().zip(loaded.json["nodes"].as_array().unwrap()) {
             assert_eq!(a["path"], b["path"]);
             for (x, y) in a["actions"].as_array().unwrap().iter().zip(b["actions"].as_array().unwrap()) {
-                // The file has single precision.
-                assert!((x["frequency"].as_f64().unwrap() - y["frequency"].as_f64().unwrap()).abs() < 1e-4, "{}", a["path"]);
+                // The file has single precision. (No frequency: none of the hands that come here has a strategy.)
+                let (before, after, path) = (x["frequency"].as_f64(), y["frequency"].as_f64(), &a["path"]);
+                let near = before.zip(after).map_or(before == after, |(before, after)| (before - after).abs() < 1e-4);
+                assert!(near, "{path}");
             }
         }
         let more = call("load", &json!({"path": file.to_str().unwrap(), "iterations": 500, "threads": 1})).unwrap();

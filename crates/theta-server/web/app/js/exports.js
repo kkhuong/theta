@@ -206,9 +206,11 @@ export async function exportStrategies(ctx) {
       out.el, status, summary],
     buttons: [['Close', null], ['Export', async () => {
       const args = { path: handPathOf(ctx), scope: scope.value, format: format.value, pretty: pretty.checked };
-      const t = Number(threshold.value);
-      if (!Number.isFinite(t) || t < 0 || t > 100) throw new Error('Node filter threshold %: a number from 0 to 100.');
-      args.threshold = t;
+      if (!threshold.disabled) {
+        const t = Number(threshold.value);
+        if (!Number.isFinite(t) || t < 0 || t > 100) throw new Error('Node filter threshold %: a number from 0 to 100.');
+        args.threshold = t;
+      }
       if (!fDepth.hidden) {
         const dd = Number(depth.value);
         if (!Number.isInteger(dd) || dd < 0) throw new Error('Depth: a whole number, 0 for no limit.');

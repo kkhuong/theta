@@ -7,7 +7,7 @@
 
 use theta_preflop::hands::class_weight;
 use theta_preflop::mc::{sample_weighted, Rng};
-use theta_preflop::rangetools::RankedFiller;
+use theta_cards::ranked::RankedFiller;
 
 /// xoshiro256** gives 0 as its first number when the second word of its state is 0.
 fn zero_first() -> Rng {

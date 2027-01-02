@@ -704,7 +704,7 @@ impl Plan {
         // The files the call names, read here once for the key and for the solve. One that cannot be read: not
         // cached, and the solve says what is wrong.
         crate::study_host::install();
-        let args = &theta_study::inputs::resolve(name, args).ok()?;
+        let args = &theta_study::inputs::resolve(name, args).ok().filter(|args| crate::postflop::seats_fit(name, args))?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
         let save_ext = save.as_deref().map(extension_of).unwrap_or_default();
         let keeps_tree = name == "postflop_solve";

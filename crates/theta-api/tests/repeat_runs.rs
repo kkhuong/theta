@@ -74,6 +74,13 @@ const NOT_SOLVING: &[(&str, &str)] = &[
     ("postflop_incentives", "sets or lists a spot's incentives without solving (postflop_resolve solves on)"),
     ("review_hands", "fixed push/fold solves of imported hands; the nash cases' engine"),
     ("hand_histories", "deals from a saved hand, seeded; selfplay.rs"),
+    ("badugi_study", "answers from tables this computer has, or from one being trained beside it: what is ready goes by the time; theta-draw's own tests"),
+    ("badugi_play_new", "a game against the bot, who plays as far as it is trained; theta-play's badugi tests"),
+    ("badugi_play_act", "as badugi_play_new"),
+    ("badugi_play_draw", "as badugi_play_new"),
+    ("badugi_play_next", "as badugi_play_new"),
+    ("badugi_play_state", "as badugi_play_new"),
+    ("badugi_play_review", "as badugi_play_new"),
 ];
 
 struct Case {
@@ -101,7 +108,7 @@ fn turn() -> Value {
 }
 
 fn three() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
+    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50, "a"], "raise": []}, "lines": ["x-x"],
         "players": [{"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
                     {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"}]})
 }
@@ -182,6 +189,11 @@ fn cases() -> Vec<Case> {
             ("postflop_load", json!({"file": "{TMP}/spot.theta", "handle": "h"})), node("check, check, Ac")]),
         case("UPI", vec![("upi", json!({"commands": ["set_range OOP AA,KK,QJs", "set_range IP QQ,AK,JTs", "set_board Kh 7d 2c 5s 9h", "set_pot 0 0 20", "set_eff_stack 40",
             "set_bet_sizes OOP,river,bet,50", "set_bet_sizes IP,river,bet,50", "build_tree", "go 20 steps", "wait_for_solver", "calc_results", "show_strategy r:0"]}))]),
+        case("badugi", vec![
+            ("badugi_hand", json!({"cards": "As2h3d4c"})), ("badugi_deal", json!({"seed": 1, "hands": 2})),
+            ("badugi_draw", json!({"cards": "As2h3dKc", "discard": "Kc", "seed": 7, "other": "4c5d6s7h", "other_discard": "6s7h"})),
+            ("badugi_showdown", json!({"hero": "As2h3d4c", "villain": "KsQhJdTc"})),
+            ("badugi_solve_last_round", json!({"cards": "As2h3d4c", "iterations": 3}))]),
         case("tables", vec![
             ("equity", json!({"hero": "AKs", "villain": "22+", "by_hand": true})), ("eval", json!({"cards": "AsKsQsJsTs2d3c"})),
             ("icm", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20]})),
@@ -203,8 +215,8 @@ fn report_spot() -> Value {
 
 /// The cases whose main call the solve cache answers.
 fn cached_case(name: &str) -> bool {
-    // auto sizing solves its trees itself, not through the solve cache.
-    !matches!(name, "preflop against a model" | "UPI" | "tables" | "auto sizing")
+    // auto sizing and badugi solve their trees themselves, not through the solve cache.
+    !matches!(name, "preflop against a model" | "UPI" | "tables" | "auto sizing" | "badugi")
 }
 
 #[test]

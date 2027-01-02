@@ -12,10 +12,10 @@ use theta_preflop::realize::Settings;
 /// (The operation, its arguments without how it is run) of a spot.
 pub fn call(d: &Drawn, s: &Settings, e: &Engine) -> Result<(&'static str, Value), String> {
     let two = d.players.len() == 2;
-    let mut a = json!({"board": d.board, "pot": d.pot_bb, "bets": bets(s, two), "cap": s.bets.cap});
+    let mut a = json!({"board": d.board, "pot": d.pot_bb, "bets": bets(s), "cap": s.bets.cap});
     // Bets are multiples of a hundredth of a big blind.
     a[if two { "chip_unit" } else { "round_to" }] = json!(0.01);
-    // The smallest bet is the big blind, and with it no-limit's smallest raise (`spots::min_bet`): said, and in every record's list.
+    // The smallest bet is the big blind (`spots::min_bet`): said, and in every record's list.
     a["caps"] = json!({"min_bet": d.table.blinds.bb});
     let ranges = d.players.iter().map(|p| range(&d.range_format, &p.2, s.floor)).collect::<Result<Vec<_>, String>>()?;
     let behind: Vec<f64> = d.players.iter().map(|p| p.1).collect();
@@ -62,20 +62,16 @@ pub fn run(players: usize, s: &Settings, e: &Engine, max_iterations: u32) -> Res
 }
 
 /// Sizes for every street, the empty ones said too (a street left out gets the program's own). No donk sizes: as the bets.
-fn bets(s: &Settings, two: bool) -> Value {
+fn bets(s: &Settings) -> Value {
     let b = &s.bets;
     let mut out = json!({});
     for (street, sizes) in [("flop", &b.flop), ("turn", &b.turn), ("river", &b.river)] {
-        out[street] = if two {
-            let with_allin = |v: &[f64]| v.iter().map(|x| json!(x)).chain(b.allin.then(|| json!("a"))).collect::<Vec<Value>>();
-            let mut m = json!({"bet": with_allin(sizes), "raise": with_allin(&b.raise)});
-            if !b.donk.is_empty() {
-                m["donk"] = json!(b.donk);
-            }
-            m
-        } else {
-            json!({"bet": sizes, "raise": b.raise, "allin": b.allin})
-        };
+        let with_allin = |v: &[f64]| v.iter().map(|x| json!(x)).chain(b.allin.then(|| json!("a"))).collect::<Vec<Value>>();
+        let mut m = json!({"bet": with_allin(sizes), "raise": with_allin(&b.raise)});
+        if !b.donk.is_empty() {
+            m["donk"] = json!(b.donk);
+        }
+        out[street] = m;
     }
     out
 }

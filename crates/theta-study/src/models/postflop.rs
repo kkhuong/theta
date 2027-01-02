@@ -25,6 +25,7 @@ use super::profile::{name_of, named as called, Number, Profile, Stat};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use theta_postflop::settle::range_frequencies;
 use theta_postflop::solver::decisions::{ActionValues, PastAction, SolvedDecision};
 use theta_postflop::{Action, Game};
 
@@ -130,13 +131,12 @@ impl SizeGuess {
 /// from, or where the model (`told`) bets no more than the solve does. `range`: the player's hands at the root, by weight.
 pub fn size_guess(avg: &[f32], rows: &[f32], reach: &[f32], range: f64, groups: &[u8], told: f64) -> Option<SizeGuess> {
     let bets: Vec<usize> = (0..groups.len()).filter(|&i| groups[i] == 0).collect();
-    let n = reach.len();
-    let total: f64 = reach.iter().map(|&x| x.max(0.0) as f64).sum();
-    if bets.len() < 2 || total <= 0.0 {
+    let (solved, fitted) = (range_frequencies(avg, reach), range_frequencies(rows, reach));
+    if bets.len() < 2 || solved.is_empty() {
         return None;
     }
-    let share = |rows: &[f32], i: usize| (0..n).map(|h| reach[h].max(0.0) as f64 * rows[i * n + h].max(0.0) as f64).sum::<f64>() / total;
-    let sizes: Vec<(usize, f64, f64)> = bets.iter().map(|&i| (i, share(avg, i), share(rows, i))).collect();
+    let total: f64 = reach.iter().map(|&x| x.max(0.0) as f64).sum();
+    let sizes: Vec<(usize, f64, f64)> = bets.iter().map(|&i| (i, solved[i], fitted[i])).collect();
     let solved: f64 = sizes.iter().map(|x| x.1).sum();
     (told > solved).then_some(SizeGuess { solved, reach: total / range, sizes })
 }
@@ -170,8 +170,7 @@ fn line_of(path: &str, first_street: usize) -> (Vec<(&str, usize)>, usize) {
     let mut cards = first_street;
     let mut line = Vec::new();
     for t in path.split(':').skip(2) {
-        // A dealt card is a rank and a suit ("2c"); actions are "c", "f" or "b" and an amount.
-        if t.len() == 2 && t.ends_with(['c', 'd', 'h', 's']) {
+        if theta_postflop::cards::is_card_name(t) {
             cards += 1;
         } else {
             line.push((t, cards));
@@ -634,8 +633,7 @@ pub fn lock_model(
         let short = match &t_fold {
             Some(t) if (0..nh).any(|h| kept.get(h) == Some(&true) && reach[h] > 0.0) => {
                 let fold = groups.iter().position(|&g| g == 2).expect("a fold");
-                let total: f64 = reach.iter().map(|&x| x as f64).sum();
-                (t.value - (0..nh).map(|h| reach[h] as f64 * rows[fold * nh + h] as f64).sum::<f64>() / total) as f32
+                (t.value - range_frequencies(&rows, reach)[fold]) as f32
             }
             _ => 0.0,
         };

@@ -34,6 +34,8 @@ question, what to ask first and how to read the answer. This guide is the refere
     cargo build --release        # target/release/theta and target/release/theta-website
     target/release/theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'
     # {"strength":7462}
+    target/release/theta --json call badugi_hand '{"cards":"As2h3d4c"}'
+    # {"name":"pat A234", ...}   ranking only; not a solver
 
 The preflop engine needs its data files (`3wh.dat`, `2wh.dat`, `abstractions/`, ..), which ship in
 `crates/theta-preflop/data/` (the seven-card table is generated at build time). The binaries look for them in `crates/theta-preflop/data/` of the checkout they were built in. If you
@@ -230,7 +232,7 @@ patterns".
 human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,
 `play_review` grades the human's decisions (theta's frequency and EV per action for the combo held, EV loss) or the
 session. A session is a file (`session`) or the whole JSON passed in and out (`state`, stateless). The grading
-function is `theta_preflop::grade::grade` (re-exported as `theta_play::review`) for any hand review. docs/reference/play.md.
+function is `theta_grade::grade` for any hand review. docs/reference/play.md.
 
 ## 6. Keep results small
 

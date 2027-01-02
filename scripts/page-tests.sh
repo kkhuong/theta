@@ -19,7 +19,9 @@ theta-api tests/operation_names.rs
 theta-api tests/reference.rs
 theta-api tests/research_methods.rs
 theta-api tests/seeds.rs
+theta-play tests/play.rs
 theta-runtime src/environment.rs
+theta-runtime src/number_text.rs
 theta-runtime src/recordings.rs
 theta-runtime tests/device_table.rs
 "
@@ -29,7 +31,7 @@ theta-study src/lib.rs
 "
 # Named there, not read: a refusal's text names the page; the updater asks whether a folder is Theta's checkout.
 OTHERS="
-theta-postflop src/kernel.rs
+theta-postflop src/method.rs
 theta-update src/lib.rs
 "
 

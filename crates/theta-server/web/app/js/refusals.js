@@ -1,6 +1,7 @@
 // theta app: what is typed and cannot be read. One rule for every field, form and button of the app:
 //   - a text that is not read stays in its field, marked with the reason, and changes nothing: no listener of a number field hears of it;
 //   - it stays through every redraw (`clear`, `replace`), until it is mended or `startOver` says that the form begins anew;
+//   - its `value` is not to be had: who reads it is given the refusal instead, so no dialog, preview or stored setting goes by a default in its place (`Number(x.value) || 50`);
 //   - what starts work (a main button, ⌘↵) goes to the first such field of its form, or to an empty one that needs a number, and starts nothing (`guard`).
 //   - what a form says goes to the server, and to another page, through `argumentsOf` alone: numbers, or the refusal. A form keeps the last good number of each
 //     field, so who reads it any other way asks with numbers that are no longer on the screen.
@@ -76,7 +77,7 @@ export function leavePage(main) {
   waiting = new WeakMap();
 }
 /** The form of `scope` begins anew (a preset, another spot): what was refused in it goes. @param {ParentNode} [scope] */
-export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; waiting = new WeakMap(); };
+export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) markUnread(el, null); waiting = new WeakMap(); };
 /** The tooltips of marked fields, to come back. @type {WeakMap<Element, string>} */
 const titles = new WeakMap();
 /** The reason as a line of its own under a field. @param {string} why */
@@ -109,6 +110,12 @@ const typedIn = (el) => typedTexts.get(el)?.() ?? el.value;
 /** Writes a text into a field as if typed: the `value` of a number field takes what is read as a number only. @param {HTMLInputElement | HTMLTextAreaElement} el @param {string} text */
 const writeText = (el, text) => { const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); if (own?.set) own.set.call(el, text); else el.value = text; };
 
+/** The event of a number field whose text is refused: its `input` and `change` are not heard, as they bring no number. */
+export const REFUSED = 'refused';
+/** Calls `look` at every edit of the fields, a refused one too: for what shows an answer to them (a preview, a command to copy), which must not stand beside another text.
+ *  @param {Iterable<EventTarget>} fields @param {() => unknown} look it reads the fields, and shows the refusal it is given */
+export function atEveryEdit(fields, look) { for (const field of fields) for (const kind of ['input', 'change', REFUSED]) field.addEventListener(kind, () => look()); }
+
 /** A form that holds a text which is not read. */
 export class Refusal extends Problem {}
 /** What shows a refusal for a while (ui.js toast): gone as soon as a text is mended, as the next press says what is still wrong. */
@@ -120,13 +127,16 @@ export const clearRefusalToasts = () => { for (const shown of document.querySele
 export function readable(scope) {
   const here = (/** @type {HTMLElement} */ x) => !x.matches(':disabled') && !x.closest('[hidden]');
   const el = marked(scope, 'unread').find(here) || marked(scope, 'needs').find((x) => here(x) && !typedIn(/** @type {HTMLInputElement} */ (x)).trim());
-  if (!el) return;
+  if (el) throw refusalOf(el);
+}
+/** The refusal of one field, by its name and with the reason. @param {HTMLElement} el */
+export function refusalOf(el) {
   const arg = el.closest('[data-arg]');
   const name = nameOf(el);
   // (A field without a name of the API's gets one for showProblem.)
-  for (const x of marked(scope, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
+  for (const x of marked(document, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
   if (!(arg instanceof HTMLElement)) el.dataset.arg = UNREAD;
-  throw new Refusal(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
+  return new Refusal(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
 }
 /** What holds a form: a dialog, the pane of a spot, the tournament set-up, Play, the tools and Auto sizes. */
 const FORMS = 'dialog, .pane-body, .ts-page, .pl-form, .tl-cols, .tl-one, .as-page';
@@ -165,6 +175,19 @@ function guard(e, from) {
     say(why, line, scope);
   }
 }
+/** Whether the last thing done was a press (a click, a pointer put down, Enter), not typing. */
+let pressed = false;
+for (const kind of ['click', 'pointerdown', 'input', 'change', 'keydown']) globalThis.document?.addEventListener?.(kind, (e) => { pressed = kind === 'click' || kind === 'pointerdown' || /** @type {KeyboardEvent} */ (e).key === 'Enter'; }, true);
+/** A refusal that nobody took: the edit of one field looked at another that is refused. What was to follow does not, and the mark says why; who pressed something is told.
+ *  @param {Event} e @param {unknown} why */
+function untaken(e, why) {
+  if (!(why instanceof Refusal)) return;
+  e.preventDefault();
+  const scope = formOf(document.activeElement);
+  if (pressed && scope) say(why, null, scope);
+}
+globalThis.window?.addEventListener?.('error', (e) => untaken(e, e.error));
+globalThis.window?.addEventListener?.('unhandledrejection', (e) => untaken(e, e.reason));
 globalThis.document?.addEventListener?.('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button') : null;
   if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);

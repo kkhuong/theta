@@ -23,6 +23,7 @@
 //                        completion signal of a command (a button's work runs on after its click, and
 //                        "not solving" is also true before it starts: wait for its toast, not for idle)
 //   setPaused({ feature: bool })  in a page's before(): sets switches of paused.js, so that the page tests one state whatever the file says
+//   untaken              the refusals that nobody took (refusals.js untaken), which are no faults: who pressed something is told
 //   w                    the jsdom window; root the repository's theta/ folder
 import { JSDOM } from 'jsdom';
 import { appendFileSync } from 'node:fs';
@@ -34,12 +35,16 @@ export const ROOT = path.resolve(here, '../../..');
 export const WEB = (process.env.SMOKE_WEB || path.join(ROOT, 'crates/theta-server/web')).replace(/\/?$/, '/');
 export const SERVER = (process.env.SMOKE_SERVER || 'http://127.0.0.1:8799/').replace(/\/?$/, '/');
 
+/** A refusal that nobody took is no fault: refusals.js ends it there, beside the marked field. */
+const isRefusal = (e) => e?.constructor?.name === 'Refusal';
+
 export async function setup() {
   const realFetch = globalThis.fetch;
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });
   const w = dom.window;
   const errors = [];
-  w.addEventListener('error', (e) => errors.push(e.message));
+  const untaken = [];
+  w.addEventListener('error', (e) => { if (isRefusal(e.error)) untaken.push(e.error.message); else errors.push(e.message); });
   for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'Element', 'HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'HTMLDialogElement', 'SVGSVGElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
     if (!(k in w)) continue;
     try { globalThis[k] = w[k]; } catch { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); }
@@ -90,7 +95,11 @@ export async function setup() {
     return realFetch(u, init);
   };
   w.fetch = globalThis.fetch;
-  process.on('unhandledRejection', (e) => errors.push('unhandled: ' + (e?.stack || e)));
+  process.on('unhandledRejection', (e) => {
+    if (!isRefusal(e)) { errors.push('unhandled: ' + (e?.stack || e)); return; }
+    untaken.push(e.message);
+    w.dispatchEvent(Object.assign(new w.Event('unhandledrejection', { cancelable: true }), { reason: e })); // (jsdom does not say it.)
+  });
   const origError = console.error;
   console.error = (...a) => { errors.push('console.error: ' + a.map((x) => (x?.stack || String(x))).join(' ').slice(0, 600)); origError(...a); };
 
@@ -121,7 +130,7 @@ export async function setup() {
     const { PAUSED_FEATURES } = await import(pathToFileURL(WEB + 'app/js/paused.js').href);
     for (const [f, paused] of Object.entries(features)) { if (!(f in PAUSED_FEATURES)) throw new Error(`no switch ${f}`); PAUSED_FEATURES[f] = paused; }
   };
-  return { toasts, toastAfter, setPaused, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
+  return { toasts, toastAfter, setPaused, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, untaken, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
 }
 
 export async function loadApp(t) {

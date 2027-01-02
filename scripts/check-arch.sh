@@ -31,6 +31,7 @@
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
 #  16 features    a feature (WHY, player models, Play, ..) written inside theta-postflop or theta-preflop, which only solve (scripts/check-solver-features.sh,
 #                 scripts/solver_features_waiting.txt: what still waits for its move, a list that may only get shorter)
+#  17 tests-only  a slow reference solver that a program turns on or holds (scripts/check-tests-only.sh)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -43,7 +44,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -98,6 +99,7 @@ rs_files() {
 #                                             phase 4); it re-exports the foundations under their old paths
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
+#   theta-draw      theta-draw         1      WSOP Badugi engine; does not depend on the hold'em engines
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
 #   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-save         1      theta's own save of a Monte Carlo hand (the save model, .theta);
@@ -106,6 +108,7 @@ rs_files() {
 #                                             theta-save, HRC's data files, the port's side of the HRC comparisons
 #   theta-script    theta-hrc          2      HRC's tree-building scripts
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
+#   theta-grade     theta-grade        2      how good a play was: shared by theta-study and theta-play, which may not use each other
 #   theta-library   theta-study        3      range library, structures, units, exports
 #   theta-study     theta-study        3      study services (phase 4)
 #   theta-play      theta-play         3      Play vs theta (phase 4); must not use theta-api
@@ -122,10 +125,12 @@ map_crate() { # prints "target layer kind"
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
+    theta-draw) echo "theta-draw 1 draw" ;;
     theta-pio) echo "theta-pio 2 compat" ;;
     theta-save) echo "theta-save 1 pre" ;;
     theta-hrc|theta-script) echo "theta-hrc 2 compat" ;;
     theta-history) echo "theta-history 2 compat" ;;
+    theta-grade) echo "theta-grade 2 shared" ;;
     theta-library|theta-study) echo "theta-study 3 study" ;;
     theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
@@ -158,7 +163,7 @@ for toml in crates/*/Cargo.toml; do
       why="foundation -> foundation other than theta-runtime ($from -> $to)"
     elif [ "$tl" = "$fl" ] && [ "$ft" != "$tt" ]; then
       case "$fk>$tk" in
-        pre\>post|post\>pre) why="engine -> engine ($ft -> $tt; preflop and postflop meet only in theta-study / theta-api)" ;;
+        pre\>post|post\>pre|pre\>draw|draw\>pre|post\>draw|draw\>post) why="engine -> engine ($ft -> $tt; engines meet only in theta-study / theta-api)" ;;
         study\>play|play\>study) why="theta-study <-> theta-play" ;;
       esac
     fi
@@ -433,8 +438,13 @@ say "== 16 features: nothing but the solver in the solver (scripts/check-solver-
 { self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
 told; N_FEATURES=$N
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES)"
+# ---------------------------------------------------------------------------------------------
+say "== 17 tests-only: the slow reference solvers are in no program (scripts/check-tests-only.sh) =="
+{ self_test 1 bash scripts/check-tests-only.sh --self-test; ran bash scripts/check-tests-only.sh; } > "$TMPL"
+told; N_TESTS_ONLY=$N
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES + N_TESTS_ONLY))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES, tests-only $N_TESTS_ONLY)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

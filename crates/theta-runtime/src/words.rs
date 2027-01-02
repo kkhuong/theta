@@ -267,9 +267,9 @@ mod tests {
         };
         let drop_it = |v: &mut Value, k: &str| drop(v.as_object_mut().unwrap().remove(k));
         for (at, put) in [
-            ("a: \"1\" is no number: write 1", &(|v: &mut Value| v["a"] = json!("1")) as &dyn Fn(&mut Value)),
+            ("a: \"1\" is no whole number: write 1", &(|v: &mut Value| v["a"] = json!("1")) as &dyn Fn(&mut Value)),
             ("d: invalid type", &|v| v["d"] = json!(3)),
-            ("list[1].c: \"4\" is no number: write 4", &|v| v["list"][1]["c"] = json!("4")),
+            ("list[1].c: \"4\" is no whole number: write 4", &|v| v["list"][1]["c"] = json!("4")),
             ("list[1]: missing field `d`", &|v| drop_it(&mut v["list"][1], "d")),
             ("missing field `d`", &|v| drop_it(v, "d")),
             // (serde lets this one go.)

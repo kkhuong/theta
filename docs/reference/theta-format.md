@@ -81,12 +81,12 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 |---|---|
 | `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
 | `inputs.invested` | chips put into the pot before the board that count against each other, which say who can win which part of it (docs/reference/multiway.md): `by_player`, without the ante a big blind pays for the table, and `folded`, what is known of the players who folded. What else is in the pot is the main pot's. There only where a player's stack is 0. A file without it that has such a player, and does not show equal amounts (`payoffs.stacks` less `.behind`), was solved with this player winning the others' side pot too (until 2026-12-29), and is refused |
-| `inputs.tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `allin` |
+| `inputs.tree.bets`, `inputs.tree.allin_commit` | as two players' |
 | `inputs.tree.sits_out` | by player: can only fold at the first decision |
 | `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3) |
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
-| not there | `allin_commit`, `runout_rules`, `reraise`, `donk` |
+| not there | `runout_rules` |
 | `fingerprint` | the poker game, the board, hands and weights, rake, every decision's line, player, pot and actions, and what the list says beside: what the ends pay, who folded |
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
@@ -174,9 +174,13 @@ a hand the board blocks. A file made with others is refused in words. The tables
 | `settings.fingerprint` | SHA-256 of the hand as built and of what the list says beside: payoffs, card groups, `folded_cards`, `flop_values` ([saves.md](saves.md)). A file made from an `.hrcz` has it too; null is refused |
 | `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`, `seed` (of the call that made the hand): how it is dealt on unless the call says otherwise. `updates`: of all decisions so far, mixed into the seed so that going on deals new hands ([saves.md](saves.md), "Random numbers"). A hand made from a file of HRC's, which says none of it: as a new hand's. Null: the enumerated engine |
 | `settings.stale` | null, or why `state.eqpost` is not of the strategies as they are: nodelocks, strategies or actions changed, a reset, or deals below one decision only, and nothing dealt over the whole tree since. The next deals make it null. The enumerated engine works its EVs out anew: always null |
+| `settings.rare_spots` | the last pass over the rare spots, or null: none ran, or the hand was reset since. `seed` (of its random numbers), `deals_each` (aimed at each decision), `under_visits` (it took the marked decisions with fewer visits), and how many decisions it `finished`, `refused` (the ranges there never fit together) and had `left` when it was stopped. The enumerated engine: null |
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form: the same hand as `settings.inputs`, held to it by `settings.sha256` |
 | `settings.sha256` | of `settings.inputs`, `settings.hrc` and `state`, no order of names in it: a word of them changed alone is refused |
 | `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing was ever sampled over the whole tree; `settings.stale` says where it is of earlier strategies). Chip EV: chips times `parts_of_a_chip` / 100 (so chips, for a hand counted in 1/100); else the prizes' unit. The values at the ends, the regrets and the sums of values are in the same unit: plain chips would move one end in eight by a rounding of the single precision they are stored in. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
+
+**A hand that learnt nothing** at a decision (dealt once at most) has no strategy there: its sums are all 0 or all equal to the last bit (after the flop of a whole hand, kind 25, its regrets are all 0), in 16 bits its fractions are all 0; a strategy that takes its actions equally often is therefore written one part in 65,535 off there. Nothing else says it, and no reader may show it as every action equally often. How often a decision was updated is the first of its
+numbers, in 16 bits too: with the strategies on the way there it says whether a rare spot is solved.
 
 **The numbers of a decision** are in single precision. A row that resets have made smaller than that holds (each scales what was learnt by 1e-20) is written larger, by a power of two: only the proportions of such a row mean anything, and one new deal outweighs it.
 A row's regrets go with their weight. No other kind of file narrows its numbers: a postflop file has them as the solve's storage holds them, `enumerated` in double precision, and strategies in 16 bits are fractions of each hand's own total.

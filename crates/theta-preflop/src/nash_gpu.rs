@@ -384,6 +384,7 @@ pub mod df {
 
 /// The kernel in Rust (the checked twin): every result of `batch` from `tables`, in the shader's order of operations.
 /// Slow (one thread); for the tests, and as the reference a GPU result must match bit for bit.
+#[cfg(test)]
 pub fn reference(batch: &Batch, tables: &DfTables) -> Vec<Df> {
     let mut out = vec![[0.0f32; 2]; batch.out_len];
     for h in &batch.heads {
@@ -395,6 +396,7 @@ pub fn reference(batch: &Batch, tables: &DfTables) -> Vec<Df> {
 }
 
 /// The twin's results of one task of `batch` (its [`Head::out`] slice), for tests that check a sample of a big batch.
+#[cfg(test)]
 pub fn reference_task(batch: &Batch, tables: &DfTables, task: usize) -> Vec<Df> {
     let h = &batch.heads[task];
     let len = if h.kind == TABLE { N * OUT } else { N * 2 };
@@ -406,6 +408,7 @@ pub fn reference_task(batch: &Batch, tables: &DfTables, task: usize) -> Vec<Df> 
 }
 
 /// One thread of the shader: task `h`, class `x`.
+#[cfg(test)]
 fn task_row(batch: &Batch, tables: &DfTables, h: &Head, x: usize, out: &mut [Df]) {
     let hands = &batch.hands[h.hands as usize..];
     let changed = &batch.idx[h.changed as usize..][..h.n_changed as usize];

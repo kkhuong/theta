@@ -171,7 +171,7 @@ pub struct Settings {
     /// Flops per spot ([`flops`]).
     pub flops: usize,
     pub bets: Bets,
-    /// The smallest bet of the flop solves, big blinds, and with it no-limit's smallest raise. None: neither, as every solve from before the rule
+    /// The smallest bet of the flop solves, big blinds. None: no smallest bet, as every solve from before the rule
     /// (2026-12-30), whose settings do not name it, and in what the leaf nets were taught on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_bet: Option<f64>,
@@ -500,7 +500,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
                     pos = pos.replay(action)?;
                 }
                 let state = &pos.state;
-                if end.players.iter().any(|&p| state.stacks[p] == 0) {
+                if end.players.iter().any(|&p| state.is_all_in(p)) {
                     continue;
                 }
                 let frequency: f64 =

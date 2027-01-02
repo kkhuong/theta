@@ -349,7 +349,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
   suits most tables). *Advanced*
   is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
-  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
+  boards per showdown; the seed; rare spots: solved when they are opened, or all after the solve; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
   settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
   computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
   form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is
@@ -364,8 +364,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
   on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
-  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
-  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
+  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot and the
+  stacks before the flop are read from the spot and can be set. *Players at the table* stands beside the positions, bunching on or off: heads-up (2) the big blind acts first. The positions are
+  always sent, and a pair that cannot be is refused with what to change. Else the *Preflop line* the spot or a range came from ("From preflop…"
   puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
   impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
   itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names
@@ -552,7 +553,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   on this computer.
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
-  hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
+  hand), Badugi (`app/js/badugitool.js`: heads-up Play vs a quick or blueprint bot, review after each hand, last-round solve, ranking, and a suggested draw),
+  structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
 - **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Default / Fast, remembered on this device;
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),
@@ -637,9 +639,11 @@ read by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole, or r
   three (1,000, 12,500, 1,000.50). 12,5 and 1.000,50 are refused: "Use a point for decimals: 12.5." `$1,000` and `2.5K` are read.
 - In a list (`readList`) a comma with a space after it, a space, a semicolon or a new line separates; a bare comma does where it cannot stand between thousands (50,30,20).
   "500,300,200" can be read in two ways and is refused. Where a comma was taken for one between thousands the field says what it read ("Read as 20 · 15,100": `listField`).
-  A list of sizes (`sizesIn`, `sizeParts`: "33,125") never reaches 1,000: every comma separates.
+  A list of sizes (`readSizes`, `sizesIn`: "33,125") never reaches 1,000: every comma separates, and "2,5" says "Read as 2 · 5".
 - A lobby's payouts (`readLobby`: "1  $1,234,567", "10-12  $40,000", "4th-6th  900", "1 | 25%") go to `payout_ladder` as places and prizes.
-- What is typed and not read stays in its field, marked, and nothing starts beside it (`js/refusals.js`). A form keeps the last good number of each field, so its
+- What is typed and not read stays in its field, marked, and nothing starts beside it (`js/refusals.js`). The `value` of a refused number field
+  (`num()`) is not to be had: reading it throws the refusal, so `Number(x.value) || 50` never goes by the 50; a preview catches it and says it, and
+  listens by `atEveryEdit(fields, look)`, as a refused field sends no `input`. A form keeps the last good number of each field, so its
   numbers go to the server, or to another page, through `argumentsOf(form, build)` only: it gives the arguments or the refusal. `smoke/refused.mjs` finds every field, button, menu and key by itself
   and fails for any request that carries a number which is no longer on the screen (`node run.mjs refused-preflop`, in parts of a minute or two; one part: `refused-preflop@2`).
 - An ante behind the blinds is the big blind's where it is as big (1000/2000/2000, 1000/2000(2000)) and everybody's where it is under half the big blind (100/200 (25)); one in between is asked for: 100/200 BB ante 100, or 100(100)/200(100).

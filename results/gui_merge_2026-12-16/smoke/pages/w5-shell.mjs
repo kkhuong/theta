@@ -29,6 +29,29 @@ export default async function (t) {
   check('rule added', d.querySelectorAll('.sh-rules tbody tr').length === 3);
   click('Restore HRC', d);
   check('restore defaults', await until(() => d.querySelectorAll('.sh-rules tbody tr').length === 2, 5000));
+  // (The default depth is not 1 or 0 where it is not read: nothing is described.)
+  const asked = () => t.requests.filter((r) => /fgs_depth/.test(r)).length;
+  const depth = d.querySelector('input[aria-label="Default depth"]');
+  const [deep, before] = [depth.value, asked()];
+  input(depth, '1,5');
+  click(d.querySelector('[data-section="fgs"] input[type="checkbox"]'));
+  await sleep(200);
+  check('no rules are described with a depth that is not read', asked() === before && /Default depth: Use a point/.test(text(d.querySelector('[data-section="fgs"] > [role="status"]'))), text(d.querySelector('[data-section="fgs"] > [role="status"]')));
+  input(depth, deep);
+  // A cell of a rule that is refused stays so when a row is added before, moved or taken away.
+  const cell = () => [...d.querySelectorAll('.sh-rules .num-in')].find((x) => x.dataset.unread !== undefined);
+  input(d.querySelector('.sh-rules .num-in'), '1,5');
+  const row = () => [...d.querySelectorAll('.sh-rules tbody tr')].findIndex((x) => x.contains(cell()));
+  click('Add rule', d);
+  check('a refused cell stays when a rule is added', row() === 0);
+  click('↓', d.querySelector('.sh-rules tbody tr'));
+  check('and goes along when its rule is moved', row() === 1, row());
+  click('Remove', d.querySelectorAll('.sh-rules tbody tr')[1]);
+  check('and goes with its rule', row() === -1, row());
+  click('Restore HRC', d);
+  await until(() => d.querySelectorAll('.sh-rules .num-in')[1].value === '4', 5000);
+  input(depth, deep);
+  click(d.querySelector('[data-section="fgs"] input[type="checkbox"]'));
   const threads = d.querySelector('input[aria-label="Threads"]');
   input(threads, 3);
   const port = d.querySelector('input[aria-label="PostgreSQL port"]');

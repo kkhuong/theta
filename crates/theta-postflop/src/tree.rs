@@ -13,7 +13,7 @@ use std::fmt;
 pub(crate) use counted::check as check_amounts;
 pub use counted::near_all_in;
 use counted::{Counted, Play};
-use crate::betting_rules::{act, new_street, next_to_act, Seat, Turn, Wagers};
+use crate::betting_rules::{act, new_street, next_to_act, Offer, Seat, Turn, Wagers};
 use theta_runtime::amount::{is_whole, Amount, CHIPS_APART};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -29,57 +29,7 @@ pub const IP: usize = 1;
 /// A node's board: up to five cards, stored inline (theta-cards' `BoardCards`).
 pub use theta_cards::cards::BoardCards as Board;
 
-/// Bet menu for one player on one street. Sizes are % of the pot.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct StreetSizes {
-    /// Bets when nobody has bet yet on this street.
-    pub bet: Vec<f64>,
-    /// Raises: % of the pot after calling. The first raise (raise level 1), and every raise level
-    /// when `reraise` is empty.
-    pub raise: Vec<f64>,
-    /// Raise sizes of the later raise levels (% of the pot after calling): `reraise[0]` for the
-    /// re-raise (level 2), `reraise[1]` for the raise after it (level 3), ...; the last list repeats
-    /// for every deeper level. Empty (the default): `raise` at every level, as before raise levels
-    /// existed. An empty list at a level offers no sized raise there (only the all-in, if `allin`).
-    pub reraise: Vec<Vec<f64>>,
-    /// OOP only: a lead into the previous street's aggressor. None = same as `bet`.
-    pub donk: Option<Vec<f64>>,
-    /// Always offer an all-in.
-    pub allin: bool,
-}
-
-impl StreetSizes {
-    /// The raise sizes at raise `level` (1 = the first raise, facing the street's opening bet; 2 =
-    /// the re-raise; ...): `raise` at level 1, then `reraise` with its last list repeating.
-    pub fn raise_sizes(&self, level: u32) -> &[f64] {
-        match self.reraise.len() {
-            0 => &self.raise,
-            _ if level <= 1 => &self.raise,
-            n => &self.reraise[(level as usize - 2).min(n - 1)],
-        }
-    }
-
-    /// Sets the raise sizes of raise `level` (1 = `raise`) and, while no deeper level is set, of
-    /// every level below it in the tree. Levels skipped between the deepest one set so far and `level`
-    /// get the sizes they have now (copied), so set the levels in order (`raise` first) to have
-    /// them follow later changes.
-    pub fn set_raise_level(&mut self, level: u32, sizes: Vec<f64>) {
-        if level <= 1 {
-            self.raise = sizes;
-            return;
-        }
-        let i = level as usize - 2;
-        while self.reraise.len() < i {
-            let now = self.raise_sizes(self.reraise.len() as u32 + 2).to_vec();
-            self.reraise.push(now);
-        }
-        if i < self.reraise.len() {
-            self.reraise[i] = sizes;
-        } else {
-            self.reraise.push(sizes);
-        }
-    }
-}
+pub use crate::street_sizes::StreetSizes;
 
 /// Bet menus that vary by runout and by line (`TreeConfig::runout`), as GTO Wizard's library trees pick one river
 /// size per player per runout. Empty (the default): every runout and line uses `TreeConfig::sizes`, the tree of
@@ -262,7 +212,7 @@ pub struct TreeConfig {
 ///   counts, an all-in for less too;
 /// - `bet_increment`: bet and raise totals are multiples of it (the nearest one, but at least
 ///   the smallest legal raise rounded up and at most the cap rounded down);
-/// - `min_bet`: smallest bet, and smallest raise increment over the street's largest bet.
+/// - `min_bet`: the smallest bet. (A raise goes up by at least the last one, with or without it: `crate::betting_rules`.)
 ///
 /// Every size above the cap becomes the cap and equal sizes are kept once; an all-in is
 /// offered only when the whole stack is within the cap (it then stays the exact stack).
@@ -559,13 +509,7 @@ impl ActionNode {
     /// The nodelocked hands' rows of an action-major strategy: their nodelock. For storages whose rows do not hold it
     /// (8-bit and 16-bit rows, and regrets without sums).
     pub(crate) fn play_locked(&self, strategy: &mut [f32]) {
-        if let Some(NodeLock { strategy: st, mask }) = self.strategy_lock() {
-            for (row, lrow) in strategy.chunks_exact_mut(mask.len()).zip(st.chunks_exact(mask.len())) {
-                for ((x, &l), _) in row.iter_mut().zip(lrow).zip(mask).filter(|(_, m)| **m) {
-                    *x = l;
-                }
-            }
-        }
+        crate::street::play_locked(self, strategy);
     }
 
     /// The per-combo strategy lock (`Game::lock_strategy`).
@@ -680,10 +624,8 @@ thread_local! {
 /// peak memory is half the solver state from the start. Call `Game::set_kernel_options` with
 /// `last_iterate` on the game before iterating.
 pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
-    let before = NO_SUMS.with(|x| x.replace(true));
-    let r = f();
-    NO_SUMS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&NO_SUMS, true);
+    f()
 }
 
 thread_local! {
@@ -699,10 +641,8 @@ thread_local! {
 /// `postflop_solve`'s `storage: "compact"`); exploitability is measured on the stored answer, so the accuracy a
 /// solve reports is that of what it holds.
 pub fn build_compact<R>(f: impl FnOnce() -> R) -> R {
-    let before = COMPACT.with(|x| x.replace(true));
-    let r = f();
-    COMPACT.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&COMPACT, true);
+    f()
 }
 
 /// The compact storage's two memory levers (results/compact_river_2026-12-19): `trim`, river rows without the hands
@@ -750,10 +690,8 @@ thread_local! {
 
 /// [`build_compact`] with the memory levers `levers` (`CompactLevers`; `build_compact` alone: off).
 pub fn build_compact_with<R>(levers: CompactLevers, f: impl FnOnce() -> R) -> R {
-    let before = LEVERS.with(|x| x.replace(levers));
-    let r = build_compact(f);
-    LEVERS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&LEVERS, levers);
+    build_compact(f)
 }
 
 /// The levers a compact build on this thread gets (`build_compact_with`).
@@ -771,10 +709,8 @@ thread_local! {
 /// the f32 state, DCFR's average strategy kept): `postflop_solve`'s `storage: "16bit"`, and "auto" when f32 does not
 /// fit the memory limit. The compact storage (`build_compact`) wins over it.
 pub fn build_16bit<R>(f: impl FnOnce() -> R) -> R {
-    let before = SIXTEEN.with(|x| x.replace(true));
-    let r = f();
-    SIXTEEN.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&SIXTEEN, true);
+    f()
 }
 
 /// The hands of one player that a compact river decision's row leaves out (2026-12-19,
@@ -1214,6 +1150,83 @@ impl Packed {
         let dec = self.strat_scale / u16::MAX as f32;
         for (d, &x) in dst.iter_mut().zip(&self.strat) {
             *d = x as f32 * dec;
+        }
+    }
+}
+
+impl crate::street::PackedRows for Packed {
+    fn load_regrets(&self, to: &mut [f32]) {
+        self.load_regrets(to)
+    }
+    fn store_regrets(&mut self, from: &[f32], hands: usize) {
+        self.store_regrets(from, hands)
+    }
+    fn load_sums(&self, to: &mut [f32]) {
+        self.load_strat(to)
+    }
+    fn store_sums(&mut self, from: &[f32]) {
+        self.store_strat(from)
+    }
+}
+
+impl crate::street::Decision for ActionNode {
+    type Node = Node;
+    type Packed = Packed;
+    fn player(&self) -> usize {
+        self.player
+    }
+    fn children(&mut self) -> &mut [Node] {
+        &mut self.children
+    }
+    fn regrets(&self) -> &[f32] {
+        &self.regrets
+    }
+    fn packed(&self) -> Option<&Packed> {
+        self.packed.as_deref()
+    }
+    fn lock(&self) -> Option<(&[bool], &[f32])> {
+        self.strategy_lock().map(|l| (&l.mask[..], &l.strategy[..]))
+    }
+    fn learns(&self) -> bool {
+        !self.locked
+    }
+    fn average(&self, hands: usize, to: &mut [f32]) {
+        crate::solver::fast::average_of(self, hands, to)
+    }
+    fn has_fixed(&self) -> bool {
+        self.plays_its_rows().is_some() || self.strategy_lock().is_some()
+    }
+    fn fixed(&self, hand: usize) -> bool {
+        self.plays_its_rows().is_some_and(|held| held(hand)) || self.strategy_lock().is_some_and(|l| l.mask[hand])
+    }
+    fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
+        crate::street::Stored {
+            regrets: &mut self.regrets,
+            sums: &mut self.strat_sum,
+            packed: self.packed.as_deref_mut(),
+            held: learn_mask(&self.extra),
+        }
+    }
+}
+
+impl crate::street::Node for Node {
+    type Decision = ActionNode;
+    fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn seen(&self) -> Option<&ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn actions(&self) -> Option<&[Node]> {
+        match self {
+            Node::Action(a) => Some(&a.children),
+            _ => None,
         }
     }
 }
@@ -1750,11 +1763,7 @@ pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
     let (ours, free) = (Counted::new(cfg), Counted::new(&without));
     let by_runout = |street: usize| cfg.runout.rules.iter().any(|r| r.street == street);
     cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).filter(|s| !by_runout(*s)).any(|street| {
-        let menu = |p: usize, bets: u32| {
-            let m = &cfg.sizes[p][street];
-            (if bets == 0 { &m.bet[..] } else { m.raise_sizes(bets) }, m.allin)
-        };
-        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &menu)
+        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &|p| &cfg.sizes[p][street])
     })
 }
 
@@ -2128,7 +2137,7 @@ impl<'a> Builder<'a> {
     fn play(&self, s: &mut State, a: Play) -> bool {
         let p = s.to_act;
         s.line = self.line_after(s, a);
-        act(&mut s.seats, p, a, &mut s.wagers, &self.money.limits);
+        act(&mut s.seats, p, a, &mut s.wagers);
         if let Play::Bet(_) = a {
             s.last_aggressor = Some(p);
         }
@@ -2349,43 +2358,11 @@ impl<'a> Builder<'a> {
         c.cut(self.unit_nodes.get())
     }
 
-    /// The actions offered at `s` (`crate::betting_rules`), from its menu. Without caps a raise may be smaller than the bet it faces, as in Pio's trees; GTO
-    /// Wizard enforces no-limit's min-raise, which `caps.min_bet` turns on (docs/reference/solver.md, "GTO Wizard builds its trees with ...").
+    /// The actions offered at `s` (`crate::betting_rules`), from its menu.
     fn menu(&self, s: &State) -> Vec<Play> {
         let p = s.to_act;
-        let menu = self.street_sizes(s, p);
-        let donk = p == OOP && s.last_aggressor_prev == Some(IP) && s.wagers.count == 0;
-        let bets = menu.donk.as_ref().filter(|_| donk).unwrap_or(&menu.bet);
-        let turn = Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s));
-        // (Raise level: the street's opening bet and every raise so far.)
-        let plays = turn.plays(&self.money, bets, menu.raise_sizes(s.wagers.count), menu.allin);
-        self.apply_commit(s, plays, turn.all_in_allowed(&self.money))
-    }
-
-    /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's
-    /// chips behind become all-in (kept once, last). Off (0) on this street: the actions unchanged.
-    /// Where live caps keep the all-in out of the menu, nothing is converted (until 2026-12-26 nowhere under a `max_bet`).
-    fn apply_commit(&self, s: &State, actions: Vec<Play>, all_in_allowed: bool) -> Vec<Play> {
-        let share = self.cfg.allin_commit[Self::street(&s.board)];
-        if share <= 0.0 || !all_in_allowed {
-            return actions;
-        }
-        let Seat { bet, behind, .. } = s.seats[s.to_act];
-        let all_in = bet + behind;
-        let least = behind.times(share);
-        let mut out: Vec<Play> = Vec::with_capacity(actions.len());
-        let mut converted = false;
-        for a in actions {
-            match a {
-                Play::Bet(t) if t < all_in && t - bet >= least => converted = true,
-                Play::Bet(t) if t >= all_in => converted = true,
-                other => out.push(other),
-            }
-        }
-        if converted {
-            out.push(Play::Bet(all_in));
-        }
-        out
+        let offer = Offer { sizes: self.street_sizes(s, p), last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
+        Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s)).plays(&self.money, &offer)
     }
 
     fn street_end(&mut self, s: State) -> Node {
@@ -2765,6 +2742,23 @@ pub fn describe(n: &Node) -> String {
             if *folder == OOP { "OOP" } else { "IP" }
         ),
         Node::Showdown { .. } => "END_NODE showdown".into(),
+    }
+}
+
+#[cfg(test)]
+mod build_settings {
+    use super::*;
+
+    /// A build that panics leaves the settings of the thread as they were.
+    #[test]
+    fn a_build_that_panics_leaves_no_setting_behind() {
+        let fails = |build: fn(fn())| assert!(std::panic::catch_unwind(|| build(|| panic!("the build fails"))).is_err());
+        fails(build_without_sums);
+        fails(build_compact);
+        fails(|f| build_compact_with(CompactLevers::ON, f));
+        fails(build_16bit);
+        let left = (NO_SUMS.get(), COMPACT.get(), compact_levers(), SIXTEEN.get());
+        assert_eq!(left, (false, false, CompactLevers::OFF, false));
     }
 }
 

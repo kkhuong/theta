@@ -34,9 +34,11 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
+import { NOT_SOLVED_HAND } from './rarespots.js';
+import { h, clear, toast, kv, problemEl } from './ui.js';
 import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds, endText } from './simsmodel.js';
 import { fitNumbersIn, plain } from './gridnumber.js';
+import { keepInView, stripCard } from './strip.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
 export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${plain(x, 2)}${unitSuffix()}`);
@@ -63,12 +65,6 @@ export function seg(options, value, onPick, { label = '', cls = '' } = {}) {
   return el;
 }
 
-/** A playing card in the four-colour deck: white text on the suit's colour. */
-export function cardChip(id, cls = 'sm-card') {
-  const c = cardText(id);
-  return h('span', { class: cls, style: { background: c.color } }, c.t);
-}
-
 export function createSimScreen(adapter) {
   let line = []; // [{ path, node, token }]
   let cur = 0;
@@ -92,10 +88,11 @@ export function createSimScreen(adapter) {
   const top = h('div', { class: 'sm-top' }, stripEl, previewEl, belowEl);
   const headEl = h('div', { class: 'sm-head' });
   const ctrlEl = h('div', { class: 'sm-ctrl' });
+  const noteEl = h('div', { class: 'sm-spotnote', role: 'status', hidden: true });
   const gridEl = h('div', { class: 'sm-grid', role: 'group', 'aria-label': 'Strategy by hand' });
   const gridBox = h('div', { class: 'sm-gridbox' }, gridEl);
   const deckEl = h('div', { class: 'sm-deckpick', hidden: true });
-  const mainEl = h('section', { class: 'sm-main', 'aria-label': 'Strategy' }, headEl, ctrlEl, gridBox, deckEl);
+  const mainEl = h('section', { class: 'sm-main', 'aria-label': 'Strategy' }, headEl, noteEl, ctrlEl, gridBox, deckEl);
   const tabsEl = h('div', { class: 'sm-tabs', role: 'tablist', 'aria-label': 'Detail' });
   const midEl = h('div', { class: 'sm-col sm-mid' });
   const sideEl = h('div', { class: 'sm-col sm-side' });
@@ -164,56 +161,24 @@ export function createSimScreen(adapter) {
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
       h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change'), adapter.save ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Save the solved spot as a file (⌘S)', onclick: () => adapter.save() }, 'Save') : null, sp.used ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Accuracy, payouts, bunching, device, storage', onclick: sp.used }, 'Solved with') : null));
     const out = [backCard, spotCard];
-    for (const c of cards) out.push(stripCard(c));
+    for (const c of cards) out.push(previewed(c));
     clear(stripEl, out);
     requestAnimationFrame(scrollToCur);
   }
-  /** The current card in view: the strip scrolls sideways to it. */
-  function scrollToCur() {
-    {
-      const c = stripEl.querySelector('.sm-cur');
-      if (!c) return;
-      const left = c.offsetLeft - stripEl.offsetLeft;
-      const right = left + c.offsetWidth;
-      if (right > stripEl.scrollLeft + stripEl.clientWidth) stripEl.scrollLeft = right - stripEl.clientWidth + 8;
-      else if (left < stripEl.scrollLeft) stripEl.scrollLeft = Math.max(0, left - 8);
-    }
-  }
+  const scrollToCur = () => keepInView(stripEl);
+  const does = {
+    goTo,
+    play,
+    openFolds: (i) => { openFolds.add(i); drawStrip(); },
+    canGo: (i) => !!line[i],
+    get openStreet() { return overlayEl ? overlayStreet : null; },
+    streetTools: (c) => adapter.streetTools?.(c),
+    cardTools: (c) => adapter.cardTools?.(line[c.index]?.node),
+  };
 
-  function stripCard(c) {
-    const cls = `sm-card sm-${c.kind} sm-${c.status}${c.status === 'cur' ? ' sm-cur' : ''}${overlayEl && c.kind === 'street' && c.street === overlayStreet ? ' sm-open' : ''}`;
-    if (c.kind === 'street') {
-      const go = c.index != null && line[c.index] ? () => goTo(c.index) : null;
-      return h('div', { class: cls },
-        h('button', { type: 'button', class: 'sm-card-h', title: go ? `Go to the ${c.street.toLowerCase()}` : '', onclick: go || (() => {}) },
-          h('span', { class: 'sm-street' }, c.street), h('span', { class: 'sm-pot' }, c.pot != null ? bb(c.pot) : '')),
-        h('div', { class: 'sm-cards' }, c.cards.map((id) => cardChip(id)), c.empty ? h('span', { class: 'sm-card-empty', title: 'Pick the card' }) : null),
-        (adapter.streetTools?.(c) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label)));
-    }
-    if (c.kind === 'end') return h('div', { class: cls }, h('span', { class: 'sm-street' }, 'HAND OVER'), h('span', { class: 'sm-pot' }, c.text));
-    if (c.kind === 'folds') {
-      return h('div', { class: cls },
-        h('button', { type: 'button', class: 'sm-card-h', title: `Show ${c.from}–${c.to} one by one`, 'aria-label': `${c.from} to ${c.to} fold: show each seat`, onclick: () => { openFolds.add(c.index); drawStrip(); } },
-          h('span', { class: 'sm-pos' }, `${c.from}–${c.to}`)),
-        h('span', { class: 'sm-act sm-chosen', title: `All ${c.count} fold at ${pct(c.freq)}` }, h('span', { class: 'sm-sw', style: { background: '#6DA2C0' }, 'aria-hidden': 'true' }), h('span', { class: 'sm-act-t' }, `Fold ×${c.count}`), h('b', null, pct(c.freq))));
-    }
-    if (c.kind === 'next') return h('div', { class: cls }, h('span', { class: 'sm-street' }, c.text || ''), h('span', { class: 'sm-card-empty' }));
-    const isCur = c.status === 'cur';
-    const acts = c.acts.length ? c.acts.map((a) => {
-      const b = h('button', {
-        type: 'button', class: `sm-act${a.chosen && !isCur ? ' sm-chosen' : ''}${isCur ? ' sm-play' : ''}${!a.freq ? ' sm-zero' : ''}`,
-        title: isCur ? `Play ${a.label} (at ${pct(a.freq)} frequency)` : a.chosen ? 'Follow the line' : `Take ${a.label} here instead`,
-      }, h('span', { class: 'sm-sw', style: { background: a.color }, 'aria-hidden': 'true' }), h('span', { class: 'sm-act-t' }, a.label), h('b', null, pct(a.freq)));
-      b.addEventListener('click', (e) => { e.stopPropagation(); play(c.index, a.token); });
-      return b;
-    }) : [h('span', { class: 'sm-act sm-chosen' }, h('span', { class: 'sm-sw', style: { background: '#D0D0D0' } }), 'to act')];
-    const card = h('div', { class: cls },
-      h('button', { type: 'button', class: 'sm-card-h', title: `Open ${c.pos}'s decision`, onclick: () => goTo(c.index) },
-        h('span', { class: 'sm-pos' }, c.pos), c.locked ? h('span', { class: 'sm-locked', title: 'Nodelocked: not the solved strategy' }, icon(ICONS.lock, 11)) : null, h('span', { class: 'sm-stack' }, bb(c.stack))),
-      c.name ? h('span', { class: 'sm-name' }, c.name) : null,
-      acts,
-      isCur ? h('div', { class: 'sm-tools' }, (adapter.cardTools?.(line[c.index]?.node) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label))) : null);
-    if (!isCur && line[c.index]?.node?.cells) {
+  function previewed(c) {
+    const card = stripCard(c, does);
+    if (c.kind === 'seat' && c.status !== 'cur' && line[c.index]?.node?.cells) {
       card.addEventListener('mouseenter', () => showPreview(card, line[c.index].node));
       card.addEventListener('mouseleave', () => { previewEl.hidden = true; });
     }
@@ -224,7 +189,7 @@ export function createSimScreen(adapter) {
     const acts = n.actions || [];
     const cells = CLASS_NAMES.map((cls) => {
       const v = cellView(n.cells[cls], acts, {});
-      return h('span', { class: 'sm-pv-cell' }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
+      return h('span', { class: `sm-pv-cell${v.unsolved ? ' sm-unsolved' : ''}` }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
     });
     clear(previewEl,
       h('div', { class: 'sm-pv-h' }, h('b', null, `${n.actor}, ${n.street}`), h('span', null, bb(n.behind?.[n.actorKey]))),
@@ -251,6 +216,10 @@ export function createSimScreen(adapter) {
   }
 
   function drawHead(n) {
+    // What the page says of the decision itself (adapter.note: a node, or nothing).
+    const note = adapter.note?.(n) || null;
+    clear(noteEl, note);
+    noteEl.hidden = !note;
     if (n.type !== 'decision') { clear(headEl); clear(ctrlEl); return; }
     const acts = n.actions;
     clear(headEl,
@@ -281,10 +250,10 @@ export function createSimScreen(adapter) {
         ? h('span', { class: 'sm-fill sm-bars', style: { height: `${v.fill}%` } }, v.bars.map((bar) => h('span', { class: 'sm-bar' }, bar.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })))))
         : h('span', { class: 'sm-fill', style: { height: `${v.fill}%` } }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
       const b = h('button', {
-        type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${cls === sel ? ' sm-sel' : ''}`,
-        'aria-label': cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
+        type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${v.unsolved ? ' sm-unsolved' : ''}${cls === sel ? ' sm-sel' : ''}`,
+        'aria-label': v.unsolved ? `${cls}: not solved` : cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
         'data-cls': cls,
-        title: evs && cell?.ev != null ? `${cls}: EV ${bare(ev2(cell.ev))}` : null,
+        title: v.unsolved ? NOT_SOLVED_HAND : evs && cell?.ev != null ? `${cls}: EV ${bare(ev2(cell.ev))}` : null,
       }, fill, h('span', { class: 'sm-ink', style: { color: v.inRange ? v.ink : '#9A9A9A' } }, h('span', { class: 'sm-cname' }, cls), h('span', { class: 'sm-cnum', 'data-fit': evs && cell?.ev != null ? cell.ev : null }, v.num)));
       b.addEventListener('click', () => { sel = cls; tab = 'hand'; drawGridSel(); drawPanels(); });
       return b;
@@ -474,6 +443,7 @@ export function handPanel(c, { evLabel = 'EV', evTip = null, ev = ev2, equity = 
   const cell = c.cell;
   const head = h('div', { class: 'sm-hand-h' }, h('h2', null, cls || '–'), h('span', null, cell ? `${trimN(cell.combos)} combo${cell.combos === 1 ? '' : 's'}` : ''));
   if (!cell) return h('div', null, head, h('p', { class: 'sm-note' }, `Not in ${n.actor}'s range here.`));
+  if (cell.unsolved) return h('div', null, head, h('p', { class: 'sm-note' }, `${NOT_SOLVED_HAND}.`));
   const acts = n.actions;
   const best = Math.max(...acts.map((a) => (cell.strategy[a.index] > 0 ? cell.actionEv[a.index] ?? -Infinity : -Infinity)));
   const eqrOk = cell.eqr != null && cell.equity > 0;

@@ -47,6 +47,18 @@ export default async function ({ $$, text, go, until, click, input, check, dialo
   await until(() => shownErr());
   check('5,5 is no number here: no solve, the pot is named, and how to write it', /^Pot: Use a point for decimals: 5\.5\./.test(shownErr()), shownErr());
 
+  // ---------- bet sizes ----------
+  const under = (field) => text(field.closest('.fld'));
+  const flop = seen('flop bet sizes');
+  input(flop, 'abc');
+  check('a size that is none is marked as it is typed', flop.dataset.unread && /"abc" is not read here/.test(under(flop)), under(flop));
+  input(flop, '2,5');
+  check('sizes with a bare comma are said', !flop.dataset.unread && /Read as 2 · 5/.test(under(flop)), under(flop));
+  input(flop, '33,75');
+  check('33,75 says nothing', !/Read as/.test(under(flop)), under(flop));
+  input(seen('flop raise sizes'), '60 | a');
+  check('raises by level are read', !seen('flop raise sizes').dataset.unread);
+
   // ---------- blinds and stacks of Quick MTT ----------
   localStorage.setItem('theta.preflop.show', '"setup"');
   localStorage.setItem('theta.preflop.kind', '"quick"');
@@ -60,6 +72,24 @@ export default async function ({ $$, text, go, until, click, input, check, dialo
   const q = kept('preflop.qForm');
   check('250/500/500 is a big blind ante', q.sb === 250 && q.bb === 500 && q.ante === 500 && q.anteKind === 'bb', JSON.stringify([q.sb, q.bb, q.ante, q.anteKind]));
   check('what Solve said goes with the next change', !shownErr(), shownErr());
+
+  // The game that is chosen, pressed again: nothing is drawn anew, and what was refused stays.
+  input(blinds, '1000/2000/1000');
+  click($$('.ts-kinds [role=radio]').find((x) => x.getAttribute('aria-checked') === 'true'));
+  check('the chosen game pressed again leaves the form as it is', seen('Blinds').value === '1000/2000/1000' && seen('Blinds').dataset.unread, seen('Blinds').value);
+  input(seen('Blinds'), '250/500/500');
+
+  // ---------- cash, Advanced ----------
+  click($$('.ts-kinds [role=radio]').find((x) => text(x) === 'Cash'));
+  const opens = await until(() => seen('Opens (BB)'), 5000);
+  input(opens, '2,5');
+  check('opens with a bare comma are said', /Read as 2 · 5/.test(under(opens)), under(opens));
+  for (const [label, wrong] of [['Opens (BB)', 'abc'], ['Calls of an open', '1.5'], ['Opens by seat (BB)', 'XX 2']]) {
+    const field = seen(label);
+    input(field, wrong);
+    check(`${label}: ${wrong} is marked`, field.dataset.unread, under(field));
+    input(field, '');
+  }
 
   // ---------- payouts ----------
   click($$('.ts-kinds [role=radio]').find((x) => text(x) === 'Tournament'));

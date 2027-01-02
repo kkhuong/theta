@@ -21,12 +21,13 @@ import { APP, SOLVER } from './defaults.js';
 import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, CHIPS, toBb } from './spot.js';
 import { seatLabels } from './positions.js';
-import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
+import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS, seatSizes } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
-import { argumentsOf, startOver } from './refusals.js';
+import { argumentsOf, checked, startOver } from './refusals.js';
 import { popupMenu } from './menu.js';
-import { listText, prizesIn } from './typed.js';
+import { whyNotReadBy } from './problem.js';
+import { listText, prizesIn, RAISE_SIZES, readSizes } from './typed.js';
 import { settings } from './settings.js';
 import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
@@ -146,7 +147,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   const formBody = h('div', { class: 'pane-body' });
   /** Where the form is drawn: here, and as the tournament set-up (simstourney.js), one of them at a time. */
   const places = [formBody];
-  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
+  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { if (v === kind) return; kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
 
   function drawForm(extra) {
     if (extra) extraFn = extra;
@@ -538,7 +539,14 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const mc = f.engine === 'full';
     const straddle = select([['off', 'No straddle'], ['on', f.thirdBlind ? 'Straddle on top of the third blind' : 'Straddle (2 bb)'], ['button', 'Button straddle (2 bb)']], f.straddle === 'button' ? 'button' : f.straddle ? 'on' : 'off', (v) => { f.straddle = v === 'button' ? 'button' : v === 'on'; saveForms(); }, { label: 'Straddle' });
     const adv = f.adv || (f.adv = {});
-    const advFields = (list) => list.map(([key, label, ph, hint]) => field(label, text(adv[key] ?? '', { placeholder: ph, label, onInput: (v) => { adv[key] = v; saveForms(); } }), hint || null));
+    const advField = (key, label, placeholder, kind) => {
+      const look = { placeholder, label, onInput: (v) => { adv[key] = v ?? ''; saveForms(); } };
+      if (kind === 'count') return num(adv[key], { ...look, int: true, min: 0, max: 9 });
+      if (kind === 'share') return num(adv[key], { ...look, min: 0 });
+      const el = text(adv[key] ?? '', look);
+      return kind === 'seats' ? checked(el, whyNotReadBy((typed) => seatSizes(typed, seatLabels(f.players), '', label))) : listField(el, (typed) => readSizes(typed, RAISE_SIZES));
+    };
+    const advFields = (list) => list.map(([key, label, ph, hint, kind]) => field(label, advField(key, label, ph, kind), hint || null));
     clear(formBody,
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: 'Cash game', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks and blinds from a pasted hand history' }), players)],
@@ -573,11 +581,16 @@ export function createSpotForm({ onChange = () => {} } = {}) {
 
   /** The whole nash arguments of a form, engine included (for the Preview and the memory line). */
   const fullArgs = (which = kind) => argumentsOf(places, () => fullArgsOf(which));
+  /** The cash form as it is at the press, with the arguments it makes. */
+  async function cashNow() {
+    const form = structuredClone(cForm);
+    caps ??= await capSettings().catch(() => ({}));
+    return { form, args: await cashArgsOf(form, caps || {}) };
+  }
   async function fullArgsOf(which) {
     if (which === 'cash') {
-      caps ??= await capSettings().catch(() => ({}));
-      const args = await cashArgsOf(cForm, caps || {});
-      return cForm.engine === 'full' ? { ...args, engine: 'monte_carlo' } : args;
+      const { form, args } = await cashNow();
+      return form.engine === 'full' ? { ...args, engine: 'monte_carlo' } : args;
     }
     const sp = await spotOf(tForm);
     return sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : { ...sp.args, engine: 'enumerated' };
@@ -589,14 +602,13 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   async function spotNow() {
     let s;
     if (kind === 'cash') {
-      caps ??= await capSettings().catch(() => ({}));
-      const args = await cashArgsOf(cForm, caps || {});
-      const mc = cForm.engine === 'full';
+      const { form, args } = await cashNow();
+      const mc = form.engine === 'full';
       s = {
-        kind: 'cash', name: cForm.name || 'Cash game', form: structuredClone(cForm), args,
-        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(cForm.samples) || SOLVER.deals : Number(cForm.iterations) || APP.cashIterations,
-        targetCi: mc && Number(cForm.targetCi) > 0 ? Number(cForm.targetCi) : null,
-        seats: seatLabels(cForm.players), bb: Number(cForm.bb), increment: cForm.increment, model: 'chip',
+        kind: 'cash', name: form.name || 'Cash game', form, args,
+        engine: mc ? 'monte_carlo' : 'enumerated', iterations: mc ? Number(form.samples) || SOLVER.deals : Number(form.iterations) || APP.cashIterations,
+        targetCi: mc && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
+        seats: seatLabels(form.players), bb: Number(form.bb), increment: form.increment, model: 'chip',
       };
     } else if (kind === 'quick') {
       s = await quickSpot(qForm);

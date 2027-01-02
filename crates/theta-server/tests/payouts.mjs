@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 const [jsDir, mode] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const P = await load('postflopform.js');
+const Seats = await load('seats.js');
 const Y = await load('payouts.js');
 const M = await load('advancedmodel.js');
 const S = await load('postflopsettings.js');
@@ -228,8 +229,8 @@ eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] })
 // After a dead small blind, without the button in the pot: opened and sent again it is the same seats.
 const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', players: 4, dead_sb: true } };
 const deadAgain = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, ...deadSent }).fields);
-eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, P.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
-eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
+eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, Seats.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
+eq('nine at the table, no small blind: eight have names', Seats.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
 // What an answer warns of: texts or { code, message }, the serious ones first, nothing the page shows elsewhere.

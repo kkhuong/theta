@@ -7,8 +7,9 @@ import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
 import { AMOUNTS, blindFields, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
-import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
+import { betsArg, formSizes } from './betsizes.js';
+import { MULTIWAY_SETTINGS } from './multiwaysettings.js';
+import { bunchingFields, capOf, capOfRaises, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
 import { listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
@@ -70,7 +71,7 @@ function saidPositions(a) {
   const n = a.table_stacks?.length;
   if (n && a.players.every((/** @type {Player} */ p) => p.seat != null)) return a.players.map((/** @type {{ seat: number }} */ p) => positionOf(p.seat, n, deadSmall(a)));
   const named = (a.seats?.in_pot || []).map((/** @type {unknown} */ x) => String(x).toUpperCase());
-  return named.length === a.players.length ? named.sort((/** @type {string} */ x, /** @type {string} */ y) => afterFlop(x) - afterFlop(y)) : null;
+  return named.length === a.players.length ? named.sort((/** @type {string} */ x, /** @type {string} */ y) => afterFlop(x, a.seats?.players) - afterFlop(y, a.seats?.players)) : null;
 }
 
 /** Whether a player is all-in before the board: then what each put in before it says who can win which pot. @param {Form} f */
@@ -78,7 +79,7 @@ export const allInBefore = (f) => f.players.some((/** @type {Player} */ p) => St
 
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. @param {Form} f */
 export function settle(f) {
-  f.players.sort((/** @type {Player} */ a, /** @type {Player} */ b) => afterFlop(a.pos) - afterFlop(b.pos));
+  f.players.sort((/** @type {Player} */ a, /** @type {Player} */ b) => afterFlop(a.pos, f.dealt) - afterFlop(b.pos, f.dealt));
   f.live = f.players.map((/** @type {Player} */ p) => p.pos);
   // Kept from before 2026-12-26, when nothing chosen was the CPU.
   if (!f.device) f.device = 'auto';
@@ -136,8 +137,8 @@ export function requestOf(form) {
   });
   /** @type {Arguments['postflop_solve_multiway']} */
   const args = {
-    board: cards.join(''), pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: capOf(f.cap, APP.cap), round_to: APP.multiwayRoundTo,
+    board: cards.join(''), pot: Number(f.pot), players, bets: betsArg(f.bets, n),
+    cap: capOf(f.cap, APP.cap),
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);
@@ -177,7 +178,7 @@ export function requestFields(a) {
   /** @type {Array<string | null>} */
   const names = said || a.players.map((/** @type {{ name: string }} */ p) => positionNamed(p.name));
   // Positions in another order than the one they act in are only names: sorted by them it would be another game.
-  const known = names.every((x, i) => x && (i === 0 || afterFlop(names[i - 1] ?? '') < afterFlop(x)));
+  const known = names.every((x, i) => x && (i === 0 || afterFlop(names[i - 1] ?? '', pots.dealt) < afterFlop(x, pots.dealt)));
   const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
   // Positions that are only names say nothing of who posted what: with a player all-in before the board that is another game.
@@ -191,8 +192,6 @@ export function requestFields(a) {
   if (eq && at) ({ note = null, ...model } = equityFields({ ...eq }, { ...at, table: { ...at.table, seats: live.slice(0, 2) } }, 1));
   else if (eq) note = 'chip EV: this spot does not say who sits where';
   delete model.oopPos; delete model.ipPos;
-  /** @param {string} s */
-  const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
   const rake = a.rake || a.equity?.rake;
   const folds = bunchingFields(a.bunching, a.seats);
   const method = ['separable', 'exact'].includes(folds.bunching) ? folds.bunching : null;
@@ -203,12 +202,11 @@ export function requestFields(a) {
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
       players: a.players.map((/** @type {Player & { invested?: number }} */ p, /** @type {number} */ i) => ({ pos: pos[i], ...(p.name && p.name !== pos[i] ? { name: p.name } : {}), stack: p.stack, range: p.range, put: p.invested ?? '' })),
-      bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? SOLVER.multiway.cap,
+      bets: formSizes(a.bets), cap: a.cap ?? capOfRaises(a.caps) ?? SOLVER.sizes.cap,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, ...pots, posGuess: guessed,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
-      // Without a unit of its own the solver bets whole chips.
-      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? SOLVER.multiway.roundTo }), ...model, seated: true, ...blindFields(a),
+      ...readSettings(MULTIWAY_SETTINGS, a), ...model, seated: true, ...blindFields(a),
     },
   };
 }

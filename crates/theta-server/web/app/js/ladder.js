@@ -9,10 +9,10 @@
 //   opts: { record, names, node, picked, busy, setup, onSetup(setup), onRun(setup), onPick(col), onExport(fmt),
 //           saved: [{ index, name }], onSaved(index), unit }
 
-import { h, fmt, button, select, segmented } from './ui.js';
+import { h, fmt, button, listField, select, segmented } from './ui.js';
 import { decorate } from './actions.js';
 import { CLASS_NAMES, cellOf } from './range.js';
-import { LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency, actionWord, lineWords } from './laddermodel.js';
+import { readSteps, LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency, actionWord, lineWords } from './laddermodel.js';
 
 /** How the next ladder runs. @typedef {{ leak: string, steps: string, earlier?: boolean }} Setup */
 /**
@@ -84,6 +84,7 @@ function setupRow(o) {
   const leakSel = select(allowed.map(([k, label]) => [k, label]), allowed.some(([k]) => k === s.leak) ? s.leak : allowed[0]?.[0], (v) => o.onSetup({ ...s, leak: v }), { label: 'Leak' });
   leakSel.title = (LEAKS.find(([k]) => k === s.leak) || [])[2] || '';
   const steps = h('input', { type: 'text', value: s.steps, 'aria-label': 'Steps (points)', title: 'Points of the range the leak moves, per step', style: { width: '96px' } });
+  listField(steps, readSteps);
   steps.addEventListener('change', () => o.onSetup({ ...s, steps: steps.value }));
   const earlier = h('input', { type: 'checkbox', checked: s.earlier !== false });
   earlier.addEventListener('change', () => o.onSetup({ ...s, earlier: earlier.checked }));

@@ -11,7 +11,6 @@ use super::drawn::{CountFolded, Drawn, Stakes};
 use super::labels::Labels;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 /// The mixes this build was made with.
 pub const MIXES_JSON: &str = include_str!("../../../../datagen/mixes.json");
@@ -351,10 +350,7 @@ pub fn canonical_json(v: &Value) -> String {
     serde_json::to_string(&sorted(v)).expect("JSON")
 }
 
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let d = Sha256::digest(bytes);
-    d.iter().map(|b| format!("{b:02x}")).collect()
-}
+pub use theta_runtime::sha256::hex as sha256_hex;
 
 /// The recipe hash a mix entry should carry.
 pub fn recipe_sha(recipe: &Value) -> String {
