@@ -52,10 +52,10 @@ fn every_way_to_a_spot_from_a_file_gives_the_same_spot() {
             "bets": {"river": {"bet": "50", "raise": "60"}}, "accuracy": 0.2, "max_iterations": 3000, "accuracy_of": "mean gain", "check_every": 20})))
         .unwrap();
         lock(&on(json!({"line": "bet 50", "strategy": {"all": [0.4, 0.4, 0.1, 0.1]}}))).unwrap_or_else(|_| lock(&on(json!({"line": "bet 50", "strategy": {"all": [0.4, 0.4, 0.2]}}))).unwrap());
-        ladder::call("postflop_ladder", &on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap().unwrap();
+        ladder::ladder(&on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap();
         as_model::run(&on(json!({"model": {"name": "my villain", "postflop": {"river": {"fold_to_bet": 0.6}}}, "player": "oop", "fit": "scale"}))).unwrap();
         if trust {
-            exploit::call("postflop_trust", &on(json!({"trust": 0.6, "hero": "ip"}))).unwrap().unwrap();
+            exploit::trust(&on(json!({"trust": 0.6, "hero": "ip"}))).unwrap();
         }
         save(&json!({"handle": "ways", "save": file})).unwrap();
         load(&json!({"file": file, "handle": "ways-plain"})).unwrap();
@@ -106,7 +106,7 @@ fn every_kept_field_comes_back() {
         "device": "cpu", "threads": 1, "bets": {"river": {"bet": "50", "raise": "60"}}, "accuracy": 0.3, "max_iterations": 2100, "time_limit": 600, "accuracy_of": "mean gain", "check_every": 20, "check_timing": "fixed",
         "spike_guard": true, "spike_grace": 0.4});
     solve(&on(call)).unwrap();
-    ladder::call("postflop_ladder", &on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap().unwrap();
+    ladder::ladder(&on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap();
     as_model::run(&on(json!({"model": {"name": "my villain", "postflop": {"river": {"fold_to_bet": 0.6}}}, "player": "ip", "fit": "scale", "max_iterations": 0}))).unwrap();
     lock(&on(json!({"line": "check, bet 50", "strategy": {"all": [0.4, 0.3, 0.3]}, "earlier": "line", "max_iterations": 0}))).unwrap();
     let words = |s: &Spot| {

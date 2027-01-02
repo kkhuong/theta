@@ -5,7 +5,7 @@
 /// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
 pub mod multiway;
 mod exploit;
-pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
+pub(crate) use exploit::operations as exploit_operations;
 pub(crate) mod from_here;
 pub(crate) use theta_study::spots::as_model;
 

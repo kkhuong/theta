@@ -5,96 +5,90 @@
 
 pub use theta_study::models::*;
 
-use crate::{Operation, Output};
+use crate::{answered, Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 pub(crate) fn operations() -> Vec<Operation> {
     let dir_prop = json!({"type": "string", "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."});
     vec![
-        Operation {
-            name: "model_list",
-            description: "Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind \
+        Operation::new(
+            "model_list",
+            "Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind \
                           (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) \
                           or estimated.",
-            input_schema: json!({"type": "object", "additionalProperties": false, "properties": {"dir": dir_prop}}),
-        },
-        Operation {
-            name: "model_get",
-            description: "Player models: one profile (a preset or a saved one) with every number and its evidence (measured with \
+            json!({"type": "object", "additionalProperties": false, "properties": {"dir": dir_prop}}),
+            |args| answered(list_op(args)),
+        ),
+        Operation::new(
+            "model_get",
+            "Player models: one profile (a preset or a saved one) with every number and its evidence (measured with \
                           its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of \
                           positions, spots, actions and postflop tendencies a profile can hold.",
-            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name"],
+            json!({"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "dir": dir_prop}}),
-        },
-        Operation {
-            name: "model_save",
-            description: "Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: \
+            |args| answered(get_op(args)),
+        ),
+        Operation::new(
+            "model_save",
+            "Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: \
                           {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, \
                           stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is \
                           a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured|estimated, n}. A bare \
                           number is estimated. A preset's name cannot be used; copy it (model_copy) to edit.",
-            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name", "profile"],
+            json!({"type": "object", "additionalProperties": false, "required": ["name", "profile"],
                 "properties": {"name": {"type": "string"}, "profile": {"type": "object"},
                                "overwrite": {"type": "boolean", "default": false, "description": "Replace a saved profile of that name (edit)."},
                                "dir": dir_prop}}),
-        },
-        Operation {
-            name: "model_copy",
-            description: "Player models: copy a profile (a preset too) under a new name, to edit it.",
-            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["from", "to"],
+            |args| answered(save_op(args)),
+        ),
+        Operation::new(
+            "model_copy",
+            "Player models: copy a profile (a preset too) under a new name, to edit it.",
+            json!({"type": "object", "additionalProperties": false, "required": ["from", "to"],
                 "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "overwrite": {"type": "boolean", "default": false}, "dir": dir_prop}}),
-        },
-        Operation {
-            name: "model_delete",
-            description: "Player models: delete a saved profile (presets cannot be deleted).",
-            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name"],
+            |args| answered(copy_op(args)),
+        ),
+        Operation::new(
+            "model_delete",
+            "Player models: delete a saved profile (presets cannot be deleted).",
+            json!({"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "dir": dir_prop}}),
-        },
-        Operation {
-            name: "model_from_vault",
-            description: "Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never \
+            |args| answered(delete_op(args)),
+        ),
+        Operation::new(
+            "model_from_vault",
+            "Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never \
                           written) for one player or a population (every opponent), optionally by site, format, tournament \
                           type, table size, stack depth and date: preflop frequencies by position and spot and postflop \
                           tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are \
                           left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.",
-            input_schema: theta_study::models::vault::schema(),
-        },
-        Operation {
-            name: "preflop_trust",
-            description: "Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a \
+            theta_study::models::vault::schema(),
+            |args| answered(vault::run(args)),
+        ),
+        Operation::new(
+            "preflop_trust",
+            "Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a \
                           hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled \
                           seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep \
                           solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives \
                           the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip \
                           EV) at each. Returns the points and the last level's solve as nash returns it. Run it as a job.",
-            input_schema: trust_schema(),
-        },
-        Operation {
-            name: "postflop_play_as_model",
-            description: "Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop \
+            trust_schema(),
+            trust_op,
+        ),
+        Operation::new(
+            "postflop_play_as_model",
+            "Play as model on a solved 2-way postflop spot (theta's kernel): lock a player model's postflop \
                           tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) \
                           onto every decision of one player, each node fitted from the solved strategy (the hands that \
                           lose least by it fold first, bets scaled to the model's number on the size nearest its usual size; on the river a hand nothing in the other range beats never folds), then \
                           solve again. The model is one entry in \
                           postflop_locks (model) and is the read of postflop_trust. off removes it.",
-            input_schema: crate::postflop::as_model::schema(),
-        },
+            crate::postflop::as_model::schema(),
+            |args| answered(crate::postflop::as_model::run(args)),
+        ),
     ]
-}
-
-pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    Some(match name {
-        "model_list" => list_op(args).map(Output::from),
-        "model_get" => get_op(args).map(Output::from),
-        "model_save" => save_op(args).map(Output::from),
-        "model_copy" => copy_op(args).map(Output::from),
-        "model_delete" => delete_op(args).map(Output::from),
-        "model_from_vault" => vault::run(args).map(Output::from),
-        "preflop_trust" => trust_op(args),
-        "postflop_play_as_model" => crate::postflop::as_model::run(args).map(Output::from),
-        _ => return None,
-    })
 }
 
 // ---------------------------------------------------------------- preflop_trust

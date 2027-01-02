@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use theta_preflop::tuning::{self, Workload};
 
+mod busy;
 mod device;
 use device::{batch_device, device_classes, Turn};
 mod flops;
@@ -103,21 +104,6 @@ impl Profile {
     }
 }
 
-/// The operations that solve: they wait for the first-use calibration.
-const SOLVES: &[&str] = &[
-    "nash",
-    "subtree_from",
-    "postflop_solve",
-    "postflop_solve_multiway",
-    "postflop_report",
-    "postflop_patterns",
-    "postflop_study",
-    "review_hands",
-    "hand_histories",
-    "line_stats",
-    "bunching",
-];
-
 /// The fingerprint fields theta-api adds (theta_runtime::tuning::set_fingerprint_extra): the GPU features this program
 /// was built with, the date of its GPU kernels' speed, the GPU it would use with its driver, and the postflop CPU walk this
 /// build runs by default (a measurement on another GPU, driver, build or older kernels is redone, and a faster CPU walk moves
@@ -157,21 +143,14 @@ fn features(macos: bool) -> Vec<&'static str> {
 
 /// Held while operation `name` solves: a calibration in the background, of any program, stops for it.
 pub fn mark_solving(name: &str, args: &Value) -> Option<std::fs::File> {
-    const MORE: &[&str] = &[
-        "postflop_lock", "postflop_play_as_model", "postflop_ladder", "postflop_resolve", "postflop_solve_on", "postflop_other_sizes", "postflop_trust", "postflop_auto_sizing", "postflop_best_size",
-        "postflop_turn_cards", "postflop_exploit", "postflop_load_multiway", "my_hands", "play_new", "play_act",
-    ];
-    // A saved spot opened by solving it again.
-    let again = name == "postflop_load" && args.get("resolve").and_then(Value::as_bool) == Some(true);
-    let solves = again || SOLVES.contains(&name) || MORE.contains(&name);
-    (solves && args.get("estimate_only").and_then(Value::as_bool) != Some(true)).then(tuning::solving).flatten()
+    busy::keeps_the_machine_busy(name, args).then(tuning::solving).flatten()
 }
 
 /// Before a solving operation: when the tuning file is missing or not valid for this machine and
 /// theta, runs the quick profile and writes it (see the module documentation). Does nothing with
 /// `THETA_TUNE=off`, `--no-tune`, for `estimate_only` calls, or inside a calibration.
 pub fn ensure(name: &str, args: &Value) {
-    if !SOLVES.contains(&name)
+    if !busy::SOLVES.contains(&name)
         || args.get("estimate_only").and_then(Value::as_bool) == Some(true)
         || !AUTO.load(Ordering::Relaxed)
         || RUNNING.load(Ordering::Relaxed)

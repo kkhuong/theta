@@ -218,7 +218,7 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
     let bonus = |h: &str| drop(incentives(&json!({"handle": h, "line": "check", "incentives": {"bet 300": 300}})).unwrap());
     let trusted = |h: &str| {
         locked(h);
-        exploit::call("postflop_trust", &json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 200})).unwrap().unwrap();
+        exploit::trust(&json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 200})).unwrap();
     };
     let cases: [(&dyn Fn(&str), &[&str]); 5] =
         [(&|_| (), &["no nodelocks"]), (&locked, &["the nodelock at r:0:c"]), (&raw, &["the nodelock at r:0:c"]), (&bonus, &["the bonuses on actions"]), (&trusted, &["the nodelock at r:0:c", "the trusted read"])];
