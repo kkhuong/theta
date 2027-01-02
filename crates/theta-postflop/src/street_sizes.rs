@@ -1,6 +1,8 @@
 //! The bet sizes of a tree after the flop: one type for any number of players. The builders (`crate::tree`, `crate::multiway::tree`) hand it to
 //! [`crate::betting_rules::Turn::plays`], which turns it into the bets of a decision; theta-study's `spots::bets` reads it from a call and writes it.
 
+use std::borrow::Cow;
+
 /// What one player may bet and raise on one street, in % of the pot.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreetSizes {
@@ -56,6 +58,17 @@ impl StreetSizes {
     /// The sizes of a bet where nobody has bet on the street; `donk`: into the aggressor of the street before.
     pub fn bet_sizes(&self, donk: bool) -> &[f64] {
         self.donk.as_ref().filter(|_| donk).unwrap_or(&self.bet)
+    }
+
+    /// These sizes and `more` beside them wherever a bet or raise of a size is offered.
+    pub fn with_more(&self, more: &[f64]) -> Cow<'_, StreetSizes> {
+        if more.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let mut all = self.clone();
+        let StreetSizes { bet, raise, reraise, donk, allin: _ } = &mut all;
+        [bet, raise].into_iter().chain(reraise).chain(donk).for_each(|sizes| sizes.extend_from_slice(more));
+        Cow::Owned(all)
     }
 
     /// Every raise size, of every raise level.

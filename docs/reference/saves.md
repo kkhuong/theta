@@ -244,7 +244,8 @@ The same words in every kind (`theta_runtime::file_notes`), beside the game and 
 - **`contents`:** `full` (regrets and averages: can be solved on) or `strategy` (to study). What needs regrets is refused for the second kind with the way out: from the start. A small file saved again in full numbers stays `strategy`; a report always is.
 - **`solved_with`:** a note of the machine and program for finding faults, one entry per machine and way of solving (at most 20). **Never an instruction:** no opener, key, estimate or tuning reads it. Reasons (why no GPU ran, what a GPU failed with) go in as their first line, as the
   program said them.
-- **`changes`:** a change of storage or device on the way, with the iteration and the reason.
+- **`changes`:** a change of storage or device on the way, with the iteration and the reason; and every decision that was solved on by itself (`postflop_solve_on`), with its accuracy
+  before and after. The play itself is in the decisions' own numbers, so an older Theta opens such a file and shows it.
 - **`tournament`** (null: no tournament payoffs): model, the FGS depth as used and where it came from, players left and at the table, stacks, total and average stack in chips and bb, blinds, ante, places paid, prizes, bounties; `entries` and `buy_in` null until something gives
   them. Blinds nobody gave are null, and so is the average in bb, unless the model plays the next hands with them (FGS): the solver takes a tenth of the pot then. Where these words and the settings differ the solve goes by the settings, with a note.
 - **`layout`:** which fields a record holds, in which order, and the order of the hands.

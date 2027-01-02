@@ -175,7 +175,7 @@ fn a_nodelock_forgets_the_hands_it_frees() {
         let spot = get(handle).unwrap();
         let spot = spot.lock().unwrap();
         let (_, found) = lock::hands_named(&spot, hand);
-        spot.nodelocks.named["r:0"][found[0]]
+        spot.nodelocks.set["r:0"].named[found[0]]
     };
     assert!(named("2c2d") && !named("JsJd"));
     locked(handle, "", value);
@@ -198,7 +198,7 @@ fn a_preview_changes_nothing() {
             spot.kept.locked.clone(),
             spot.kept.held.clone(),
             spot.kept.stale.clone(),
-            spot.nodelocks.named.clone(),
+            spot.nodelocks.set.clone(),
         );
         (
             spot.engine.state().unwrap(),

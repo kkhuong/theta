@@ -537,3 +537,14 @@ fn features_solve_together_on_every_gpu_kernel() {
         assert!(bad.is_empty(), "{on:?}: {} of {} wrong: {bad:#?}", bad.len(), list.len());
     }
 }
+
+/// The GPU kernels for more players get four numbers of a rule (`gpu_multiway_plan.rs: iterate`): in every rule they take, the others say nothing.
+#[test]
+fn the_numbers_a_gpu_of_more_players_does_not_get_are_neutral() {
+    for v in crate::support::variants(Solver::ManyGpu) {
+        for t in (1..300).chain([5_000]) {
+            let crate::kernel::Step { pos: _, neg: _, strat: _, clip: _, predictive, hat, pred, inst, adaptive } = v.step(t);
+            assert_eq!((predictive, hat, pred, inst, adaptive), (false, 1.0, 1.0, 1.0, None), "{} in round {t}", v.name());
+        }
+    }
+}
