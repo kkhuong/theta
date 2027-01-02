@@ -19,6 +19,8 @@ pub struct SolvedRounds {
     before: Vec<Choice>,
     start: Walk,
     strategy: TableStrategy,
+    /// Whether the rest of the hand is solved, and not draw 1 alone.
+    to_the_end: bool,
     /// What a perfect opponent wins on average by leaving the strategy in these rounds, as a share of the pot. Of draw 1 the
     /// net says so, which is itself wrong by some tenths of a percent ([`super::draw_one`]).
     pub off: f64,
@@ -47,6 +49,7 @@ impl SolvedRounds {
             before: before.to_vec(),
             start,
             strategy,
+            to_the_end: net.is_none(),
             off,
         })
     }
@@ -60,8 +63,10 @@ impl SolvedRounds {
         Ok(walk)
     }
 
-    pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
-        self.strategy.arrive(self.walk(line)?)
+    /// With the `values` of its choices, unless a net says what follows: then nobody can count it here.
+    pub fn line(&self, line: &[Choice], values: bool) -> Result<Line, SolveError> {
+        self.strategy
+            .arrive(self.walk(line)?, values && self.to_the_end)
     }
 }
 
@@ -111,7 +116,7 @@ mod tests {
         );
         // A raise, a draw and a bet later the line is told from the deal on.
         line.extend([B(Bet), B(Raise), B(Call), D(1), D(1), B(Bet)]);
-        let told = solved.line(&line).unwrap();
+        let told = solved.line(&line, false).unwrap();
         assert_eq!(told.steps.len(), line.len());
         for (step, &choice) in told.steps.iter().zip(&line) {
             assert_eq!(step.choices[step.took], choice);
@@ -122,7 +127,7 @@ mod tests {
         };
         assert_eq!(spot.choices, [B(Fold), B(Call), B(Raise)]);
         assert!(matches!(
-            solved.line(&line[1..]),
+            solved.line(&line[1..], false),
             Err(SolveError::NoSuchLine)
         ));
     }
@@ -186,10 +191,10 @@ mod tests {
         let two = SolvedRounds::solve(s.spec(), &line, brought, None, 0.1).unwrap();
         assert_eq!(two.start.place.ranges, ranges);
         line.push(B(Check));
-        let told = two.line(&line).unwrap();
+        let told = two.line(&line, false).unwrap();
         assert_eq!(told.steps.len(), line.len());
         // The decisions of draw 1 are told as solved, not as trained.
-        let solved = &one.line(&line[..5]).unwrap().steps[4];
+        let solved = &one.line(&line[..5], false).unwrap().steps[4];
         assert_eq!(told.steps[4].mix, solved.mix);
         assert!(matches!(told.reached, Reached::Decision(_)));
     }

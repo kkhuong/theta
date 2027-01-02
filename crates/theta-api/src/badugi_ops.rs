@@ -114,6 +114,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
                     "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
+                    "values": {"type": "boolean", "default": false, "description": "Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                     "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables."},
                 }),
@@ -444,6 +445,8 @@ struct BadugiStudyArgs {
     #[serde(default)]
     exact: bool,
     exact_target_pct: Option<f64>,
+    #[serde(default)]
+    values: bool,
 }
 
 fn two() -> usize {
@@ -555,7 +558,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         exact_possible = library::can_solve(&b, net.as_deref(), &line);
         let solved = a
             .exact
-            .then(|| library::exact(table, &b, net.as_deref(), &line, target));
+            .then(|| library::exact(table, &b, net.as_deref(), &line, target, a.values));
         let walked = match solved.flatten() {
             // Nobody waits for it any more: what was trained is known without it.
             Some(Err(SolveError::Stopped)) => {
@@ -571,6 +574,13 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 ));
                 x.line
             }),
+            None if a.values => match b.line_with_values(&line) {
+                Err(SolveError::Stopped) => {
+                    stopped = true;
+                    b.line(&line)
+                }
+                line => line,
+            },
             None => b.line(&line),
         };
         (walked, b.passes(), b.spec().never_all_in())
@@ -644,7 +654,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                         .iter()
                         .map(|&x| theta_cards::badugi::rank_char(x))
                         .collect();
-                    json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances)})
+                    json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances), "values": r.values.iter().map(|v| v.map(short)).collect::<Vec<_>>()})
                 })
                 .collect();
             let said: Vec<String> = s

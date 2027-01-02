@@ -1382,7 +1382,7 @@ export interface Arguments {
   badugi_draw: { cards: string; discard: string; other?: string; other_discard?: string; seed: number; };
   badugi_showdown: { hero: string; villain: string; };
   badugi_solve_last_round: { cap?: boolean; cards: string; iterations?: number; };
-  badugi_study: { exact?: boolean; exact_target_pct?: number; line?: Array<string>; players?: number; stack_bb?: number; };
+  badugi_study: { exact?: boolean; exact_target_pct?: number; line?: Array<string>; players?: number; stack_bb?: number; values?: boolean; };
   badugi_play_new: { bot?: "quick" | "blueprint"; seed: number; };
   badugi_play_act: { action: string; session: number; };
   badugi_play_draw: { discard: string; session: number; };

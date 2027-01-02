@@ -7,7 +7,7 @@ use super::error::SolveError;
 #[cfg(test)]
 use super::hand_buckets::buckets_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
-use super::spot::{apply, live, Choice, Line, Row, Step, Walk};
+use super::spot::{apply, live, Choice, Line, Mean, Row, Step, Walk};
 use super::stop::{go_on, so_far};
 use super::table::{TableSpec, TableStrategy};
 use crate::hands::combos;
@@ -141,7 +141,8 @@ impl DrawThree {
     }
 
     /// Every decision of `line`, which starts as the solved one does. Those after draw 3 are exact.
-    pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
+    /// With the `values` of the last one's choices.
+    pub fn line(&self, line: &[Choice], values: bool) -> Result<Line, SolveError> {
         let rest = line.strip_prefix(&self.before[..]);
         let rest = rest.ok_or(SolveError::NoSuchLine)?;
         let (mut h, mut node) = (self.start.clone(), self.solved.root());
@@ -166,8 +167,19 @@ impl DrawThree {
             node = self.solved.follow(&path)?;
             h = after;
         }
+        let worth = match self.solved.actor_at(node).filter(|_| values) {
+            Some(player) => {
+                let mut worth = self.solved.values_at(node, &ranges[1 - player])?;
+                // It counts from before the round, with half of the pot each.
+                let seat = h.actor().ok_or(SolveError::NotADecision)?;
+                let paid = self.solved.pot() / 2.0 + f64::from(h.street_put(seat));
+                worth.iter_mut().flatten().for_each(|v| *v += paid);
+                worth
+            }
+            None => Vec::new(),
+        };
         let at = self.at(node).map(|(player, choices, rows)| {
-            let rows = by_live_cards(&ranges[player], &rows);
+            let rows = by_live_cards(&ranges[player], &rows, &worth);
             (choices, 0.0, rows)
         });
         Line::to(&h, steps, at)
@@ -196,7 +208,7 @@ fn part(range: &[f64], often: &[f32]) -> Vec<f64> {
 }
 
 /// Hands with the same live cards put together, weakest first.
-fn by_live_cards(range: &[f64], rows: &[Vec<f32>]) -> Vec<Row> {
+fn by_live_cards(range: &[f64], rows: &[Vec<f32>], worth: &[Vec<f64>]) -> Vec<Row> {
     let total: f64 = range.iter().sum();
     let mut of: Vec<usize> = (0..range.len()).filter(|&i| range[i] > 0.0).collect();
     let key = |i: usize| combos()[i].key;
@@ -207,10 +219,16 @@ fn by_live_cards(range: &[f64], rows: &[Vec<f32>]) -> Vec<Row> {
             let often = |row: &Vec<f32>| {
                 same.iter().map(|&i| range[i] * row[i] as f64).sum::<f64>() / weight
             };
+            let mean = |row: &Vec<f64>| {
+                let mut all = Mean::default();
+                same.iter().for_each(|&i| all.add(range[i], row[i]));
+                all.get()
+            };
             Row {
                 live: live(combos()[same[0]].cards),
                 weight: weight / total,
                 chances: rows.iter().map(often).collect(),
+                values: worth.iter().map(mean).collect(),
             }
         })
         .collect()
@@ -301,7 +319,7 @@ pub(super) mod tests {
             trained.off
         );
         line.push(B(Bet));
-        let (told, was) = (exact.line(&line).unwrap(), s.line(&line).unwrap());
+        let (told, was) = (exact.line(&line, false).unwrap(), s.line(&line).unwrap());
         assert_eq!(told.steps.len(), was.steps.len());
         for (x, y) in told.steps.iter().zip(&was.steps) {
             let place = |s: &Step| (s.actor, s.street, s.pot, s.stack, s.choices.clone(), s.took);
@@ -323,14 +341,92 @@ pub(super) mod tests {
         // A hand that ends, and a line that is not this round's.
         let over = [&line[..], &[B(Call)]].concat();
         assert!(matches!(
-            exact.line(&over).unwrap().reached,
+            exact.line(&over, false).unwrap().reached,
             Reached::Over { .. }
         ));
         assert_eq!(line.len(), to_draw_three + 1);
         assert!(matches!(
-            exact.line(&line[1..]),
+            exact.line(&line[1..], false),
             Err(SolveError::NoSuchLine)
         ));
+    }
+
+    /// The same play priced by two solvers that share no walk: by buckets to the end, and hand by hand.
+    #[test]
+    fn choices_are_worth_the_same_by_bucket_and_by_hand() {
+        let mut spec = TableSpec::whole_hand(2, 400, 1);
+        spec.max_bets = 2;
+        let mut t = TableTrainer::new(spec).unwrap();
+        t.train(200, 2);
+        let s = t.strategy();
+        let mut line = most_played(&s, Street::Draw3);
+        let by_hand = DrawThree::trained(&s, &line).unwrap();
+        for bet in [None, Some(B(Bet))] {
+            line.extend(bet);
+            let (one, two) = (
+                s.line_with_values(&line).unwrap().spot().unwrap(),
+                by_hand.line(&line, true).unwrap().spot().unwrap(),
+            );
+            let pot = f64::from(one.pot);
+            assert_eq!(
+                (one.rows.len(), &one.choices),
+                (two.rows.len(), &two.choices)
+            );
+            let (mut apart, mut all) = (0.0, 0.0);
+            for (x, y) in one.rows.iter().zip(&two.rows) {
+                for (a, choice) in one.choices.iter().enumerate() {
+                    let (v, w) = (x.values[a].unwrap(), y.values[a].unwrap());
+                    if *choice == B(Fold) {
+                        assert!(v.abs() < 1e-3 && w.abs() < 1e-3, "{v} {w}");
+                    }
+                    assert!(v < 2.0 * pot && v > -2.0 * pot);
+                    apart += x.weight * (v - w).abs();
+                }
+                let won = |r: &Row| -> f64 {
+                    let each = r.chances.iter().zip(&r.values);
+                    each.map(|(c, v)| c * v.unwrap()).sum()
+                };
+                all += x.weight * won(x);
+            }
+            assert!(apart < 0.02 * pot, "{apart} of {pot}");
+            // Who acts can always fold, or take its share of the pot.
+            assert!(all > 0.0 && all < pot, "{all} of {pot}");
+        }
+        // Nobody asked, nobody counted.
+        assert!(s.line(&line).unwrap().spot().unwrap().rows[0]
+            .values
+            .is_empty());
+    }
+
+    /// At a draw each hand has the numbers it throws, and no others.
+    #[test]
+    fn a_draw_is_priced_for_who_makes_it() {
+        let mut spec = TableSpec::whole_hand(2, 400, 1);
+        spec.max_bets = 1;
+        let mut t = TableTrainer::new(spec).unwrap();
+        t.train(400, 2);
+        let s = t.strategy();
+        let mut line = most_played(&s, Street::Draw2);
+        line.extend([B(Check), B(Check)]);
+        let spot = s.line_with_values(&line).unwrap().spot().unwrap();
+        assert!(spot.choices.iter().all(|c| matches!(c, D(_))));
+        for row in &spot.rows {
+            assert!(row.values[0].is_some());
+            for (n, v) in row.values.iter().enumerate() {
+                assert!(v.is_some() || row.chances[n] == 0.0, "{row:?}");
+            }
+        }
+        // The best hand there is, a Badugi, stands pat: a card thrown would cost it.
+        let best = spot.rows.last().unwrap();
+        let drawn = best.values[1..]
+            .iter()
+            .flatten()
+            .copied()
+            .fold(f64::MIN, f64::max);
+        assert!(
+            best.live.len() == 4 && best.values[0].unwrap() > drawn,
+            "{best:?}"
+        );
     }
 
     /// A file's strategy after draw 3 beside the exact answer, the small blind having raised and bet every round.
@@ -366,7 +462,10 @@ pub(super) mod tests {
         );
         for more in [vec![], vec![B(Check)], vec![B(Bet)], vec![B(Bet), B(Raise)]] {
             let all: Vec<Choice> = line.iter().copied().chain(more).collect();
-            for (name, l) in [("trained", s.line(&all)), ("exact", exact.line(&all))] {
+            for (name, l) in [
+                ("trained", s.line(&all)),
+                ("exact", exact.line(&all, false)),
+            ] {
                 let Ok(Line {
                     reached: Reached::Decision(x),
                     ..

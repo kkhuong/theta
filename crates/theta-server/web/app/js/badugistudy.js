@@ -7,7 +7,7 @@ import { h, clear, field, text, button, segmented, showProblem, clearProblem, to
 import { bb, groupFolds } from './simsmodel.js';
 import { keepInView, stripCard } from './strip.js';
 import { cardEl } from './spotparts.js';
-import { COLORS, RANKS, boxOf, ending, label, ordered, stripOf, sum, walk } from './badugimodel.js';
+import { COLORS, RANKS, boxOf, ending, label, ordered, priced, stripOf, sum, walk, worth } from './badugimodel.js';
 
 /** @typedef {import('./badugimodel.js').Spot} Spot */
 /** @typedef {import('./badugimodel.js').Row} Row */
@@ -83,7 +83,7 @@ export function badugiStudy() {
   /** From draw 2 on the trained answer is shown at once and makes room for the exact one. @param {string[]} next @param {number} mine */
   async function solveRest(next, mine) {
     const say = h('span', {}, 'Solving the rest of the hand for these two ranges…');
-    const args = { line: next, players, stack_bb: stack ?? undefined, exact: true, exact_target_pct: Number(target) };
+    const args = { line: next, players, stack_bb: stack ?? undefined, exact: true, exact_target_pct: Number(target), values: true };
     const job = runJob('badugi_study', args, (p) => {
       if (!el.isConnected) job.cancel();
       if (p.status) say.textContent = `${p.status}…`;
@@ -99,6 +99,25 @@ export function badugiStudy() {
       if (mine === asked) exactEl.textContent = `The trained answer. The rest could not be solved: ${e instanceof Error ? e.message : e}`;
     }
   }
+
+  /** What the choices win, for an answer that stands already. Draw 1 takes a while. @param {string[]} next @param {number} mine @param {boolean} exact */
+  async function price(next, mine, exact) {
+    const job = runJob('badugi_study', { line: next, players, stack_bb: stack ?? undefined, exact, exact_target_pct: Number(target), values: true });
+    solving = job;
+    try {
+      const r = /** @type {import('./badugimodel.js').Study} */ (await job.promise);
+      if (mine === asked && r.ready) show(r);
+    } catch (e) {
+      if (mine === asked) showProblem(errEl, e);
+    }
+  }
+
+  /** What each choice wins some hands, best first. @param {Row[]} hands */
+  const wins = (hands) => {
+    const all = worth(here(), hands).sort((a, b) => a.less - b.less);
+    return all.length ? h('p', { class: 'small muted bs-ev' }, `EV: ${all.map((x) => `${label(x.choice)} ${signed(x.wins)}${x.less >= 0.005 * here().big_blind ? ` (${signed(-x.less)})` : ''}`).join(', ')}`) : null;
+  };
+  const signed = (/** @type {number} */ x) => { const s = (x / here().big_blind).toFixed(2); return `${Number(s) > 0 ? '+' : ''}${Number(s) === 0 ? '0.00' : s.replace('-', '−')}bb`; };
 
   /** @param {string[]} next @param {number} [table] @param {number | null} [each] */
   async function load(next, table = players, each = table === players ? stack : null) {
@@ -120,6 +139,7 @@ export function badugiStudy() {
       }
       show(r);
       if (r.exact_possible && r.exact_off == null) solveRest(next, mine);
+      else if (priced(r) && !r.exact_by_net) price(next, mine, r.exact_off != null);
     } catch (e) {
       if (mine === asked) showProblem(errEl, e);
     }
@@ -205,7 +225,7 @@ export function badugiStudy() {
     const hands = boxes.get(box) || [];
     const all = sum(here(), hands);
     boxInfo.textContent = hands.length ? `${share(all.weight)} of this range. ${words(all.mix)}.` : 'Not in this range.';
-    clear(listEl, [...hands].reverse().map((x) => h('div', { class: 'bs-row' }, h('b', null, [...x.live].join('-')), bars(x.chances), h('span', null, share(x.weight)))));
+    clear(listEl, [...hands].reverse().flatMap((x) => [h('div', { class: 'bs-row' }, h('b', null, [...x.live].join('-')), bars(x.chances), h('span', null, share(x.weight))), wins([x])]).filter(Boolean));
   }
 
   async function lookUp() {
@@ -227,6 +247,7 @@ export function badugiStudy() {
         h('p', null, h('b', null, `${SIZE[live.length]} ${[...key].join('-')}`), dead.length ? h('span', { class: 'small muted' }, ` ${dead.map((c) => `${c[0]} is dead (${why(c)})`).join(', ')}`) : null),
         row ? bars(row.chances) : null,
         h('p', { class: 'small muted' }, row ? words(row.chances) : 'This hand does not get here.'),
+        row ? wins([row]) : null,
       ]);
     } catch (e) { showProblem(errEl, e); }
   }

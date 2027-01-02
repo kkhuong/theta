@@ -5,7 +5,7 @@ use super::bucket_rows::mul_each;
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets};
 use super::pairs::Policy;
-use super::table::{bets, loss, At, Place, TableStrategy};
+use super::table::{bets, choices_worth, loss, At, Place, TableStrategy};
 use super::tree::{Act, Node};
 use crate::hands::combos;
 use crate::hands::draw_value::Rng;
@@ -40,6 +40,26 @@ pub struct Row {
     pub weight: f64,
     /// How often they take each choice of the spot.
     pub chances: Vec<f64>,
+    /// What each choice wins from here on, in chips: folding 0. Empty unless asked for; None for a draw these hands do not
+    /// make, and where no opponent's hand leaves room for them.
+    pub values: Vec<Option<f64>>,
+}
+
+/// A mean of what can be counted.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Mean(f64, f64);
+
+impl Mean {
+    pub fn add(&mut self, weight: f64, x: f64) {
+        if weight > 0.0 && !x.is_nan() {
+            self.0 += weight * x;
+            self.1 += weight;
+        }
+    }
+
+    pub fn get(self) -> Option<f64> {
+        (self.1 > 0.0).then(|| self.0 / self.1)
+    }
 }
 
 /// A seat by the name players use.
@@ -330,6 +350,7 @@ impl Blueprint {
                     live: live(all[hands[0] as usize].cards),
                     weight: weight / total,
                     chances,
+                    values: Vec::new(),
                 }
             })
             .collect()
@@ -401,19 +422,29 @@ impl TableStrategy {
 
     /// Every decision of `line`, from the deal on, and the one it leads to.
     pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
-        self.arrive(self.walk(line)?)
+        self.arrive(self.walk(line)?, false)
     }
 
-    /// The decisions of a walk, and the one it leads to.
-    pub(super) fn arrive(&self, walk: Walk) -> Result<Line, SolveError> {
+    /// The same with what each choice is worth, if both play on by this strategy. Takes a second or more: see [`Place::priced`].
+    pub fn line_with_values(&self, line: &[Choice]) -> Result<Line, SolveError> {
+        self.arrive(self.walk(line)?, true)
+    }
+
+    /// The decisions of a walk, and the one it leads to. With the `values` of its choices where they can be counted.
+    pub(super) fn arrive(&self, walk: Walk, values: bool) -> Result<Line, SolveError> {
         let Walk { place, steps } = walk;
+        let worth = (values && place.priced()).then(|| choices_worth(self, &place));
+        let worth = worth.transpose()?;
         let Place {
             hand,
             ranges,
             buckets,
         } = &place;
         let reached = match hand.actor() {
-            Some(seat) => Reached::Decision(self.spot_at(hand, buckets, &ranges[seat])?),
+            Some(seat) => {
+                let worth = worth.as_deref();
+                Reached::Decision(self.spot_at(hand, buckets, &ranges[seat], worth)?)
+            }
             None => Reached::over(hand),
         };
         Ok(Line { steps, reached })
@@ -481,6 +512,7 @@ impl TableStrategy {
         h: &Hand,
         buckets: &BadugiHandBuckets,
         range: &[f32],
+        worth: Option<&[f32]>,
     ) -> Result<Spot, SolveError> {
         let k = buckets.len();
         let (choices, at) = self.here(h, buckets)?;
@@ -501,12 +533,18 @@ impl TableStrategy {
             .chunk_by(|&a, &b| key(a) == key(b))
             .map(|same| {
                 let (mut weight, mut chances) = (0.0, vec![0.0; choices.len()]);
+                let mut values = vec![Mean::default(); worth.map_or(0, |_| choices.len())];
                 for &i in same {
                     let w = range[i] as f64;
                     weight += w;
                     for a in 0..at.chances.len() / k {
                         let to = if drawing { a * counts[i] as usize } else { a };
                         chances[to] += w * at.chances[a * k + i] as f64;
+                        // Who has nothing to throw has no draw to be worth anything.
+                        let some = a == 0 || !drawing || counts[i] > 0;
+                        if let Some(worth) = worth.filter(|_| some) {
+                            values[to].add(w, f64::from(worth[a * k + i]));
+                        }
                     }
                 }
                 chances.iter_mut().for_each(|c| *c /= weight);
@@ -514,6 +552,7 @@ impl TableStrategy {
                     live: live(combos()[one[same[0]]].cards),
                     weight,
                     chances,
+                    values: values.into_iter().map(Mean::get).collect(),
                 }
             })
             .collect();

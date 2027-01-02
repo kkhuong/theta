@@ -363,6 +363,13 @@ One round alone, the rest played as trained (120 lines each):
 3. **Checked:** random lines at 5, 8, 12, 20 and 60 big blinds, 2,420 decisions, 388 with someone all in, 43 solved on from where they stood: no error, every mix adds up.
 4. **Not yet:** stacks that differ below that limit. Rules, side pots, views and trainer take a stack for each seat; `Table`, the file names and `train_table` take one for all.
 
+## Think-through, what every choice wins (2027-01-02)
+
+1. **Who else uses this?** `Row::values` is empty unless asked for, so every reader of a line sees what it saw. `rest.rs` counts them with the walk that grades a strategy (`loss`), `last_round.rs` with the one Play's review asks (`action_values`, now a column of `values_at`).
+2. **Same logic twice?** Two engines on purpose: to the end by buckets, and after draw 3 hand by hand. `choices_are_worth_the_same_by_bucket_and_by_hand` holds them to each other on one strategy.
+3. **Silent mistakes:** values counted from the deal, from the round or from here (all are from here: folding is 0); a number for a draw the hand does not make (None); what follows draw 1 where a net solved draw 1 alone (the strategy holds nothing after it and would be played at random: no values); a stopped walk, whose numbers mean nothing (an error).
+4. **Limits:** two players, after the first draw. Before it the walk to the end takes minutes, with three players longer.
+
 ## Think-through, a live solve that can be stopped (2027-01-02)
 
 1. **Who else uses this?** Every solve between two players: `duel::solved`, `DrawOne::solve`, `DrawThree` ask `stop::go_on` between two passes and say how far they are (`stop::so_far`). The trainers and examples run under no control, so nothing changes for them.

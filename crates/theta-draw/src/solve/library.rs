@@ -268,6 +268,7 @@ pub fn exact(
     net: Option<&Net>,
     line: &[Choice],
     target: f64,
+    values: bool,
 ) -> Option<Result<Exact, SolveError>> {
     static ROUNDS: OnceLock<[&Rests<SolvedRounds>; 2]> = OnceLock::new();
     static LAST: OnceLock<&Rests<DrawThree>> = OnceLock::new();
@@ -306,7 +307,7 @@ pub fn exact(
             let of = LAST.get_or_init(|| kept("badugi.draw3", KEPT));
             let x = rest(of, table, before, target, make)?;
             return Ok(Exact {
-                line: x.line(line)?,
+                line: x.line(line, values)?,
                 from: Street::Draw3,
                 off: x.off,
                 by_net: false,
@@ -314,7 +315,7 @@ pub fn exact(
         }
         let (from, x) = last.ok_or(SolveError::NotADecision)?;
         Ok(Exact {
-            line: x.line(line)?,
+            line: x.line(line, values)?,
             from,
             off: x.off,
             by_net: from == Street::Draw1,
