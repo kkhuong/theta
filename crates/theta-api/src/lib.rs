@@ -454,7 +454,7 @@ fn entered(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
-/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+/// What a `.theta` file holds by its header: "preflop", "postflop", "report"; None for a file that is none.
 pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
     theta_save::report::file_kind(path)
 }

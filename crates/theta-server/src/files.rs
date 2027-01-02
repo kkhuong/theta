@@ -7,7 +7,7 @@
 //!   `open` the one in it for the 3-way solves a page shows (cleared: `clear_old_work`).
 //! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
 //!   "dir", "size", "modified", "kind"}]}`, directories first, names in order. `kind`: what a `.theta` file holds ("preflop",
-//!   "postflop", "multiway"), else null.
+//!   "postflop"), else null.
 //! * `GET /api/fs/stat?path=P`: `{"path", "exists", "dir", "size", "modified"}`.
 //! * `GET /api/fs/download?path=FILE`: the file, as an attachment (for a browser on another machine).
 //! * `POST /api/fs/upload?name=NAME` with the file as the body puts it into `work`/uploads;
