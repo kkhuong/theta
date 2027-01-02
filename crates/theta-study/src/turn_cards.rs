@@ -185,6 +185,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if a.handle.is_none() && a.file.is_none() {
         return Err("give handle (a solved spot) or file".into());
     }
+    // (Some of the cards are no answer: told to stop, it ends before the next one.)
+    let _watch = theta_runtime::control::results();
     let (handle, chance) = node_at(&a.handle, &a.file, &a.line, false)?;
     let NodeKind::Chance { board: board_text } = chance.kind else {
         return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance.kind.name()));
@@ -202,6 +204,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut actor = None;
     let mut keys: Vec<(String, String)> = Vec::new();
     for c in (0u8..52).filter(|c| !flop.contains(c)) {
+        theta_runtime::interrupt::check()?;
         let card = card_str(c);
         let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
         let read = match node_at(&a.handle, &a.file, &at, true) {

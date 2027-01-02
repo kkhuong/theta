@@ -27,6 +27,53 @@ for (const [name, r] of Object.entries({ bet, bigger, raise, call })) {
 for (const river of [false, true]) eq(`a raise is not called a bet (river: ${river})`, PARTS.map((p) => M.partWords(p, { river, base: 'raise' }).tip).filter((t) => /\bbet\b/i.test(t)), []);
 eq('a flop bet may deny equity', M.partWords('denial', { base: 'check' }).label, 'Equity denial');
 
+// ---------- who asks for it (slowquestions.js) ----------
+{
+  const { slowQuestions, isGivenUp } = await import(pathToFileURL(path.join(jsDir, 'slowquestions.js')).href);
+  const sleep = (ms) => new Promise((go) => { setTimeout(go, ms); });
+  let sent = [];
+  /** A server that works for 60 ms and stops when it is hung up on. */
+  const send = (operation, { line }, signal) => new Promise((done, failed) => {
+    sent.push(line);
+    const over = setTimeout(() => (line === 'bad' ? failed(new Error('refused')) : done({ line })), 60);
+    signal.addEventListener('abort', () => { clearTimeout(over); sent.push(`${line} given up`); failed(new DOMException('', 'AbortError')); });
+  });
+  const slow = slowQuestions({ send, pause: 20 });
+  let screen = 'a';
+  const ask = (line, wanted = () => screen === line) => slow.ask('postflop_why', line, { line }, wanted);
+  const outcome = (answer) => answer.then((r) => r.line, (e) => (isGivenUp(e) ? 'given up' : e.message));
+  const a = outcome(ask('a'));
+  eq('nothing is asked before the pause', sent, []);
+  eq('the same decision drawn again asks nothing new', ask('a') === ask('a'), true);
+  await sleep(40);
+  eq('asked once', [...sent], ['a']);
+  // The next decision is read: the count ends at once, before its own WHY is asked.
+  screen = 'b';
+  const read = slow.before(() => sleep(50));
+  eq('the running count is given up', [...sent], ['a', 'a given up']);
+  const b = outcome(ask('b'));
+  eq('the decision that was left', await a, 'given up');
+  await read;
+  eq('nothing is asked while the decision is read', [...sent], ['a', 'a given up']);
+  await sleep(40);
+  // Something else of the same decision is asked: it goes first, and the count starts again.
+  slow.before(async () => {});
+  eq('the answer comes all the same', await b, 'b');
+  eq('counted again', sent.slice(2), ['b', 'b given up', 'b']);
+  eq('nobody looks any more: never asked', [await outcome(ask('c', () => false)), sent.includes('c')], ['given up', false]);
+  eq('a refusal is said', await outcome(ask('bad', () => true)), 'refused');
+  eq('and asked again the next time', [await outcome(ask('bad', () => true)), sent.filter((x) => x === 'bad').length], ['refused', 2]);
+  eq('an answer is kept', [await outcome(ask('b')), sent.filter((x) => x === 'b').length], ['b', 2]);
+  // Two slow questions of one decision: one after the other, and both come back after a click that stays on it.
+  sent = [];
+  const both = [outcome(slow.ask('postflop_turn_cards', 'd', { line: 'cards' }, () => true)), outcome(ask('d', () => true))];
+  await sleep(40);
+  eq('one at a time', [...sent], ['cards']);
+  slow.before(async () => {});
+  eq('both answered', await Promise.all(both), ['cards', 'd']);
+  eq('in their turn', sent, ['cards', 'cards given up', 'cards', 'd']);
+}
+
 // ---------- Best (My Hands) ----------
 eq('Best stands by the other action, not the louder one', [{ best: true, yours: 'target' }, { best: true, yours: 'base' }, { best: false, yours: 'target' }, {}].map(M.bestSide), ['base', 'target', null, null]);
 
