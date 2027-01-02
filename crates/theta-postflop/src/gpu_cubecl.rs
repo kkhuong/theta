@@ -2310,7 +2310,7 @@ impl CubeclSolver {
         runs.retain(|r| s.probe & [probe::TOP_ONLY, probe::UNITS_ONLY][r.0 as usize] == 0);
         for _ in 0..count {
             self.iteration += 1;
-            let crate::solver::Discount { pos, neg, strat: gamma } = crate::solver::Discount::on_gpu(self.iteration, self.averaging, self.plan.li);
+            let crate::kernel::Step { pos, neg, strat: gamma, .. } = crate::kernel::Step::on_gpu(self.iteration, self.averaging, self.plan.li);
             for trav in 0..2u32 {
                 for &(top, first, count) in &runs {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's

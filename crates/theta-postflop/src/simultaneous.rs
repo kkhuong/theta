@@ -3,7 +3,7 @@
 //! then IP against OOP's new regrets).
 //!
 //! An experiment, off: nothing calls it. It measures the convergence side only (iterations to a target): it runs the
-//! two traversals of `iterate_dcfr` and hides OOP's new regrets from IP's traversal by swapping the iteration's
+//! two traversals of `iterate` and hides OOP's new regrets from IP's traversal by swapping the iteration's
 //! starting regrets back in for it, so it costs two walks plus two copies of OOP's regrets. A fused one-walk kernel
 //! would be built only if the iteration count stayed close enough to alternating's for the shared walk to pay.
 
@@ -47,7 +47,7 @@ impl Game {
         regret_rows(&mut self.root, 0, &mut |r| len += r.len());
         let mut start = Vec::with_capacity(len);
         regret_rows(&mut self.root, 0, &mut |r| start.extend_from_slice(r));
-        let d = self.next_discount(super::averaging::DEFAULT);
+        let step = self.next_step();
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
         let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
@@ -66,7 +66,9 @@ impl Game {
                 swap(&mut self.root, &mut start);
             }
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
-            fast::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], d, pay, &mut out);
+            let ctx = fast::variants::Ctx { step, prune: None, k: &self.kernel };
+            fast::river::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out);
+            self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }
         // OOP's updated regrets back.
         swap(&mut self.root, &mut start);

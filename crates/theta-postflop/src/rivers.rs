@@ -41,11 +41,14 @@ pub struct Rivers {
 /// The river subtree every card of a deal has.
 pub struct Shape {
     /// Its first card's subtree, built without rows (no `packed` bodies, empty `regrets`), the decisions numbered 0..
-    /// depth-first (`ActionNode::id`, the index of their scales); its showdowns hold the first card's table and its
+    /// depth-first (here `ActionNode::id` is the index of their scales; an instance's is its own in the tree, `first`); its showdowns hold the first card's table and its
     /// boards the first card (an instance has its own card's).
     pub(crate) root: Node,
     /// Decisions in `root` (at least one: a deal without decisions, an all-in runout, is not shared).
     pub(crate) decisions: usize,
+    /// The tree's number of the first card's first decision: the cards' decisions follow one another as in the unshared tree, so a decision has one
+    /// number, shared or not.
+    pub(crate) first: u32,
     /// Hands of each player (a full row's width).
     pub(crate) hands: [usize; 2],
     /// Node-metadata bytes of an instance (the shape's nodes and an 8-bit body per decision).
@@ -90,20 +93,25 @@ impl Rivers {
 }
 
 impl Shape {
+    /// The tree's number of card `i`'s first decision.
+    pub(crate) fn first_of(&self, i: usize) -> u32 {
+        self.first + (i * self.decisions) as u32
+    }
+
     /// Card `card`'s river subtree as ordinary nodes: the shape with `run`'s rows (copied into an arena of their own),
-    /// `scales` and table, the card on every board.
-    pub(crate) fn instance(&self, run: &Run, scales: &[f32], card: Card) -> Node {
+    /// `scales` and table, the card on every board, the decisions numbered from `first`.
+    pub(crate) fn instance(&self, run: &Run, scales: &[f32], card: Card, first: u32) -> Node {
         let mut nodes = NodeArena::with_capacity(self.meta);
         let mut rows: Arena<i16> = Arena::with_capacity(run.words.len());
         let mut at = 0usize;
-        let n = self.build(&self.root, run, scales, card, &mut nodes, &mut rows, &mut at);
+        let n = self.build(&self.root, run, scales, (card, first), &mut nodes, &mut rows, &mut at);
         debug_assert_eq!(at, run.words.len(), "an instance takes the run's rows");
         debug_assert_eq!(nodes.used(), self.meta, "an instance's metadata is counted exactly");
         n
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn build(&self, n: &Node, run: &Run, scales: &[f32], card: Card, nodes: &mut NodeArena, rows: &mut Arena<i16>, at: &mut usize) -> Node {
+    fn build(&self, n: &Node, run: &Run, scales: &[f32], (card, first): (Card, u32), nodes: &mut NodeArena, rows: &mut Arena<i16>, at: &mut usize) -> Node {
         match n {
             Node::Action(a) => {
                 let p = a.player;
@@ -120,7 +128,7 @@ impl Shape {
                 let packed = Some(nodes.boxed(pk));
                 let mut children = nodes.reserve_seq::<Node>(a.children.len());
                 for c in a.children.iter() {
-                    children.push(self.build(c, run, scales, card, nodes, rows, at));
+                    children.push(self.build(c, run, scales, (card, first), nodes, rows, at));
                 }
                 Node::Action(body.init(ActionNode {
                     player: p,
@@ -131,7 +139,7 @@ impl Shape {
                     pot: a.pot,
                     invested: a.invested,
                     board: with_river(&a.board, card),
-                    id: a.id,
+                    id: first + a.id,
                     locked: false,
                     packed,
                     extra: None,
@@ -146,18 +154,20 @@ impl Shape {
 
 /// Copy an instance's rows and scales (as a walk left them) back into its card's `run` and `scales`.
 pub(crate) fn retire(run: &mut Run, scales: &mut [f32], inst: &Node) {
-    fn go(n: &Node, words: &mut [i16], scales: &mut [f32], at: &mut usize) {
+    // (`scale`: the decision's place in `scales`, depth-first.)
+    fn go(n: &Node, words: &mut [i16], scales: &mut [f32], at: &mut usize, scale: &mut usize) {
         if let Node::Action(a) = n {
             let pk = a.packed.as_deref().expect("an instance's decisions are 8-bit");
             let w = pk.regrets.len();
             words[*at..*at + w].copy_from_slice(&pk.regrets);
             *at += w;
-            scales[a.id as usize] = pk.regret_scale;
-            a.children.iter().for_each(|c| go(c, words, scales, at));
+            scales[*scale] = pk.regret_scale;
+            *scale += 1;
+            a.children.iter().for_each(|c| go(c, words, scales, at, scale));
         }
     }
     let mut at = 0;
-    go(inst, &mut run.words, scales, &mut at);
+    go(inst, &mut run.words, scales, &mut at, &mut 0);
     debug_assert_eq!(at, run.words.len());
 }
 
@@ -172,7 +182,7 @@ fn with_river(board: &Board, card: Card) -> Board {
 /// river card's, built when read.
 pub enum Child<'a> {
     Built(&'a Node),
-    Shared { shape: &'a Shape, run: &'a Run, scales: &'a [f32], card: Card },
+    Shared { shape: &'a Shape, run: &'a Run, scales: &'a [f32], card: Card, first: u32 },
 }
 
 impl Child<'_> {
@@ -180,7 +190,7 @@ impl Child<'_> {
     pub fn with<R>(self, f: impl FnOnce(&Node) -> R) -> R {
         match self {
             Child::Built(n) => f(n),
-            Child::Shared { shape, run, scales, card } => f(&shape.instance(run, scales, card)),
+            Child::Shared { shape, run, scales, card, first } => f(&shape.instance(run, scales, card, first)),
         }
     }
 
@@ -200,7 +210,7 @@ impl Child<'_> {
 /// A child of a chance node for a walk that may change it (`ChanceNode::par_children_mut`, `children_iter_mut`).
 pub enum ChildMut<'a> {
     Built(&'a mut Node),
-    Shared { shape: &'a Shape, run: &'a mut Run, scales: &'a mut [f32], card: Card },
+    Shared { shape: &'a Shape, run: &'a mut Run, scales: &'a mut [f32], card: Card, first: u32 },
 }
 
 impl ChildMut<'_> {
@@ -208,8 +218,8 @@ impl ChildMut<'_> {
     pub fn with<R>(self, f: impl FnOnce(&mut Node) -> R) -> R {
         match self {
             ChildMut::Built(n) => f(n),
-            ChildMut::Shared { shape, run, scales, card } => {
-                let mut inst = shape.instance(run, scales, card);
+            ChildMut::Shared { shape, run, scales, card, first } => {
+                let mut inst = shape.instance(run, scales, card, first);
                 let r = f(&mut inst);
                 retire(run, scales, &inst);
                 r
@@ -323,6 +333,53 @@ mod tests {
             assert_eq!(a.exploitability().0.to_bits(), b.exploitability().0.to_bits(), "{board}");
             assert_eq!(a.storage_bytes(), b.storage_bytes(), "{board}");
             println!("{board} {variant:?}: exploitability {:.4} (pot 100) after {iters}", a.exploitability_fast().0);
+        }
+    }
+
+    /// A decision has one number, by which what is kept beside the tree is found (`by_decision.rs`): depth-first from 0, no two alike, the same whether its
+    /// river is shared, was shared, or never was. A rule that predicts goes on with the same bits when rivers are built in the middle of a solve.
+    #[test]
+    fn a_decision_has_one_number_shared_or_not() {
+        fn numbers(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.push(a.id);
+                    a.children.iter().for_each(|c| numbers(c, out));
+                }
+                Node::Chance(c) => c.children_iter().for_each(|(_, child)| child.with(|child| numbers(child, out))),
+                _ => {}
+            }
+        }
+        let of = |g: &Game| {
+            let mut out = vec![];
+            numbers(&g.root, &mut out);
+            assert_eq!(out.len(), crate::tree::decisions(&g.root));
+            out
+        };
+        for (board, iso) in [("Kh 7d 2c 5s", false), ("Kh 7h 2c", true)] {
+            let mut g = game(board, iso);
+            assert!(shared_deals(&g.root) > 0);
+            let shared = of(&g);
+            assert!(shared.iter().enumerate().all(|(i, &id)| id == i as u32), "{board}: not depth-first from 0");
+            assert!(shared == of(&game_with(board, iso, crate::tree::CompactLevers::OFF)), "{board}: another number in a tree that never shared");
+            g.unshare_rivers();
+            assert!(shared == of(&g), "{board}: another number once unshared");
+        }
+        for variant in [CfrVariant::PcfrPlus, CfrVariant::ApcfrPlus, CfrVariant::IregPrmPlus] {
+            let (mut a, mut b) = (game("Kh 7d 2c 5s", false), game("Kh 7d 2c 5s", false));
+            for g in [&mut a, &mut b] {
+                g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: true });
+            }
+            for t in 0..9 {
+                match t {
+                    3 => b.unshare_along("r:0:c:c:Qs").unwrap(),
+                    6 => b.unshare_rivers(),
+                    _ => {}
+                }
+                a.iterate();
+                b.iterate();
+            }
+            assert!(state(&a) == state(&b), "{variant:?}: unshared on the way, another solve");
         }
     }
 

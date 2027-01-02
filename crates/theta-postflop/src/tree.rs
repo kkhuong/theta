@@ -455,8 +455,8 @@ pub struct ActionNode {
     pub pot: f64,
     pub invested: [f64; 2],
     pub board: Board,
-    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (the
-    /// key of state kept beside the tree: theta-pio's per-decision Pio state).
+    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root, the same with the rivers shared or not (the key of what is
+    /// kept beside the tree: `by_decision.rs`).
     pub id: u32,
     /// Whole-node lock (`lock_node` / `lock_line` / `lock_up_to`). DCFR leaves
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
@@ -1513,8 +1513,8 @@ impl ChanceNode {
     }
 
     /// Build every card's shared river subtree for good (`crate::rivers`): `children` then holds them as an unshared
-    /// compact build has them (each card's rows in an arena of its own). No-op without shared rivers. The decisions'
-    /// ids are the shape's: `Game::unshare_rivers` numbers the tree again.
+    /// compact build has them (each card's rows in an arena of its own). No-op without shared rivers. The decisions
+    /// keep their numbers.
     pub(crate) fn unshare(&mut self) {
         if let Some(v) = self.instances() {
             self.children = Seq::from(v);
@@ -1534,7 +1534,7 @@ impl ChanceNode {
         let r = self.rivers.as_deref()?;
         Some((0..self.cards.len()).map(|i| {
             let (run, scales) = r.card(i);
-            r.shape.instance(run, scales, self.cards[i])
+            r.shape.instance(run, scales, self.cards[i], r.shape.first_of(i))
         }).collect())
     }
 
@@ -1549,7 +1549,7 @@ impl ChanceNode {
             None => Child::Built(&self.children[i]),
             Some(r) => {
                 let (run, scales) = r.card(i);
-                Child::Shared { shape: &r.shape, run, scales, card: self.cards[i] }
+                Child::Shared { shape: &r.shape, run, scales, card: self.cards[i], first: r.shape.first_of(i) }
             }
         }
     }
@@ -1564,8 +1564,8 @@ impl ChanceNode {
             Some(Rivers { shape, scales, runs }) => {
                 let d = shape.decisions;
                 let shape = &*shape;
-                for ((run, scales), &card) in runs.iter_mut().zip(scales.chunks_mut(d)).zip(cards.iter()) {
-                    out.push((card, ChildMut::Shared { shape, run, scales, card }));
+                for (i, ((run, scales), &card)) in runs.iter_mut().zip(scales.chunks_mut(d)).zip(cards.iter()).enumerate() {
+                    out.push((card, ChildMut::Shared { shape, run, scales, card, first: shape.first_of(i) }));
                 }
             }
         }
@@ -1592,7 +1592,7 @@ impl ChanceNode {
                 let d = shape.decisions;
                 let shape = &*shape;
                 runs.par_iter_mut().zip(scales.par_chunks_mut(d)).zip(cards.par_iter()).zip(extra).enumerate().for_each(|(i, (((run, scales), &card), x))| {
-                    f(i, card, ChildMut::Shared { shape, run, scales, card }, x)
+                    f(i, card, ChildMut::Shared { shape, run, scales, card, first: shape.first_of(i) }, x)
                 })
             }
         }
@@ -2501,7 +2501,7 @@ impl<'a> Builder<'a> {
         let root = self.action(first.clone());
         let shape_meta = self.nodes().used() - start;
         let decisions = self.next_id as usize;
-        (self.shape, self.next_id) = (was_shape, was_id);
+        (self.shape, self.next_id) = (was_shape, was_id + (cards.len() * decisions) as u32);
         let mut rows = vec![];
         crate::rivers::rows_of(&root, &mut rows);
         let hands = [self.hands[0].len(), self.hands[1].len()];
@@ -2518,7 +2518,7 @@ impl<'a> Builder<'a> {
             runs.push(Run { words: fp8.row(words), table, live });
         }
         let meta = crate::rivers::instance_meta(shape_meta as u64, decisions as u64) as usize;
-        place.init(Rivers { shape: Shape { root, decisions, hands, meta }, scales, runs: runs.finish() })
+        place.init(Rivers { shape: Shape { root, decisions, first: was_id, hands, meta }, scales, runs: runs.finish() })
     }
 
     fn showdown(&mut self, board: &[Card]) -> Arc<Showdown> {
@@ -2567,21 +2567,28 @@ pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Sho
     Showdown { strength, order, items }
 }
 
-/// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change
-/// of the tree's nodes (`Game::unshare_rivers`). Shared river subtrees keep their shapes' own numbers.
-pub fn number_decisions(root: &mut Node) {
-    fn go(n: &mut Node, next: &mut u32) {
-        match n {
-            Node::Action(a) => {
-                a.id = *next;
-                *next += 1;
-                a.children.iter_mut().for_each(|c| go(c, next));
-            }
-            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| go(c, next)),
-            _ => {}
+/// `change` of every built decision of `node` and below it, parents first. (Shared river subtrees hold none: `ChanceNode::built_children`.)
+pub(crate) fn each_built_decision(node: &mut Node, change: &mut impl FnMut(&mut ActionNode)) {
+    match node {
+        Node::Action(decision) => {
+            change(decision);
+            decision.children.iter_mut().for_each(|child| each_built_decision(child, change));
         }
+        Node::Chance(deal) => deal.built_children_mut().iter_mut().for_each(|child| each_built_decision(child, change)),
+        _ => {}
     }
-    go(root, &mut 0);
+}
+
+/// The decisions of `node` and below it, each card's of a shared river. From the root: one more than the largest number (`ActionNode::id`).
+pub fn decisions(node: &Node) -> usize {
+    match node {
+        Node::Action(decision) => 1 + decision.children.iter().map(decisions).sum::<usize>(),
+        Node::Chance(deal) => match deal.rivers.as_deref() {
+            Some(rivers) => deal.cards.len() * rivers.shape.decisions,
+            None => deal.children.iter().map(decisions).sum(),
+        },
+        _ => 0,
+    }
 }
 
 /// Why a path names no node, or none of the kind asked for. `token`: the step that leads nowhere.

@@ -174,6 +174,8 @@ pub fn fmt_units(u: i64, chip: i64) -> String {
 }
 
 pub struct ActionNode {
+    /// The decision's number: depth-first from 0 at the root (the key of what is kept beside the tree: `by_decision.rs`).
+    pub id: u32,
     pub player: usize,
     pub actions: Seq<Act>,
     pub children: Seq<Node>,
@@ -189,10 +191,6 @@ pub struct ActionNode {
     pub lock: Option<Box<Lock>>,
     /// 16-bit storage (then `regrets` and `strat_sum` are empty), in the tree's node arena.
     pub packed: Option<NodeBox<Packed>>,
-    /// Predictive CFR+: the last instantaneous regrets (empty otherwise).
-    pub pred: Vec<f32>,
-    /// APCFR+ / APDCFR+: per hand, the sum of |r_t - r_t-1|^2, then of |R_t+1 - R_t|^2 (2 x hands).
-    pub acc: Vec<f32>,
     /// On a tree with suits reduced, where the swaps still hold (`Ctx::twins`): the acting player's hands that are kept
     /// equal to their suit twin. `None`: every hand is its own.
     pub twins: Option<std::sync::Arc<Twins>>,
@@ -437,7 +435,7 @@ pub struct Lock {
 }
 
 /// A slice of regrets: the f32 row itself, or the 16-bit row decoded into a scratch buffer.
-enum Decoded<'a> {
+pub(super) enum Decoded<'a> {
     Row(&'a [f32]),
     Buf(Buf),
 }
@@ -466,7 +464,7 @@ impl ActionNode {
         }
     }
 
-    fn regrets_f32(&self) -> Decoded<'_> {
+    pub(super) fn regrets_f32(&self) -> Decoded<'_> {
         match &self.packed {
             Some(p) => Decoded::Buf(p.regrets_buf()),
             None => Decoded::Row(&self.regrets),
@@ -548,55 +546,12 @@ impl ActionNode {
         // Only the regrets (decoded when packed).
         let r = self.regrets_f32();
         let mut s = Buf::zeroed(r.len());
-        if self.pred.is_empty() {
-            regret_match_into(&r, nh, &mut s);
-        } else {
-            // Predictive CFR+: regret-match the regrets plus the last instantaneous regrets.
-            let mut rp = Buf::uninit(r.len());
-            for ((o, a), b) in rp.iter_mut().zip(r.iter()).zip(&self.pred) {
-                *o = a + b;
-            }
-            regret_match_into(&rp, nh, &mut s);
-            // The prediction is not in the stored rows.
-            if let Some(t) = &self.twins {
-                t.tie(&mut s);
-            }
-        }
+        regret_match_into(&r, nh, &mut s);
         self.apply_lock(&mut s);
         (s, match r {
             Decoded::Buf(b) => Some(b),
             Decoded::Row(_) => None,
         })
-    }
-
-    /// The strategy an iteration plays: regret matching of `hat x R + w x m` with the
-    /// prediction's step `w` fixed (`pred_step`) or adaptive per hand (`adaptive = Some(alpha_max)`:
-    /// `w = 1 / (1 + min(sqrt(acc_r / acc_R), alpha_max))`, APCFR+). No prediction stored: the
-    /// regret match of `R`.
-    pub fn played_strategy(&self, nh: usize, hat: f32, pred_step: f32, adaptive: Option<f32>) -> Buf {
-        if self.pred.is_empty() || (hat == 1.0 && pred_step == 1.0 && adaptive.is_none()) {
-            return self.current_strategy(nh);
-        }
-        let r = self.regrets_f32();
-        let w: Vec<f32> = (0..nh)
-            .map(|h| match adaptive {
-                Some(amax) if self.acc.len() == 2 * nh => {
-                    let (num, den) = (self.acc[h], self.acc[nh + h]);
-                    1.0 / (1.0 + if den > 0.0 { (num / den).sqrt().min(amax) } else { amax })
-                }
-                Some(amax) => 1.0 / (1.0 + amax),
-                None => pred_step,
-            })
-            .collect();
-        let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
-        let mut s = Buf::zeroed(r.len());
-        regret_match_into(&rp, nh, &mut s);
-        // The prediction and its step are not in the stored rows.
-        if let Some(t) = &self.twins {
-            t.tie(&mut s);
-        }
-        self.apply_lock(&mut s);
-        s
     }
 
     /// Average strategy with the lock applied.
@@ -950,6 +905,7 @@ impl<'a> Builder<'a> {
     }
 
     fn action(&mut self, s: State) -> Result<Node, Error> {
+        let id = self.action_nodes as u32;
         self.action_nodes += 1;
         if self.action_nodes + self.terminals > self.limit {
             return Err(err!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
@@ -972,6 +928,7 @@ impl<'a> Builder<'a> {
         }
         let (actions, children) = (acts, children.finish());
         Ok(Node::Action(body.init(ActionNode {
+            id,
             player: p,
             actions,
             children,
@@ -982,8 +939,6 @@ impl<'a> Builder<'a> {
             work: 0,
             lock: None,
             packed: None,
-            pred: vec![],
-            acc: vec![],
             twins: None,
         })))
     }

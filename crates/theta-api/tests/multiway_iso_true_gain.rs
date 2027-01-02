@@ -205,9 +205,10 @@ fn predictive_variants_play_suit_twins_alike() {
     fn apart(g: &Game, n: &Node, seen: &mut (usize, usize)) {
         match n {
             Node::Action(a) => {
-                if let (Some(t), false) = (&a.twins, a.pred.is_empty()) {
+                if let Some(t) = &a.twins {
                     let nh = g.ctx.hands[a.player].len();
-                    for s in [a.current_strategy(nh), a.played_strategy(nh, 1.0, 1.0 / 3.0, None), a.played_strategy(nh, 1.0, 1.0, Some(5.0))] {
+                    let rules = [CfrVariant::PcfrPlus, CfrVariant::SapcfrPlus, CfrVariant::ApcfrPlus];
+                    for s in rules.into_iter().filter_map(|rule| g.plays_expected(a, rule.step(2))) {
                         for (row, &(h, from)) in s.chunks_exact(nh).flat_map(|row| t.pairs.iter().map(move |x| (row, x))) {
                             seen.0 += 1;
                             seen.1 += (row[h as usize].to_bits() != row[from as usize].to_bits()) as usize;

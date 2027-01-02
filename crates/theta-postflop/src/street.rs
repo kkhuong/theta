@@ -17,7 +17,7 @@ pub(crate) use crate::solver::fast::Buf;
 
 pub(crate) mod learn;
 pub(crate) mod measure;
-pub(crate) use learn::{learn, learn_regrets, learn_sums};
+pub(crate) use learn::{learn_regrets, learn_sums, match_expected, Skipped};
 
 /// A decision's 16-bit (or 8-bit) rows.
 pub(crate) trait PackedRows {
@@ -145,7 +145,22 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
     ) {
         deal_apart(self, deals, rows, vals, split);
     }
-    /// What `a`'s player (of `n` hands, here with `base`) plays this round: `play`, unless the rule predicts.
+    /// Whether the walker's best answer is written, and nobody learns.
+    fn answers(&self) -> bool {
+        false
+    }
+    /// What a rule that predicts plays at `a` from its `regrets`, into `strat`; whether the rule is one.
+    fn expects(
+        &self,
+        _a: &<Self::Node as Node>::Decision,
+        _regrets: &[f32],
+        _hands: usize,
+        _strat: &mut [f32],
+    ) -> bool {
+        false
+    }
+    /// What `a`'s player (of `n` hands, here with `base`) plays in this walk, and his reach after it.
+    #[inline(always)]
     fn plays(
         &self,
         a: &<Self::Node as Node>::Decision,
@@ -155,14 +170,33 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
         strat: &mut [f32],
         reach: &mut [f32],
     ) {
-        play(a, n, base, unpacked, strat, reach)
+        if self.answers() {
+            return measure::come_to_answer(a, a.player() == self.walker(), n, base, reach);
+        }
+        let matched = |regrets: &[f32], strat: &mut [f32]| {
+            if !self.expects(a, regrets, n, strat) {
+                regret_match_into(regrets, n, strat);
+            }
+        };
+        play_by(a, base, unpacked, matched, strat, reach)
     }
-    /// A decision of the walker after its children (`learn`, and what the game adds to it).
+    /// The actions of a decision of the walker that this round leaves out (pruning; only where the walk goes node by node). Their values are 0.
+    fn skips(
+        &self,
+        _a: &<Self::Node as Node>::Decision,
+        _base: &[f32],
+        _strat: &[f32],
+        _unpacked: Option<&[f32]>,
+    ) -> Skipped {
+        Skipped::default()
+    }
+    /// A decision of the walker after its children (`learn`, and what the game adds to it). `skipped`: what `skips` said.
     fn update(
         &self,
         a: &mut <Self::Node as Node>::Decision,
         reach: Reaches<'_, N>,
         down: DownRows<'_>,
+        skipped: Skipped,
         cfv: &mut [f32],
         out: &mut [f32],
     );
@@ -384,13 +418,18 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
         &mut below,
     );
     let mut cfv = Buf::new(a.children().len() * nt);
-    let pair = if own {
-        g.together_now(a.children(), reach, &mut cfv, nt)
-    } else {
-        None
-    };
+    let (mut pair, mut skipped) = (None, Skipped::default());
+    if own {
+        skipped = g.skips(a, reach[me], &strat, decoded.as_deref());
+        // (Where an action is left out the others are valued one by one.)
+        if skipped == Skipped::default() {
+            pair = g.together_now(a.children(), reach, &mut cfv, nt);
+        }
+    }
     let one = |(i, (row, (child, r))): (usize, Action<'_, G::Node>)| {
-        if !is_of(pair, i) {
+        if skipped.has(i) {
+            row.fill(0.0);
+        } else if !is_of(pair, i) {
             let mut next = reach;
             next[p] = r;
             enter(g, child, next, row);
@@ -412,6 +451,7 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
             a,
             reach,
             (&strat, decoded.as_deref_mut(), &below),
+            skipped,
             &mut cfv,
             out,
         );
@@ -575,7 +615,7 @@ fn up<const N: usize, G: Game<N>>(
             let (st, re) = s.rows[strat..strat + 2 * len].split_at(len);
             let un = a.packed().is_some().then(|| &mut s.dec[dec..dec + len]);
             let reach = rows_of(g, &s.rows, std::array::from_fn(|p| reach[p]));
-            g.update(a, reach, (st, un, re), cfv, out);
+            g.update(a, reach, (st, un, re), Skipped::default(), cfv, out);
         }
         _ => sum_rows(cfv, out),
     }
@@ -613,19 +653,39 @@ pub(crate) fn play<D: Decision>(
     a: &D,
     n: usize,
     base: &[f32],
-    mut unpacked: Option<&mut [f32]>,
+    unpacked: Option<&mut [f32]>,
     strat: &mut [f32],
     reach: &mut [f32],
 ) {
-    if let Some(pk) = a.packed() {
+    play_by(
+        a,
+        base,
+        unpacked,
+        |regrets, strat| regret_match_into(regrets, n, strat),
+        strat,
+        reach,
+    )
+}
+
+/// `play` with the strategy that `matched` makes of the regrets (where nothing is locked).
+#[inline(always)]
+pub(crate) fn play_by<D: Decision>(
+    decision: &D,
+    base: &[f32],
+    mut unpacked: Option<&mut [f32]>,
+    matched: impl FnOnce(&[f32], &mut [f32]),
+    strat: &mut [f32],
+    reach: &mut [f32],
+) {
+    if let Some(pk) = decision.packed() {
         pk.load_regrets(
             unpacked
                 .as_deref_mut()
-                .expect("a row for the decoded regrets"),
+                .expect("decision row for the decoded regrets"),
         );
     }
-    regret_match_into(unpacked.as_deref().unwrap_or(a.regrets()), n, strat);
-    play_locked(a, strat);
+    matched(unpacked.as_deref().unwrap_or(decision.regrets()), strat);
+    play_locked(decision, strat);
     come_after(base, strat, reach);
 }
 
