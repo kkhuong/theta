@@ -457,9 +457,9 @@ fn entered(name: &str, args: &Value) -> Result<Output, String> {
     let args = &models::inline(name, args)?;
     // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
     if let Some(m) = theta_study::mode::Mode::of_call(name, args)? {
-        return Ok(mode::call(name, args, m)?);
+        return mode::call(name, args, m);
     }
-    Ok(cache::through(name, args, |args| call_uncached(name, args))?)
+    cache::through(name, args, |args| call_uncached(name, args))
 }
 
 /// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
