@@ -28,6 +28,22 @@
     },
     "handle": "string",
     "method": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "rich": {
       "decisions": {
         "[]": {
@@ -387,6 +403,22 @@
     "pot": "number",
     "pot_start": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "results": {
       "algorithm": "string",
       "best_response": {

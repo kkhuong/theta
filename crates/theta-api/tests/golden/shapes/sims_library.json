@@ -56,6 +56,18 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": "null",
+          "not_good": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",
@@ -170,6 +182,26 @@
       "path": "string",
       "players": "number",
       "players_label": "string",
+      "quality": {
+        "about_equal_ev": "null",
+        "gain": [
+          "null",
+          {
+            "good_pct": "number",
+            "of": "string",
+            "pct": "number",
+            "rough_pct": "number"
+          }
+        ],
+        "not_good?": {
+          "[]": {
+            "text": "string",
+            "what": "string"
+          }
+        },
+        "text": "string",
+        "verdict": "string"
+      },
       "read_only": "boolean",
       "source": "string",
       "source_label": "string",
@@ -253,6 +285,18 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": "null",
+          "not_good": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",
@@ -331,6 +375,26 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": [
+            "null",
+            {
+              "good_pct": "number",
+              "of": "string",
+              "pct": "number",
+              "rough_pct": "number"
+            }
+          ],
+          "not_good?": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",

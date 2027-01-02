@@ -107,7 +107,23 @@
       }
     },
     "hands": "number",
-    "output": "string"
+    "output": "string",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    }
   },
   "import_hands": {
     "hands": {
@@ -182,6 +198,22 @@
         "file": "string",
         "node": "string"
       }
+    },
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
     }
   },
   "pio_export": {
@@ -189,6 +221,22 @@
     "export_path": "string",
     "node": "number",
     "path": "string",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "replaced_model": "string",
     "text": "string"
   },
@@ -222,6 +270,23 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {
@@ -402,6 +467,18 @@
       }
     },
     "mistakes": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "reviewed": "number",
     "skipped": "number",
     "warnings": "number"

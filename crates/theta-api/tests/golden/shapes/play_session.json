@@ -471,11 +471,29 @@
           }
         },
         "pot_bb": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "good_pct": "number",
+            "of": "string",
+            "pct": "number",
+            "rough_pct": "number"
+          },
+          "not_good?": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "settled": "boolean",
         "source": "string",
         "street": "number",
         "street_bet_bb": "number",
         "to_call_bb": "number",
+        "too_close": "boolean",
         "verdict": "string"
       }
     },
@@ -495,6 +513,23 @@
     },
     "history": "string",
     "level?": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "result?": {
       "allin_equity": "null",
       "allin_ev_bb": "number",

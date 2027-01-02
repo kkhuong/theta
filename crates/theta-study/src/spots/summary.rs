@@ -74,7 +74,7 @@ pub(super) fn of_spot(spot: &Spot) -> SpotSummary {
     }
     if spot.kept.iterations > 0 && spot.kept.stale.is_none() {
         let gains: Vec<f64> = spot.results.mes.iter().zip(&spot.results.ev).map(|(best, ev)| best - ev).collect();
-        s.accuracy = Some(json!({"gains": gains, "exploitability_pct_of_the_pot": 100.0 * spot.results.exploitability / spot.scale}));
+        s.accuracy = Some(json!({"gains": gains, "exploitability_pct_of_the_pot": spot.exploitability_pct()}));
     }
     s
 }

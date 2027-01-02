@@ -39,6 +39,8 @@ pub use card::CardGrade;
 pub(super) use card::{card_grades, card_steps, worth_all};
 pub(super) use draw_one::DrawOne;
 pub(super) use duel::{solve, worth, worth_of_many};
+#[cfg(test)]
+pub(super) use rest::gains;
 pub(super) use rest::{choices_worth, loss, Place};
 pub(super) use spec::{after, bets};
 pub use spec::{Crowd, Detail, Pots, TableSpec, DEEP_STACK};

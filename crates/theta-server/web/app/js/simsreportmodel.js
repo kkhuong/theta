@@ -147,7 +147,7 @@ export function fromFlopReport(r, ctx = {}) {
     };
   });
   return {
-    kind: 'flop', unit, pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
+    kind: 'flop', quality: r.quality || null, unit, pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).
@@ -189,7 +189,7 @@ export function fromStreetCards(kind, first, reply, ctx = {}) {
     first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, byCard.get(c.card)?.actions),
     p: { oop: sideValues(c.ev, c.equity, inv, pot, chip), ip: sideValues(c.other_ev, c.equity == null ? null : 1 - c.equity, inv, pot, chip) }, settled: null, warn: null,
   }));
-  return { kind, pot, behind, board, line: ctx.line ?? null, steps: ctx.steps || [], first: F, reply: R, rows: normalise(rows), n: rows.length, settle: ctx.settle || null, accuracy: ctx.accuracy ?? null, model: ctx.model || 'chip' };
+  return { kind, quality: first.quality || null, pot, behind, board, line: ctx.line ?? null, steps: ctx.steps || [], first: F, reply: R, rows: normalise(rows), n: rows.length, settle: ctx.settle || null, accuracy: ctx.accuracy ?? null, model: ctx.model || 'chip' };
 }
 
 // ---------- the views: filters, sorting, averages ----------

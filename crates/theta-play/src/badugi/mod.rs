@@ -16,7 +16,8 @@ mod view;
 
 pub use bot::{BotKind, Budget};
 pub use error::PlayError;
-pub use review::{JudgedBy, Reviewed, Verdict};
+pub use review::{JudgedBy, Reviewed};
+pub use theta_grade::verdict::Verdict;
 pub use session::HuPlay;
 pub use sessions::Game;
 pub use table::TablePlay;

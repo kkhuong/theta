@@ -203,7 +203,7 @@ fn the_early_stop() {
     // With a study mode (as the app sends it) the answer's accuracy says it too.
     let (m, _) = solve(toy(json!({"accuracy": 0.02, "max_iterations": 3000, "settle": "early", "mode": "default"})));
     assert_eq!(m["accuracy"]["stopped_by"], "settled", "{}", m["accuracy"]);
-    assert!(m["accuracy"]["text"].as_str().unwrap().ends_with("(settled before the target 0.02 % for each player)"), "{}", m["accuracy"]);
+    assert!(m["accuracy"]["text"].as_str().unwrap().ends_with("(settled before the target 0.02% for each player)"), "{}", m["accuracy"]);
     assert_eq!(m["run"]["iterations"], early["run"]["iterations"]);
     // The tracked decisions: the root, IP after a check and the decisions one step after them.
     let d: Vec<&str> = st["decisions"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();

@@ -1,6 +1,10 @@
 //! The answer of `my_hands`, written and (by Practice, which deals its decisions again) read by one definition. A review comes from outside there and may be
 //! an older one: what Practice needs has to be in it, by its name; what it only hands on may be missing. (`Option::deserialize`: null is a value, a name that is not there is an error.)
 
+use theta_runtime::quality::Quality;
+
+/// Why nobody knows how good the charts of push or fold are that hands are reviewed with.
+pub const PUSH_OR_FOLD: &str = "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)";
 use super::hand::{Act, Player};
 use crate::equity::AnteKind;
 use serde::de::{Deserializer, Error};
@@ -119,6 +123,11 @@ pub struct Postflop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub odds: Option<Odds>,
     pub table: Table,
+    /// How good the solve is at this decision, in big blinds.
+    pub quality: Quality,
+    /// The loss is within what the solve can tell apart.
+    #[serde(default)]
+    pub too_close: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Why>,
     #[serde(default, flatten, skip_serializing_if = "Option::is_none")]
@@ -379,6 +388,14 @@ impl Decision {
                 hand: &p.hand, date: &p.date, street: p.street, spot: &p.spot, position: &p.position, line: p.line.as_deref(), cards: &p.cards, class: &p.class,
                 action: &p.action, best: &p.best, verdict: &p.verdict, loss_bb: p.loss_bb, table: &p.table,
             },
+        }
+    }
+
+    /// How good the solve behind it is.
+    pub fn quality(&self) -> Quality {
+        match self {
+            Decision::Postflop(judged) => judged.quality.clone(),
+            Decision::Preflop(_) => Quality::not_measured(PUSH_OR_FOLD),
         }
     }
 

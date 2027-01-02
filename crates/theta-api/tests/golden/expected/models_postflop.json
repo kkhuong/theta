@@ -956,6 +956,17 @@
               }
             }
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.149357634,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0896145804
         }
       },
       "text": [
@@ -969,7 +980,8 @@
         "  Bet 20 (100%)           6.2%   EV 13.053",
         "OOP 253.0 combos, EV 10.035, equity 0.528   IP 236.0 combos, EV 9.965, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.0% (P 20)   IP 105.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {
@@ -1077,11 +1089,34 @@
             "player": "ip",
             "gain_pct": 0.177252175
           }
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win 0.18% of the pot by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on to 0.2% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 0.177252175,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "model",
+              "text": "how far the EVs against the player model of IP are off is not measured"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.2% of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: not measured: a player could still win 0.18% of the pot by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on to 0.2% of the pot",
         "IP plays as inline: 3 decisions locked, 2 left free (no number); solved again",
-        "solved to 0.2 % for each player: the call's"
+        "solved to 0.2% for each player: the call's"
       ]
     },
     {
@@ -1893,9 +1928,32 @@
             "player": "ip",
             "gain_pct": 0.177252175
           }
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.2% of the pot here",
+          "gain": {
+            "of": "decision",
+            "pct": 0.178530112,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "model",
+              "text": "how far the EVs against the player model of IP are off is not measured"
+            }
+          ],
+          "to_do": {
+            "do": "solve_spot",
+            "text": "Solve on from this decision, to 0.2% of the pot here",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against the player model of IP are off is not measured. Solve on from this decision, to 0.2% of the pot here",
         "r:0:c  (OOP Check)",
         "IP to act on Ks9d5c2h2d, pot 20, to call 0",
         "  Check                  10.0%   EV 7.498",
@@ -1954,9 +2012,26 @@
             "player": "oop",
             "gain_pct": 65.0910204
           }
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 65% of the pot by playing otherwise. Solve on to 0.2% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 65.0910204,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 39.0546123,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.2% of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: not converged: a player could still win 65% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "model off: 3 decisions unlocked"
       ]
     },
@@ -2050,11 +2125,34 @@
             "player": "ip",
             "gain_pct": 1.4300536e-6
           }
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of OOP are off is not measured. Solve on to 0.2% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 1.4300536e-6,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "model",
+              "text": "how far the EVs against the player model of OOP are off is not measured"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.2% of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against the player model of OOP are off is not measured. Solve on to 0.2% of the pot",
         "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again",
-        "exact, as nothing was left to solve: the spot is solved again to 0.5 % for each player"
+        "exact, as nothing was left to solve: the spot is solved again to 0.5% for each player"
       ]
     },
     {

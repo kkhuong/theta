@@ -411,7 +411,7 @@ fn what_goes_with_the_tree_goes_when_the_tree_does() {
     assert_eq!(seen(&handle).bonuses.len(), 1);
     lock(&json!({"handle": handle, "undo": true, "max_iterations": 0}))
         .expect("the edit is there still");
-    crate::spots::ladder::call("postflop_ladder", &json!({"handle": handle, "line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false, "max_iterations": 20})).unwrap().unwrap();
+    crate::spots::ladder::ladder(&json!({"handle": handle, "line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false, "max_iterations": 20})).unwrap();
     assert_eq!(with(&handle).lock().unwrap().kept.ladders.len(), 1);
     upi("free_tree");
     let spot = with(&handle);

@@ -204,7 +204,8 @@ impl McSolver {
                             .filter(|(node, _)| wanted.contains(node)),
                     );
                     if learned > 0 {
-                        self.changed_without_deals(aim.evs_are_from_before);
+                        // (No common decision changed: how far they moved still holds.)
+                        self.evs_are_from_before(aim.evs_are_from_before);
                     }
                 }
                 GroupOutcome::Failed(why) => out

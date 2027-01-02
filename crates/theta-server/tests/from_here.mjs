@@ -23,7 +23,9 @@ eq('the exactness has a number', /^Accurate to [\d.]+% of the pot here \(weaker 
 eq('no mark where hands come', M.markHere(here), null);
 eq('it was put in', on.ending, 'put_in');
 const lines = M.solvedOnLines(on);
-eq('before and now', /^Solved on from here: accurate to [\d.]+% of the pot before, [\d.]+% now\.$/.test(lines[0]), true);
+eq('before and now', /^Solved on from here to 0\.1% of the pot here, as this hand was solved\. Accurate to [\d.]+% before, [\d.]+% now\.$/.test(lines[0]), true);
+const at = { here, can_solve_on: true, solve_on: { accuracy: 0.1 } };
+eq('nothing to do where it is that exact already', [at, { ...at, solve_on: { accuracy: 90 } }, { ...at, can_solve_on: false }].map(M.canGetExacter), [true, false, false]);
 eq('the whole hand', /^The whole hand: [\d.]+% before, [\d.]+% now\./.test(lines.at(-1)), true);
 eq('nothing is before the first decision', [on, { ...on, path: 'r:0' }].map((r) => /Everything before/.test(M.solvedOnLines(r).at(-1))), [true, false]);
 eq('actions that moved', M.movedActions(on).length > 0 && M.movedActions(on).every((a) => a.label && a.before !== a.after), true);
@@ -47,6 +49,6 @@ eq('every row has its numbers', rows.every((a) => Number.isFinite(a.tried.freq) 
 const worth = (worth_pct, verdict) => S.worthText({ worth: worth_pct / 5, worth_pct, verdict, to_do: 'Do this.', ranges_off_pct: 8 }, 'BB', (x) => `${x}bb`);
 eq('worth', [worth(1.5, 'better'), worth(0.05, 'about_the_same'), worth(9, 'not_solved_enough')], ['With the new sizes BB has 0.3bb more (1.50% of the pot here).', "The new sizes change BB's EV by no more than the two solves are exact to (0.05% of the pot here): about the same.", 'Not solved well enough to tell the sizes apart: the numbers below are no verdict. Do this.']);
 eq('what to do where nothing can be told', [worth(9, 'not_solved_enough').endsWith('Do this.'), /too little to tell \(1\.25% of the pot here\).* up to 8% of the pot more or less/.test(worth(1.25, 'too_close_to_tell')), sizes.verdict, sizes.to_do?.startsWith('Solve the whole hand')], [true, true, 'not_solved_enough', true]);
-eq('how well it is solved is said', sizes.solved.length, 3);
+eq('how well it is solved is said', [sizes.solved.length, sizes.solved[0]], [4, 'Both were solved to 0.1% of the pot here, whatever the hand was solved to.']);
 
 console.log(JSON.stringify({ checks }));

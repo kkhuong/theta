@@ -218,7 +218,18 @@
               "note": null
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000561671841,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0000252752329
+            }
           }
         ],
         "selection": {
@@ -226,6 +237,10 @@
           "decisions": 3,
           "missing": []
         },
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -266,7 +281,18 @@
             "adj_blinds": 10.0,
             "m_factor": 6.66666667
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.000561671841,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0000252752329
+        }
       },
       "text": [
         "SB    start    10.0000  ev     9.9546  (-0.0454)  exploitable by 0.000008",
@@ -274,7 +300,8 @@
         "",
         "[] SB to act",
         "  F         41.8%  Q6o-Q2o, J2s, J7o-J2o, T3s-T2s, T7o-T2o, 94s-92s, 96o-92o, 84s:0.162, 83s-82s, 86o-82o, 73s-72s, 75o-72o, 63s-62s, 62o+, 52s, 52o+, 43s:0.343, 42s, 42o+, 32s, 32o",
-        "  R10       58.2%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q7o+, J3s+, J8o+, T4s+, T8o+, 95s+, 97o+, 85s+, 84s:0.838, 87o, 74s+, 76o, 64s+, 53s+, 43s:0.657"
+        "  R10       58.2%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q7o+, J3s+, J8o+, T4s+, T8o+, 95s+, 97o+, 85s+, 84s:0.838, 87o, 74s+, 76o, 64s+, 53s+, 43s:0.657",
+        "quality: good: a player could still win <0.001% of the pot by playing otherwise"
       ]
     },
     {
@@ -496,13 +523,40 @@
               "note": null
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000870337955,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0000652753466
+            }
           }
         ],
         "selection": {
           "root": "[]",
           "decisions": 7,
           "missing": []
+        },
+        "pot_swings": [
+          2.5,
+          2.5,
+          2.5
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.000870337955,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0000652753466
         }
       },
       "text": [
@@ -512,7 +566,8 @@
         "",
         "[] BTN to act",
         "  F         58.3%  K5o-K2o, Q5s:0.022, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J9o:0.022, J8o-J2o, T6s-T2s, T8o-T2o, 96s:0.289, 95s-92s, 92o+, 85s-82s, 82o+, 75s:0.911, 74s-72s, 72o+, 64s-62s, 62o+, 54s:0.928, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
-        "  R12       41.7%  22+, A2s+, A2o+, K2s+, K6o+, Q6s+, Q5s:0.978, Q9o+, J7s+, JTo, J9o:0.978, T7s+, T9o, 97s+, 96s:0.711, 86s+, 76s, 75s:0.089, 65s, 54s:0.072"
+        "  R12       41.7%  22+, A2s+, A2o+, K2s+, K6o+, Q6s+, Q5s:0.978, Q9o+, J7s+, JTo, J9o:0.978, T7s+, T9o, 97s+, 96s:0.711, 86s+, 76s, 75s:0.089, 65s, 54s:0.072",
+        "quality: good: a player could still win <0.001% of the pot by playing otherwise"
       ]
     },
     {
@@ -713,7 +768,18 @@
               "note": "EQR needs chip EV: under a tournament model the EVs are prize money, which has no share of the pot"
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000294556549,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0000186517858
+            }
           }
         ],
         "selection": {
@@ -721,6 +787,11 @@
           "decisions": 7,
           "missing": []
         },
+        "pot_swings": [
+          2.1107193,
+          2.3436902,
+          3.2175946
+        ],
         "icm_units": {
           "chips_in_play": 32.0,
           "prizes_left": 100.0,
@@ -772,7 +843,18 @@
             "adj_blinds": 3.0,
             "m_factor": 2.0
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.000294556549,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0000186517858
+        }
       },
       "text": [
         "BTN   start    37.7431  ev    38.5254  (+0.7824)  exploitable by 0.000006",
@@ -781,7 +863,8 @@
         "",
         "[] BTN to act",
         "  F         55.5%  K2o:0.023, Q3s:0.887, Q2s, Q7o-Q2o, J6s-J2s, J8o-J2o, T7s:0.935, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  R12       44.5%  22+, A2s+, A2o+, K2s+, K3o+, K2o:0.977, Q4s+, Q3s:0.113, Q8o+, J7s+, J9o+, T8s+, T7s:0.065, T9o, 98s"
+        "  R12       44.5%  22+, A2s+, A2o+, K2s+, K3o+, K2o:0.977, Q4s+, Q3s:0.113, Q8o+, J7s+, J9o+, T8s+, T7s:0.065, T9o, 98s",
+        "quality: good: a player could still win <0.001% of the pot by playing otherwise"
       ]
     },
     {
@@ -1012,7 +1095,37 @@
               "note": null
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by here. Solve on: about 180000 more deals",
+              "gain": {
+                "of": "all_seats",
+                "pct": 7.63297608,
+                "good_pct": 0.666666667,
+                "rough_pct": 2.66666667,
+                "bb": 0.114494641,
+                "bound": "at_least"
+              },
+              "moved": {
+                "pp": 8.18681579,
+                "target_pp": 1.5,
+                "line": "[]"
+              },
+              "about_equal_ev": 1.51145546,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180000 more deals",
+                "iterations": 180000
+              }
+            }
           }
         ],
         "memory": {
@@ -1100,9 +1213,40 @@
           "root": "[]",
           "decisions": 3,
           "missing": []
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
+          "gain": {
+            "of": "all_seats",
+            "pct": 7.63297608,
+            "good_pct": 0.666666667,
+            "rough_pct": 2.66666667,
+            "bb": 0.114494641,
+            "bound": "at_least"
+          },
+          "moved": {
+            "pp": 8.18681579,
+            "target_pp": 1.5,
+            "line": "[]"
+          },
+          "about_equal_ev": 1.51145546,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at the first decision and 2 more",
+              "line": "[]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 180000 more deals",
+            "iterations": 180000
+          }
         }
       },
       "text": [
+        "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

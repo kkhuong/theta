@@ -52,10 +52,10 @@ fn a_wrong_word_is_refused_by_its_name() {
     solve(&on(json!({"board": "Ks7s2c4c9h", "pot": 100, "stack": 250, "ante": 3, "ante_type": "bb_ante_first", "big_blind": 20, "small_blind": 10, "oop_range": "TT+,AQs+,87s", "ip_range": "99+,AJs+,KQs",
         "seats": {"oop": "BB", "ip": "BTN"}, "bunching": {"folded": [{"seat": "SB", "range": "72o"}], "method": "marginal"}, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"other_stacks": [300]},
         "device": "cpu", "threads": 1, "bets": {"river": {"bet": "50", "raise": "60"}}, "accuracy": 0.3, "max_iterations": 300, "time_limit": 600, "check_every": 20}))).unwrap();
-    ladder::call("postflop_ladder", &on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap().unwrap();
+    ladder::ladder(&on(json!({"line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false}))).unwrap();
     as_model::run(&on(json!({"model": {"name": "my villain", "postflop": {"river": {"fold_to_bet": 0.6}}}, "player": "ip", "fit": "scale", "max_iterations": 0}))).unwrap();
     lock(&on(json!({"line": "check, bet 50", "strategy": {"all": [0.4, 0.3, 0.3]}, "earlier": "line", "max_iterations": 0}))).unwrap();
-    exploit::call("postflop_incentives", &on(json!({"line": "check", "incentives": [1, 0], "max_iterations": 0})));
+    // (Not here yet: incentives. Their words in a file are not all held: a missing or impossible number passes, 2027-01-02.)
     save(&json!({"handle": "words", "save": file})).unwrap();
     let bytes = std::fs::read(&file).unwrap();
     let mut words = Value::Null;

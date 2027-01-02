@@ -21,11 +21,6 @@ async function study(seat, taken, { hook, how }) {
   if (window.dispatchEvent(asked)) toast(`Player models: give ${seat} a model that takes "${taken}", then solve again`);
 }
 
-/** The class of a note, with its mark's (`rarespots.js` markOf; null: none), and the mark in words. @param {ReturnType<typeof markOf>} mark */
-export const noteClass = (mark) => `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
-/** @param {ReturnType<typeof markOf>} mark */
-export const markLine = (mark) => (mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null);
-
 /** The progress of the spot being solved, with Stop. */
 function progressRow() {
   const pb = progressBar();
@@ -38,6 +33,11 @@ function progressRow() {
   draw();
   return row;
 }
+
+/** The class of a note, with its mark's (`rarespots.js` markOf; null: none), and the mark in words. @param {ReturnType<typeof markOf>} mark */
+export const noteClass = (mark) => `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
+/** @param {ReturnType<typeof markOf>} mark */
+export const markLine = (mark) => (mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null);
 
 /** The line that says that a save waits for the rare spots being solved now, out of sight while none does. `off`: it listens no longer. */
 export function saveWaitsLine() {

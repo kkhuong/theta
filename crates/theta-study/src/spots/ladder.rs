@@ -22,21 +22,14 @@ use theta_postflop::settle::range_frequencies_by_row;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind};
 use super::leak::{self, ActionGroup, Leak};
-use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
+use super::{get, grid_classes, mean, quality, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
+use theta_runtime::quality::Quality;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-
-pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    Some(match name {
-        "postflop_ladder" => ladder(args),
-        "postflop_ladders" => ladders(args),
-        _ => return None,
-    })
-}
 
 fn yes() -> bool {
     true
@@ -359,7 +352,7 @@ fn step_file(dir: &Path, points: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn ladder(args: &Value) -> Result<Output, String> {
+pub fn ladder(args: &Value) -> Result<Output, String> {
     let a: LadderArgs = crate::parse(args)?;
     let leak = Leak::parse(a.leak.as_deref().unwrap_or("overfold"))?;
     let mut steps = a.steps.clone().unwrap_or_else(|| vec![5.0, 10.0, 20.0]);
@@ -475,6 +468,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     out["handle"] = json!(a.handle);
     out["index"] = json!(spot.kept.ladders.len());
     let mut text = record.text();
+    of_the_ladder(&record, &spot).put(&mut out, &mut text);
     spot.kept.ladders.push(record);
     if let Some(why) = left_out {
         let warnings: Vec<String> = why.iter().map(|w| format!("the ladder's steps are solved without {w}")).collect();
@@ -536,7 +530,7 @@ fn run_steps(
             game_value: r.game_value.into(), change: since(theory.game_value, r.game_value), node_ev: r.node_ev.into(), node_ev_change: since(theory.node_ev, r.node_ev),
             replies: r.replies, lines, file, why_less: None,
             run: Run {
-                iterations: run.iterations, converged: run.converged, exploitability_pct: num(copy.results.exploitability / copy.scale * 100.0),
+                iterations: run.iterations, converged: run.converged, exploitability_pct: num(copy.exploitability_pct()),
                 seconds: num(started.elapsed().as_secs_f64()), worst_gain, weaker_side,
                 cfr_variant: run.cfr_variant.as_deref().map(theta_postflop::kernel::CfrVariant::parse).transpose()?,
             },
@@ -570,7 +564,14 @@ struct LaddersArgs {
     remove: bool,
 }
 
-fn ladders(args: &Value) -> Result<Output, String> {
+/// How good a ladder is: the least good of the spot it starts from and its steps, each a solve of its own.
+fn of_the_ladder(ladder: &Ladder, spot: &Spot) -> Quality {
+    let limit = quality::limit_of(spot);
+    let steps = ladder.rows.iter().map(|row| (format!("step {}", row.points), Quality::of_gain(limit, row.run.worst_gain.as_ref().map(|side| side.gain_pct))));
+    Quality::worst_of(std::iter::once(("at theory".to_string(), quality::of_hand(spot))).chain(steps))
+}
+
+pub fn ladders(args: &Value) -> Result<Output, String> {
     let a: LaddersArgs = crate::parse(args)?;
     let shared = get(&a.handle)?;
     let mut spot = shared.lock().unwrap();
@@ -592,17 +593,23 @@ fn ladders(args: &Value) -> Result<Output, String> {
         spot.kept.ladders.remove(i);
         return Ok(Output { text: format!("removed ladder {i}"), json: json!({"handle": a.handle, "removed": i, "count": spot.kept.ladders.len()}) });
     }
+    let quality = of_the_ladder(&record, &spot);
     // An export is for others to read: without the folders of this computer, as in a saved file.
     let given = super::ladder_record::of_a_file(record.clone());
     let (text, format) = match a.format.as_deref() {
-        None | Some("json") => (serde_json::to_string_pretty(&given).unwrap_or_default(), "json"),
+        // (The file says how good it is too.)
+        None | Some("json") => {
+            let mut export = json!(given);
+            export["quality"] = json!(quality);
+            (serde_json::to_string_pretty(&export).unwrap_or_default(), "json")
+        }
         Some("csv") => (given.csv(), "csv"),
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {
         theta_runtime::files::write_over(f.as_ref(), &text).map_err(|e| format!("{f}: {e}"))?;
     }
-    Ok(Output { text, json: json!({"handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
+    Ok(Output { text, json: json!({"quality": quality, "handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
 }
 
 #[cfg(test)]

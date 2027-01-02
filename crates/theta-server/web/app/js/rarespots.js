@@ -10,7 +10,7 @@ import { bb, pct } from './simsmodel.js';
 
 /**
  * A decision of a nash or load answer, as far as it is said here.
- * @typedef {{ mark?: string, mark_text?: string, reached?: number, visits?: number, gain?: number, reached_text?: string, gain_text?: string, solvable?: boolean, led_off?: { player: number, seat: string, at: string, action: string, frequency: number }, unsolved?: { share: number, why: string, hands?: string } }} RareNode
+ * @typedef {{ mark?: string | null, mark_text?: string | null, reached?: number, visits?: number, gain?: number, reached_text?: string, gain_text?: string, solvable?: boolean, led_off?: { player: number, seat: string, at: string, action: string, frequency: number }, unsolved?: { share: number, why: string, hands?: string } }} RareNode
  * How a page names and writes what is said here: its seats by the server's number, and the unit of its EVs: what one of the answer's is in it (`each`), and its name.
  * @typedef {{ seats: ReadonlyArray<string>, unit: { each: number, name: string } }} Page
  * What became of a spot that was solved when it was opened.

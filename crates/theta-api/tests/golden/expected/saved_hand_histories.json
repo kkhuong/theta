@@ -16,6 +16,22 @@
           "$string_len": 3169,
           "$sha": "9fa42f201cffb175",
           "$head": "PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD THETA TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC\nTable '1' 2-max Seat #1 is the button\nSeat 1: SB (2000 in chips)\nSeat 2: BB (2000 in chips)\nSB: posts small blind 50\nBB: posts big blind 100\n***"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
         }
       },
       "text": [
@@ -136,6 +152,22 @@
           "$string_len": 2784,
           "$sha": "bbd3a74a3aabaee5",
           "$head": "PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD THETA TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC\nTable '1' 3-max Seat #1 is the button\nSeat 1: BTN (380 in chips, $7.50 bounty)\nSeat 2: SB (1250 in chips, $12.25 bounty)\nSeat 3: BB (640 in chip"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
         }
       },
       "text": [

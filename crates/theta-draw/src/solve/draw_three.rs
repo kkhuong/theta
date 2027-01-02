@@ -15,7 +15,7 @@ use crate::rules::{BetAction, Hand, Street};
 
 /// Iterations between two looks at how far the answer still is, and the most there are.
 const ITERATIONS: (usize, usize) = (10, 1_000);
-/// Good enough: what a perfect opponent wins on average, as a share of the pot.
+/// Good enough: what a player could still win by playing otherwise, as a share of the pot.
 pub const TARGET: f64 = 0.002;
 
 /// The round after one way to play the hand until draw 3.
@@ -25,7 +25,7 @@ pub struct DrawThree {
     steps: Vec<Step>,
     start: Hand,
     solved: LastRound,
-    /// What a perfect opponent wins on average, as a share of the pot.
+    /// What the player who could win more by playing otherwise still could, as a share of the pot.
     pub off: f64,
 }
 
@@ -107,7 +107,7 @@ impl DrawThree {
     }
 
     fn measure(&mut self) {
-        self.off = self.solved.exploitability() / self.solved.pot();
+        self.off = self.solved.largest_gain() / self.solved.pot();
     }
 
     fn unsolved(spec: &TableSpec, before: &[Choice], walk: Walk) -> Result<DrawThree, SolveError> {
@@ -238,7 +238,8 @@ fn by_live_cards(range: &[f64], rows: &[Vec<f32>], worth: &[Vec<f64>]) -> Vec<Ro
 pub(super) mod tests {
     use super::*;
     use crate::solve::spot::Reached;
-    use crate::solve::table::{TableSpec, TableTrainer};
+    use crate::solve::table::{gains, TableSpec, TableTrainer};
+    use theta_runtime::gains::Rule;
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
 
@@ -312,7 +313,9 @@ pub(super) mod tests {
         // A few hundred passes play it worse, and by how much is the same counted by hand buckets.
         let trained = DrawThree::trained(&s, &line).unwrap();
         assert!(trained.off > exact.off, "{} {}", trained.off, exact.off);
-        let by_buckets = s.loss_after(&line, Street::Draw3).unwrap();
+        let at = s.walk(&line).unwrap().place;
+        let by_buckets = gains(&s, &at, Street::Draw3).unwrap();
+        let by_buckets = Rule::Worst.of(&by_buckets) / f64::from(at.hand.pot());
         assert!(
             (by_buckets / trained.off - 1.0).abs() < 0.1,
             "{by_buckets} {}",

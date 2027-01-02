@@ -11,7 +11,7 @@
 
 use super::bot::{leaf_for, sample, weigh, BotKind, Budget, Solved, PREDRAW};
 use super::error::PlayError;
-use super::review::{review_one, Judge, Reviewed, Taken};
+use super::review::{review_one, Judge, JudgedBy, Reviewed, Taken};
 use super::view::{cards_view, draw_counts, draws_done, PlayView};
 use std::sync::Arc;
 use theta_cards::badugi::{evaluate, hand_text};
@@ -20,7 +20,7 @@ use theta_draw::hands::draw_value::{choose_draw, discard_text, Continuation, Dra
 use theta_draw::hands::{combos, range};
 use theta_draw::rules::{BetAction, Hand, Phase, RuleError, Setup, Street};
 use theta_draw::solve::blueprint::{shared, Blueprint, Shared, PLAY_STACK};
-use theta_draw::solve::last_round::{for_hand, Hands};
+use theta_draw::solve::last_round::{for_hand, Hands, LastRound};
 use theta_draw::solve::spot::Seat;
 use theta_draw::solve::tree::Act;
 
@@ -188,6 +188,7 @@ impl HuPlay {
         };
         self.taken.push(Taken {
             street,
+            pot: self.hand.pot(),
             hole: self.hand.hole(self.human),
             dead: self.dead[self.human],
             act,
@@ -523,18 +524,22 @@ impl HuPlay {
         if let Some(r) = &self.reviewed {
             return Ok(r.clone());
         }
-        let out: Vec<Reviewed> = self
-            .taken
-            .iter()
-            .enumerate()
-            .map(|(k, t)| {
-                review_one(
-                    t,
-                    self.budget.review_samples,
-                    self.seed ^ ((self.hand_no as u64) << 20) ^ k as u64,
-                )
-            })
-            .collect();
+        // (Decisions of one round share its solve, which is measured once.)
+        let mut measured: Vec<(&Arc<LastRound>, f64)> = vec![];
+        let mut out: Vec<Reviewed> = Vec::with_capacity(self.taken.len());
+        for (index, taken) in self.taken.iter().enumerate() {
+            let seed = self.seed ^ ((self.hand_no as u64) << 20) ^ index as u64;
+            let mut review = review_one(taken, self.budget.review_samples, seed);
+            if let (JudgedBy::ExactRound, Judge::Round(game, _)) = (review.source, &taken.judge) {
+                let known = measured
+                    .iter()
+                    .find(|(solved, _)| Arc::ptr_eq(solved, game));
+                let off = known.map_or_else(|| game.largest_gain() / game.pot(), |known| known.1);
+                measured.push((game, off));
+                review.off = Some(off);
+            }
+            out.push(review);
+        }
         self.reviewed = Some(out.clone());
         Ok(out)
     }

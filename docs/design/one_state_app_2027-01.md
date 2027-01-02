@@ -27,7 +27,7 @@ interface TypedSpot<Op> { op: Op; question: Partial<Question<Op>>; unit: 'bb' | 
 interface Field<Op> { arg: string; label: string; show(spot: TypedSpot<Op>): string; take(text: string, spot: TypedSpot<Op>): void }
 type Solve =
   | { state: 'none' } | { state: 'done' }
-  | { state: 'asked' | 'running' | 'stopping' | 'silent'; about: { doing: string; started: number; question?; is_exact? }; report: Progress | null }
+  | { state: 'asked' | 'running' | 'stopping' | 'silent'; about: { doing: string; started: number; question? }; report: Progress | null }
   | { state: 'failed' | 'lost'; problem: Problem };
 interface KeptPage<Op> { form: number; spot: TypedSpot<Op>; solve?: { id: number | string } | { handle: string } | { file: string }; line?: string }
 ```

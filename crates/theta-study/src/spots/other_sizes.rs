@@ -11,9 +11,8 @@
 
 use super::action::DecisionAt;
 use super::from_here::{
-    accuracy_asked, exactness, file_to_read, iterations_asked, named, place, refuse_if_too_big,
-    spot_to_read, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, FIRST,
-    LOOK_EVERY, SOLVED_PCT,
+    accuracy_asked, exactness, file_to_read, iterations_asked, named, past_the_flop, place,
+    refuse_if_too_big, spot_to_read, stopped, Exactness, Whole, FIRST, LOOK_EVERY, SOLVED_PCT,
 };
 use super::*;
 use crate::postflop::{PerPlayer, PLAYERS};
@@ -22,6 +21,13 @@ use theta_postflop::settle::range_frequencies;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
 use theta_runtime::err;
 use theta_runtime::error::Error;
+use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality};
+
+/// A trial is a question of its own and not the spot's solve gone on with: both menus are solved to this, % of the pot at the decision, far below what shows in a
+/// frequency, however exact the spot is.
+const TRIAL_ACCURACY_PCT: f64 = 0.1;
+/// Or for this many iterations each.
+const TRIAL_ITERATIONS: u32 = 2000;
 
 /// More sizes at once make a tree nobody reads.
 const MOST_SIZES: usize = 8;
@@ -107,8 +113,8 @@ pub fn schema() -> Value {
     properties["file"] = file_to_read();
     properties["sizes"] = json!({"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 1, "maxItems": MOST_SIZES,
         "description": "The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets."});
-    properties["accuracy"] = json!({"type": "number", "default": DEFAULT_ACCURACY_PCT, "description": "Solve both until neither player's mistake from here on is above this % of the pot here."});
-    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "default": DEFAULT_ITERATIONS, "description": "Most iterations of each."});
+    properties["accuracy"] = json!({"type": "number", "default": TRIAL_ACCURACY_PCT, "description": "Solve both until neither player's mistake from here on is above this % of the pot here."});
+    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "default": TRIAL_ITERATIONS, "description": "Most iterations of each."});
     json!({"type": "object", "additionalProperties": false, "required": ["line", "sizes"], "properties": properties})
 }
 
@@ -286,17 +292,34 @@ fn how_solved(
         format!("With {name} a player could still win {:.2}% of the pot here by playing otherwise{end}.", solved.largest_gain_pct)
     };
     vec![
+        format!("Both were solved to {}% of the pot here, whatever the hand was solved to.", crate::mode::three_digits(accuracy)),
         menu("the sizes of the tree", in_tree),
         menu("the new sizes", with_sizes),
         format!("The solved hand, whose ranges come here: {:.2}% of the pot on average; at this decision {}.", whole.exploitability_pct, here.text()),
     ]
 }
 
+/// How good the whole of it is: the least good of the hand at this decision and the two solves.
+fn of_the_try(here: Quality, menus: [(&str, &Menu); 2], limit: Limit, pot_value: f64) -> Quality {
+    let of = |menu: &Menu| {
+        Quality::of(Measured {
+            pot_value: Some(pot_value),
+            ..Known::Gain(Gain::new(GainOf::Decision, limit, menu.largest_gain_pct)).into()
+        })
+    };
+    Quality::worst_of(
+        menus
+            .map(|(name, menu)| (name.to_string(), of(menu)))
+            .into_iter()
+            .chain([("the solved hand".to_string(), here)]),
+    )
+}
+
 pub fn run(args: &Value) -> Result<Output, Error> {
     let asked: Args = crate::parse(args)?;
     let (accuracy, cap) = (
-        accuracy_asked(asked.accuracy)?,
-        iterations_asked(asked.max_iterations)?,
+        accuracy_asked(asked.accuracy.unwrap_or(TRIAL_ACCURACY_PCT))?,
+        iterations_asked(asked.max_iterations.unwrap_or(TRIAL_ITERATIONS))?,
     );
     if asked.sizes.is_empty()
         || asked.sizes.len() > MOST_SIZES
@@ -364,6 +387,20 @@ pub fn run(args: &Value) -> Result<Output, Error> {
         &whole,
         ranges_off,
     );
+    let limit = if past_the_flop(&spot, &path) {
+        Limit::TurnOrRiver
+    } else {
+        Limit::Flop
+    };
+    let quality = of_the_try(
+        super::quality::at(&mut spot, &path),
+        [
+            ("with the sizes of the tree", &in_tree),
+            ("with the new sizes", &with_sizes),
+        ],
+        limit,
+        pot_value,
+    );
     let done = OtherSizes {
         verdict,
         ranges_off_pct: ranges_off,
@@ -389,11 +426,9 @@ pub fn run(args: &Value) -> Result<Output, Error> {
         worth,
         worth_pct,
     };
-    let text = done.text();
-    Ok(Output {
-        json: json!(done),
-        text,
-    })
+    let (mut json, mut text) = (json!(done), done.text());
+    quality.put(&mut json, &mut text);
+    Ok(Output { json, text })
 }
 
 /// A decision of the spot, to be solved with one menu or the other.

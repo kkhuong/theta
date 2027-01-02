@@ -15,7 +15,7 @@ use super::*;
 use theta_preflop::betting::BettingState;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
 use theta_preflop::mc::{Decision, McSolver};
-use theta_study::pot::Pots;
+use theta_preflop::pot::Pots;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -231,6 +231,11 @@ impl Detail {
         };
         self.unit = Some(if display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit });
         Ok(())
+    }
+
+    /// What the pot before the first action is worth to each player, in the unit the EVs are shown in: what a solve's accuracy is a share of.
+    pub fn pot_swings_at_the_start(&self, model: &EquityModel, setup: &HandSetup) -> Result<Vec<Option<f64>>, theta_runtime::error::Error> {
+        Ok(pot_swings_at_the_start(model, setup)?.into_iter().map(|swing| swing.map(|swing| self.shown(swing))).collect())
     }
 
     /// Converts engine values in place.
@@ -614,7 +619,8 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step, FOR_UNLIKELY_RANGES, NOBODY_GETS_HERE};
+use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step};
+use theta_study::rare_words::{self, TooLittle};
 
 /// What a mark says of a decision of the Monte Carlo engine.
 pub(crate) struct Sampled<'a> {
@@ -665,13 +671,7 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
             node["gain"] = json!(gain);
             node["gain_text"] = json!(GAIN_TEXT);
         }
-        // (What a mark means is written here only; the pages show it.)
-        let means = match mark {
-            Mark::NotSolvedYet if p == 0.0 => NOBODY_GETS_HERE,
-            Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy.",
-            Mark::RareLine if sampled.is_some() => "This spot itself is solved, but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
-            Mark::RareLine => FOR_UNLIKELY_RANGES,
-        };
+        let means = rare_words::in_full(mark, p == 0.0, if sampled.is_some() { TooLittle::Deals } else { TooLittle::Work });
         node["mark_text"] = json!(means);
         if let Some(l) = &line.led_off {
             let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));
@@ -734,6 +734,13 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, sampled: Sampl
         steps.push(Step { parent, actor: usize::from(*player), label: theta_study::rarespots::lines::step_label(&save.nodes[child].actions), strategy });
     }
     mark_rare(node, &steps, Some(sampled), seats, seats.len(), path_of);
+}
+
+/// What the pot before the first action is worth to each player, in the engine's own unit.
+pub(crate) fn pot_swings_at_the_start(model: &EquityModel, setup: &HandSetup) -> Result<Vec<Option<f64>>, theta_runtime::error::Error> {
+    let table = BettingState::new(setup);
+    let players: Vec<(usize, &BettingState)> = (0..setup.players()).map(|player| (player, &table)).collect();
+    Ok(Pots::of(model, setup)?.swings(setup, &players))
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 /// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
 pub mod multiway;
 mod exploit;
-pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
+pub(crate) use exploit::operations as exploit_operations;
 pub(crate) mod from_here;
 pub(crate) use theta_study::spots::as_model;
 
@@ -135,8 +135,20 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let mut out = multiway_of(call, kept, Some((a.file.clone(), said)), passed_over)?;
     out.json["file"] = json!(a.file);
     out.json["spot"] = settings;
-    out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
+    out.text = text_of(&out.json);
     Ok(out)
+}
+
+/// The answer itself, how good it is first.
+fn text_of(answer: &Value) -> String {
+    let quality = theta_runtime::quality::Quality::said_by(answer);
+    let mut rest = answer.clone();
+    rest.as_object_mut().map(|fields| fields.shift_remove("quality"));
+    let mut text = serde_json::to_string_pretty(&rest).unwrap_or_default();
+    if let Some(quality) = quality {
+        quality.say(&mut text);
+    }
+    text
 }
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
@@ -219,7 +231,7 @@ fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, mul
             out
         }
     };
-    let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+    let text = text_of(&out);
     Ok(Output { json: out, text })
 }
 

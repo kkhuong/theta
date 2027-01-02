@@ -36,6 +36,7 @@ use crate::nash::{children, settle, EndSet, EquityModel, Valuation};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod accuracy;
 pub mod boardlock;
 mod gpu;
 mod learnt;
@@ -104,6 +105,8 @@ pub mod hands_from;
 mod stretch;
 pub mod live;
 mod lookahead;
+mod moved;
+pub mod settled;
 pub mod playout;
 mod prune;
 pub mod realization;
@@ -115,6 +118,8 @@ mod together;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch, Stop};
+pub use accuracy::{Accuracy, Gain};
+pub use moved::{Learnt, Moved, COMMON};
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use stretch::Stretch;
@@ -209,6 +214,8 @@ enum SeedOf {
     Branch = u64::MAX - 2,
     /// The number of a decision that deals are aimed at ([`aimed`]), so that each draws cards of its own.
     Learner = u64::MAX - 3,
+    /// The updates of all decisions, for the deals that measure them.
+    Measure = u64::MAX - 4,
 }
 
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).
@@ -1506,6 +1513,10 @@ pub struct McSolver {
     pub stale: Option<String>,
     /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
     pub rare_pass: Option<aimed::AimedPass>,
+    /// What was measured of the strategies as they are ([`Self::measure`]); None: nothing since they changed. Its file has it.
+    pub accuracy: Option<Accuracy>,
+    /// The strategies as they were on the way ([`Self::learnt`]).
+    halves: std::sync::Mutex<moved::Halves>,
     /// See [`Self::is_half_learnt`].
     half_learnt: bool,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
@@ -1596,7 +1607,7 @@ impl McSolver {
             return Err(crate::faults::no_decision());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1638,6 +1649,16 @@ impl McSolver {
     /// Whether the buckets of a node on `street` are the 169 hand classes.
     pub fn buckets_are_classes(&self, street: usize) -> bool {
         street == 0 || self.abstraction.by_class()
+    }
+
+    /// In how many of the deals that come to the decision `node` its player holds a hand of `bucket`, before anybody has folded.
+    fn share_of_deals(&self, node: usize, bucket: usize) -> f64 {
+        let decision = self.nodes[node].decision().expect("a decision");
+        if self.buckets_are_classes(decision.street) {
+            crate::hands::class_weight(bucket) as f64 / combos().cards.len() as f64
+        } else {
+            1.0 / decision.buckets() as f64
+        }
     }
 
     /// The tree in the explicit form [`Self::from_tree`] takes.
@@ -1761,7 +1782,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(crate::faults::no_decision());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -1818,6 +1839,13 @@ impl McSolver {
     /// The strategies are about to change and nobody deals: a hand's EVs are what its deals gave, so they stay those from before. (A hand that was never
     /// dealt has none.)
     pub fn changed_without_deals(&mut self, why: &str) {
+        self.evs_are_from_before(why);
+        self.halves.get_mut().expect("no panic while it is held").clear();
+    }
+
+    /// A part of the hand is about to be dealt on its own: its strategies change, the players' EVs stay those from before.
+    pub fn evs_are_from_before(&mut self, why: &str) {
+        self.accuracy = None;
         if self.dealt() > 0 || self.updates() > 0 {
             self.stale = Some(why.into());
         }
@@ -1826,6 +1854,7 @@ impl McSolver {
     pub(crate) fn now_dealt(&mut self, deals: u64) {
         if deals > 0 {
             self.stale = None;
+            self.accuracy = None;
         }
     }
 

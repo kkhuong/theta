@@ -40,6 +40,9 @@ mod br_install;
 /// The values of every hand against many groups of the other player's hands in one walk.
 #[path = "group_walk.rs"]
 pub(super) mod group_walk;
+/// Its rivers.
+#[path = "group_river.rs"]
+mod group_river;
 /// The showdown sweep (`showdown_into`), whose unchecked reads are measured faster (phase 6). The
 /// `checked-kernels` feature selects its bounds-checked twin (same bits; safety/unsafe_sites.toml).
 #[path = "sweep.rs"]
@@ -309,6 +312,12 @@ pub(super) struct Measure<'a> {
 /// The one loop's (`street/measure.rs`).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
     river::br_walk(g, node, trav, reach_o, pay, how, out)
+}
+
+/// `br_walk` that answers several questions in one walk, a row of `out` for each (the average strategy is asked for first). `apart`: `Measure::apart`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn measure<const K: usize>(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, apart: &std::sync::atomic::AtomicU64, ask: [crate::street::measure::Worth; K], out: &mut [f32]) {
+    river::measure(g, node, trav, reach_o, pay, apart, ask, out)
 }
 
 /// At a decision of the traverser: a child where the traverser folds and a showdown child

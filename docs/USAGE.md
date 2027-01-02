@@ -48,6 +48,9 @@ operation directly. Add `--json` for machine-readable output.
 
 ## 2. Conventions
 
+**How good an answer is** stands in every answer with a strategy or an EV: `quality` in the JSON, a line in the text, first when it is not good. What the verdicts mean, where the limits are and what helps:
+[reference/quality.md](reference/quality.md).
+
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
   the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
   blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The engines count
@@ -945,7 +948,7 @@ at the node, before and after):
 - `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
 - `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
-- `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
+- `postflop_locks` lists the locked paths, says what a nodelock that names no accuracy solves to (`target`, as `postflop_load`'s) and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), with a `line` also `unbeaten` (the hands that
   never fold there), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
   each nodelock's 1326 hands (1 = nodelocked, Pio's `show_locked_combos`); `held` (decisions only kept as solved for
@@ -1024,7 +1027,7 @@ at the node, before and after):
   them, `comes` (the share of each player's hands that come here), `reached` (both multiplied, the cards given) and `mark`: null, `"not_solved_yet"` (the betting comes
   here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy; where no two hands come at all the numbers are null) or `"rare_line"` (solved, for ranges that hardly ever come); `mark_text` says what it means. It holds
   against the ranges that come here; `whole` is the hand's own number, `can_solve_on` whether postflop_solve_on takes this decision (a turn or a river, and not of strategies alone), and `ranges_text` says, where the decision is solved and the hand is not (above 1 % of the pot), that the hands that get here are the loose hand's, so the EVs here are not to be trusted yet. Payouts, rake, nodelocks, player models and folded players' cards count as solved. Not with a trusted read or a bonus on an action (postflop_incentives), which the gains do not count.
-- `postflop_solve_on`: a turn or river solved on from one decision alone (default to 0.1 % of the pot there; a river in well under a second, a turn in a few seconds), put into
+- `postflop_solve_on`: a turn or river solved on from one decision alone, to what the spot was solved to (`accuracy`, here % of the pot **there**, and `max_iterations`; 0.05 stays 0.05, also from a file; `accuracy_from` and `to_text` say so; a river in well under a second, a turn in a few seconds), put into
   the hand; every other decision stays as it was, bit for bit. Each player's play is solved against one who may also come with other hands than he does now, where he has
   acted before (`guarded`), so that the whole hand gets no less exact. That is measured, by its average and by its weaker side: `whole_before`, `whole_after`, and `ending` says `put_in`, `exact_already`, `left_as_it_was` (the
   whole hand would have been less exact, or this decision no more exact) or `cancelled`, `said` the same in a sentence. `ranges_text` as above: solving on mends the play here, not the hands that come and the EVs they make. `before` / `after` are `here` of above, `compare` the actions' frequencies and EVs. `reached: false` with `guarded: true` and `ran_out: false`: what is left open
@@ -1032,7 +1035,7 @@ at the node, before and after):
   decision it is refused (nearly the whole hand: `postflop_resolve`), as is a hand with a trusted read or strategies alone. Runs on the CPU.
   Why it is done so: [docs/design/solve_on_from_here_2027-01-01.md](design/solve_on_from_here_2027-01-01.md).
 - `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision of a spot (`handle`, or a saved `file`), without solving the hand again; the spot is not changed. The part from the decision on is solved
-  twice to the same accuracy (default 0.1 % of the pot there): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
+  twice to the same accuracy (default 0.1 % of the pot there, a number of its own however exact the spot is): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
   action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there; under payouts of `pot_swing`, what that pot is worth to him, as `postflop_node` has it), and `verdict`: `better`,
   `worse`, `too_close_to_tell` (after the first decision: less than `ranges_off_pct` of that: 3 to 8 % where the tree has the all-in there and 7 to 26 % where not, the more the farther the new size is from the nearest one of the tree, as measured), `about_the_same` (at the first decision: no more apart than the two solves are exact to) or `not_solved_enough` (a menu's `largest_gain_pct` or the hand's own accuracy is above 1 % of the pot, or the
   decision is marked `not_solved_yet`: no verdict; `to_do` says what would make one possible). `read_as` names the sizes that the rules made another bet of (below the smallest, above the largest, all-in). `solved` says in sentences how well each menu is solved, whether its iterations ran out (`ran_out`), and how exact the hand is (`here` and
@@ -1040,7 +1043,8 @@ at the node, before and after):
   Against whole hands solved with the size, which the other player has too, a player's EV was off by up to that `ranges_off_pct` and how often the size is used by 23 points and more; with ranges of a few hands by
   far more ([measured](design/solve_on_from_here_2027-01-01.md)). To be sure, solve the hand with the size. At the first decision of the spot there is no such difference. Refused where nobody
   gets to the decision. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
-- `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
+- `postflop_why` (the app calls it Insights; `also` explains more actions in the same call, for little more than the time of one; on a flop
+  it takes seconds, and ends at once when told to stop): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
@@ -1069,7 +1073,7 @@ at the node, before and after):
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
-  second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
+  second; a flop seconds, on a big tree a minute.
   Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
@@ -1139,7 +1143,8 @@ one call:
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
   action (and in % of the pot), and a verdict, by the EV first: best (the top EV, or within 1 % of the pot of it and
-  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (played 5 %+, whatever it costs), mistake. At a nodelocked decision, or one of a player who
+  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (within it, 5–25 %), costly (it costs more, though the solver plays it 5 %+), mistake;
+  `not_judged` without the EV of the choice, or of another action that the solver plays 5 %+ (where the mix was typed in: of any action; `without_ev`: that action); `best` and the losses are null then. `words`: the verdict as a player reads it. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
 - `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_swing`, what
   the pot is worth to the player to act in the EVs' unit (`table.pot_swing` of a decision of `nash` or `load` with detail `table`; under payouts his equity
@@ -2405,9 +2410,9 @@ on to see how the other player adapted.
   each bucket's share of both ranges and the player to act's strategy in it), **Hand categories** (made hands and
   draws, same columns). Click a bucket, category or draw to show only those combos on the grid, in the hand panel
   and in the combo table (the pill above the tabs clears it).
-- **Quiz** (`Q`, Preflop and Postflop): a hand dealt from the range of the player to act; pick an action (click or
+- **Quiz** (`Q`, Preflop and Postflop; on Postflop's Sims screen under the current card): a hand dealt from the range of the player to act; pick an action (click or
   `1`–`9`); the solver's mix, each action's EV, your EV loss and a verdict, `Space` for the next; the session score
-  is kept in this browser (Reset score). Postflop it deals combos (and respects a study filter: quiz yourself on
+  is kept in this browser (Reset score); a choice that is not judged, for an action has no EV, is no part of it. Postflop it deals combos (and respects a study filter: quiz yourself on
   flush draws only); preflop it deals hand classes (every combo of a class plays alike).
 - **Flop report…** (Postflop, spot header): the spot of the form on 13, 44, 47, 95, 184 or all 1755 flops with a small
   tree; Estimate time first, then Run: progress per flop, the table fills as flops finish; averages by texture or by
@@ -2797,8 +2802,11 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot on average (weaker side: BB, 1.5%)`, and where the solve ended above its target
   `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
-  player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
-  average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
+  player has from deviating, as a share of what the pot before the first action is worth to him (`pot_swings` of the answer, by seat: chips; under a
+  tournament model his equity with the pot won, less the average with it won by another; null where it is worth nothing to him, and then he has no
+  share; with FGS and continuation the pot is valued by plain ICM while the gains are in the model's own values, a few per cent apart in the
+  spot measured: FGS of depth 1, three players); of a sampled hand it is an estimate from
+  new deals, all players together, of the blinds and antes at the table's average value of a chip (docs/reference/quality.md).
 - **Exact:** the same call in Default mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
   the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;

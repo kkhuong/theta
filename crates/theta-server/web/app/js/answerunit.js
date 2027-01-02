@@ -59,6 +59,8 @@ function walk(v, { per, payouts }, kinds = false) {
   if (Array.isArray(v)) { v.forEach((x, i) => { if (x && typeof x === 'object') walk(x, { per, payouts }, kinds); else if (typeof x === 'string') v[i] = x; }); return; }
   for (const [k, x] of Object.entries(v)) {
     if (x == null || ASKED.has(k)) continue;
+    // (Its gains are shares of the pot; `gain` elsewhere is an amount.)
+    if (k === 'quality') { if (!payouts && x.about_equal_ev != null) x.about_equal_ev /= per; continue; }
     // (WHY's amounts are parts of an EV.)
     const value = VALUES.has(k) || (k === 'amount' && kinds) || (k === 'values' && Array.isArray(x)) || (k === 'change' && v.node_ev_change);
     if (value ? !payouts : CHIPS.has(k)) v[k] = all(x, per);

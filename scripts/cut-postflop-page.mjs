@@ -139,6 +139,7 @@ const statements = page.body.body.map((node) => {
   return { node, names, part, start, end, kind: node.kind };
 });
 for (const name of partOf.keys()) if (!statements.some(({ names }) => names.includes(name))) wrong.push(`${name} is not on the page any more`);
+if (wrong.length) { console.error([...new Set(wrong)].join('\n')); process.exit(1); }
 const kindOf = new Map(statements.flatMap(({ names, kind, node }) => names.map((name) => [name, kind ?? node.type])));
 const pageNames = new Set(kindOf.keys());
 

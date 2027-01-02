@@ -184,8 +184,8 @@ pub(super) fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, 
         .iter()
         .map(|x| {
             json!({
-                "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
-                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(), "rough": x.rough,
+                "street": x.street.word(), "draw": x.draw, "pot": x.pot, "cards": x.cards, "action": x.action, "source": x.source.word(),
+                "loss": x.loss, "error": x.error, "off": x.off, "verdict": x.verdict, "words": x.verdict.words(), "outside_choices": x.outside_choices, "rough": x.rough,
                 "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
             })
         })
@@ -202,19 +202,30 @@ pub(super) fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, 
                 .map(|(a, f, v)| format!("{a} {:.0}% of the time ({v:+.2})", f * 100.0))
                 .collect::<Vec<_>>()
                 .join(", ");
+            let outside = if x.outside_choices {
+                " (outside the solver's choices)"
+            } else {
+                ""
+            };
             format!(
-                "{} {} {}: {}{loss} [{}] {opts}",
-                x.street, x.cards, x.action, x.verdict, x.source
+                "{} {} {}: {}{outside}{loss} [{}] {opts}",
+                x.street,
+                x.cards,
+                x.action,
+                x.verdict.name(),
+                x.source
             )
         })
         .collect();
     text.push(format!(
         "total loss {total:.2} chips in {judged} judged decisions, {unjudged} not judged"
     ));
-    Ok(Output {
+    let mut out = Output {
         json: json!({"decisions": list, "total_loss": total, "judged": judged, "not_judged": unjudged}),
         text: text.join("\n"),
-    })
+    };
+    badugi_quality::of_a_review(&r).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -225,13 +236,16 @@ mod tests {
         let one = |loss: Option<f64>| Reviewed {
             street: theta_draw::rules::Street::PreDraw,
             draw: false,
+            pot: 15,
             cards: String::new(),
             action: String::new(),
             source: JudgedBy::Nothing,
             options: vec![],
             loss,
             error: 0.0,
+            off: None,
             verdict: Verdict::NotJudged,
+            outside_choices: false,
             rough: false,
         };
         let all = [one(Some(2.0)), one(None), one(Some(0.0)), one(Some(1.5))];

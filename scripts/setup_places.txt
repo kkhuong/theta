@@ -42,6 +42,9 @@ crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded pla
 crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
 crates/theta-study/src/spots/icm.rs | payoffs | 1 | setup | what the ends of the list pay
 crates/theta-study/src/spots/resolved.rs | bunching | 1 | setup | the game of the list, for programs
+crates/theta-study/src/spots/other_sizes.rs | rake | 1 | setup | the ends after a size that is tried are paid by the spot's own payoffs, as the setup pays all others
+crates/theta-postflop/src/cut_out.rs | payoffs | 1 | engine | a part of a solved game takes the game's own payoffs
+crates/theta-postflop/src/cut_out.rs | tree | 1 | engine | a part of a solved game takes the game's own settings and where it begins
 crates/theta-study/src/spots/resolved.rs | game | 2 | setup | the game of the list, for programs; the list of a call: an empty engine reads it as a solve does
 crates/theta-study/src/spots/resolved.rs | rake | 1 | setup | the game of the list, for programs: the prizes put on
 crates/theta-api/src/postflop/multiway.rs | game | 1 | setup | 3+ way: the game of the list, through Spot::game
@@ -52,9 +55,6 @@ crates/theta-study/src/spots/resolved.rs | payoffs | 1 | setup | the game of the
 crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
 crates/theta-study/src/spots/setup.rs | tree | 6 | setup | what was typed, filled in; a .theta file's tree
 crates/theta-postflop/src/payoff.rs | payoffs | 2 | engine | set_icm and set_utility end here; a solved game's payoffs set aside while its chip EV is read, then put back
-crates/theta-study/src/spots/other_sizes.rs | rake | 1 | setup | the ends after a size that is tried are paid by the spot's own payoffs, as the setup pays all others
-crates/theta-postflop/src/cut_out.rs | payoffs | 1 | engine | a part of a solved game takes the game's own payoffs
-crates/theta-postflop/src/cut_out.rs | tree | 1 | engine | a part of a solved game takes the game's own settings and where it begins
 crates/theta-postflop/src/problem.rs | trust | 2 | engine | what is attached to a spot, copied to its twin
 crates/theta-postflop/src/rnr.rs | trust | 1 | engine | set_trust itself
 crates/theta-postflop/src/solver.rs | bunching | 1 | engine | set_bunching itself
@@ -119,7 +119,10 @@ crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted 
 crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
 crates/theta-preflop/examples | bunching | 8 | check | the same (examples, counted together)
-crates/theta-preflop/examples | hand | 14 | check | the same (examples, counted together)
+crates/theta-preflop/examples | hand | 15 | check | the same (examples, counted together)
 crates/theta-script/examples | table | 1 | check | the same (examples, counted together)
+crates/theta-study/examples | bunching | 1 | check | measures how exact the deals are (examples, counted together)
 crates/theta-study/examples | game | 3 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-study/examples | hand | 2 | check | the same (examples, counted together)
+crates/theta-study/examples | table | 1 | check | the same (examples, counted together)
 crates/theta-study/examples | tree | 3 | check | benchmarks and checks of the engine (examples, counted together)

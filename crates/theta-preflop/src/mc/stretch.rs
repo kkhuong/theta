@@ -85,6 +85,7 @@ impl McSolver {
         let deals = deals.min(stretch.left());
         let (hands_own_generator, batch) = (stretch.threads.is_none(), deal_batch());
         self.prepare_runouts();
+        self.remember_the_start();
         if stretch.cpu.is_none() {
             let threads = (stretch.threads.unwrap_or(1).max(1) as u64)
                 .min(stretch.left().div_ceil(batch).max(1));
@@ -98,7 +99,7 @@ impl McSolver {
         let (this, seed, shared) = (&*self, cpu.seed, cpu.workers.len() > 1);
         let index = WalkIndex::new(&this.nodes);
         let index = index.as_ref();
-        let next = AtomicU64::new(0);
+        let (next, before) = (AtomicU64::new(0), this.learnt_from());
         // (A thread makes its own scratch space, so that no two write side by side in memory.)
         let work = |thread: usize, begun: Option<Dealing>| {
             let mut dealing = begun.unwrap_or_else(|| {
@@ -114,8 +115,12 @@ impl McSolver {
                 if start >= deals {
                     return dealing;
                 }
-                for _ in start..(start + batch).min(deals) {
+                for deal in start..(start + batch).min(deals) {
                     this.iterate(index, &mut dealing.worker, &mut dealing.sums);
+                    // (After the very deal: so parts and batches change nothing.)
+                    if moved::Halves::due(before + deal, before + deal + 1) {
+                        this.remember(before + deal + 1);
+                    }
                 }
             }
         };

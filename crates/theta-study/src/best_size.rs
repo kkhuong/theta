@@ -12,6 +12,7 @@
 //! measured and not kept: more iterations and time than cold solves (results/report_sizes_2026-12-19,
 //! `best_size_warm_start.patch` restores them).
 
+use theta_runtime::quality::Quality;
 use theta_runtime::control::{self, Control};
 use crate::Output;
 use crate::flop_report::{ReportSpot, Row};
@@ -78,12 +79,12 @@ fn r3(x: f64) -> Value {
 
 /// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
 /// `bunching`: filled with what the solves did about the folded players (the report's line), `narrow` with the flops they warn of.
-fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>) -> Result<Vec<(String, f64, f64, f64)>, String> {
-    let player = a.player.as_deref().unwrap_or("oop");
-    let mut spot = a.spot.clone();
+fn run_size(asked: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>, qualities: &mut Vec<(String, Quality)>) -> Result<Vec<(String, f64, f64, f64)>, String> {
+    let player = asked.player.as_deref().unwrap_or("oop");
+    let mut spot = asked.spot.clone();
     let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let pot = own.pot.ok_or("spot: pot")?;
-    crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
+    crate::postflop::apply_size_menu(&mut spot, asked.size_menu.as_deref().unwrap_or("spot"))?;
     let players = crate::spots::bets::two_players_of(&spot)?;
     let named = &players[usize::from(player == "ip")];
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
@@ -95,18 +96,18 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Opti
     flop["bet"] = json!(format!("{size}"));
     flop["raise"] = raise;
     let mut args = json!({"spot": spot, "flops": flops});
-    if let Some(n) = a.limit {
+    if let Some(n) = asked.limit {
         args["limit"] = json!(n);
     }
-    if let Some(t) = a.threads {
+    if let Some(t) = asked.threads {
         args["threads"] = json!(t);
     }
-    for (k, v) in [("device", &a.device), ("lead_raise", &a.lead_raise)] {
+    for (k, v) in [("device", &asked.device), ("lead_raise", &asked.lead_raise)] {
         if let Some(v) = v {
             args[k] = json!(v);
         }
     }
-    if a.refresh {
+    if asked.refresh {
         args["refresh"] = json!(true);
     }
     let outer = control::current();
@@ -133,6 +134,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Opti
         }
     }
     *bunching = Some(r.bunching);
+    qualities.push((format!("size {size}%"), r.quality.clone()));
     let who = usize::from(player != "oop");
     let worth = |row: &Row| pot_in_ev_units(row).filter(|_| own.in_prizes()).unwrap_or(pot);
     Ok(r.flops.iter().map(|row| (row.flop.clone(), row.weight, row.side(who).ev.unwrap_or(f64::NAN), row.exploitability_pct.unwrap_or(0.0) / 100.0 * worth(row))).collect())
@@ -160,12 +162,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let flops = a.flops.clone().unwrap_or(json!("quick"));
     // flop -> (weight, [(size, ev, exploitability)])
     let (mut bunching, mut narrow) = (None, vec![]);
+    let mut qualities = vec![];
     let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
     for (i, &s) in sizes.iter().enumerate().take_while(|_| !control::cancelled()) {
-        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow)? {
+        for (flop, weight, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow, &mut qualities)? {
             match table.iter_mut().find(|r| r.0 == flop) {
                 Some(r) => r.2.push((s, ev, ex)),
-                None => table.push((flop, w, vec![(s, ev, ex)])),
+                None => table.push((flop, weight, vec![(s, ev, ex)])),
             }
         }
     }
@@ -192,7 +195,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 if table[k].2.iter().any(|x| x.0 == s) {
                     continue;
                 }
-                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"), &mut bunching, &mut narrow)?.into_iter().next() {
+                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"), &mut bunching, &mut narrow, &mut qualities)?.into_iter().next() {
                     table[k].2.push((s, ev, ex));
                 }
             }
@@ -240,7 +243,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if let Some(n) = &narrow {
         text.push_str(&format!("  {}\n", crate::spots::bunching::narrow_flops_text(n)));
     }
-    let mut json = json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
+    let quality = Quality::worst_of(qualities);
+    quality.say(&mut text);
+    let mut json = json!({"quality": quality, "player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
                      "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
                      "one_size": one, "unseparable": unsep, "bunching": bunching, "narrow_fold_flops": narrow});
     control::mark_stopped(&mut json, control::cancelled());

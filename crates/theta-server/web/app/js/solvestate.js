@@ -16,8 +16,8 @@ import { asProblem, isOffline, Problem } from './problem.js';
 
 /** @import { Operation, Progress } from '#types/server' */
 
-/** `doing`: what is said until the server reports. `question`: of the page's own solve. `is_exact`: to the Default accuracy, whatever the study mode is.
- *  @typedef {{ doing: string, started: number, question?: unknown, is_exact?: boolean }} About */
+/** `doing`: what is said until the server reports. `question`: of the page's own solve.
+ *  @typedef {{ doing: string, started: number, question?: unknown }} About */
 /** Nothing was asked yet; the server was asked; it works; it was told to stop; it does not answer; and how the last work ended.
  *  @typedef {{ state: 'none' } | { state: 'done' } | { state: 'failed' | 'lost', problem: Problem }} AtRest */
 /** @typedef {{ state: 'asked' | 'running' | 'stopping' | 'silent', about: About, report: Progress | null }} AtWork */

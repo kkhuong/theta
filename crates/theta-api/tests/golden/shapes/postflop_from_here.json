@@ -32,7 +32,29 @@
       "[]": "string"
     },
     "path": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "ranges_text": "null",
+    "solve_on": {
+      "accuracy": "number",
+      "accuracy_from": "string",
+      "max_iterations": "number",
+      "to_text": "string"
+    },
     "whole": {
       "best_response": {
         "ip": "number",
@@ -122,6 +144,22 @@
     "pot": "number",
     "pot_swing?": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "ranges_off_pct": "number",
     "read_as": {
       "[]": []
@@ -200,6 +238,22 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {
@@ -408,6 +462,7 @@
   },
   "postflop_solve_on": {
     "accuracy": "number",
+    "accuracy_from": "string",
     "after": {
       "comes": {
         "ip": "number",
@@ -507,6 +562,7 @@
     "line": {
       "[]": "string"
     },
+    "max_iterations": "number",
     "node": {
       "actions": {
         "[]": {
@@ -593,6 +649,22 @@
       "type": "string"
     },
     "path": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "ran_out": "boolean",
     "ranges_text": "string",
     "reached": "boolean",
@@ -627,6 +699,7 @@
       }
     },
     "said": "string",
+    "to_text": "string",
     "whole_after": {
       "best_response": {
         "ip": "number",

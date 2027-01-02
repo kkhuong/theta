@@ -89,7 +89,9 @@
       "ev_loss_pct_pot": "number",
       "frequency": "number",
       "mix_ev": "number",
-      "verdict": "string"
+      "verdict": "string",
+      "without_ev": "null",
+      "words": "string"
     },
     "hand": "string",
     "handle": "string",
@@ -97,6 +99,17 @@
     "path": "string",
     "player": "string",
     "pot": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "strategy?": {
       "[]": "number"
     }
@@ -123,6 +136,17 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {
@@ -514,6 +538,17 @@
       }
     },
     "pot": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "summary": {
       "[]": "string"
     },

@@ -20,7 +20,7 @@
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
 //   save()                                            saves the solved spot (none: nothing to save)
-//   cardTools(node) -> [{ label, title, run, off }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed
+//   cardTools(node) -> [{ label, title, run, off, key }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed; key: the key that runs it
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
 //   nextCard(node) -> 'TURN' | 'RIVER' | null         what comes after the current decision when it ends the street
@@ -35,6 +35,7 @@
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
 import { NOT_SOLVED_HAND } from './rarespots.js';
+import { tooNear } from './qualitymodel.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds, endText } from './simsmodel.js';
 import { fitNumbersIn, plain } from './gridnumber.js';
@@ -425,6 +426,8 @@ export function createSimScreen(adapter) {
       const a = n.actions[Number(e.key) - 1];
       if (a) { play(cur, a.token); return true; }
     }
+    const tool = adapter.cardTools?.(n)?.find((t) => t.key === e.key && !t.off);
+    if (tool) { tool.run(); return true; }
     return false;
   }
 
@@ -452,6 +455,7 @@ export function handPanel(c, { evLabel = 'EV', evTip = null, ev = ev2, equity = 
   if (cell.unsolved) return h('div', null, head, h('p', { class: 'sm-note' }, `${NOT_SOLVED_HAND}.`));
   const acts = n.actions;
   const best = Math.max(...acts.map((a) => (cell.strategy[a.index] > 0 ? cell.actionEv[a.index] ?? -Infinity : -Infinity)));
+  const near = actionEv ? tooNear(cell.actionEv, n.aboutEqual, ev) : '';
   const eqrOk = cell.eqr != null && cell.equity > 0;
   const combos = (n.hands || []).filter((x) => x.cls === cls).sort((a, b) => (b.ev ?? 0) - (a.ev ?? 0));
   return h('div', null, head,
@@ -463,6 +467,7 @@ export function handPanel(c, { evLabel = 'EV', evTip = null, ev = ev2, equity = 
         const e = cell.actionEv[a.index];
         return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '', 'data-num': e, 'data-unit': ev(0).replace('0.00', '') }, ev(e)) : null);
       }))),
+    near ? h('p', { class: 'sm-note' }, near) : null,
     h('div', { class: 'sm-tiles' },
       h('div', { title: evTip }, h('span', null, evLabel), h('b', null, ev(cell.ev))),
       equity ? h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))) : null,

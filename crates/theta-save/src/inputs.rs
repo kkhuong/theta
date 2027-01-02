@@ -24,6 +24,7 @@ use theta_preflop::mc::Subtree;
 use theta_preflop::mtt_de::MttMethod;
 use theta_preflop::nash::{AlgorithmKind, Bounty as Prize, EquityModel};
 use theta_preflop::mc::aimed::AimedPass;
+use theta_preflop::mc::Accuracy;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use theta_preflop::tree::{
     BasicPostflop, CheckNode, CheckRules, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SeatSizes, SimpleRules, Sizings, TreeRules,
@@ -43,8 +44,10 @@ pub(crate) const METHOD: &str = "method";
 pub(crate) const STALE: &str = "stale";
 /// The key of the last pass over the hand's rare spots (`McSolver::rare_pass`).
 pub(crate) const RARE_PASS: &str = "rare_spots";
+/// The key of what was measured of the strategies (`McSolver::accuracy`).
+pub(crate) const ACCURACY: &str = "accuracy";
 /// The keys among a hand's settings that are not HRC's.
-const OURS: [&str; 5] = [KEY, FINGERPRINT, METHOD, STALE, RARE_PASS];
+const OURS: [&str; 6] = [KEY, FINGERPRINT, METHOD, STALE, RARE_PASS, ACCURACY];
 
 /// An option that has to be there: null, not left out.
 pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -1018,15 +1021,19 @@ struct InAFile {
     /// Null: no pass over the rare spots.
     #[serde(deserialize_with = "named")]
     rare_spots: Option<AimedPass>,
+    /// Left out: not measured (files of before 2027-01-01 never say it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    accuracy: Option<Accuracy>,
     /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
-    /// Of `inputs`, `hrc` and the file's `state` ([`sum`]): one hand said twice, and what it is worth, belong together.
+    /// Of `inputs`, `hrc`, the file's `state` and `accuracy` where it is there ([`sum`]): one hand said twice, what it is worth and how good it is belong together.
     sha256: String,
 }
 
-fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value) -> String {
+fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value, accuracy: &Option<Accuracy>) -> String {
     let mut sum = Sha256::new();
-    [inputs, &hrc.clone().into(), state].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+    let measured = accuracy.as_ref().map(|accuracy| serde_json::json!(accuracy));
+    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|part| sum.update(theta_runtime::answers::in_bytes(part)));
     sum.finish_hex()
 }
 
@@ -1056,13 +1063,15 @@ impl InAFile {
 pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, Error> {
     let without = "the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)";
     let (inputs, hrc) = (Inputs::among(settings)?.ok_or(without)?.to_value()?, without_ours(settings).as_object().cloned().ok_or(without)?);
+    let accuracy = accuracy(settings)?;
     let said = InAFile {
-        sha256: sum(&inputs, &hrc, state),
+        sha256: sum(&inputs, &hrc, state, &accuracy),
         inputs,
         fingerprint: settings[FINGERPRINT].as_str().ok_or(without)?.into(),
         method: Method::among(settings)?,
         stale: settings[STALE].as_str().map(String::from),
         rare_spots: rare_pass(settings)?,
+        accuracy,
         hrc,
     };
     Ok(serde_json::to_value(said.checked()?)?)
@@ -1080,11 +1089,11 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), Error> {
         m.shift_remove(&name);
     }
     let list = Inputs::parse(&m[KEY])?;
-    let InAFile { fingerprint, method, stale, rare_spots, hrc, inputs, sha256 } =
+    let InAFile { fingerprint, method, stale, rare_spots, accuracy, hrc, inputs, sha256 } =
         theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").error(format!("the settings: {e}")).caused_by(e))?;
     let state = state_of_a_file(meta, list.table.stacks.len())?;
-    if sha256 != sum(&inputs, &hrc, &state) {
-        return Err(said::file_unreadable("This file").error("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand) and state (eqpre, eqpost)"));
+    if sha256 != sum(&inputs, &hrc, &state, &accuracy) {
+        return Err(said::file_unreadable("This file").error("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand), state (eqpre, eqpost) and settings.accuracy"));
     }
     let mut settings = Value::Object(hrc);
     (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
@@ -1095,6 +1104,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), Error> {
         settings[STALE] = why.into();
     }
     put_rare_pass(&mut settings, rare_spots);
+    put_accuracy(&mut settings, accuracy);
     Ok((settings, state))
 }
 
@@ -1165,6 +1175,19 @@ pub fn put_rare_pass(settings: &mut Value, pass: Option<AimedPass>) {
     }
 }
 
+/// What was measured of the strategies; None: nothing.
+pub fn accuracy(settings: &Value) -> Result<Option<Accuracy>, Error> {
+    let said = settings.get(ACCURACY).filter(|written| !written.is_null());
+    said.map(|written| Accuracy::deserialize(written).map_err(|error| err!("{ACCURACY}: {error}"))).transpose()
+}
+
+pub fn put_accuracy(settings: &mut Value, accuracy: Option<Accuracy>) {
+    match accuracy {
+        Some(accuracy) => settings[ACCURACY] = serde_json::json!(accuracy),
+        None => drop(settings.as_object_mut().and_then(|fields| fields.shift_remove(ACCURACY))),
+    }
+}
+
 /// `settings` as HRC has them, for its files and for answers: without what is Theta's own.
 pub fn without_ours(settings: &Value) -> Value {
     let mut s = settings.clone();
@@ -1193,6 +1216,29 @@ pub(crate) mod tests {
         more[METHOD] = json!(Method::of_a_new_hand(0));
         more[KEY] = list(&HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0), &EquityModel::ChipEv { rake: None }, &rules()).to_value().unwrap();
         more
+    }
+
+    /// What was measured of the strategies comes back; a file without it opens as not measured; a Theta from before it meets a name
+    /// it does not know and refuses the file in plain words.
+    #[test]
+    fn what_was_measured_is_kept_and_an_older_theta_refuses_it() {
+        let gains = vec![theta_preflop::mc::Gain { at_least: 0.1, error: 0.02, at_most: 0.3 }; 2];
+        let measured = Accuracy { learnt_from: 5_000_000, deals_each: 5_000, plays_on: false, holds_a_frequency: false, gains, decisions: vec![] };
+        let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});
+        for accuracy_of_it in [Some(measured), None] {
+            let mut before = settings(json!({}));
+            put_accuracy(&mut before, accuracy_of_it.clone());
+            let file = json!({"settings": to_file(&before, &state).unwrap(), "state": state});
+            let (read, _) = from_file(&mut file.clone()).unwrap();
+            assert_eq!(accuracy(&read).unwrap(), accuracy_of_it);
+            assert_eq!(file["settings"].get(ACCURACY).is_some(), accuracy_of_it.is_some(), "an older Theta sees the name");
+            let e = theta_runtime::file_notes::unknown_setting(&file, ACCURACY).unwrap_err();
+            assert_eq!(e.to_string(), "the file has a setting this Theta does not know (accuracy): a newer version made it, update Theta");
+            // A measure that is changed or taken away alone is damage.
+            let mut without = file.clone();
+            let had = without["settings"].as_object_mut().unwrap().shift_remove(ACCURACY).is_some();
+            assert_eq!(from_file(&mut without).is_err(), had);
+        }
     }
 
     /// Flop solves by the mean name no rule: Theta from before the setting (2026-12-28), which refuses a name it does not know, opens the file.

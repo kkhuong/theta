@@ -14,6 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
+import { qualityNote } from './qualitynote.js';
 import { APP, SOLVER } from './defaults.js';
 import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { CHANGED, staleWatch } from './stale.js';
@@ -37,6 +38,7 @@ import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, autosave } from './files.js';
 import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
+import { slowQuestions, isGivenUp } from './slowquestions.js';
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection, playedModelNote } from './models.js';
@@ -45,7 +47,7 @@ import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { inNodeOrder, oneTyped, planOf, sharesOf, shownShares } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, stopRule, studyMode } from './settings.js';
-import { heldPct, STOP_RULES } from './stoprule.js';
+import { heldPct, STOP_RULES, wayGone } from './stoprule.js';
 import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, againArgs, targetFields, typeHow, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { POSITIONS } from './positions.js';
@@ -110,7 +112,7 @@ export function postflopPage() {
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
-  const again = () => argumentsOf(formBody, () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
+  const again = () => argumentsOf(formBody, () => againArgs(f, ruleTyped));
   let accIn = null, itersIn = null;
   const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
@@ -305,6 +307,7 @@ export function postflopPage() {
   // Grid views beside the solved strategy (exploit.js): best response, WHY.
   let view = store.get('postflop.view', 'solved');
   const viewCache = new Map();
+  const slow = slowQuestions();
   let solveTick = 0; // bumped by every solve and lock edit: cached views are stale after it
   let whyPin = null;
   let whyPreview = null;
@@ -386,7 +389,7 @@ export function postflopPage() {
         showSetup();
         showIn(f, args);
         with_nodelocks = nodelocks;
-        goingOn = againArgs(f, accuracyOf(), maxItersOf(), ruleTyped);
+        goingOn = againArgs(f, ruleTyped);
         return { asked, carried: { nodelocks } };
       },
       shown: (result, ask, say, { asked }) => showSolved(result, asked, { nodelocks: with_nodelocks, goingOn, ask, say }),
@@ -551,7 +554,7 @@ export function postflopPage() {
   async function exactSolve(fastArgs) {
     if (solve.isBusy || !handle) return;
     const args = { ...fastArgs, mode: 'default', accuracy: accuracyOf(), handle };
-    await solve.during({ doing: 'Solving to the Default accuracy…', is_exact: true }, async (ask) => {
+    await solve.during({ doing: 'Solving to the Default accuracy…' }, async (ask) => {
       const r = await ask('postflop_solve', byTheForm(() => args));
       handle = r.handle;
       solveInfo = r;
@@ -619,7 +622,7 @@ export function postflopPage() {
     if (!is_busy) setStatus();
     else if (hasReport(now)) drawProgress(now);
   }
-  function drawProgress({ about: { started, is_exact }, report }) {
+  function drawProgress({ about: { started }, report }) {
     const elapsed_s = (Date.now() - started) / 1000;
     const estimate = report.estimate;
     let standing = report.status || '';
@@ -630,13 +633,9 @@ export function postflopPage() {
     if (estimate?.memory_bytes) standing += `, ${fmtMb(estimate.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let share_done = report.fraction ?? null;
-    // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
-    const target = studyMode() === 'fast' && !is_exact ? SOLVER.fastAccuracy : accuracyOf();
-    const gain_pct_of_pot = heldPct(report, report.accuracy_of);
-    if (gain_pct_of_pot > 0 && target > 0) {
-      const start = Math.max(gain_pct_of_pot, first_gain_pct ??= gain_pct_of_pot * 1.0001);
-      share_done = Math.max(share_done || 0, Math.min(1, Math.log(start / gain_pct_of_pot) / Math.log(start / target)));
-    }
+    first_gain_pct ??= heldPct(report, report.accuracy_of);
+    const share_of_way = wayGone(report, first_gain_pct);
+    if (share_of_way != null) share_done = Math.max(share_done || 0, share_of_way);
     pb.set(share_done, standing);
     if (report.ladder) { setStatus(`Ladder step ${report.ladder.step} of ${report.ladder.steps} (+${report.ladder.points})`); return; }
     const mini = progressBar();
@@ -709,8 +708,16 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
+        quiz: (raw, at) => openQuiz(raw, at, () => sims?.node?.path === at),
         noSolveOn: () => (solve.isBusy ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: solvedFromHere,
+        solveOn: async (todo) => {
+          const going = resolveAgain(todo.accuracy);
+          sims?.refresh();
+          await going;
+          showSims(sims?.node?.path || 'r:0');
+        },
+        solving: () => (solve.isBusy ? () => solve.stop() : null),
         save: saveTree,
         lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
@@ -771,7 +778,7 @@ export function postflopPage() {
   async function go(p) {
     if (!handle) return;
     try {
-      const n = enrichNode(await run('postflop_node', { handle, line: p, hands: true }));
+      const n = enrichNode(await slow.before(() => run('postflop_node', { handle, line: p, hands: true })));
       node = n;
       path = p;
       setCrumbs(['Postflop', '#/postflop'], [String(solveInfo?.board || n.board || 'Spot').replace(/\s+/g, '')]);
@@ -875,8 +882,10 @@ export function postflopPage() {
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: nameOf(opp), weights: ow }], opp);
-    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
-    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
+    const onHand = node.quality?.to_do?.do === 'solve_on' && !solve.isBusy && !strategiesAlone();
+    const quality = qualityNote(node.quality, { later: node.path !== 'r:0', help: onHand ? (todo) => resolveAgain(todo.accuracy) : null });
+    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl), alt.panel);
+    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     studyNode(deco);
     study.setNode(node);
     drawSide(deco);
@@ -967,10 +976,10 @@ export function postflopPage() {
     const r = viewCache.get(key);
     if (!r) {
       viewCache.set(key, { loading: true });
-      const op = view === 'best' ? 'postflop_exploit' : 'postflop_why';
       const args = { handle, line: path };
       if (view === 'why' && whyTarget) args.target = whyTarget;
-      run(op, args).then((x) => viewCache.set(key, x), (e) => viewCache.set(key, { error: e.message })).then(() => { if (viewKey() === key && node) draw(); });
+      const asked = view === 'best' ? slow.before(() => run('postflop_exploit', args)) : slow.ask('postflop_why', key, args, () => viewKey() === key);
+      asked.then((x) => viewCache.set(key, x), (e) => { if (isGivenUp(e)) viewCache.delete(key); else viewCache.set(key, { error: e.message }); }).then(() => { if (viewKey() === key && node) draw(); });
     }
     if (!r || r.loading) return { panel: h('p', { class: 'small muted' }, view === 'best' ? 'Working out the best response…' : 'Splitting each hand\'s gain over the opponent\'s range (a flop takes a while)…') };
     if (r.error) return { panel: h('p', { class: 'small err' }, r.error) };
@@ -1150,12 +1159,13 @@ export function postflopPage() {
   const strategiesAlone = () => solveInfo?.file_info?.contents === 'strategy';
   const noLock = () => (strategiesAlone() ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
 
-  async function resolveAgain() {
+  /** `accuracy`: to another one than before, % of the pot. */
+  async function resolveAgain(accuracy = null) {
     if (!handle || solve.isBusy) return;
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    await solve.during({ doing: noLock() ? 'Solving from the start…' : 'Solving again with the locks…' }, async (ask) => {
-      const r = await ask('postflop_resolve', byTheForm(() => ({ handle, ...again(), ...(from_start && { from_start }) })));
+    await solve.during({ doing: noLock() ? 'Solving from the start…' : 'Solving on…' }, async (ask) => {
+      const r = await ask('postflop_resolve', byTheForm(() => ({ handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) })));
       await solvedAgain(r);
       lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
@@ -1415,11 +1425,12 @@ export function postflopPage() {
     if (noLock()) { toast(noLock()); return; }
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
+    let goingOn; // (One reading of the form for what the panel says and what it runs.)
+    try { goingOn = again(); } catch (why) { toast(why, 'error'); return; }
     openNodelock({
       names: (() => { const n = sideNames(); return { OOP: n.oop, IP: n.ip }; })(),
-      handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
+      handle, path: lockedPath, node, deco, goingOn,
       runLock: async (args) => {
-        const goingOn = again(); // (Read before the locks are: as in doLock.)
         // (What is read of the spot before and after belongs to the work too: it waits for a solve, and would begin after it.)
         return solve.during({ doing: 'Nodelocking and solving again…' }, (ask) => locks.around(async () => {
           const r = await ask('postflop_lock', byTheForm(() => ({ ...goingOn, ...args })));
@@ -1638,16 +1649,21 @@ export function postflopPage() {
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
-  /** Trainer at this decision: hands dealt from the range of the player to act. */
-  async function quiz() {
+  /** Trainer at this decision, with the hands the study filter leaves. */
+  function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
+    openQuiz(at, path, () => node === at, (hand) => study.matches(hand));
+  }
+  /** Trainer at the decision `at`, postflop_node's answer for `line`: hands dealt from the range of the player to act. `still`: it is the one on screen. */
+  async function openQuiz(at, line, still, keep = () => true) {
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
-    if (node !== at) return;
-    const deco = decoOf(node);
-    const where = `${nameOf(node.player)} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
+    if (!still()) return;
+    const deco = decoOf(at);
+    const steps = line.split(':').slice(2); // (After "r:0".)
+    const where = `${nameOf(at.player)} on ${at.board}${steps.length ? ` after ${steps.join(' ')}` : ''}`;
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, keep), unit: at.ev_units === 'payout' ? '$' : amountUnit(), board: at.board, fixed: !!at.locked || (!!model && model.player === at.player) });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */

@@ -4,6 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
+import { qualityNote, solvingOnNote } from './qualitynote.js';
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
 import { h, clear, fmt, listField, field, num, text, select, button, progressBar, toast, dialog, store, handoff, showProblem, clearProblem, named, replace } from './ui.js';
@@ -271,7 +272,7 @@ export function multiwayPage() {
     if (solved.work) holders.hold(`file:${solved.file}`);
     sims = null;
     const rough = bunchingLabel({ run: { bunching: result.bunching } })?.warning;
-    clear(accEl, h('span', null, `Solved: ${M.gainsText(result)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(result)));
+    clear(accEl, qualityNote(result.quality), h('span', null, `Solved: ${M.gainsText(result)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(result)));
     accEl.hidden = false;
     stale();
     drawMiddle();
@@ -328,11 +329,16 @@ export function multiwayPage() {
     const its = num(APP.furtherIterations, { int: true, min: 1, step: 100, label: 'More iterations' });
     const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
     const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });
-    if (!ok) return;
+    if (ok) await solveFurther(its.value, target.value);
+  }
+
+  /** At most so many iterations more, down to `target` (% of the pot; blank: as before). */
+  async function solveFurther(iterations, target) {
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (error) { toast(error, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, iterations, target, old.args?.device); } catch (error) { toast(error, 'error'); return; }
     await solve.during({ doing: 'Reading the solution…', question: old.asked && JSON.parse(old.asked) }, async (askServer) => {
+      sims?.refresh(); // (Its note has a Stop now.)
       const file = await newWorkFile();
       const result = await askServer('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file });
       forget();
@@ -372,7 +378,16 @@ export function multiwayPage() {
     if (root?.strategy) cache.set('', Promise.resolve(root));
     const money = args.equity && args.equity.model !== 'chip_ev';
     const ev = evText(money ? '' : 'bb');
+    /** As the note says would help. Under payouts the accuracy is no share of the pot: as many iterations as it had. */
+    const solveOn = async (todo) => {
+      const path = sims.node?.path || '';
+      const before = solved;
+      await solveFurther(Math.max(args.iterations || 0, SOLVER.multiway.iterations), money ? '' : todo.accuracy);
+      // (What went wrong stands beside the form.)
+      if (solved === before) showSetup(); else showSims(path);
+    };
     const adapter = {
+      note: (node) => (solve.isBusy ? solvingOnNote(() => solve.stop()) : node?.type === 'decision' ? qualityNote(node.raw.quality || r.quality, { help: fileHolds(r) ? null : solveOn }) : null),
       // The 3-way solver gives a hand's EV, not its equity, and none per action.
       views: ['ev', 'strategy'],
       root: () => '',
@@ -458,13 +473,13 @@ export function multiwayPage() {
     if (sims && solved) sims.open(n.path).catch(() => {});
   }
 
-  function showSims() {
+  function showSims(path = '') {
     if (!solved) { toast('Solve the spot first, or open a saved one.'); return; }
     if (sims?.of !== solved) screen();
     setup.hidden = true;
     simHost.hidden = false;
     setCrumbs(['Postflop', '#/postflop'], ['3-way'], [String(solved.args.board)]);
-    sims.open('').catch((e) => toast(e, 'error'));
+    sims.open(path).catch((error) => toast(error, 'error'));
   }
   function showSetup() { simHost.hidden = true; setup.hidden = false; setCrumbs(['Postflop', '#/postflop'], ['3-way']); drawMiddle(); }
 

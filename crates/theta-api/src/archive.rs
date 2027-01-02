@@ -4,6 +4,7 @@
 //! as `json_export` of `nash` of a hand of the enumerated engine.
 
 use theta_runtime::error::Error;
+use theta_runtime::quality::Quality;
 use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::betting::HandSetup;
@@ -284,6 +285,7 @@ struct Source<'a> {
     decision: &'a dyn Fn(&str) -> Result<usize, String>,
     /// The bucket of every combo on a street of a board, for a player.
     buckets: &'a mut BucketsOnBoard<'a>,
+    quality: Quality,
 }
 
 /// The buckets of a saved hand's own abstraction, read when first needed.
@@ -310,7 +312,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     let live = held.as_ref().map(|h| h.read()).transpose()?;
     if live.is_none() && crate::nash::exact::is_one(&a.path) {
         let hand = crate::nash::exact::open(&a.path)?;
-        let value = json_export_of_nash(&hand.solver, &theta_save::inputs::without_ours(&hand.settings), &options)?;
+        let value = json_export_of_nash(&hand.solver, &theta_save::inputs::without_ours(&hand.settings), &options, crate::nash::quality::of_exact(&hand.solver)?)?;
         let text = value["text"].as_str().unwrap_or_default().to_string();
         return Ok(Output { json: value, text });
     }
@@ -334,7 +336,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
         };
         let own = tree.own_boards().map(<[CardSet]>::to_vec);
         let decision = |text: &str| tree.decision_named(text);
-        let source = Source { tree: &tree, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets };
+        let source = Source { tree: &tree, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets, quality: crate::nash::quality::of_save(&save)? };
         return export_of(source, &options);
     }
     let solver = crate::live::Solved::of(live.as_ref(), || {
@@ -347,29 +349,39 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
         list if list.len() >= solver.setup.players() => list,
         _ => solver.start_equity()?,
     };
+    let quality = match &live {
+        Some(_) => crate::nash::quality::of_solver(solver)?,
+        None => crate::nash::quality::of_save(&save)?,
+    };
     let decision = |text: &str| crate::nash::decision_named(solver, text);
-    export_of(Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets }, &options)
+    export_of(Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets, quality }, &options)
 }
 
 /// `json_export` of the `nash` operation: a hand of the enumerated engine, as
 /// HRC's dialog exports a `NashCalculation`. `settings` is what HRC keeps as
 /// the hand's settings (`HandSetupWizard`: `handdata`, `eqmodel`,
 /// `treeconfig` and `engine`).
-pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, a: &ExportOptions) -> Result<Value, String> {
+pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, options: &ExportOptions, quality: Quality) -> Result<Value, String> {
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
     let decision = |text: &str| crate::nash::decision_named(solver, text);
     let mut buckets =
         |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, Error> { Err(theta_runtime::err!("a hand of the enumerated engine has no board")) };
-    if a.board.is_some() {
+    if options.board.is_some() {
         return Err("board: a hand of the enumerated engine has no decisions after the flop".into());
     }
-    let source = Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own: None, decision: &decision, buckets: &mut buckets };
-    Ok(export_of(source, a)?.json)
+    let source = Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own: None, decision: &decision, buckets: &mut buckets, quality };
+    Ok(export_of(source, options)?.json)
+}
+
+/// An answer with how good it is.
+fn with(quality: &Quality, mut json: Value, mut text: String) -> Output {
+    quality.put(&mut json, &mut text);
+    Output { json, text }
 }
 
 fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
-    let Source { tree, settings, pre_hand, own, decision, buckets: buckets_on } = source;
+    let Source { tree, settings, pre_hand, own, decision, buckets: buckets_on, quality } = source;
     let boards = match &a.board {
         Some(text) => {
             let board = Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets;
@@ -391,13 +403,13 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let regular_prizes = a.display == DisplayArg::RegularPrizes;
     let hand = Hand { tree, settings, pre_hand, boards: &boards, subtree: own.is_some(), regular_prizes };
     if a.format == "text" {
-        let text = archive::text(&hand, &scope, threshold)?;
+        let text = format!("{}\n{}", quality.text, archive::text(&hand, &scope, threshold)?);
         return Ok(match &a.output {
             Some(file) => {
                 theta_runtime::files::write_over(file.as_ref(), &text).map_err(|e| format!("{file}: {e}"))?;
-                Output { json: json!({"file": file}), text: format!("wrote {file}") }
+                with(&quality, json!({"file": file}), format!("wrote {file}"))
             }
-            None => Output { json: json!({"text": text}), text },
+            None => Output { json: json!({"text": text, "quality": quality}), text },
         });
     }
     if a.format != "json" {
@@ -405,7 +417,8 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     }
     let nodes = archive::nodes(&hand, &scope, threshold)?;
     let mut buckets = |street: usize, player: usize| buckets_on(&boards, street, player);
-    let files = archive::files(&hand, &nodes, a.pretty, &mut buckets)?;
+    let mut files = archive::files(&hand, &nodes, a.pretty, &mut buckets)?;
+    files.push(("quality.json".into(), serde_json::to_string(&quality).map_err(|error| error.to_string())?));
     let listed: Vec<Value> = nodes
         .iter()
         .enumerate()
@@ -425,11 +438,11 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
                 zip.write_all(text.as_bytes()).map_err(|e| format!("{file}: {e}"))?;
             }
             zip.finish().map_err(|e| format!("{file}: {e}"))?;
-            Ok(Output { json: json!({"file": file, "nodes": listed}), text: format!("{text} to {file}") })
+            Ok(with(&quality, json!({"file": file, "nodes": listed}), format!("{text} to {file}")))
         }
         None => {
             let contents: serde_json::Map<String, Value> = files.into_iter().map(|(name, text)| (name, json!(text))).collect();
-            Ok(Output { json: json!({"nodes": listed, "files": contents}), text })
+            Ok(with(&quality, json!({"nodes": listed, "files": contents}), text))
         }
     }
 }

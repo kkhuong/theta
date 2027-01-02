@@ -33,16 +33,10 @@ fn main() {
         "fgs2" => EquityModel::Fgs { payouts: payouts.clone(), bounty: None, depth: 2, depth_3way: 1, next_level: None },
         _ => panic!("model"),
     };
-    // The pot: blinds + antes; $ per chip: the prizes of the players at the table over their chips.
     let n = setup.players();
-    let antes = match setup.ante_type {
-        AnteType::Regular => setup.ante * n as i64,
-        _ => setup.ante,
-    };
-    let pot_chips = (setup.big_blind + setup.small_blind + antes) as f64;
-    let total: f64 = setup.stacks.iter().map(|&s| s as f64).sum();
-    let dollars_per_chip = payouts.iter().take(n).sum::<f64>() / total;
-    let pot_value = pot_chips * dollars_per_chip;
+    let table = theta_preflop::betting::BettingState::new(&setup);
+    let players: Vec<_> = (0..n).map(|player| (player, &table)).collect();
+    let pots = theta_preflop::pot::Pots::of(&m, &setup).unwrap().swings(&setup, &players);
     println!("spot\tmodel\talgorithm\titer\tsecs\tmax_gain_usd\tmax_gain_pct_pot\tgains");
     for (name, alg) in [("fp", AlgorithmKind::FictitiousPlay), ("cfr+", AlgorithmKind::CfrPlus { seed: 1 })] {
         let t0 = std::time::Instant::now();
@@ -56,7 +50,7 @@ fn main() {
             println!(
                 "{spot}\t{model}\t{name}\t{done}\t{:.2}\t{mx:.5}\t{:.4}\t{}",
                 t0.elapsed().as_secs_f64(),
-                100.0 * mx / pot_value,
+                100.0 * g.iter().zip(&pots).filter_map(|(gain, pot)| Some(gain / (*pot)?)).fold(0.0, f64::max),
                 g.iter().map(|x| format!("{x:.5}")).collect::<Vec<_>>().join(",")
             );
         }

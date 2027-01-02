@@ -191,6 +191,56 @@ fn over_reach(range: &mut [f32; NUM_CLASSES], reach: &[f64]) {
     }
 }
 
+/// Typed shares of a hand may come to this much more or less than all of the time (rounded numbers); they are made to fit.
+const SUM_MAY_BE_OFF: f64 = 0.01;
+
+/// The play (`[action][hand]`) of a decision with every range of a `set_strategy` step in it at once. One nodelocked after the other, each would make
+/// room for the next, and none but the last would be what was asked for. `play`: how it is played now; `fixed`: the actions nodelocked already.
+///
+/// The actions that are `given` get their numbers. The others share what a hand has left: the nodelocked ones keep theirs while it is enough, in
+/// proportion where it is not, and the rest is the free ones', in proportion to what they play. A hand that no range names stays as it plays where every
+/// action is given. Refused: a hand with more than all of the time, or with less where no action is left to take the rest.
+fn set_together(play: &[Vec<f64>], fixed: &[bool], given: &[Option<Vec<f64>>]) -> Result<Vec<Vec<f64>>, Error> {
+    let mut set = play.to_vec();
+    let (named, others): (Vec<usize>, Vec<usize>) = (0..given.len()).partition(|&action| given[action].is_some());
+    let (held, free): (Vec<usize>, Vec<usize>) = others.iter().partition(|&&action| fixed[action]);
+    let hands = play.first().map_or(0, Vec::len);
+    // `actions` take `share` of a hand, in proportion to what they play of it.
+    let share_out = |set: &mut [Vec<f64>], actions: &[usize], hand: usize, share: f64| {
+        let played: f64 = actions.iter().map(|&action| play[action][hand]).sum();
+        for &action in actions {
+            set[action][hand] = share * if played > 0.0 { play[action][hand] / played } else { 1.0 / actions.len() as f64 };
+        }
+    };
+    for hand in 0..hands {
+        let asked = |action: usize| given[action].as_ref().map_or(0.0, |row| row[hand]);
+        let sum: f64 = named.iter().map(|&action| asked(action)).sum();
+        if sum == 0.0 && others.is_empty() {
+            continue;
+        }
+        if sum.is_nan() {
+            // (A bucket without a strategy: it stays open.)
+            named.iter().for_each(|&action| set[action][hand] = f64::NAN);
+            continue;
+        }
+        if sum > 1.0 + SUM_MAY_BE_OFF || others.is_empty() && sum < 1.0 - SUM_MAY_BE_OFF {
+            let who = if hands == NUM_CLASSES { theta_preflop::hands::class_name(hand) } else { format!("bucket {hand}") };
+            return Err(err!("set_strategy: the actions of a hand have to come to 100 % in all, and {who} has {:.1} %: nothing is set", sum * 100.0));
+        }
+        let scale = if others.is_empty() || sum > 1.0 { sum } else { 1.0 };
+        named.iter().for_each(|&action| set[action][hand] = asked(action) / scale);
+        let left = (1.0 - sum).max(0.0);
+        let keep: f64 = held.iter().map(|&action| play[action][hand]).sum();
+        if free.is_empty() || keep > left {
+            share_out(&mut set, &held, hand, left);
+            free.iter().for_each(|&action| set[action][hand] = 0.0);
+        } else {
+            share_out(&mut set, &free, hand, left - keep);
+        }
+    }
+    Ok(set)
+}
+
 // ---------------------------------------------------------------------------
 // Enumerated engine
 // ---------------------------------------------------------------------------
@@ -223,21 +273,43 @@ pub(crate) fn begin_iterate(s: &IterateStep, solver: &mut Solver, seed: u64) -> 
     Ok(s.iterations as usize)
 }
 
+/// What the steps of one call leave behind, for the answer and for the steps after them.
+#[derive(Default)]
+pub(crate) struct Heard {
+    /// What there is to say of them.
+    pub warnings: Vec<Warning>,
+    /// Since the last iteration the EVs said which hands to choose for a share, before a nodelock changed what the others have to answer.
+    evs_carried: bool,
+}
+
+impl Heard {
+    /// Iterations are run: the others answer the nodelocks.
+    pub fn iterated(&mut self) {
+        self.evs_carried = false;
+    }
+}
+
 /// Runs the steps on a hand of the enumerated engine. `seed` is the call's, `factor` that of the
 /// display unit (for the progress of an `iterate` under a job). Returns whether a job's cancel
-/// flag stopped an `iterate`: the steps after it are then left out. `said`: gets what there is to say of them.
-pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
-    let cancelled = run_steps(steps, solver, seed, factor, said)?;
+/// flag stopped an `iterate`: the steps after it are then left out. `heard`: gets what there is to say of them.
+pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, heard: &mut Heard) -> Result<bool, String> {
+    let cancelled = run_steps(steps, solver, seed, factor, heard)?;
     // A strategy set by hand (a step, a call's `locks` or `models`) moves the ranges the players before a showdown fold: its
     // table, which only an iteration brings up to date, is read next. No iteration is run; without folders nothing is done.
     solver.iterate(0)?;
     Ok(cancelled)
 }
 
-fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
+fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, heard: &mut Heard) -> Result<bool, String> {
     for (index, step) in steps.iter().enumerate() {
+        // (A nodelock after another: the EVs are those from before it, and only then can it be told whether they carried.)
+        if !heard.evs_carried && matches!(step, Step::Lock(_) | Step::SetStrategy(_) | Step::BestResponse(_)) && solver.iterations > 0 {
+            solver.iterate(0)?;
+            heard.evs_carried = theta_study::preflop_lock::evs_carry(solver, &[]).is_ok();
+        }
         match step {
             Step::Iterate(s) => {
+                heard.iterated();
                 let count = begin_iterate(s, solver, seed)?;
                 if super::iterate_watched(solver, count, count, &super::Watch { factor, step: Some(index) })? {
                     return Ok(true);
@@ -271,9 +343,22 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: 
                     return Err(format!("set_strategy: {} ranges for a decision with {n} actions", s.ranges.len()));
                 }
                 let before: Vec<bool> = (0..n).map(|a| solver.is_locked(node, a)).collect();
-                for (action, range) in s.ranges.iter().enumerate() {
-                    if let Some(range) = range {
-                        nash_lock(solver, node, action, &theta_preflop::range::parse_whole(range)?)?;
+                if s.ranges.iter().flatten().count() == 1 {
+                    for (action, range) in s.ranges.iter().enumerate() {
+                        if let Some(range) = range {
+                            nash_lock(solver, node, action, &theta_preflop::range::parse_whole(range)?)?;
+                        }
+                    }
+                } else {
+                    let read = |range: &Option<String>| -> Result<Option<Vec<f64>>, Error> {
+                        let Some(range) = range else { return Ok(None) };
+                        Ok(Some(theta_preflop::range::parse_whole(range)?.iter().map(|&often| f64::from(often)).collect()))
+                    };
+                    let given = s.ranges.iter().map(read).collect::<Result<Vec<_>, _>>()?;
+                    let set = set_together(&solver.nodes[node].decision().unwrap().strategy, &before, &given)?;
+                    solver.set_strategy(node, &set)?;
+                    for action in (0..n).filter(|&action| given[action].is_some()) {
+                        solver.set_locked(node, action, true)?;
                     }
                 }
                 if !s.lock {
@@ -305,11 +390,12 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: 
             Step::FrequencyLock(lock) => {
                 // The steps before may have set strategies, and the hands are chosen by EV: as at the end of `run_nash`.
                 solver.iterate(0)?;
-                // (After another nodelock the others have yet to answer it: the EVs are those the first one was chosen by.)
-                if !solver.has_nodelocks() && lock.wanted().iter().any(Option::is_some) {
-                    theta_study::preflop_lock::evs_carry(solver, &[selection::decision(solver, &lock.node)?])?;
+                if !heard.evs_carried && lock.wanted().iter().any(Option::is_some) {
+                    let node = selection::decision(solver, &lock.node)?;
+                    heard.warnings.extend(theta_study::preflop_lock::evs_carry(solver, &[node])?);
+                    heard.evs_carried = true;
                 }
-                said.extend(super::lock_to_shares(solver, lock)?);
+                heard.warnings.extend(super::lock_to_shares(solver, lock)?);
             }
             Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
                 return Err("reset, prune and prune_children are steps for the monte_carlo engine".into());
@@ -431,9 +517,28 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     return Err(err!("set_strategy: {} ranges for a decision with {n} actions", s.ranges.len()));
                 }
                 let before: Vec<bool> = (0..n).map(|a| d.locked(a).is_some()).collect();
-                for (action, range) in s.ranges.iter().enumerate() {
-                    if let Some(range) = range {
-                        mc_lock_text(solver, node, action, range, s.board.as_deref())?;
+                if s.ranges.iter().flatten().count() == 1 {
+                    for (action, range) in s.ranges.iter().enumerate() {
+                        if let Some(range) = range {
+                            mc_lock_text(solver, node, action, range, s.board.as_deref())?;
+                        }
+                    }
+                } else {
+                    let read = |(action, range): (usize, &Option<String>)| range.as_ref().map(|range| mc_lock_frequencies(solver, node, action, range, s.board.as_deref())).transpose();
+                    let given = s.ranges.iter().enumerate().map(read).collect::<Result<Vec<_>, _>>()?;
+                    let buckets: Vec<Vec<f64>> = (0..d.buckets()).map(|bucket| d.average(bucket)).collect();
+                    let play: Vec<Vec<f64>> = (0..n).map(|action| buckets.iter().map(|bucket| bucket[action]).collect()).collect();
+                    let mut set = set_together(&play, &before, &given)?;
+                    for action in (0..n).filter(|&action| given[action].is_none()) {
+                        // (A bucket that the nodelock had left open stays open.)
+                        let open = |bucket: usize| d.locked(action).is_some_and(|locked| locked[bucket].is_nan());
+                        (0..d.buckets()).filter(|&bucket| open(bucket)).for_each(|bucket| set[action][bucket] = f64::NAN);
+                    }
+                    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+                    // (All off first: a nodelock beside another one makes it smaller where they come to more than all of the time.)
+                    (0..n).for_each(|action| decision.unlock(action));
+                    for action in (0..n).filter(|&action| before[action] || given[action].is_some()) {
+                        decision.lock(action, &set[action])?;
                     }
                 }
                 if !s.lock {

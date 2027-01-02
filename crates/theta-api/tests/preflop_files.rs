@@ -88,7 +88,7 @@ fn a_file_is_solved_again_from_its_own_list() {
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("preflop-again");
     let file = d.join("x.theta").to_string_lossy().into_owned();
-    let schema = theta_api::operations().into_iter().find(|o| o.name == "nash").unwrap().input_schema;
+    let schema = &theta_api::operation("nash").unwrap().input_schema;
     let mut wrong = vec![];
     for (what, a) in hands() {
         use_others(false);
@@ -139,7 +139,7 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
     change(&mut meta);
     if meta["settings"]["sha256"].is_string() {
         let mut sum = theta_runtime::sha256::Sha256::new();
-        [&meta["settings"]["inputs"], &meta["settings"]["hrc"], &meta["state"]].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+        [&meta["settings"]["inputs"], &meta["settings"]["hrc"], &meta["state"]].into_iter().chain(meta["settings"].get("accuracy")).for_each(|v| sum.update(theta_runtime::answers::in_bytes(v)));
         meta["settings"]["sha256"] = json!(sum.finish_hex());
     }
     let meta = serde_json::to_vec(&meta).unwrap();

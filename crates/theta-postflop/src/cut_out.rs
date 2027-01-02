@@ -155,11 +155,7 @@ impl Game {
         let here = self.walk_path(path)?;
         let action = decision(&here, path)?;
         let pot = action.pot + action.invested[0] + action.invested[1];
-        let comes = [0, 1].map(|player| {
-            let held = held_on(&self.t.hands[player], &self.t.weights[player], &here.board);
-            let sum = |of: &[f32]| of.iter().zip(&held).map(|(&weight, &holds)| (weight * holds) as f64).sum::<f64>();
-            sum(&here.reach[player]) / sum(&self.t.weights[player])
-        });
+        let comes = self.comes(&here);
         let mut gains = [0.0; 2];
         for (player, gain) in gains.iter_mut().enumerate() {
             let ((best, weights), (now, _)) = (self.node_hand_values(path, player, true)?, self.node_hand_values(path, player, false)?);
@@ -171,6 +167,24 @@ impl Game {
             *gain = met().map(|(hand, &weight)| weight * (best[hand] - now[hand])).sum::<f64>() / deals;
         }
         Ok(GainsAt { gain: Some(gains), comes, pot })
+    }
+
+    /// How often the betting comes to the decision at `path`, as [`GainsAt::reached`], and the chips in the pot there, without what can be won there: on a flop that takes seconds, this
+    /// does not. (Ranges of which no two hands fit together are not told apart here.)
+    pub fn reached_at(&self, path: &str) -> Result<(f64, f64), Error> {
+        let here = self.walk_path(path)?;
+        let action = decision(&here, path)?;
+        let [oop, ip] = self.comes(&here);
+        Ok((oop * ip, action.pot + action.invested[0] + action.invested[1]))
+    }
+
+    /// [`GainsAt::comes`].
+    fn comes(&self, here: &PathNode) -> [f64; 2] {
+        [0, 1].map(|player| {
+            let held = held_on(&self.t.hands[player], &self.t.weights[player], &here.board);
+            let sum = |of: &[f32]| of.iter().zip(&held).map(|(&weight, &holds)| (weight * holds) as f64).sum::<f64>();
+            sum(&here.reach[player]) / sum(&self.t.weights[player])
+        })
     }
 
     /// The way in for who cuts a part out or writes into it: the path in this tree of what `path` names ([`Self::own_path`]), that decision and all below it made
@@ -453,6 +467,9 @@ impl Solve for Solving<'_> {
     fn measure(&mut self) -> Result<f64, Error> {
         self.part.game.broke_down.check()?;
         theta_runtime::gains::worst_gain(&self.part.gains())
+    }
+    fn watched(&self) -> bool {
+        true
     }
     fn cancelled(&self) -> bool {
         (self.stop)()

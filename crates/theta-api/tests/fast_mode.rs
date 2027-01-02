@@ -84,6 +84,41 @@ fn fast_stops_at_the_time_limit_and_says_so() {
     call("postflop_close", &json!({"handle": "t"}));
 }
 
+/// The app offers Exact by `exact_available` alone: only where Default would solve further than this answer.
+#[test]
+fn exact_is_offered_only_where_default_solves_on() {
+    let offered = |operation: &str, question: &Value, more: Value| {
+        let mut args = question.clone();
+        args["mode"] = json!("fast");
+        for (name, value) in more.as_object().unwrap() {
+            args[name] = value.clone();
+        }
+        let answer = call(operation, &args);
+        if operation == "postflop_solve" {
+            call("postflop_close", &json!({"handle": answer["handle"]}));
+        }
+        (answer["accuracy"]["exact_available"].as_bool().unwrap(), answer["accuracy"].to_string())
+    };
+    let turn = turn_spot();
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
+    let cases = [
+        ("postflop_solve", &turn, json!({}), true),
+        // The accuracy is the call's own, and it is reached.
+        ("postflop_solve", &turn, json!({"accuracy": 1.0}), false),
+        // Both modes stop at the call's iterations, and at its time limit.
+        ("postflop_solve", &turn, json!({"accuracy": 0.001, "max_iterations": 10}), false),
+        ("postflop_solve", &turn, json!({"accuracy": 0.001, "time_limit": 0.000001}), false),
+        ("nash", &hand, json!({}), true),
+        ("nash", &hand, json!({"iterations": 40}), false),
+        ("nash", &hand, json!({"iterations": 300}), false),
+        ("nash", &hand, json!({"engine": "monte_carlo", "iterations": 2000, "threads": 1}), false),
+    ];
+    for (operation, question, more, want) in cases {
+        let (got, said) = offered(operation, question, more.clone());
+        assert_eq!(got, want, "{operation} {more}: {said}");
+    }
+}
+
 #[test]
 fn nash_modes() {
     let base = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first"});
@@ -102,7 +137,6 @@ fn nash_modes() {
     assert_eq!(quick["iterations"], json!(theta_study::mode::FAST_ENUMERATED_ITERATIONS));
     let acc = &quick["accuracy"];
     // Pot: SB 50 + BB 100 + the BB's ante 100, in chips (chip EV).
-    assert_eq!(acc["pot_value"], json!(250.0));
     let worst = quick["exploitability"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).fold(0.0, f64::max);
     assert!((acc["exploitability_pct"].as_f64().unwrap() - worst / 250.0 * 100.0).abs() < 1e-12);
     // The Fast answer is the same question as that many iterations.

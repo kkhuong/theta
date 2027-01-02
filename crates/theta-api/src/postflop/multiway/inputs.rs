@@ -244,10 +244,14 @@ pub(super) fn pot_worth(p: &Parsed) -> Result<Option<PotWorth>, String> {
 pub(super) fn swing(p: &Parsed) -> Result<f64, String> {
     let pot = p.cfg.pot as f64 / p.cfg.chip as f64;
     let (Some(now), n) = (pot_worth(p)?, p.cfg.stacks.len()) else { return Ok(pot) };
-    let of = |w: usize, q: usize| now.won_by[w][q];
-    // (Who loses to a player all-in before the board may still win the side pot: the least the player is left with.)
-    let lost = |q: usize| if p.payoff.before == Before::default() { of((q + 1) % n, q) } else { (0..n).map(|w| of(w, q)).fold(f64::INFINITY, f64::min) };
-    Ok((0..n).map(|q| of(q, q) - lost(q)).fold(0.0, f64::max).max(f64::MIN_POSITIVE))
+    let won_by: Vec<(usize, Vec<f64>)> = now.won_by.into_iter().enumerate().collect();
+    let most = (0..n).filter_map(|player| theta_preflop::pot::pot_swing(player, &won_by)).fold(0.0, f64::max);
+    Ok(most.max(f64::MIN_POSITIVE))
+}
+
+/// [`swing`] of the spot of a call.
+pub(crate) fn swing_of_call(args: &Value) -> Result<f64, theta_runtime::error::Error> {
+    Ok(swing(&build(of_call(args)?, true, true)?)?)
 }
 
 /// As the two-player file's: what a file says the pot is worth against what this program pays.
@@ -316,7 +320,7 @@ mod tests {
         let p = parsed(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}));
         let now = pot_worth(&p).unwrap().unwrap();
         let of = |w: usize, q: usize| now.won_by[w][q];
-        let wins: Vec<f64> = (0..3).map(|q| of(q, q) - of((q + 1) % 3, q)).collect();
+        let wins: Vec<f64> = (0..3).map(|q| of(q, q) - (of((q + 1) % 3, q) + of((q + 2) % 3, q)) / 2.0).collect();
         let most = wins.iter().copied().fold(0.0, f64::max);
         assert!(most > 1.0 && swing(&p).unwrap() == most, "{wins:?}");
         let off = |by: f64| {

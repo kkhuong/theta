@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 mod archive;
 mod badugi_ops;
+mod badugi_quality;
 mod bunching;
 pub mod cache;
 mod convert;
@@ -81,19 +82,63 @@ impl From<Output> for theta_study::Output {
     }
 }
 
+/// What an operation does: its answer to arguments that its schema allows.
+type Run = fn(&Value) -> Result<Output, String>;
+
 /// Description of one operation, enough to list it as a tool.
 pub struct Operation {
     pub name: &'static str,
     pub description: &'static str,
     /// JSON Schema of the arguments.
     pub input_schema: Value,
+    /// What runs it, its arguments held to the schema. None: `call_op` does.
+    run: Option<Run>,
 }
 
-pub fn operations() -> Vec<Operation> {
+impl Operation {
+    /// `run`: what it does, its arguments held to `input_schema`.
+    fn new(name: &'static str, description: &'static str, input_schema: Value, run: Run) -> Operation {
+        Operation { name, description, input_schema, run: Some(run) }
+    }
+}
+
+/// An operation that `call_op` runs by its name.
+struct Listed {
+    name: &'static str,
+    description: &'static str,
+    input_schema: Value,
+}
+
+impl From<Listed> for Operation {
+    fn from(Listed { name, description, input_schema }: Listed) -> Operation {
+        Operation { name, description, input_schema, run: None }
+    }
+}
+
+/// An answer of a service as an operation gives it.
+fn answered(answer: Result<impl Into<Output>, impl Into<String>>) -> Result<Output, String> {
+    answer.map(Into::into).map_err(Into::into)
+}
+
+/// Every operation, in the order they are listed in. Made once: the schemas are half a megabyte, and a question is only held to one of them.
+pub fn operations() -> &'static [Operation] {
+    static OPERATIONS: std::sync::OnceLock<Vec<Operation>> = std::sync::OnceLock::new();
+    OPERATIONS.get_or_init(every_operation)
+}
+
+/// The operation called `name`.
+pub fn operation(name: &str) -> Option<&'static Operation> {
+    static BY_NAME: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static Operation>> = std::sync::OnceLock::new();
+    BY_NAME.get_or_init(|| operations().iter().map(|operation| (operation.name, operation)).collect()).get(name).copied()
+}
+
+fn every_operation() -> Vec<Operation> {
     let object = |properties: Value, required: &[&str]| {
         json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
     };
-    let mut list = vec![
+    // (So that what is added here on another branch still fits.)
+    use Listed as Operation;
+    let listed = vec![
         Operation {
             name: "range",
             description: "Parse a preflop range in HRC notation (e.g. \"22+, A2s+, KTo+, 76s:0.5\") and return its \
@@ -392,6 +437,7 @@ pub fn operations() -> Vec<Operation> {
             input_schema: postflop::upi_schema(),
         },
     ];
+    let mut list: Vec<crate::Operation> = listed.into_iter().map(Into::into).collect();
     list.extend(gui::operations());
     list.extend(simslib::operations());
     list.extend(study_ops::operations());
@@ -430,10 +476,17 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 ///
 /// `postflop_solve` and `nash` take a study mode (`mode`: fast or default, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    let mut out = answer(name, args)?.into();
+    theta_study::spots::quality::add(name, args, &mut out);
+    Ok(out.into())
+}
+
+/// [`call`] without how good the answer is, where that is added to what the operation gives.
+fn answer(name: &str, args: &Value) -> Result<Output, theta_runtime::error::Error> {
     study_host::install();
     let args = &*door::enter(name, args)?;
     if !name.starts_with("postflop_") {
-        return entered(name, args);
+        return Ok(entered(name, args)?);
     }
     let mut out = postflop::multiway::in_any_order(args, |args| entered(name, args))?;
     if let (Some(read), Some(answer)) = (theta_study::spots::who_sits::how_read(args), out.json.as_object_mut()) {
@@ -507,6 +560,10 @@ fn say_stopped(out: &mut Output) {
 }
 
 fn call_op(name: &str, args: &Value) -> Result<Output, String> {
+    if let Some(run) = operation(name).and_then(|known| known.run) {
+        return run(args);
+    }
+    // (Those of `every_operation`'s own list. Step 6 of docs/design/one_operation_2027-01.md: each gets its `run`, and this goes.)
     match name {
         "range" => range_op(parse(args)?),
         "equity" => tools::equity_op(parse(args)?),
@@ -544,38 +601,10 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "gtow_range" => gtow::run(args).map(Output::from),
         "postflop_solve_multiway" => postflop::multiway(args),
         "postflop_load_multiway" => postflop::multiway_load(args),
-        "hand_categories" => theta_study::postflop::hand_categories(args).map(Output::from),
-        "postflop_study" => theta_study::postflop::study(args).map(Output::from),
-        "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
-        "quiz_grade" => theta_study::quiz::grade(args).map(Output::from).map_err(Into::into),
-        "postflop_report" => theta_study::postflop::report(args).map(Output::from),
-        "practice_round" => theta_study::practice::round(args).map(Output::from),
-        "practice_grade" => theta_study::practice::grade(args).map(Output::from),
-        "practice_score" => theta_study::practice::score(args).map(Output::from),
-        "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
-        "postflop_auto_sizing" => theta_study::spots::auto_sizing::run(args).map(Output::from),
-        "postflop_patterns" => theta_study::patterns::run(args).map(Output::from),
-        "report_queue" => theta_study::report_queue::run(args).map(Output::from),
-        "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),
-        "postflop_report_load" => theta_study::report_file::load(args).map(Output::from),
-        "file_kind" => theta_study::report_file::kind(args).map(Output::from),
-        "fast_pack" => theta_study::packs::run(args).map(Output::from),
-        "spot_fingerprint" => cache::fingerprint_op(args),
-        "postflop_turn_cards" => theta_study::street_cards::run(Street::Turn, args).map(Output::from).map_err(Into::into),
-        "postflop_river_cards" => theta_study::street_cards::run(Street::River, args).map(Output::from).map_err(Into::into),
-        "preflop_memory" => nash::preview::memory_run(args),
-        "my_hands" => theta_study::myhands::run(args).map(Output::from),
-        "tune" => tune::run(args),
-        "play_new" => play::play_new(args),
-        "play_act" => play::play_act(args),
-        "play_state" => play::play_state(args),
-        "play_review" => play::play_review(args),
-        "play_end" => play::play_end(args),
-        "play_structures" => play::play_structures(args),
-        _ => badugi_ops::call(name, args).or_else(|| postflop::from_here::call(name, args).map(|result| result.map_err(String::from))).or_else(|| postflop::exploit_call(name, args)).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
-        ))),
+        )),
     }
 }
 
@@ -643,6 +672,7 @@ mod tests {
     fn every_operation_is_callable_and_described() {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
+            assert!(operation(op.name).is_some_and(|known| std::ptr::eq(known, op)), "{}: a name stands for one operation", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
             // packs: list; Play's tournament presets; the Sims Library's list of everything; badugi's first decision and a new game of it).
             if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots", "badugi_study", "badugi_tables", "badugi_play_new"].contains(&op.name) {

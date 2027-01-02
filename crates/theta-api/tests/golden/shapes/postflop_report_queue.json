@@ -388,6 +388,17 @@
       "weight": "number"
     },
     "paces?": "number",
+    "quality?": {
+      "about_equal_ev": "null",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "run_device?": {
       "flops_by_device": {
         "both": "number",

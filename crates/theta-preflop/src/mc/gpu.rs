@@ -628,6 +628,8 @@ impl McSolver {
     ) -> (GpuRun, Result<(), Error>) {
         let mut keys = stretch.gpu.take().unwrap_or_else(|| self.gpu_keys(stretch.seed()));
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
+        self.remember_the_start();
+        let learnt = self.learnt_from();
         let mut run = GpuRun::default();
         let mut result = Ok(());
         while run.deals < at_least {
@@ -692,6 +694,9 @@ impl McSolver {
                 }
             }
             run.apply_s += t2.elapsed().as_secs_f64();
+            if super::moved::Halves::due(learnt + run.deals, learnt + run.deals + batch) {
+                self.remember(learnt + run.deals + batch);
+            }
             run.deals += batch;
             keys.seen += batch;
             stretch.count(batch);

@@ -260,6 +260,17 @@ exit: 0
         }
       }
     }
+  },
+  "quality": {
+    "verdict": "good",
+    "text": "quality: good: a player could still win 0.13% of the pot by playing otherwise",
+    "gain": {
+      "of": "hand",
+      "pct": 0.127256915,
+      "good_pct": 0.2,
+      "rough_pct": 2.0
+    },
+    "about_equal_ev": 0.0763541489
   }
 }
 --- stderr

@@ -1,6 +1,6 @@
 //! Badugi ranking, last-round solve, and heads-up Play. Kept out of lib.rs.
 
-use crate::{Operation, Output};
+use crate::{answered, badugi_quality, Operation, Output};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_cards::cards::Card;
@@ -34,32 +34,34 @@ fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, Error> {
 
 pub(crate) fn operations() -> Vec<Operation> {
     vec![
-        Operation {
-            name: "badugi_hand",
-            description: "Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the \
+        Operation::new(
+            "badugi_hand",
+            "Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the \
                           Badugi size, name, live cards and a strength key (larger is better).",
-            input_schema: object(
+            object(
                 json!({"cards": {"type": "string", "description": "Four cards, e.g. \"As2h3d4c\"."}}),
                 &["cards"],
             ),
-        },
-        Operation {
-            name: "badugi_deal",
-            description: "Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.",
-            input_schema: object(
+            |args| answered(run(args, badugi_hand_op)),
+        ),
+        Operation::new(
+            "badugi_deal",
+            "Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.",
+            object(
                 json!({
                     "seed": {"type": "integer", "description": "Shuffle seed. The same seed always deals the same cards."},
                     "hands": {"type": "integer", "minimum": 1, "maximum": 2, "default": 1, "description": "1 or 2 hands."},
                 }),
                 &["seed"],
             ),
-        },
-        Operation {
-            name: "badugi_draw",
-            description: "Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, \
+            |args| answered(run(args, badugi_deal_op)),
+        ),
+        Operation::new(
+            "badugi_draw",
+            "Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, \
                           shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same \
                           deck: no card is in both hands, and nobody draws a card either held.",
-            input_schema: object(
+            object(
                 json!({
                     "cards": {"type": "string", "description": "Four cards, e.g. \"As2h3dKc\"."},
                     "discard": {"type": "string", "description": "Cards to throw, e.g. \"Kc\". Empty stands pat."},
@@ -69,26 +71,28 @@ pub(crate) fn operations() -> Vec<Operation> {
                 }),
                 &["cards", "discard", "seed"],
             ),
-        },
-        Operation {
-            name: "badugi_showdown",
-            description: "Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. \
+            |args| answered(run(args, badugi_draw_op)),
+        ),
+        Operation::new(
+            "badugi_showdown",
+            "Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. \
                           The hands must not share a card.",
-            input_schema: object(
+            object(
                 json!({
                     "hero": {"type": "string", "description": "Hero's four cards."},
                     "villain": {"type": "string", "description": "Villain's four cards."},
                 }),
                 &["hero", "villain"],
             ),
-        },
-        Operation {
-            name: "badugi_solve_last_round",
-            description: "Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. \
+            |args| answered(run(args, badugi_showdown_op)),
+        ),
+        Operation::new(
+            "badugi_solve_last_round",
+            "Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. \
                           Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random \
                           deal with no betting. Returns the average strategy of one hand at the first action, \
                           exploitability in chips, and bunching: none.",
-            input_schema: object(
+            object(
                 json!({
                     "cards": {"type": "string", "description": "Four cards, e.g. \"As2h3d4c\"."},
                     "iterations": {"type": "integer", "default": 40, "description": "CFR iterations, 1 to 500. More is slower and tighter."},
@@ -96,10 +100,11 @@ pub(crate) fn operations() -> Vec<Operation> {
                 }),
                 &["cards"],
             ),
-        },
-        Operation {
-            name: "badugi_study",
-            description: "One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three \
+            |args| answered(run(args, badugi_solve_last_round_op)),
+        ),
+        Operation::new(
+            "badugi_study",
+            "One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three \
                           draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one \
                           entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of \
                           the range (weight) and a chance for each of choices. The first use trains the strategy in the \
@@ -113,17 +118,17 @@ pub(crate) fn operations() -> Vec<Operation> {
                           true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 on a line that comes up less than 1 in 100 times where this computer has the \
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
-                          exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \
+                          exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 \
                           alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is \
                           stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins), how sure that is (wins_error, one standard error) and \
                           how sure its gap to the best choice is (error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
-            input_schema: object(
+            object(
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
-                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until neither player could win more than this much of the pot by playing otherwise, in percent. Smaller takes longer."},
                     "values": {"type": "boolean", "default": false, "description": "Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second."},
                     "hand": {"type": "string", "description": "Four cards of the player to act, e.g. \"As2h3dKd\": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says."},
                     "thrown": {"type": "string", "default": "", "description": "With hand: the cards this player threw in earlier draws, e.g. \"KdQs\", no more than it drew. Nobody else can hold or draw them. Left out: as if they were still about."},
@@ -132,40 +137,43 @@ pub(crate) fn operations() -> Vec<Operation> {
                 }),
                 &[],
             ),
-        },
-        Operation {
-            name: "badugi_tables",
-            description: "The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, \
+            |args| answered(run(args, badugi_study_op)),
+        ),
+        Operation::new(
+            "badugi_tables",
+            "The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, \
                           stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another \
                           version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off).",
-            input_schema: object(
+            object(
                 json!({
                     "online": {"type": "boolean", "default": true, "description": "Ask the web for the list. false: only what this computer has."},
                 }),
                 &[],
             ),
-        },
-        Operation {
-            name: "badugi_table_get",
-            description: "Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and \
+            |args| answered(run(args, badugi_tables_op)),
+        ),
+        Operation::new(
+            "badugi_table_get",
+            "Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and \
                           badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.",
-            input_schema: object(
+            object(
                 json!({
                     "table": {"type": "string", "description": "The file's name in badugi_tables, e.g. \"3max-10bb.bin\"."},
                 }),
                 &["table"],
             ),
-        },
-        Operation {
-            name: "badugi_play_new",
-            description: "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. \
+            |args| answered(run(args, badugi_table_get_op)),
+        ),
+        Operation::new(
+            "badugi_play_new",
+            "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. \
                           At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. \
                           Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
                           both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier \
                           rounds are approximate: they end in expected showdown value. Draws maximise that value, so \
                           the bot never snows. With bot \"blueprint\" earlier bets and draws come from a sampled \
                           full-hand solve instead. bunching: none.",
-            input_schema: object(
+            object(
                 json!({
                     "seed": {"type": "integer", "description": "Deal seed."},
                     "bot": {"type": "string", "enum": ["quick", "blueprint", "table"], "description": "table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
@@ -174,47 +182,54 @@ pub(crate) fn operations() -> Vec<Operation> {
                 }),
                 &["seed"],
             ),
-        },
-        Operation {
-            name: "badugi_play_act",
-            description: "Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
-            input_schema: object(
+            |args| answered(run(args, badugi_play_new_op)),
+        ),
+        Operation::new(
+            "badugi_play_act",
+            "Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
+            object(
                 json!({
                     "session": session_schema(),
                     "action": {"type": "string", "description": "fold, check, call, bet or raise."},
                 }),
                 &["session", "action"],
             ),
-        },
-        Operation {
-            name: "badugi_play_draw",
-            description: "Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
-            input_schema: object(
+            |args| answered(run(args, badugi_play_act_op)),
+        ),
+        Operation::new(
+            "badugi_play_draw",
+            "Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
+            object(
                 json!({
                     "session": session_schema(),
                     "discard": {"type": "string", "description": "Cards to throw, e.g. \"KcQh\". Empty stands pat."},
                 }),
                 &["session", "discard"],
             ),
-        },
-        Operation {
-            name: "badugi_play_next",
-            description: "Badugi Play: deal the next hand once this one is over. The button moves.",
-            input_schema: object(json!({"session": session_schema()}), &["session"]),
-        },
-        Operation {
-            name: "badugi_play_review",
-            description: "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
-                          strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
+            |args| answered(run(args, badugi_play_draw_op)),
+        ),
+        Operation::new(
+            "badugi_play_next",
+            "Badugi Play: deal the next hand once this one is over. The button moves.",
+            object(json!({"session": session_schema()}), &["session"]),
+            |args| answered(run(args, badugi_play_next_op)),
+        ),
+        Operation::new(
+            "badugi_play_review",
+            "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
+                          strategy, the value of every option in chips, the loss against the best option and a verdict by value alone: best, close (less than 1% of the pot or than twice the error: loss 0), mistake, \
+                          or not_judged (outside_choices: a discard the solver was never offered); words: the verdict as a player reads it. \
                           source says what judged it: exact (last round), blueprint and table (played out many times, with the error), \
                           check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
-            input_schema: object(json!({"session": session_schema()}), &["session"]),
-        },
-        Operation {
-            name: "badugi_play_state",
-            description: "Badugi Play: the current table, without acting.",
-            input_schema: object(json!({"session": session_schema()}), &["session"]),
-        },
+            object(json!({"session": session_schema()}), &["session"]),
+            |args| answered(run(args, badugi_play_review_op)),
+        ),
+        Operation::new(
+            "badugi_play_state",
+            "Badugi Play: the current table, without acting.",
+            object(json!({"session": session_schema()}), &["session"]),
+            |args| answered(run(args, badugi_play_state_op)),
+        ),
     ]
 }
 
@@ -223,32 +238,6 @@ fn run<T: serde::de::DeserializeOwned>(
     f: fn(T) -> Result<Output, Error>,
 ) -> Result<Output, Error> {
     parse(args).and_then(f)
-}
-
-type Handler = fn(&Value) -> Result<Output, Error>;
-
-const HANDLERS: [(&str, Handler); 14] = [
-    ("badugi_hand", |a| run(a, badugi_hand_op)),
-    ("badugi_deal", |a| run(a, badugi_deal_op)),
-    ("badugi_draw", |a| run(a, badugi_draw_op)),
-    ("badugi_showdown", |a| run(a, badugi_showdown_op)),
-    ("badugi_solve_last_round", |a| {
-        run(a, badugi_solve_last_round_op)
-    }),
-    ("badugi_study", |a| run(a, badugi_study_op)),
-    ("badugi_tables", |a| run(a, badugi_tables_op)),
-    ("badugi_table_get", |a| run(a, badugi_table_get_op)),
-    ("badugi_play_new", |a| run(a, badugi_play_new_op)),
-    ("badugi_play_act", |a| run(a, badugi_play_act_op)),
-    ("badugi_play_draw", |a| run(a, badugi_play_draw_op)),
-    ("badugi_play_next", |a| run(a, badugi_play_next_op)),
-    ("badugi_play_review", |a| run(a, badugi_play_review_op)),
-    ("badugi_play_state", |a| run(a, badugi_play_state_op)),
-];
-
-pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    let handler = HANDLERS.iter().find(|h| h.0 == name)?;
-    Some(handler.1(args).map_err(String::from))
 }
 
 fn badugi_text(cards: [theta_cards::cards::Card; 4]) -> String {
@@ -400,7 +389,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
         r.cards,
         r.name,
         r.iterations,
-        r.exploitability,
+        r.largest_gain,
         NO_BUNCHING,
         r.actions
             .iter()
@@ -408,20 +397,22 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
             .collect::<Vec<_>>()
             .join(" · ")
     );
-    Ok(Output {
+    let mut out = Output {
         json: json!({
             "cards": r.cards,
             "name": r.name,
             "iterations": r.iterations,
-            "exploitability": r.exploitability,
-            "off": r.exploitability / r.pot,
+            "exploitability": r.largest_gain,
+            "off": r.largest_gain / r.pot,
             "pot": r.pot,
             "hands": r.hands,
             "bunching": NO_BUNCHING,
             "strategy": mix,
         }),
         text,
-    })
+    };
+    badugi_quality::of_a_solve(r.largest_gain / r.pot).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 #[derive(Deserialize)]
@@ -736,10 +727,21 @@ fn badugi_study_op(args: BadugiStudyArgs) -> Result<Output, Error> {
         Some(yours) => format!("{text}\n{}", yours.text()),
         None => text,
     };
-    Ok(Output {
+    let mut out = Output {
         json: joined([json, rest]),
         text,
-    })
+    };
+    let unseen = match &walked.reached {
+        Reached::Decision(spot) => spot.unseen,
+        Reached::Over { .. } => 0.0,
+    };
+    let quality = match exact {
+        Some((.., off, true)) => badugi_quality::by_the_net(off),
+        Some((.., off, false)) => badugi_quality::of_a_solve(off),
+        None => badugi_quality::of_training(unseen, exact_possible),
+    };
+    quality.put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 /// Times a hand is played out for its EVs.
@@ -862,14 +864,4 @@ fn step_json(s: &Step, deep: bool) -> Value {
         ),
         json!({"choices": choice_words(&s.choices), "mix": shorts(&s.mix), "took": choice_word(&s.choices[s.took])}),
     ])
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn every_operation_has_a_handler() {
-        let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
-        let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
-        assert_eq!(names, handled);
-    }
 }

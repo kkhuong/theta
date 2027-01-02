@@ -11,6 +11,8 @@ use theta_postflop::method::{Algorithm, SolvedBy};
 use theta_runtime::choice::{self, Asked};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::support::{refusal, Ask, Solver};
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// What `cfr_variant` auto runs in a solve with averages.
 fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
@@ -47,7 +49,7 @@ pub(crate) fn prune_as_run(spec: &mut Value) -> Option<String> {
 }
 
 /// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
-pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptions, String> {
+pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptions, Error> {
     let low = a.low_memory.unwrap_or(false) || compact;
     let variant = match choice::named(a.cfr_variant) {
         Some(v) => v,
@@ -57,10 +59,10 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
         None => Default::default(),
     };
     if variant == CfrVariant::IregPrmPlus {
-        return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
+        return Err(err!("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant"));
     }
     if let Some(why) = refusal(&Ask { sums: !low, method: variant, ..Ask::PLAIN }, Solver::Cpu) {
-        return Err(why.text);
+        return Err(Error::new(why.text));
     }
     Ok(KernelOptions {
         variant,
@@ -119,7 +121,7 @@ pub(super) fn as_solved(a: &mut SolveArgs, (by, pruning): (SolvedBy, bool), last
 /// Notes in a `.cfr`'s settings file the weight of its averages (a `.theta` file says it itself); 0: it holds a last iterate
 /// (low memory, the compact storage), no averages. A spot opened from a `.cfr` and not solved since hands on what that file
 /// said (`Spot::built`), nothing where it said nothing.
-pub(super) fn note(meta: &mut Value, spot: &super::Spot) -> Result<(), String> {
+pub(super) fn note(meta: &mut Value, spot: &super::Spot) -> Result<(), Error> {
     let e = &spot.engine;
     let g = match e.iteration()? {
         0 => spot.built,
@@ -153,7 +155,7 @@ pub(super) fn after_load(a: Option<&SolveArgs>, board: &str, pot: f64, stack: f6
 
 /// `cfr_variant` as an answer names it: where the settings name one, where the averages are weighted by another power than t^2, and on
 /// every flop, whose automatic weight depends on the SPR. A `.cfr` not solved since it was opened: what the file recorded, else none.
-pub(super) fn named(spot: &super::Spot) -> Result<Option<&'static str>, String> {
+pub(super) fn named(spot: &super::Spot) -> Result<Option<&'static str>, Error> {
     let typed = spot.kept.typed.as_deref();
     let chosen = typed.is_some_and(|a| a.cfr_variant.is_some());
     let loaded = spot.engine.iteration()? == 0 && spot.kept.iterations > 0;

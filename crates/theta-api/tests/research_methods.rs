@@ -11,7 +11,7 @@ fn call(op: &str, args: Value) -> Value {
 }
 
 fn schema(op: &str, property: &str) -> Value {
-    theta_api::operations().into_iter().find(|o| o.name == op).unwrap().input_schema["properties"][property].clone()
+    theta_api::operation(op).unwrap().input_schema["properties"][property].clone()
 }
 
 #[test]

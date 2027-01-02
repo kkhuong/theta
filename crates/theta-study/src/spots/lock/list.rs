@@ -80,7 +80,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
     let text = if list.is_empty() { "no nodelocked decisions".into() } else { format!("{}\n({} kept as solved for earlier play)", list.join("\n"), held.len()) };
     let mut json = json!({"handle": request.handle, "locked": list, "held": held, "details": details, "in_tree": in_tree, "edits": spot.nodelocks.edits.len(),
-                          "incentives": incentive_list(&spot), "trust": trust, "model": as_model::chip(&request.handle)});
+                          "incentives": incentive_list(&spot), "trust": trust, "model": as_model::chip(&request.handle), "target": spot.target_said()});
     if let Some(hands) = unbeaten {
         json["unbeaten"] = json!(hands);
     }

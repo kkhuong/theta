@@ -2,6 +2,7 @@
 //! Hand histories and a prize structure in; per hand the hero's decision,
 //! the push/fold Nash range for it and what his play gained or lost.
 
+use theta_runtime::quality::Quality;
 use crate::Output;
 use theta_study::review::{self, Outcome, Settings, Verdict};
 use theta_preflop::hands::class_name;
@@ -208,11 +209,15 @@ pub fn run(a: ReviewArgs) -> Result<Output, String> {
         "{reviewed} hands reviewed ({mistakes} mistakes, {warnings} warnings), {skipped} skipped{}",
         if failed > 0 { format!(", {failed} failed") } else { String::new() }
     ));
+    let quality = Quality::not_measured(theta_study::myhands::answer::PUSH_OR_FOLD);
+    let mut text = text.join("\n");
+    quality.say(&mut text);
     Ok(Output {
         json: json!({
+            "quality": quality,
             "hands": hands, "reviewed": reviewed, "skipped": skipped, "failed": failed,
             "mistakes": mistakes, "warnings": warnings,
         }),
-        text: text.join("\n"),
+        text,
     })
 }

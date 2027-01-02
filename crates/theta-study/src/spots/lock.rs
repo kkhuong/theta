@@ -420,7 +420,7 @@ mod tests {
         let d = theta_runtime::tempdir::TempDir::new("ladder-unplayed");
         for more in [json!({}), json!({"low_memory": true})] {
             let h = bluffed(&more);
-            let r = super::super::ladder::call("postflop_ladder", &json!({"handle": h, "line": "check, bet 100", "leak": "overfold", "steps": [25, 50], "save_to": d.join("x").to_string_lossy(), "max_iterations": 50})).unwrap().unwrap().json;
+            let r = super::super::ladder::ladder(&json!({"handle": h, "line": "check, bet 100", "leak": "overfold", "steps": [25, 50], "save_to": d.join("x").to_string_lossy(), "max_iterations": 50})).unwrap().json;
             for (row, want) in r["rows"].as_array().unwrap().iter().zip([25.0, 50.0]) {
                 assert!((row["applied"].as_f64().unwrap() - want).abs() < 1.0, "{more}: {row}");
             }
