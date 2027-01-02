@@ -276,7 +276,7 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 | draw 2 alone | 3.81 | 4.46 | 5.93 |
 | draw 3 | 3.70 | 4.01 | 4.49 |
 
-   After millions of passes (3-max, 6bb; 2,365,160 by `t`, 4,117,840 by `t^4` from there on): draw 2 1.20 against 1.44, draw 3 2.01 against 2.12. So passes count `t`. Regrets by `t^1.5` or `t^2` were no better than by `t`.
+   After millions of passes (3-max, 6bb; 2,365,160 by `t`, 4,117,840 by `t^4` from there on): draw 1 1.09 against 1.40, draw 2 1.20 against 1.44, draw 3 2.01 against 2.12. So passes count `t`. Regrets by `t^1.5` or `t^2` were no better than by `t`.
 3. **A lesson:** who wins a match is not who is harder to beat. Averages are compared by what a perfect opponent wins from them, on the same lines (`grade_spots … LINES_OF`).
 4. **Silent mistakes:** a training gone on with that was averaged otherwise: its sums by `t^4` would outweigh every later pass for good, or by `t` be nothing beside later ones. Files now say how they were averaged; those before (`THBDTT06`) give it away by how much their first decision weighs, and sums are scaled to what so many passes weigh now (`a_training_averaged_otherwise_goes_on`).
 

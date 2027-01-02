@@ -3,7 +3,7 @@
     python3 scripts/badugi/keep_versions.py [--every MINUTES] [--states TABLE ...]
 
 Copies training/TABLE/strategy.bin to history/TABLE/PASSES-AVERAGE/ with its game.json, once for each number of passes; nothing
-is sent, the Hub copies it. AVERAGE says how much pass t counts in the strategy: t1, t4, or t1-then-t4. state.bin, to go on from, is ten times as
+is sent, the Hub copies it. AVERAGE says how much pass t counts in the strategy: t1, t4, or one and then the other. state.bin, to go on from, is ten times as
 large: it is kept for a table in --states and for each whose training has ended. HF_TOKEN is read and never printed.
 """
 import argparse
@@ -19,15 +19,20 @@ from huggingface_hub import CommitOperationAdd, CommitOperationCopy, HfApi
 DATASET = "kkhuong/theta-badugi"
 BUCKETS = 0x7D778900C1AAF66C
 PLAIN = f"https://huggingface.co/datasets/{DATASET}/resolve/"
-# Until this many passes a table was averaged by t, from there on by t^4. Tables not named here: by t alone.
-SINCE = {"3max-10bb": 53060, "3max-6bb": 2365160, **dict.fromkeys(("3max-15bb", "3max-20bb", "4max-10bb", "4max-6bb", "5max-6bb", "6max-6bb"), 0)}
+# From this many passes on a table was averaged otherwise than by t. Tables not named here: by t alone.
+CHANGED = {
+    "3max-6bb": [(2365160, "t4")], "3max-10bb": [(53060, "t4"), (1484900, "t1")], "4max-10bb": [(0, "t4"), (854580, "t1")],
+    **dict.fromkeys(("3max-15bb", "3max-20bb", "4max-15bb", "4max-20bb", "4max-6bb", "5max-6bb", "6max-6bb"), [(0, "t4")]),
+}
 
 
 def average(table, passes):
-    since = SINCE.get(table)
-    if since is None or passes <= since:
-        return "t1"
-    return "t1-then-t4" if since else "t4"
+    """Each way of averaging so far, as in t1-then-t4."""
+    ways = ["t1"]
+    for since, way in CHANGED.get(table, []):
+        if passes > since:
+            ways = ways * (since > 0) + [way]
+    return "-then-".join(ways)
 
 
 def read(path, revision, **headers):
