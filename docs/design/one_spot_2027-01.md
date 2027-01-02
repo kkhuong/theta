@@ -62,14 +62,18 @@ spot. A form that is not a spot yet (a field empty or refused) has no fingerprin
 what is kept, what is sent and what a file gives back as `spot`, the same JSON each time. A page for two players and one for more then differ by what they draw. What the program filled in comes back in
 the answer (`inputs`) and is shown, never kept as typed.
 
-## What heads-up keeps for its speed
+## Speed, and the two walks
 
-Its showdown core, the ends of a river in one sweep, 16-bit, compact and shared rows, dead-card rivers, its rule which decisions go to threads, and its walk. **The two walks are not
-joined here.** They read one tree afterwards, which is what joining them needs; whether three and four go through the fast walk is decided after that, by a throwaway and its times
-([one loop](one_loop_2027-01.md)).
+**The limit** (the owner, 2 January): 5 % in all for the whole foundation against main 7aa2eca5d, heads-up included, release build; not for each commit. The design comes first: where a type or a name
+was bent for speed, the plain one is taken. Each commit says what it cost, and the sum is kept here. Old and new in turn, 14 runs, the fastest compared; where the clock swings more, the count of instructions.
 
-One thing could cost it time: an end's payoff read from a table instead of from the node. It is tried first, alone, before anything is moved (commit T0). Limit for every commit: release build,
-old and new in turn, 14 runs, the fastest within 1 %; where the clock swings more, the count of instructions.
+**What stays heads-up's own:** its showdown core (the ends of a river in one sweep), and the storages that are built on two ranges: compact rows, shared rivers, dead-card rivers. Each says that it takes two players.
+
+**One walk for two, three and four** is looked at again with that limit: one walk through the decisions, and behind one interface a showdown core for each number of players. After T3 both walks read one
+tree, so it can be tried: a throwaway, times for river, turn and flop, one and four threads, then a recommendation. Until then they stay apart. Who does it is settled with the session of the
+[one loop](one_loop_2027-01.md).
+
+An end's payoff comes from a table (T0 measures what that costs). Under a tournament's prizes two players look each end up by its chips in a hash map today, so there a row by number should be faster.
 
 ## Commits
 
@@ -79,11 +83,12 @@ Each lands alone, full suites, the same answers to the bit unless it says otherw
 
 | | What | Callers that change | What moves |
 |---|---|---|---|
-| T0 | a throwaway: two players' ends by a table; river, turn, flop in f32, 16-bit, compact | none | a stop if slower |
+| T0 | a throwaway: two players' ends by a table; river, turn, flop in f32, 16-bit, compact | none | the first entry in the sum of time |
 | T1 | one `TreeConfig` and one `Caps`, in whole parts; `pio_rounding`, suits and storage are `BuildOptions` | 179 files name the type, most of them tests: a helper `TreeConfig::for_two(board, pot, stack)` and a script, as a commit of its own | nothing |
 | T2 | one `State` and one walk, `grow`, with its growers; `raises_per_street` | both builders, the counts of `estimate.rs` | the name in a file's list |
 | T3 | ends by the table for two; one `Node`, `Decision`, `Deal` | the two walks, `save.rs`, 149 places of the GPU plans, theta-pio by its view | bytes of a tree, so the memory an estimate says |
 | T4 | one builder; one reader and writer of files (`save.rs` and `multiway/save.rs`, `of_two` and `of_many`) | | nothing |
+| T3b | a throwaway: two players through the walk of three and four, and its numbers | | |
 | T5 | one `Game`; nodelocks by F1's type | theta-study, theta-api, theta-play, realize | nothing |
 
 T3 and T5 need the Mac: the host plans of both kernel families read these nodes. No kernel changes.
@@ -114,10 +119,10 @@ meets it at the sizes and caps.
 - **An estimate that counts another tree than is built.** The counts go through T2's one way too; `meta_bytes` is checked exactly in every debug build.
 - **A refusal lost** where two functions become one. `support_tests.rs` has the whole table of questions; its answers are compared before and after.
 
-## To decide
+## Decided (the coordinator, 2 January)
 
-1. **Does `postflop_solve` still take `oop_range`, `ip_range` and `stack`?** I would drop them: one form, `players`, for every number. It touches every recorded call, test and example; a script
-   does it in a commit of its own. The other way is a second form for ever.
-2. **Answers by player as a list** (`players: [{seat, ev, ..}]`) in place of `oop` and `ip`. I would do it in C2 for three and more and for two in C3, with the app in the same landing; so with F6.
-3. **Order.** T0 and T1, then C1 and C2, then the rest. The names that the file freezes (C2, C4) are then early, and the nodes, which no user sees, late.
-4. `nodelocks` (A4's file part, written) lands before all of this, as agreed.
+1. `postflop_solve` takes `players` alone. `oop_range`, `ip_range` and `stack` go, by a script in a commit of its own; a call with them is refused in one sentence that shows the new form.
+2. Answers by player are a list, for every number, in the same landing as the app. Its session hears the shape before C2.
+3. Order: T0, T1, C1, C2, then the rest. `nodelocks` (A4's file part) before all of it.
+4. H1 is done by the session of theta-game-limits-1231.
+5. The type alone says what is in chips and what in parts of a chip: `Chips` and `Amount`, no bare f64 or i64 for either in the tree's settings or the call.
