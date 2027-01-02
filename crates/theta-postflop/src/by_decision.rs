@@ -51,6 +51,19 @@ impl<T> ByDecision<T> {
         Kept(((id as usize) < self.slots.len()).then(|| self.slot(id)))
     }
 
+    /// [`ByDecision::get`] of what may be kept of no decision at all.
+    pub(crate) fn of(all: Option<&Self>, id: u32) -> Kept<'_, T> {
+        all.map_or(Kept(None), |all| all.get(id))
+    }
+
+    /// Keeps `what` of decision `id` in `all`, which has places for the tree's `decisions` from the first one on.
+    pub(crate) fn put(all: &mut Option<Self>, decisions: usize, id: u32, what: Option<T>) {
+        if let Some(what) = what {
+            *all.get_or_insert_with(|| ByDecision::new(decisions))
+                .slot(id) = Some(Box::new(what));
+        }
+    }
+
     /// Whether what is kept of decision `id` is `so` (false where nothing is).
     pub fn has(&self, id: u32, so: impl FnOnce(&T) -> bool) -> bool {
         self.get(id).as_deref().is_some_and(so)

@@ -3553,7 +3553,9 @@ export interface Answers {
       pot: number;
       pruning: boolean;
       rake: { cap: number; folds: boolean; fraction: number; };
+      random_state: null;
       runout_rules: Array<never>;
+      stacks: Array<number>;
       table: string;
     };
     groups?: Array<{
@@ -4236,7 +4238,9 @@ export interface Answers {
       pot: number;
       pruning: boolean;
       rake: { cap: number; folds: boolean; fraction: number; };
+      random_state: null;
       runout_rules: Array<never>;
+      stacks: Array<number>;
       table: string;
     };
     groups?: Array<{
@@ -4342,7 +4346,7 @@ export interface Answers {
   };
   postflop_report_save: never;
   postflop_report_load: never;
-  file_kind: { bytes: null | number; exists: boolean; format: string; kind: null | string; path: string; };
+  file_kind: { bytes: null | number; exists: boolean; format: string; kind: null | string; path: string; players: null | number; };
   fast_pack: {
     ante?: null | string;
     description?: null | string;

@@ -3,7 +3,7 @@
 #![allow(dead_code)] // Each test program takes what it needs.
 
 use theta_runtime::error::Error;
-use theta_postflop::convergence::{GuardConfig, GuardReport};
+use theta_postflop::convergence::{Checks, GuardConfig, GuardReport};
 use theta_postflop::kernel::KernelOptions;
 use theta_postflop::run::{self, Grid, Limits, Solve};
 use theta_postflop::settle::{Settle, SettleConfig};
@@ -46,7 +46,9 @@ pub fn solve_guarded(g: &mut Game, target: impl Into<Target>, most: u32, guard: 
     // A restart of the averages moves the count back: before it starts.
     g.settle();
     let (start, target) = (g.iteration, target.into());
-    let limits = Limits { guard, ..Limits::new((start + most) as u64, Some(target.pct), Grid::Multiples(10)) };
+    let earlier = std::mem::take(&mut g.checks);
+    let limits = Limits { guard, earlier: &earlier.by(target.rule).made, ..Limits::new((start + most) as u64, Some(target.pct), Grid::Multiples(10)) };
     let ended = run::solve(&mut TwoWay(g, target.rule), &limits, &mut Settle::new(SettleConfig::OFF))?;
+    g.checks = Checks { accuracy_of: target.rule, counted_from: Some(0), made: ended.made };
     Ok(Solved { iterations: g.iteration - start, exploitability_pct: 100.0 * g.exploitability_fast().0 / g.cfg.pot, guard: ended.guard })
 }

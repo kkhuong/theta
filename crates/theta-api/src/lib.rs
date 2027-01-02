@@ -416,7 +416,7 @@ fn every_operation() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_load_multiway",
-            description: "Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): \
+            description: "Open a multiway game saved by postflop_solve_multiway (save: a .theta file): \
                           the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are \
                           put back (exact), then optionally solved further; returns the same report as the solve.",
             input_schema: postflop::multiway_load_schema(),
@@ -507,7 +507,7 @@ fn entered(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
-/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+/// What a `.theta` file holds by its header: "preflop", "postflop", "report"; None for a file that is none.
 pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
     theta_save::report::file_kind(path)
 }

@@ -269,6 +269,7 @@ pub fn kind(args: &Value) -> Result<Output, String> {
     let json = json!({
         "path": a.path, "exists": meta.is_some(), "bytes": meta.as_ref().map(|m| m.len()),
         "format": format, "kind": kind,
+        "players": theta_postflop::save::players_of_file(path).filter(|_| kind == Some("postflop")),
     });
     let text = match (&meta, kind) {
         (None, _) => format!("{}: no such file", a.path),

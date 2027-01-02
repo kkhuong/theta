@@ -1,65 +1,26 @@
-//! theta's native save of a solved multiway game (`.theta`, kind "multiway"): the JSON arguments
-//! the game was solved from (tree, ranges, payoff model, rake, caps, bunching, locks: whatever
-//! `json::solve_with` rebuilds the same `Game` from), then every decision's numbers,
-//! zstd-compressed in chunks with an index. The same container as theta-save's preflop `.theta`
-//! and theta-postflop's 2-way one, kind 2.
-//!
-//! ```text
-//! header (64 bytes, kind 2), the summary, the user's notes: `theta_runtime::stored::header`
-//! chunks: zstd frames (byte planes of 32-bit words) behind the summary
-//! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
-//!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
-//! ```
+//! The game of the solver for any number of players, written to and read from a postflop `.theta` file (`crate::save`: what the file is, its index and its
+//! fingerprint; `crate::decision_numbers`: a decision's numbers).
 //!
 //! Decisions are numbered in depth-first order of the built tree (`tree::walk`'s order; paths as
-//! `x-b3-/7h-x`). A suit-isomorphic tree stores only the cards it built: the arguments rebuild
+//! `x-b3-/7h-x`). A suit-isomorphic tree stores only the cards it built: the settings rebuild
 //! the same reduced tree (the isomorphism follows from the board and ranges), and the shape of
 //! every decision is checked on load.
-//!
-//! A decision's record, in 32-bit words: kind, player, actions, hands, flags (bit 1: a lock
-//! follows, bit 2: predictive-CFR+ regrets follow, bit 3: the adaptive step's sums follow), then by kind
-//! * 1 (`F32`): regrets and strategy sums, `actions x hands` floats each: exact;
-//! * 2 (packed, 16-bit storage): the two scales, then the i16 regrets and u16 strategy sums two
-//!   per word: exact for that storage;
-//! * 3 (`Strategy16`): the average strategy as 16-bit fractions of 65535: for viewing; installing
-//!   it sets the strategy sums to it and the regrets to zero;
-//!
-//! then (bit 2) the predictive regrets as floats, (bit 1) the lock: `actions x hands` floats
-//! and a mask of `hands` bits, and last (bit 3, since 2026-12-23) APCFR+ / APDCFR+'s adaptive step: `2 x hands` floats. An
-//! older program reads a record without looking past the lock, and goes on with the step started afresh.
 
 use crate::by_decision::ByDecision;
-use crate::kernel::Remembered;
-use crate::save::Said;
-use theta_runtime::error::{Context, Error};
-use crate::other_game::{same_tree, OtherGame};
-use theta_runtime::err;
-use crate::file_words::{self, Answer, Caller, Layout, Many, ManyMethod, ManyStorage};
+use crate::decision_numbers::{hands_of_many as hands_of, Decision};
+use crate::file_words::{self, Answer, Caller, Layout, Method, Nobody, Trusted, Words};
+use crate::method::{KeptIn, SolvedBy};
 use crate::multiway::solver::Game;
-use crate::arena::Row;
-use crate::multiway::tree::{ActionNode, Lock, Node};
+use crate::multiway::tree::{ActionNode, Node};
+use crate::other_game::{same_tree, OtherGame};
+use crate::save::{DecisionAsBuilt, GameAsBuilt, GameInWords, RakeInWords, Said};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
-use theta_runtime::sha256::Sha256;
-use theta_runtime::stored;
-use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, Record, RecordPlace};
-use crate::save::quantize;
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
+use theta_runtime::stored::numbers;
 
-const KIND_F32: u32 = 1;
-const KIND_PACKED: u32 = 2;
-const KIND_STRATEGY16: u32 = 3;
-
-pub use theta_runtime::stored::Precision;
-
-pub use crate::save::Options;
-
-/// The header flag of a `.theta` file (0: preflop, 1: 2-way postflop, 2: multiway), or None when
-/// the file is not one.
-pub fn file_kind(path: impl AsRef<std::path::Path>) -> Option<u16> {
-    let mut head = [0u8; 12];
-    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).ok()?;
-    (head[..8] == *stored::header::MAGIC).then(|| u16::from_le_bytes([head[10], head[11]]))
-}
+pub use crate::save::{Index, Options, Precision};
 
 /// The decisions in file order with their paths.
 fn decisions(root: &Node, chip: i64) -> Vec<(String, &ActionNode)> {
@@ -69,18 +30,18 @@ fn decisions(root: &Node, chip: i64) -> Vec<(String, &ActionNode)> {
     out
 }
 
-/// Calls `f` on every decision in file order.
-fn for_each_decision(node: &mut Node, f: &mut impl FnMut(&mut ActionNode) -> Result<(), Error>) -> Result<(), Error> {
+/// Calls `visit` on every decision in file order.
+fn for_each_decision(node: &mut Node, visit: &mut impl FnMut(&mut ActionNode) -> Result<(), Error>) -> Result<(), Error> {
     match node {
-        Node::Action(a) => {
-            f(a)?;
-            for child in a.children.iter_mut() {
-                for_each_decision(child, f)?;
+        Node::Action(decision) => {
+            visit(decision)?;
+            for child in decision.children.iter_mut() {
+                for_each_decision(child, visit)?;
             }
         }
-        Node::Chance(c) => {
-            for child in c.children.iter_mut() {
-                for_each_decision(child, f)?;
+        Node::Chance(deal) => {
+            for child in deal.children.iter_mut() {
+                for_each_decision(child, visit)?;
             }
         }
         Node::Terminal(_) => {}
@@ -88,98 +49,35 @@ fn for_each_decision(node: &mut Node, f: &mut impl FnMut(&mut ActionNode) -> Res
     Ok(())
 }
 
-fn hands_of(a: &ActionNode) -> usize {
-    let len = match &a.packed {
-        Some(p) => p.regrets.len(),
-        None => a.regrets.len(),
-    };
-    len / a.actions.len().max(1)
-}
-
-/// The record of `a`, with what is `remembered` of it.
-fn record(a: &ActionNode, remembered: Option<&ByDecision<Remembered>>, precision: Precision, out: &mut Vec<u8>) {
-    let (actions, hands) = (a.actions.len(), hands_of(a));
-    let kind = match (&a.packed, precision) {
-        (_, Precision::Strategy16) => KIND_STRATEGY16,
-        (Some(_), _) => KIND_PACKED,
-        (None, _) => KIND_F32,
-    };
-    let remembered = remembered.map(|all| all.get(a.id));
-    let remembered = remembered.as_ref().and_then(|slot| slot.as_deref()).filter(|kept| kind != KIND_STRATEGY16 && !kept.prediction.is_empty());
-    put(out, kind);
-    put(out, a.player as u32);
-    put(out, actions as u32);
-    put(out, hands as u32);
-    let acc = remembered.is_some_and(|kept| !kept.misses_and_moves.is_empty());
-    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(remembered.is_some()) << 2 | u32::from(acc) << 3);
-    // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: the answer, the current strategy (the regret
-    // match, without the lock), stands in for them so that every record keeps its full size.
-    let (regrets, sums) = a.state();
-    let current = || {
-        let mut s = vec![0f32; regrets.len()];
-        crate::solver::fast::regret_match_into(&regrets, hands, &mut s);
-        s
-    };
-    let no_sums = sums.is_empty() && !regrets.is_empty();
-    match kind {
-        KIND_F32 => {
-            put_f32s(out, &a.regrets);
-            put_f32s(out, if no_sums { std::borrow::Cow::Owned(current()) } else { sums }.as_ref());
-        }
-        KIND_PACKED => {
-            let p = a.packed.as_ref().unwrap();
-            put_f32s(out, &[p.rscale, if no_sums { 1.0 / 65535.0 } else { p.sscale }]);
-            put_u16s(out, p.regrets.iter().map(|&r| r as u16));
-            if no_sums {
-                put_u16s(out, current().iter().map(|&x| (x * 65535.0).round() as u16));
-            } else {
-                put_u16s(out, p.strat.iter().copied());
-            }
-        }
-        _ => {
-            // The average strategy without the lock (the lock is stored on its own).
-            let strategy = if no_sums {
-                current()
-            } else {
-                let mut s = vec![0f32; sums.len()];
-                crate::solver::fast::average_into(&sums, hands, &mut s);
-                s
-            };
-            put_u16s(out, quantize(&strategy, actions, hands));
-        }
-    }
-    if let Some(kept) = remembered {
-        put_f32s(out, &kept.prediction);
-    }
-    if let Some(lock) = &a.lock {
-        put_f32s(out, &lock.strategy);
-        put_bits(out, &lock.mask);
-    }
-    if let Some(kept) = remembered {
-        put_f32s(out, &kept.misses_and_moves);
-    }
-}
-
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
-pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), Error> {
+pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut writer: W, options: Options) -> Result<(), Error> {
     game.broke_down.check()?;
     let list = decisions(&game.root, game.ctx.cfg.chip);
-    let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len()))), options.chunk_bytes);
+    let groups = numbers::groups(list.iter().map(|(_, decision)| 8 * decision.regrets.len().max(decision.packed.as_ref().map_or(0, |rows| rows.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
     // theta-api `tests/saved_files.rs`).
     let caller = Caller::of(settings)?;
-    let words = Many {
-        format: file_words::Format::Save, kind: file_words::Kind::Multiway, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
-        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&s| s), compressed: game.packed, iteration: game.iterations,
-        writer: concat!("theta multiway ", env!("CARGO_PKG_VERSION")).into(), storage: if game.packed { ManyStorage::Sixteen } else { ManyStorage::F32 }, sums: !game.last_iterate,
-        method: ManyMethod {
-            algorithm: game.algorithm, pruning: false, answer: if game.last_iterate { Answer::LastIterate } else { Answer::Average },
+    let storage = match (game.packed, game.last_iterate) {
+        (true, _) => KeptIn::Sixteen,
+        (false, true) => KeptIn::LowMemory,
+        (false, false) => KeptIn::F32,
+    };
+    let sums = game.iterations > 0 && !game.last_iterate;
+    let words = Words {
+        format: file_words::Format::Save, kind: file_words::Kind::Postflop, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
+        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&swaps| swaps), compressed: game.packed, iteration: game.iterations, checks: game.checks.clone(),
+        writer: crate::save::WRITER.into(), storage, written_as: crate::save::written_as(options.precision, storage).into(), dead_rivers: false,
+        averaging: game.algorithm.averaging().filter(|_| sums), averages_restart: false, trusted_read: Trusted::No(Nobody::None), incentives: vec![],
+        method: Method {
+            algorithm: SolvedBy::Variant(game.algorithm), pruning: false, answer: if game.last_iterate { Answer::LastIterate } else { Answer::Average },
             random_state: (game.drawn != 0).then(|| format!("{:016x}", game.drawn)),
         },
         suit_twins: file_words::Twins::Equal, layout: layout(game, options.precision), fingerprint: crate::save::with_the_list(&fingerprint(game, &list), &caller.inputs),
     };
-    let said = Said { kind: stored::header::MULTIWAY, words: json!(words), game: named(game, &caller), settings: settings.clone(), summary: caller.summary };
-    said.write(&mut w, &game.notes, (&list, &groups), options, |a, out| record(a, game.remembered.as_ref(), options.precision, out))
+    let said = Said { words, game: game_in_words(game), settings: settings.clone(), caller };
+    said.write(&mut writer, &game.notes, (&list, &groups), options, |node, out| {
+        Decision::of_many(node, ByDecision::of(game.remembered.as_ref(), node.id).as_deref(), options.precision).write(out);
+    })
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -187,77 +85,44 @@ pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
     crate::save::with_the_list(&fingerprint(game, &decisions(&game.root, game.ctx.cfg.chip)), list)
 }
 
-/// The game as it was built, in one number: SHA-256 over the poker game (`theta_runtime::poker`), the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
-/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), the pot, each player's stack, the parts of a chip that are counted (i64), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
-/// the ends pay is not in it (`settings.pot_worth`), as in the two-player file; what it is computed from is (`crate::save::with_the_list`).
+/// [`crate::save::fingerprint`] of the game.
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
-    let mut h = Sha256::new();
-    h.update(theta_runtime::poker::in_a_fingerprint());
-    let c = &game.ctx.cfg;
-    c.board.iter().for_each(|&x| h.update(crate::cards::card_str(x)));
-    h.update([0]);
-    for (hands, weights) in game.ctx.hands.iter().zip(&game.ctx.init) {
-        for (&x, w) in hands.iter().zip(weights) {
-            h.update(crate::cards::combo_str(crate::cards::combo_cards(x as usize)));
-            h.update(w.to_le_bytes());
-        }
-        h.update([0]);
-    }
-    let (fraction, cap) = game.rake.map_or((0.0, 0.0), |r| (r.fraction, r.cap as f64 / c.chip as f64));
-    h.update(crate::save::rake_in_a_fingerprint(fraction, cap, true));
-    // (A pot nobody can bet at has no decision to say it. A short stack's all-in call is just `c`: its chips stand in no decision. And pots are split and raked in whole parts of a chip.)
-    std::iter::once(&c.pot).chain(&c.stacks).for_each(|&s| h.update(crate::save::millionths(s as f64 / c.chip as f64)));
-    h.update(c.chip.to_le_bytes());
-    for (line, a) in decisions {
-        h.update(line);
-        h.update([0, a.player as u8]);
-        h.update(crate::save::millionths(a.pot as f64 / c.chip as f64));
-        a.tokens(c.chip).iter().for_each(|t| {
-            h.update(t);
-            h.update([0]);
-        });
-    }
-    h.finish_hex()
+    let config = &game.ctx.cfg;
+    let chips = |units: i64| units as f64 / config.chip as f64;
+    let hands = (0..game.ctx.n).map(|player| hand_names(game, player).zip(&game.ctx.init[player]).map(|(name, weight)| (name, *weight)).collect());
+    let of = GameAsBuilt { board: &config.board, hands: hands.collect(), rake: rake(game), pot: chips(config.pot), stacks: config.stacks.iter().map(|&stack| chips(stack)).collect() };
+    crate::save::fingerprint(&of, decisions.iter().map(|(line, decision)| DecisionAsBuilt { line, player: decision.player, pot: chips(decision.pot), actions: decision.tokens(config.chip) }))
 }
 
-/// How the records lie in the file, in the file's own words (as the 2-way file's `layout`).
+/// (Every pot is raked, one won by a fold too.)
+fn rake(game: &Game) -> RakeInWords {
+    let (fraction, cap) = game.rake.map_or((0.0, f64::INFINITY), |rake| (rake.fraction, if rake.cap < i64::MAX / 4 { rake.cap as f64 / game.ctx.cfg.chip as f64 } else { f64::INFINITY }));
+    RakeInWords { fraction, cap, folds: true }
+}
+
+/// A player's hands by name, as the rows have them.
+fn hand_names(game: &Game, player: usize) -> impl Iterator<Item = String> + '_ {
+    game.ctx.hands[player].iter().map(|&combo| crate::cards::combo_str(crate::cards::combo_cards(combo as usize)))
+}
+
 fn layout(game: &Game, precision: Precision) -> Layout {
-    let hands: Vec<String> = game.ctx.hands.iter().map(|h| h.iter().map(|&c| crate::cards::combo_str(crate::cards::combo_cards(c as usize))).collect::<Vec<_>>().join(" ")).collect();
-    let numbers = match precision {
-        Precision::Strategy16 => json!(["strategy: u16 fractions of 65535, two a word, the first in the low half"]),
-        _ if game.packed => json!(["regret_scale: f32", "sum_scale: f32", "regrets: i16, two a word, value = code x regret_scale", "sums: u16, two a word, value = code x sum_scale"]),
-        _ => json!(["regrets: f32", "sums: f32"]),
-    };
-    Layout {
-        chunks: json!("zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth"),
-        directory: json!("zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path"),
-        record: json!(["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 2 strategy lock follows, 4 predictions follow, 8 steps follow"]),
-        numbers,
-        after_the_numbers: json!(["4: predictions (f32)", "2: lock strategy (f32) and a bit per hand", "8: steps (f32, 2 x hands)"]),
-        order: json!("by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large"),
-        answer: json!("the average strategy: a hand's sums divided by their total"),
-        paths: json!("actions from the start joined by '-'; x check, c call, f fold, bN a bet or raise to N chips on the street, a card by '/' and its name"),
-        players: json!("in the order they act, as in settings.players"),
-        hands,
-    }
+    let hands = (0..game.ctx.n).map(|player| hand_names(game, player).collect::<Vec<_>>().join(" "));
+    crate::save::layout(hands.collect(), game.packed, precision)
 }
 
-/// The game in words, defaults too, for a reader who does not know theta's (as the 2-way file's). Nothing opens a file by it.
-fn named(game: &Game, caller: &Caller) -> Value {
-    let c = &game.ctx.cfg;
-    let chips = |u: i64| u as f64 / c.chip as f64;
-        json!({
-        "players": game.ctx.n, "board": c.board.iter().map(|&x| crate::cards::card_str(x)).collect::<String>(),
-        "pot": chips(c.pot), "stacks": c.stacks.iter().map(|&s| chips(s)).collect::<Vec<_>>(),
-        "bets": c.menus.iter().map(crate::save::menus_in_words).collect::<Vec<_>>(),
-        "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
-        "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
-                 "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
-        "rake": game.rake.map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": (r.cap < i64::MAX / 4).then(|| chips(r.cap))})),
-        // As used, spelled out by the caller (this crate knows the values of a payoff model only).
-        "payoffs": caller.payoffs.clone().unwrap_or_else(|| json!({"model": "chip_ev"})),
-        "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
-    })
+fn game_in_words(game: &Game) -> GameInWords<'_> {
+    let config = &game.ctx.cfg;
+    let chips = |units: i64| units as f64 / config.chip as f64;
+    GameInWords {
+        board: &config.board, pot: chips(config.pot), stacks: config.stacks.iter().map(|&stack| chips(stack)).collect(), menus: &config.menus, runout_rules: vec![], bets_and_raises_per_street: config.cap,
+        chip_unit: chips(config.round_to), allin_threshold: config.allin_threshold, allin_commit: config.allin_commit,
+        caps: json!({"max_bet": config.caps.max_bet.map(chips), "max_bet_total": config.caps.max_bet_total.map(chips), "max_raises": config.caps.max_raises,
+            "bet_increment": config.caps.bet_increment.map(chips), "min_bet": config.caps.min_bet.map(chips)}),
+        rake: rake(game),
+        // (As used, spelled out by the caller: this crate knows the values of a payoff model only.)
+        payoffs: "chip_ev",
+        bunching: if game.ctx.bunching.is_some() { "marginal" } else { "none" }.into(),
+    }
 }
 
 /// Writes `game` to `path` through a temporary file next to it.
@@ -266,236 +131,71 @@ pub fn save_file(game: &Game, settings: &Value, path: &str, options: Options) ->
     Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
 }
 
-/// A multiway save's directory.
-pub struct Index {
-    /// What the file says of its numbers.
-    pub words: Many,
-    /// All it says, for the readers of the rest (`file_words`).
-    pub meta: Value,
-    /// Decision paths in file order.
-    pub paths: Vec<String>,
-    chunks: Vec<ChunkPlace>,
-    places: Vec<RecordPlace>,
-    /// The user's own text and tags; or why they cannot be read.
-    pub remarks: Result<stored::header::Remarks, Error>,
-}
-
-/// One decision as stored.
-#[derive(Debug, Clone)]
-pub struct Decision {
-    pub player: usize,
-    pub actions: usize,
-    pub hands: usize,
-    pub regrets: Option<Vec<f32>>,
-    pub strat_sum: Option<Vec<f32>>,
-    /// Packed storage: regret scale, strategy scale, regrets, sums.
-    pub packed: Option<(f32, f32, Vec<i16>, Vec<u16>)>,
-    /// Strategy16: the average strategy (`actions x hands`).
-    pub strategy: Option<Vec<f32>>,
-    pub pred: Option<Vec<f32>>,
-    /// APCFR+ / APDCFR+: `ActionNode::acc` (`2 x hands`).
-    pub acc: Option<Vec<f32>>,
-    pub lock: Option<Lock>,
-}
-
-impl Index {
-    /// Whether `game` holds the file's numbers as they were solved: all of them, in the storage they were solved in.
-    pub fn same_numbers(&self, game: &Game) -> bool {
-        !game.notes.strategy_only && self.words.compressed == game.packed && self.iteration() > 0
-    }
-
-    pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, Error> {
-        use stored::header;
-        let (header, _) = header::Header::read(r)?;
-        header.expect(header::MULTIWAY)?;
-        let remarks = header.remarks(r);
-        let dir = stored::directory(r, &header)?;
-        let (meta, mut c) = stored::words(&dir)?;
-        theta_runtime::file_notes::whole(&meta)?;
-        let words = Many::read(&meta)?;
-        let chunks = numbers::read_chunk_table(&mut c, words.chunks)?;
-        let (places, paths) = numbers::read_line_table(&mut c, words.decisions)?;
-        stored::in_order(&chunks, &places, None)?;
-        Ok(Index { words, meta, paths, chunks, places, remarks })
-    }
-
-    pub fn read_file(path: &str) -> Result<Index, Error> {
-        let mut file = std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?;
-        Index::read(&mut file).context(path)
-    }
-
-    /// What the game was solved from, for its reader (theta-api).
-    pub fn settings(&self) -> &Value {
-        &self.meta["settings"]
-    }
-
-    /// Iterations done when the file was written.
-    pub fn iteration(&self) -> u32 {
-        self.words.iteration
-    }
-
-    /// The algorithm, and whether the last iterate is the answer.
-    pub fn method(&self) -> (crate::method::CfrVariant, bool) {
-        (self.words.method.algorithm, self.words.method.answer == Answer::LastIterate)
-    }
-
-    pub fn isomorphic(&self) -> bool {
-        self.words.isomorphic
-    }
-
-    /// The decisions of the chunks from `from` on that are unpacked side by side ([`numbers::records_from`]), and the chunk after them.
-    fn batch<R: Read + Seek>(&self, r: &mut R, from: usize) -> Result<(Vec<Decision>, usize), Error> {
-        let (_, decisions, after) = numbers::records_from(r, &self.chunks, &self.places, from, parse)?;
-        Ok((decisions, after))
-    }
-}
-
-fn parse(rec: &[u8]) -> Result<Decision, Error> {
-    let mut c = Record(rec);
-    let (kind, player, actions, hands, flags) = (c.u32()?, c.u32()? as usize, c.u32()? as usize, c.u32()? as usize, c.u32()?);
-    crate::save::known_parts(flags, 14)?;
-    let m = crate::save::entries(rec, actions, hands)?;
-    let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, acc: None, lock: None };
-    match kind {
-        KIND_F32 => {
-            d.regrets = Some(c.f32s(m)?);
-            d.strat_sum = Some(c.f32s(m)?);
-        }
-        KIND_PACKED => {
-            let s = c.f32s(2)?;
-            let r = c.u16s(m)?.into_iter().map(|x| x as i16).collect();
-            let st = c.u16s(m)?;
-            d.packed = Some((s[0], s[1], r, st));
-        }
-        KIND_STRATEGY16 => d.strategy = Some(c.frequencies(m)?),
-        k => return Err(err!("a decision record of unknown kind {k}")),
-    }
-    if flags & 4 != 0 {
-        d.pred = Some(c.f32s(m)?);
-    }
-    if flags & 2 != 0 {
-        let (strategy, mask) = (c.f32s(m)?, c.bits(hands)?);
-        // (As `Game::lock` refuses them.)
-        if strategy.iter().any(|x| !x.is_finite() || *x < 0.0) {
-            return Err("a nodelock in the file has a frequency that is negative or not a number".into());
-        }
-        d.lock = Some(Lock { mask, strategy });
-    }
-    if flags & 8 != 0 {
-        d.acc = Some(c.f32s(2 * hands)?);
-    }
-    c.end()?;
-    Ok(d)
+/// Whether `game` holds the numbers of `file` as they were solved: all of them, in the storage they were solved in.
+pub fn same_numbers(file: &Index, game: &Game) -> bool {
+    !game.notes.strategy_only && file.words.compressed == game.packed && file.iteration() > 0
 }
 
 /// Puts a file's numbers into `game`, built from the file's settings (`json::solve_with` with
 /// `"load"`): every decision's shape is checked. Returns the directory.
-pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Error> {
-    let index = Index::read(r)?;
+pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index, Error> {
+    // (A tree of two players too, whoever solved it: the fingerprint and every decision's shape say whether it is this one.)
+    let index = Index::read(reader)?;
     // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
-    let (file, here) = (index.words.method.algorithm, game.algorithm);
+    let (file, here) = (index.words.variant()?, game.algorithm);
     if file != here && (file.averages_apart() || here.averages_apart()) {
         return Err(OtherGame::Averages { file: file.name(), here: here.name() }.into());
     }
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let here = crate::save::with_the_list(&fingerprint(game, &list), &Caller::of(index.settings())?.inputs);
-    let paths: Vec<String> = list.into_iter().map(|(p, _)| p).collect();
+    let paths: Vec<String> = list.into_iter().map(|(line, _)| line).collect();
     same_tree(&index.paths, paths.iter(), " (with bet limits or an all-in threshold, and saved before 2026-12-30, its sizes can have been others)")?;
     // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
     let (theirs, ours) = (&index.words.layout.hands, &layout(game, Precision::F32).hands);
-    let sorted = |l: &[String]| l.iter().map(|h| h.split(' ').map(String::from).collect::<std::collections::BTreeSet<_>>()).collect::<Vec<_>>();
+    let sorted = |lists: &[String]| lists.iter().map(|hands| hands.split(' ').map(String::from).collect::<std::collections::BTreeSet<_>>()).collect::<Vec<_>>();
     if theirs != ours && sorted(theirs) == sorted(ours) {
         return Err(OtherGame::OrderOfHands.into());
     }
     if theirs != ours || index.words.fingerprint != here {
         return Err(OtherGame::Fingerprint { file: index.words.fingerprint.clone(), today: here }.into());
     }
-    // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
-    let no_sums = game.last_iterate;
+    let last_iterate = game.last_iterate;
     let hands_at = game.ctx.hands.clone();
     let (decisions, mut remembered) = (paths.len(), None);
     let mut paths = paths.into_iter();
     let (mut read, mut chunk) = (vec![].into_iter(), 0);
-    for_each_decision(&mut game.root, &mut |a| {
+    for_each_decision(&mut game.root, &mut |node| {
         let path = paths.next().ok_or("more decisions than the file")?;
-        let d = loop {
+        let mut decision = loop {
             match read.next() {
-                Some(d) => break d,
-                None if chunk < index.chunks.len() => {
-                    let (batch, after) = index.batch(r, chunk)?;
+                Some(decision) => break decision,
+                None if chunk < index.chunks() => {
+                    let (_, batch, after) = index.batch(reader, chunk)?;
                     (read, chunk) = (batch.into_iter(), after);
                 }
                 None => return Err("a decision points to a missing chunk".into()),
             }
         };
-        let hands = hands_of(a);
-        if d.player != a.player || d.actions != a.actions.len() || d.hands != hands {
+        let hands = hands_of(node);
+        if decision.player != node.player || decision.actions != node.actions.len() || decision.hands != hands {
             return Err(err!(
                 "decision '{path}': player {} with {} actions and {} hands in the file, player {} with {} and {} in the tree",
-                d.player,
-                d.actions,
-                d.hands,
-                a.player,
-                a.actions.len(),
+                decision.player,
+                decision.actions,
+                decision.hands,
+                node.player,
+                node.actions.len(),
                 hands
             ));
         }
-        let m = d.actions * d.hands;
-        // 16-bit strategies only (for viewing): they are the answer, kept as the sums the viewer reads.
-        let viewing = d.strategy.is_some();
-        if let (true, Some(p)) = (viewing, a.packed.as_mut()) {
-            if p.strat.len() != m {
-                p.strat = Row::from(&vec![0u16; m][..]);
-            }
-        }
-        match (&mut a.packed, d.packed, d.regrets, d.strat_sum, d.strategy) {
-            // Same storage: bit for bit.
-            (Some(p), Some((rs, ss, r, s)), ..) => {
-                p.regrets.assign(&r);
-                p.strat.assign(&s);
-                p.rscale = rs;
-                p.sscale = ss;
-            }
-            (None, _, Some(r), Some(s), _) => {
-                a.regrets.assign(&r);
-                a.strat_sum.assign(&s);
-            }
-            // Other storage: through f32.
-            (Some(p), None, Some(r), Some(s), _) => p.store(&r, &s),
-            (None, Some((rs, ss, r, s)), ..) => {
-                a.regrets.assign(&r.iter().map(|&x| x as f32 * rs).collect::<Vec<f32>>());
-                a.strat_sum.assign(&s.iter().map(|&x| x as f32 * ss).collect::<Vec<f32>>());
-            }
-            (packed, None, _, _, Some(strategy)) => match packed {
-                Some(p) => p.store(&vec![0.0; m], &strategy),
-                None => {
-                    a.regrets.assign(&vec![0.0; m]);
-                    a.strat_sum.assign(&strategy);
-                }
-            },
-            _ => return Err(err!("decision '{path}': an incomplete record")),
-        }
-        if no_sums && !viewing {
-            a.strat_sum = Row::new();
-            if let Some(p) = a.packed.as_mut() {
-                p.strat = Row::new();
-            }
-        }
-        if let Some(prediction) = d.pred {
-            let kept = Remembered { prediction, misses_and_moves: d.acc.unwrap_or_default() };
-            *remembered.get_or_insert_with(|| ByDecision::new(decisions)).slot(a.id) = Some(Box::new(kept));
-        }
-        a.lock = None;
-        if let Some(l) = d.lock {
-            a.set_lock(l, &path, &hands_at[a.player])?;
-        }
-        // Rows re-encoded in 16 bits are dithered hand by hand.
-        a.tie();
+        ByDecision::put(&mut remembered, decisions, node.id, decision.take_remembered());
+        decision.into_many(node, &path, &hands_at[node.player], last_iterate)?;
         Ok(())
     })?;
     game.remembered = remembered;
     game.iterations = index.iteration();
     game.drawn = index.words.drawn()?;
+    game.checks = index.words.checks.clone();
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
     Ok(index)
@@ -510,6 +210,7 @@ pub fn install_file(game: &mut Game, path: &str) -> Result<Index, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use theta_runtime::stored;
 
     /// `install` refuses a file that does not say its suit twins played alike (written before 2026-12-24).
     #[test]
@@ -538,7 +239,7 @@ mod tests {
         load("suit_twins", "suit_twins").unwrap();
         for (from, to) in [("suit_twins", "other_name"), ("\"equal\"", "\"apart\"")] {
             let e = load(from, to).unwrap_err();
-            assert!(e.to_string().contains("solve the spot again"), "{e}");
+            assert!(e.to_string().contains("suit_twins"), "{e}");
         }
     }
 }

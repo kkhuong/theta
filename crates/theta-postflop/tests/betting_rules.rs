@@ -275,6 +275,52 @@ fn a_limit_nobody_could_bet_under() {
     assert_eq!(theta_postflop::Game::new(cfg, [&r, &r]).err().unwrap(), e);
 }
 
+/// Every end pays its chips.
+struct Chips;
+
+impl theta_postflop::multiway::payoff::EndValue for Chips {
+    fn value(&self, end: &theta_postflop::multiway::payoff::HandEnd) -> Result<Vec<f64>, Error> {
+        Ok(end.stacks.iter().map(|&s| s as f64).collect())
+    }
+    fn chip_ev(&self) -> bool {
+        true
+    }
+}
+
+fn chips(cfg: &many::TreeConfig) -> theta_postflop::multiway::payoff::PayoffModel {
+    theta_postflop::multiway::payoff::PayoffModel {
+        value: std::sync::Arc::new(Chips),
+        seat: (0..cfg.stacks.len()).collect(),
+        behind: cfg.stacks.clone(),
+        pot: cfg.pot,
+        before: Default::default(),
+        rake: None,
+        baseline: cfg.stacks.iter().map(|&s| s as f64).collect(),
+    }
+}
+
+/// One spot has one file, whichever of the two solvers wrote it: the same fingerprint (the board, every hand with its weight, the pot, the stacks, every decision
+/// with its line, its pot and its actions), of turns and rivers with bets on both streets.
+#[test]
+fn both_solvers_give_one_spot_one_fingerprint() {
+    use theta_postflop::multiway::{self, showdown::Kind};
+    let r = theta_postflop::range::Range::parse("AA,KQs:0.5,T9o,22").unwrap();
+    let mut prints = std::collections::BTreeSet::new();
+    for (board, pot, stack, bet) in [(vec![0, 5, 10, 15, 21], 100.0, 250.0, 33.0), (vec![0, 5, 10, 15], 30.0, 90.0, 50.0), (vec![0, 5, 10, 15], 30.0, 90.0, 75.0), (vec![0, 5, 10, 15], 31.0, 90.0, 75.0)] {
+        let menu = StreetSizes { bet: vec![bet], raise: vec![60.0], ..Default::default() };
+        let sizes = [0; 2].map(|_| [0; 3].map(|_| menu.clone()));
+        let cfg = TreeConfig { board, pot, eff_stack: stack, sizes, cap: 3, ..Default::default() };
+        let same = as_many(&cfg, [stack; 2]);
+        let two = theta_postflop::Game::new(cfg, [&r, &r]).unwrap();
+        let general = multiway::Game::new(same.clone(), &[r.0.to_vec(), r.0.to_vec()], &chips(&same), Kind::Fast, 1 << 30).unwrap();
+        let list = serde_json::json!({});
+        let [one, other] = [theta_postflop::save::fingerprint_of(&two, &list), multiway::save::fingerprint_of(&general, &list)];
+        assert_eq!(one, other, "{pot} {stack} {bet}");
+        prints.insert(one);
+    }
+    assert_eq!(prints.len(), 4);
+}
+
 /// A file proves its tree: solved by the sizes of before 2026-12-30 (made here by settings that give them today), it does not open under its own settings,
 /// whose sizes are others now, and says why.
 #[test]
@@ -313,31 +359,14 @@ fn a_file_solved_with_the_sizes_of_before_is_refused() {
 #[test]
 fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
     use theta_postflop::multiway::{save, Game};
-    use theta_postflop::{multiway::payoff::PayoffModel, multiway::showdown::Kind, range::Range};
-    struct Chips;
-    impl theta_postflop::multiway::payoff::EndValue for Chips {
-        fn value(&self, end: &theta_postflop::multiway::payoff::HandEnd) -> Result<Vec<f64>, Error> {
-            Ok(end.stacks.iter().map(|&s| s as f64).collect())
-        }
-        fn chip_ev(&self) -> bool {
-            true
-        }
-    }
+    use theta_postflop::{multiway::showdown::Kind, range::Range};
     let game = |round_to: f64| {
         let mut cfg = as_many(&TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 1000.0, ..Default::default() }, [1000.0; 2]);
         let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: false, ..Default::default() };
         (cfg.stacks, cfg.menus, cfg.sit_out) = (vec![units(1000.0); 3], vec![[menu.clone(), menu.clone(), menu]; 3], vec![false; 3]);
         (cfg.round_to, cfg.caps) = (units(round_to), many::Caps { min_bet: Some(units(105.0)), ..Default::default() });
         let ranges: Vec<Vec<f32>> = ["AA,KK", "QQ,JJ", "TT,99"].iter().map(|r| Range::parse(r).unwrap().0).collect();
-        let payoff = PayoffModel {
-            value: std::sync::Arc::new(Chips),
-            seat: vec![0, 1, 2],
-            behind: cfg.stacks.clone(),
-            pot: cfg.pot,
-            before: Default::default(),
-            rake: None,
-            baseline: vec![1000.0 * CHIP as f64; 3],
-        };
+        let payoff = chips(&cfg);
         Game::new(cfg, &ranges, &payoff, Kind::Fast, 1 << 30).unwrap()
     };
     let mut file = std::io::Cursor::new(vec![]);

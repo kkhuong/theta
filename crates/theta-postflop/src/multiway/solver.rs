@@ -514,6 +514,8 @@ pub struct Game {
     /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
     pub drawn: u64,
     pub algorithm: CfrVariant,
+    /// What its solve has measured on the way ([`crate::multiway::run::run`]).
+    pub checks: crate::convergence::Checks,
     pub action_nodes: usize,
     pub terminals: usize,
     pub memory_bytes: usize,
@@ -768,6 +770,7 @@ impl Game {
             broke_down: BrokeDown::default(),
             remembered: None,
             drawn: 0,
+            checks: Default::default(),
             algorithm: CfrVariant::Dcfr,
             action_nodes: built.action_nodes,
             terminals: built.terminals,
@@ -1107,7 +1110,9 @@ impl Game {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        Ok(a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)?)
+        a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)?;
+        self.checks = Default::default();
+        Ok(())
     }
 
     /// Every nodelock, by its line.
@@ -1124,6 +1129,7 @@ impl Game {
     /// Remove the lock at `line`: its hands learn again from where the regrets are.
     pub fn unlock(&mut self, line: &str) -> Result<(), Error> {
         crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?.lock = None;
+        self.checks = Default::default();
         Ok(())
     }
 

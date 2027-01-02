@@ -6,11 +6,11 @@
 use theta_runtime::error::Error;
 use super::solver::Game;
 use crate::method::CfrVariant;
-use crate::convergence::{GuardConfig, GuardReport};
-use crate::run::{self, Grid, Limits, Now, Solve, Why};
+use crate::convergence::{Checks, GuardConfig, GuardReport};
+use crate::run::{self, Ended, Grid, Limits, Now, Solve, Why};
 use crate::settle::{Settle, SettleConfig};
 use theta_runtime::control::{self, Control};
-use theta_runtime::gains::Gains;
+use theta_runtime::gains::{Gains, Rule};
 
 /// What to run.
 #[derive(Clone, Debug)]
@@ -45,10 +45,15 @@ impl Plan {
         self.unlock_at.iter().filter(|&&(u, _)| u as u64 >= from && u < self.iterations).map(|&(u, _)| u as u64).min()
     }
 
-    /// The loop's limits. The checks are at the multiples of `every`, also where the run goes on with a solve.
-    pub fn limits(&self) -> Limits<'static> {
+    /// Takes `s` through the loop, after the checks its game has had: how it ended, and the checks the game has now. They are at the multiples of `every`,
+    /// also where the run goes on with a solve.
+    pub fn follow<S: Solve>(&self, s: &mut S, earlier: &Checks) -> Result<(Ended, Checks), S::Fault> {
         let target = self.stop_at_target.then_some(self.target_pct);
-        Limits { guard: self.guard, ..Limits::new(self.iterations as u64, target, Grid::Multiples(self.every.max(1) as u64)) }
+        let limits = Limits { guard: self.guard, earlier: &earlier.made, ..Limits::new(self.iterations as u64, target, Grid::Multiples(self.every.max(1) as u64)) };
+        let mut ended = run::solve(s, &limits, &mut Settle::new(SettleConfig::OFF))?;
+        // (More players count from the start, whatever changed since.)
+        let checks = Checks { accuracy_of: Rule::Worst, counted_from: Some(0), made: std::mem::take(&mut ended.made) };
+        Ok((ended, checks))
     }
 }
 
@@ -166,8 +171,10 @@ impl Solve for Cpu<'_> {
 /// adds wall and CPU time).
 pub fn run(g: &mut Game, plan: &Plan, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let rng = if g.drawn != 0 { g.drawn } else { mccfr_seed(g.iterations) };
+    let earlier = std::mem::take(&mut g.checks);
     let mut s = Cpu { rng, g, plan, last: None, control: control::current(), on_step };
-    let ended = run::solve(&mut s, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
+    let (ended, checks) = plan.follow(&mut s, &earlier)?;
     let last = s.last.expect("the loop measures what it returns");
+    g.checks = checks;
     Ok(Outcome { cancelled: ended.why == Why::Cancelled, ev: last.ev, gain: last.gain, guard: ended.guard, root_values: last.root })
 }

@@ -264,6 +264,7 @@ three.game.caps.max_bet_total
 three.game.caps.max_raises
 three.game.caps.min_bet
 three.game.chip_unit
+three.game.effective_stack
 three.game.payoffs
 three.game.payoffs.bounty
 three.game.payoffs.bounty.by_seat
@@ -276,8 +277,11 @@ three.game.players
 three.game.pot
 three.game.rake
 three.game.rake.cap
+three.game.rake.folds
 three.game.rake.fraction
+three.game.runout_rules
 three.game.stacks
+three.game.table
 three.settings.results.ev
 three.settings.results.largest_gain
 three.settings.results.mes
@@ -373,6 +377,7 @@ two.game.rake.cap
 two.game.rake.folds
 two.game.rake.fraction
 two.game.runout_rules
+two.game.stacks
 two.game.table
 two.game.table.ante
 two.game.table.ante_type

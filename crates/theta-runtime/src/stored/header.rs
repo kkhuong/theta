@@ -20,8 +20,10 @@ pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 3;
 pub const LEN: usize = 64;
 pub const PREFLOP: u16 = 0;
-pub const TWO_PLAYERS: u16 = 1;
-pub const MULTIWAY: u16 = 2;
+/// After the flop, two players or more.
+pub const POSTFLOP: u16 = 1;
+/// Until 2027-01-02 of three players and more alone.
+const MULTIWAY: u16 = 2;
 pub const REPORT: u16 = 3;
 /// The most remarks take, unpacked.
 const REMARKS_MAX: u64 = 4 << 20;
@@ -120,13 +122,15 @@ impl Header {
     pub fn expect(&self, want: u16) -> Result<(), FileError> {
         let name = |k: u16| match k {
             PREFLOP => Some(("a hand solved from preflop", Some("Preflop"))),
-            TWO_PLAYERS => Some(("a postflop spot with two players", Some("Postflop"))),
-            MULTIWAY => Some(("a pot with three or more players", Some("3-way"))),
+            POSTFLOP => Some(("a postflop spot", Some("Postflop"))),
             REPORT => Some(("a report", Some("Postflop"))),
             _ => None,
         };
         if self.kind == want {
             return Ok(());
+        }
+        if self.kind == MULTIWAY {
+            return Err(FileError::BeforeTheFirstRelease);
         }
         let Some((is, page)) = name(self.kind) else {
             return Err(FileError::UnknownKind(self.kind));
@@ -210,7 +214,7 @@ mod tests {
         let mut w = std::io::Cursor::new(vec![]);
         let at = begin(&mut w, b"{\"kind\": 1}").unwrap();
         w.write_all(b"numbers").unwrap();
-        end(&mut w, TWO_PLAYERS, b"{\"kind\": 1}", at + 7, b"directory", remarks).unwrap();
+        end(&mut w, POSTFLOP, b"{\"kind\": 1}", at + 7, b"directory", remarks).unwrap();
         w.into_inner()
     }
 
@@ -225,7 +229,7 @@ mod tests {
             let (h, s) = Header::read(&mut f).unwrap();
             (h.remarks(&mut f).unwrap(), h.kind, h.directory, s)
         };
-        assert_eq!(read(), (first, TWO_PLAYERS, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
+        assert_eq!(read(), (first, POSTFLOP, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
         let before = std::fs::read(&path).unwrap();
         for new in [
             Remarks { text: "other".into(), ..Default::default() },
@@ -239,7 +243,7 @@ mod tests {
             },
         ] {
             set_remarks(&path, &new).unwrap();
-            assert_eq!(read(), (new, TWO_PLAYERS, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
+            assert_eq!(read(), (new, POSTFLOP, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
         }
         let after = std::fs::read(&path).unwrap();
         assert_eq!(after[64..before.len()], before[64..], "what was there is where it was");

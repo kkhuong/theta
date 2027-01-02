@@ -220,7 +220,7 @@ Short of memory a solve first goes without the kept all-ins, then takes 16-bit n
 ## Saving (`.theta`)
 
 `"save": "spot.theta"` writes theta's native save after the solve (`src/save.rs`; the same container as the
-preflop and 2-way `.theta` files, header flag 2, meta `"kind": "multiway"`): the arguments the game was solved
+preflop and 2-way `.theta` files, and the same kind as the latter: meta `"kind": "postflop"`, `"players": 3`): the arguments the game was solved
 from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
 `cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
 actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
@@ -234,7 +234,7 @@ and shape (a suit-isomorphic tree is stored as built: the same list rebuilds the
 numbers and the iteration count, then iterates `iterations` more: the same strategies, values and gains
 as the solve that wrote it, bit for bit, and solving on gives what solving on in memory gives. From Rust:
 `save::save(game, settings, writer, options)`, `save::install(game, reader)`, `save::Index::read` (meta, paths,
-`settings()`, `iteration()`), `save::file_kind(path)` (0: preflop, 1: 2-way, 2: multiway). theta-api:
+`settings()`, `iteration()`), `theta_postflop::save::players_of_file(path)`. theta-api:
 `postflop_solve_multiway` with `save` / `save_precision`, and `postflop_load_multiway {file, iterations: more,
 lines, hand_evs, save}` (docs/USAGE.md section 10). Tests: `tests/save.rs` (f32, 16-bit storage, a lock, an
 isomorphic turn that also solves on, strategy16 within 1e-3, a file of other settings refused).

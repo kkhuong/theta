@@ -162,7 +162,7 @@ pub fn summary(meta: &Value, more: &SpotSummary) -> Value {
     let report = meta["kind"] == "report";
     // (A table's stacks are everybody's: the players' own are at their seats.)
     let own = table["seats"].as_array().map(|l| l.iter().map(|s| s.as_u64().map_or(Value::Null, |i| table["stacks"][i as usize].clone())).collect::<Value>());
-    let stacks = first(&[&json!(more.stacks), &game["stacks"], own.as_ref().unwrap_or(&table["stacks"])]);
+    let stacks = first(&[&json!(more.stacks), own.as_ref().unwrap_or(&table["stacks"]), &game["stacks"]]);
     // Of any number of players: what the second largest stack can win or lose.
     let second = stacks.as_array().and_then(|l| {
         let mut l: Vec<f64> = l.iter().filter_map(Value::as_f64).collect();
@@ -318,7 +318,7 @@ pub mod mangled {
         let mut meta: serde_json::Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
         change(&mut meta);
         let meta = serde_json::to_vec(&meta).unwrap();
-        let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
+        let dir = super::pack(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
         let mut to = b[..word(16)].to_vec();
         to[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
         to.extend(dir);

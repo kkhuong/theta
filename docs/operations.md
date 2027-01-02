@@ -46,7 +46,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_load`](#postflop_load) | Open a saved 2-way postflop tree (.theta) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
 | [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
-| [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
+| [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
 | [`gtow_range`](#gtow_range) | A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. |
 | [`upi`](#upi) | Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and return each reply: every Pio command, for what the postflop_* operations do not cover. |
 | [`hand_config`](#hand_config) | HRC's "Start Hand from Save File" and its "Hand Config" save, without the wizard. |
@@ -79,7 +79,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Parked: refused with code file_parked. |
 | [`postflop_report_load`](#postflop_report_load) | Parked, as postflop_report_save: refused with code file_parked. |
-| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. |
+| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (.theta; with players, how many are in the pot), setup (a hand config .json), or null for a file theta does not open. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
@@ -1773,7 +1773,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `lines` | array of string |  |  | Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions ("x-x" is the third player after two checks, "x-b264-c-f-/Ah" a turn card). A line that is not in the tree is refused before the solve. |
 | `isomorphism` | boolean |  | `true` | solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so) |
 | `hand_evs` | boolean |  | `false` |  |
-| `save` | string |  |  | after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks |
+| `save` | string |  |  | after solving, write theta's native save (.theta) to this file: these arguments, every regret and strategy sum, locks |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing |
 | `save_settings` | object |  |  | the arguments stored in the save (default: these arguments without the file keys) |
 | `parts_of_a_chip` | 100 \| 10000 \| 1000000 |  |  | How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most 0.001 of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was. |
@@ -1946,7 +1946,7 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 
 ## postflop_load_multiway
 
-Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.
+Open a multiway game saved by postflop_solve_multiway (save: a .theta file): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.
 
 `theta --json call postflop_load_multiway '{..}'` · `POST /api/postflop_load_multiway` · MCP tool `postflop_load_multiway`
 
@@ -2613,7 +2613,7 @@ Parked, as postflop_report_save: refused with code file_parked.
 
 ## file_kind
 
-What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
+What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (.theta; with players, how many are in the pot), setup (a hand config .json), or null for a file theta does not open. Reads only the file's beginning.
 
 `theta --json call file_kind '{..}'` · `POST /api/file_kind` · MCP tool `file_kind`
 

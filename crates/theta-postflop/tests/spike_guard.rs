@@ -114,3 +114,39 @@ fn a_solve_that_reaches_its_target_is_unchanged() {
     assert!(f64::from_bits(a.1) <= 1.0);
     assert_eq!(a, b);
 }
+
+/// A solve saved half way and gone on with judges a spike by all its checks: it ends where one long solve does, with the same answer, also where the guard gives
+/// either of them more iterations.
+#[test]
+fn a_solve_gone_on_with_from_its_file_ends_where_a_long_one_does() {
+    use theta_postflop::save;
+    let guard = GuardConfig::for_last_iterate(true);
+    let mut extended = 0;
+    for compact in [false, true] {
+        for half in (30..=150).step_by(10) {
+            let new = || {
+                let mut g = toy(compact);
+                g.set_kernel_options(LI);
+                g
+            };
+            let mut long = new();
+            let whole = solve_guarded(&mut long, TARGET, 2 * half, guard).unwrap();
+            let mut first = new();
+            if solve_guarded(&mut first, TARGET, half, guard).unwrap().iterations != half {
+                // (Its own limit came in a spike, and the guard went past it.)
+                continue;
+            }
+            let mut file = std::io::Cursor::new(vec![]);
+            save::save(&first, "{}", &mut file, Default::default()).unwrap();
+            file.set_position(0);
+            let mut again = new();
+            save::install(&mut again, &mut file).unwrap();
+            assert_eq!(again.checks, first.checks);
+            let rest = solve_guarded(&mut again, TARGET, half, guard).unwrap();
+            assert_eq!(half + rest.iterations, whole.iterations, "compact {compact}, {half} and {half}");
+            assert_eq!(rest.exploitability_pct, whole.exploitability_pct, "compact {compact}, {half} and {half}");
+            extended += usize::from(whole.guard.extension.is_some());
+        }
+    }
+    assert!(extended > 2, "{extended}: no spike was met");
+}

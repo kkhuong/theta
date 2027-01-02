@@ -39,7 +39,6 @@ use crate::method::CfrVariant;
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{ActionNode, Node};
 use crate::run::{Now, Solve};
-use crate::settle::{Settle, SettleConfig};
 
 /// Every index of the kernels in range, before the first launch.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
@@ -1210,14 +1209,16 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
 /// backend's is an error too.
 pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let norm = (0..3).map(|p| game.norm(p)).collect();
+    let earlier = std::mem::take(&mut game.checks);
     let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, control: theta_runtime::control::current(), on_step };
-    let ended = crate::run::solve(&mut g, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
+    let (ended, checks) = plan.follow(&mut g, &earlier)?;
     if g.ran {
         g.s.write_back(g.game)?;
         if cpu_final {
             g.on_the_cpu()?;
         }
     }
+    g.game.checks = checks;
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
     // for hand EVs walks the written-back game once more.
     Ok(Outcome { cancelled: ended.why == crate::run::Why::Cancelled, ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })

@@ -2571,7 +2571,7 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
 }
 
 fn is_multiway_file(path: &str) -> bool {
-    theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY)
+    theta_postflop::save::players_of_file(path).is_some_and(|players| players > 2)
 }
 
 fn multiway_file() -> theta_runtime::fault::Fault {

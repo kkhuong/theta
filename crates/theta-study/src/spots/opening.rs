@@ -83,7 +83,7 @@ struct Read {
 fn read(path: &str, own: Own) -> Result<Read, String> {
     let here = |e: String| format!("{path}: {e}");
     let mut file = save_file(path)?;
-    let index = theta_postflop::save::Index::read(&mut file).map_err(String::from).map_err(here)?;
+    let index = theta_postflop::save::Index::read(&mut file).and_then(|index| Ok(index.of_two()?)).map_err(String::from).map_err(here)?;
     let (mut contents, notes) = Contents::read(index.settings(), &index.meta, path)?;
     let (Some(inputs), Some(mut typed)) = (contents.kept.inputs.clone(), contents.kept.typed.take()) else {
         return Err(said::file_unreadable(path).text(format!("{path}: the file does not say what its spot is built from (settings.inputs, settings.spot)")));
