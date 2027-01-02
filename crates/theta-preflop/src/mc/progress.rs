@@ -362,7 +362,7 @@ impl McSolver {
         step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
     ) -> Result<RunReport, Error> {
-        if until == Until::Settled && (root != 0 || self.nodes[0].decision().is_none_or(|d| d.street > 0)) {
+        if until == Until::Settled && (root != 0 || self.nodes[0].decision().is_none_or(|first| first.street > 0)) {
             return Err("only a whole hand that begins before the flop is dealt until it has settled: give a number of deals".into());
         }
         // HRC takes its first snapshot when the run is set up.
@@ -436,7 +436,7 @@ impl McSolver {
             run.look = match look {
                 Ok(look) => look,
                 Err(_) if control.cancelled() => return Ok(false),
-                Err(e) => return Err(e),
+                Err(error) => return Err(error),
             };
             // (A hand that cannot be measured never settles: it ends here and says that nothing is measured.)
             if run.look.as_ref().is_none_or(Look::settled) {
