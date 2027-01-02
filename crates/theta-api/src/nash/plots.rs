@@ -21,6 +21,7 @@
 //! The computation is theta-study's (`theta_study::plots`, refactor phase 6); here the argument, its schema
 //! and the decisions and actions it names.
 
+use theta_runtime::error::Error;
 use super::*;
 use theta_study::plots::{hot_cold, range_vs_best_response, range_vs_hands, range_vs_players};
 
@@ -107,7 +108,7 @@ pub(crate) fn plots_schema() -> Value {
 }
 
 /// Computes the plots, in order, on the solved hand.
-pub(crate) fn run(plots: &[PlotArgs], solver: &mut Solver, seats: &[String], factor: f64) -> Result<Vec<Value>, String> {
+pub(crate) fn run(plots: &[PlotArgs], solver: &mut Solver, seats: &[String], factor: f64) -> Result<Vec<Value>, Error> {
     let mut out = Vec::with_capacity(plots.len());
     for plot in plots {
         let (node, action) = match plot {

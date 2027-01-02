@@ -8,6 +8,8 @@
 //! block, slot, numbers). Standard zstd readers skip it, so the records read as plain JSON lines anywhere;
 //! [`read_header`] reads it.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use std::io::{BufRead, Read, Write};
 use std::path::Path;
 
@@ -64,44 +66,44 @@ const SKIPPABLE: u32 = 0x184D_2A50;
 
 /// Compresses the JSON lines file `src` into `dst`, after `header` in a skippable frame (written beside, then
 /// renamed: never half a shard).
-pub fn compress(src: &Path, dst: &Path, header: &serde_json::Value) -> Result<(), String> {
+pub fn compress(src: &Path, dst: &Path, header: &serde_json::Value) -> Result<(), Error> {
     let tmp = dst.with_extension("zst.tmp");
-    let input = std::fs::File::open(src).map_err(|e| format!("{}: {e}", src.display()))?;
-    let mut out = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    let h = serde_json::to_vec(header).map_err(|e| e.to_string())?;
-    out.write_all(&SKIPPABLE.to_le_bytes()).and_then(|_| out.write_all(&(h.len() as u32).to_le_bytes())).and_then(|_| out.write_all(&h)).map_err(|e| e.to_string())?;
-    let mut enc = zstd::Encoder::new(out, 9).map_err(|e| e.to_string())?;
-    std::io::copy(&mut std::io::BufReader::new(input), &mut enc).map_err(|e| e.to_string())?;
-    let f = enc.finish().map_err(|e| e.to_string())?;
-    f.sync_all().map_err(|e| e.to_string())?;
-    theta_runtime::files::replace(&tmp, dst).map_err(|e| e.to_string())
+    let input = std::fs::File::open(src).context(src.display())?;
+    let mut out = std::fs::File::create(&tmp).context(tmp.display())?;
+    let h = serde_json::to_vec(header)?;
+    out.write_all(&SKIPPABLE.to_le_bytes()).and_then(|_| out.write_all(&(h.len() as u32).to_le_bytes())).and_then(|_| out.write_all(&h))?;
+    let mut enc = zstd::Encoder::new(out, 9)?;
+    std::io::copy(&mut std::io::BufReader::new(input), &mut enc)?;
+    let f = enc.finish()?;
+    f.sync_all()?;
+    theta_runtime::files::replace(&tmp, dst).map_err(Error::from)
 }
 
 /// The header of a shard (None when the file does not start with one).
-pub fn read_header(path: &Path) -> Result<Option<serde_json::Value>, String> {
-    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+pub fn read_header(path: &Path) -> Result<Option<serde_json::Value>, Error> {
+    let mut f = std::fs::File::open(path).context(path.display())?;
     let mut head = [0u8; 8];
     if f.read_exact(&mut head).is_err() || u32::from_le_bytes(head[..4].try_into().unwrap()) != SKIPPABLE {
         return Ok(None);
     }
     let len = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
     if len > 1 << 20 {
-        return Err(format!("{}: a {len}-byte header", path.display()));
+        return Err(err!("{}: a {len}-byte header", path.display()));
     }
     let mut h = vec![0u8; len];
-    f.read_exact(&mut h).map_err(|e| format!("{}: header: {e}", path.display()))?;
-    serde_json::from_slice(&h).map(Some).map_err(|e| format!("{}: header: {e}", path.display()))
+    f.read_exact(&mut h).context("header").context(path.display())?;
+    serde_json::from_slice(&h).map(Some).context("header").context(path.display())
 }
 
 /// The lines of a `.jsonl` or `.jsonl.zst` file.
-pub fn read_lines(path: &Path) -> Result<Vec<String>, String> {
-    let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+pub fn read_lines(path: &Path) -> Result<Vec<String>, Error> {
+    let f = std::fs::File::open(path).context(path.display())?;
     let reader: Box<dyn Read> = if path.extension().is_some_and(|e| e == "zst") {
-        Box::new(zstd::Decoder::new(f).map_err(|e| e.to_string())?)
+        Box::new(zstd::Decoder::new(f)?)
     } else {
         Box::new(f)
     };
-    std::io::BufReader::new(reader).lines().map(|l| l.map_err(|e| format!("{}: {e}", path.display()))).collect()
+    std::io::BufReader::new(reader).lines().map(|l| l.context(path.display())).collect()
 }
 
 /// Drops a last line a stop in the middle of a write left without its newline.

@@ -2,6 +2,8 @@
 //! run (`run`) alone (no mix, no draw). The game is the list's, by its own `game`; two players go to `realize::solve_full`, three
 //! and four to `multiway::solve_full`; both give the same form, so the outputs of any number of players are the same lists.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::arrays::{self, f32s_of};
 use crate::postflop::multiway::inputs;
 use super::form::{self, Spot, View};
@@ -103,7 +105,7 @@ fn strategy_u16(v: &[f32]) -> Vec<u16> {
     v.iter().map(|&x| (x.clamp(0.0, 1.0) as f64 * 65_535.0).round() as u16).collect()
 }
 
-fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
+fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, Error> {
     let order = arrays::unblocked_combos(&arrays::board_cards(&v.board)?);
     let pct = 100.0 / v.pot;
     let players = (0..f.ev.len())
@@ -184,18 +186,18 @@ pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Optio
 }
 
 /// Solves a record's spot by the record's list and `run` alone.
-pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
+pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, Error> {
     s.solvable()?;
     let start = std::time::Instant::now();
     let (v, r) = (s.view()?, &s.run);
     // The values are in the units the record states: this machine must work out the same worth of the pot.
     let worth = s.inputs.pot_worth()?;
     if !form::same_worth(&r.pot_worth, &worth) {
-        return Err(format!("what the pot is worth: {worth:?} here, the record says {:?}", r.pot_worth));
+        return Err(err!("what the pot is worth: {worth:?} here, the record says {:?}", r.pot_worth));
     }
     let worth = worth.map(|w| w.lose_win());
     let down = s.inputs.checked_down()?;
-    let unknown = || format!("{} with averages weighted by t^{}: not solved by this build", r.algorithm, r.averaging);
+    let unknown = || err!("{} with averages weighted by t^{}: not solved by this build", r.algorithm, r.averaging);
     let (target_pct, max_iterations, check_every, bunching) = (r.target.accuracy_pct, r.target.max_iterations, r.check_every, v.bunching.clone());
     let (i, down) = (&*s.inputs.0, &*down.0);
     let f = match i.players() {
@@ -214,7 +216,7 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 pot: v.pot,
                 worth: worth.map(|w| [w[0], w[1]]),
                 bunching,
-                target: Target { pct: target_pct, rule: form::rule_of(r, 2, &v.payoff).ok_or("run: accuracy_of")? },
+                target: Target { pct: target_pct, rule: form::rule_of(r, 2, &v.payoff).ok_or_else(|| err!("run: accuracy_of"))? },
                 max_iterations,
                 check_every,
                 variant: variant.ok_or_else(unknown)?,
@@ -239,7 +241,7 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
     };
     let outputs = outputs_of(&v, &f, start.elapsed().as_secs_f64())?;
     if let Some(why) = not_as_asked(s, &v, &outputs.solved_with, device) {
-        return Err(why);
+        return Err(Error::new(why));
     }
     Ok(Solved { outputs, device, gpu_refused: f.gpu_refused, gpu_sums: f.gpu_sums })
 }

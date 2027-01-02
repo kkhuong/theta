@@ -28,6 +28,8 @@
 //! spots), otherwise [`MTT`] (the solve's DE-ICM above 10 players left, the exact recursion up to 10): such a spot draws
 //! the stacks at the other tables too, from the same stage shape, after the table's.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::draw::{exp_milli, log_uniform, DrawV2, IntRng, Spot, TourV1};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -227,8 +229,8 @@ struct Data {
     shapes: BTreeMap<String, (Shape, u64, u64)>,
 }
 
-fn data() -> Result<&'static Data, String> {
-    static D: OnceLock<Result<Data, String>> = OnceLock::new();
+fn data() -> Result<&'static Data, Error> {
+    static D: OnceLock<Result<Data, Error>> = OnceLock::new();
     D.get_or_init(load).as_ref().map_err(|e| e.clone())
 }
 
@@ -261,23 +263,23 @@ fn centi(x: Option<f64>) -> Option<u64> {
         .map(|v| (v * 100.0).round() as u64)
 }
 
-fn load() -> Result<Data, String> {
+fn load() -> Result<Data, Error> {
     let l: LaddersFile =
-        serde_json::from_str(LADDERS_JSON).map_err(|e| format!("ladders.json: {e}"))?;
+        serde_json::from_str(LADDERS_JSON).context("ladders.json")?;
     let mut seen = std::collections::BTreeSet::new();
     for x in &l.ladders {
         if !seen.insert(x.id.clone()) {
-            return Err(format!("ladders.json: ladder {} listed twice", x.id));
+            return Err(err!("ladders.json: ladder {} listed twice", x.id));
         }
         if x.source.trim().is_empty()
             || x.prizes.is_empty()
             || x.prizes.contains(&0)
             || x.prizes.windows(2).any(|w| w[1] > w[0])
         {
-            return Err(format!("ladders.json: ladder {} needs a source and positive prizes, first place first, not rising", x.id));
+            return Err(err!("ladders.json: ladder {} needs a source and positive prizes, first place first, not rising", x.id));
         }
         if x.prizes.len() as u64 != (x.entries * x.paid_permille + 500) / 1000 {
-            return Err(format!(
+            return Err(err!(
                 "ladders.json: ladder {} has {} places, {} entries at {} / 1,000 paid",
                 x.id,
                 x.prizes.len(),
@@ -286,7 +288,7 @@ fn load() -> Result<Data, String> {
             ));
         }
         if x.prizes.iter().sum::<u64>() != x.entries * x.buyin_units {
-            return Err(format!(
+            return Err(err!(
                 "ladders.json: ladder {} sums to {}, the prize pool is {}",
                 x.id,
                 x.prizes.iter().sum::<u64>(),
@@ -295,9 +297,9 @@ fn load() -> Result<Data, String> {
         }
     }
     let a: AntesFile =
-        serde_json::from_str(ANTES_JSON).map_err(|e| format!("online_antes.json: {e}"))?;
+        serde_json::from_str(ANTES_JSON).context("online_antes.json")?;
     let f: FieldStacks =
-        serde_json::from_str(FIELD_STACKS_JSON).map_err(|e| format!("field_stacks.json: {e}"))?;
+        serde_json::from_str(FIELD_STACKS_JSON).context("field_stacks.json")?;
     let mut shapes = BTreeMap::new();
     for (name, v) in f.online_by_stage {
         let s = v.stacks_opp;
@@ -311,7 +313,7 @@ fn load() -> Result<Data, String> {
         let hi = p90 + 2 * p90.saturating_sub(p75);
         let q = [lo, p10, p25, p50, p75, p90, hi];
         if q.windows(2).any(|w| w[1] < w[0]) {
-            return Err(format!(
+            return Err(err!(
                 "field_stacks.json: {name}: quantiles not ascending"
             ));
         }
@@ -325,12 +327,12 @@ fn load() -> Result<Data, String> {
 }
 
 /// The ladders of the data file (for tests and the coverage tool).
-pub fn ladders() -> Result<&'static [Ladder], String> {
+pub fn ladders() -> Result<&'static [Ladder], Error> {
     Ok(&data()?.ladders)
 }
 
 /// The online antes of the data file, thousandths of a bb by stage.
-pub fn online_antes() -> Result<&'static BTreeMap<String, u64>, String> {
+pub fn online_antes() -> Result<&'static BTreeMap<String, u64>, Error> {
     Ok(&data()?.antes)
 }
 
@@ -410,38 +412,38 @@ fn from_quantiles(rng: &mut IntRng, q: &[u64; 7]) -> u64 {
 }
 
 impl DrawV3 {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         if self.version != "int-v3" {
-            return Err(format!("draw version {:?}: int-v3 expected", self.version));
+            return Err(err!("draw version {:?}: int-v3 expected", self.version));
         }
         if !["icm", "chip", "invented"].contains(&self.recipe.as_str())
             || self.recipe_version.is_empty()
         {
-            return Err("recipe must be icm, chip or invented, with a recipe_version".into());
+            return Err(err!("recipe must be icm, chip or invented, with a recipe_version"));
         }
         self.base().check()?;
         let sum = |v: Vec<u64>| v.iter().sum::<u64>();
         let stages: Vec<&str> = self.stages_permille.iter().map(|s| s.0.as_str()).collect();
         if stages != STAGES || sum(self.stages_permille.iter().map(|s| s.1).collect()) != 1000 {
-            return Err("stages_permille: the nine stages in order, summing to 1,000".into());
+            return Err(err!("stages_permille: the nine stages in order, summing to 1,000"));
         }
         if sum(self.fields_permille.iter().map(|x| x[1]).collect()) != 1000
             || sum(self.paid_permille.iter().map(|x| x[1]).collect()) != 1000
         {
-            return Err("fields_permille and paid_permille must each sum to 1,000".into());
+            return Err(err!("fields_permille and paid_permille must each sum to 1,000"));
         }
         if self.live_permille > 1000 || self.live_ante_milli == 0 {
-            return Err("live_permille above 1,000, or no live ante".into());
+            return Err(err!("live_permille above 1,000, or no live ante"));
         }
         if self.blinds_milli[1] != 1000 || self.blinds_milli[0] > 1000 {
-            return Err(format!("blinds_milli {:?}: the big blind is 1,000", self.blinds_milli));
+            return Err(err!("blinds_milli {:?}: the big blind is 1,000", self.blinds_milli));
         }
         for (name, v) in [("live", &self.live), ("online", &self.online)] {
             if sum(v.formats_permille.iter().map(|x| x[1]).collect()) != 1000
                 || v.full_permille + v.one_empty_permille > 1000
                 || v.formats_permille.iter().any(|x| !(4..=10).contains(&x[0]))
             {
-                return Err(format!("{name}: formats_permille sum to 1,000, full + one empty at most 1,000, max seats 4-10"));
+                return Err(err!("{name}: formats_permille sum to 1,000, full + one empty at most 1,000, max seats 4-10"));
             }
         }
         let d = data()?;
@@ -457,13 +459,13 @@ impl DrawV3 {
         for (want, text, name) in pins {
             let got = super::mixes::sha256_hex(text.as_bytes());
             if *want != got {
-                return Err(format!("{name} changed (sha256 {got}, the recipe pins {want}): a changed data file is a new mix"));
+                return Err(err!("{name} changed (sha256 {got}, the recipe pins {want}): a changed data file is a new mix"));
             }
         }
         if self.recipe != "invented" {
             for s in STAGES {
                 if !d.antes.contains_key(s) {
-                    return Err(format!("online_antes.json has no {s}"));
+                    return Err(err!("online_antes.json has no {s}"));
                 }
             }
         }
@@ -475,7 +477,7 @@ impl DrawV3 {
                         .iter()
                         .any(|l| l.entries == f[0] && l.paid_permille == p[0])
                     {
-                        return Err(format!(
+                        return Err(err!(
                             "no ladder for {} entries with {} / 1,000 paid",
                             f[0], p[0]
                         ));
@@ -489,7 +491,7 @@ impl DrawV3 {
                     || i.top_weights.len() < 8
                     || i.top_weights.contains(&0)
                 {
-                    return Err("invented: players 3-9 and at least 8 top_weights".into());
+                    return Err(err!("invented: players 3-9 and at least 8 top_weights"));
                 }
                 let known = [
                     "flat",
@@ -512,29 +514,27 @@ impl DrawV3 {
                         .iter()
                         .any(|l| !shapes.contains(&l.0.as_str()))
                 {
-                    return Err("invented: unknown ladder or shape name".into());
+                    return Err(err!("invented: unknown ladder or shape name"));
                 }
                 for l in [&i.live_antes_permille, &i.online_antes_permille] {
                     if l.is_empty()
                         || l.iter()
                             .any(|a| !["none", "bb", "all"].contains(&a.0.as_str()))
                     {
-                        return Err("invented: antes are none, bb or all".into());
+                        return Err(err!("invented: antes are none, bb or all"));
                     }
                 }
             }
             (None, false) => {}
             _ => {
-                return Err(
-                    "an invented block is for the invented recipe only (and required there)".into(),
-                )
+                return Err(err!("an invented block is for the invented recipe only (and required there)"))
             }
         }
         if self.fallback.average_centi[0] == 0
             || self.fallback.average_centi[0] > self.fallback.average_centi[1]
             || self.fallback.spread_permille > 3000
         {
-            return Err("fallback average_centi / spread_permille out of range".into());
+            return Err(err!("fallback average_centi / spread_permille out of range"));
         }
         Ok(())
     }
@@ -884,8 +884,8 @@ pub fn places_to_jump(prizes: &[u64], left: u64) -> u64 {
 
 impl SpotV3 {
     /// The rules every spot keeps; a record that breaks one is refused.
-    pub fn check(&self, table_players: usize) -> Result<(), String> {
-        let bad = |s: String| Err(format!("context: {s}"));
+    pub fn check(&self, table_players: usize) -> Result<(), Error> {
+        let bad = |s: String| Err(err!("context: {s}"));
         if !["icm", "chip", "invented"].contains(&self.recipe.as_str())
             || self.recipe_version.is_empty()
         {
