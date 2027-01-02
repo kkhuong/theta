@@ -8,8 +8,10 @@ large: it is kept for a table in --states and for each whose training has ended.
 """
 import argparse
 import json
+import os
 import re
 import time
+import urllib.error
 import urllib.request
 
 from huggingface_hub import CommitOperationAdd, CommitOperationCopy, HfApi
@@ -28,36 +30,48 @@ def average(table, passes):
     return "t1-then-t4" if since else "t4"
 
 
-def read(path, revision):
-    with urllib.request.urlopen(PLAIN + revision + "/" + path, timeout=60) as r:
-        return r.read().decode()
+def read(path, revision, **headers):
+    """Of a file, or what `Range` asks of it. Asked too often, the Hub wants a moment's rest."""
+    ask = urllib.request.Request(PLAIN + revision + "/" + path, headers={"Authorization": "Bearer " + os.environ["HF_TOKEN"], **headers})
+    for rest in (10, 30, 90, 0):
+        try:
+            with urllib.request.urlopen(ask, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or not rest:
+                raise
+            time.sleep(rest)
 
 
 def state_passes(path, revision):
     """Passes of a training's state, which may be older than the strategy beside it. They follow the print of the hand buckets,
     the batch and the draws sampled (theta-draw, table/file.rs)."""
-    ask = urllib.request.Request(PLAIN + revision + "/" + path, headers={"Range": "bytes=0-300000"})
-    with urllib.request.urlopen(ask, timeout=60) as r:
-        head = r.read()
+    head = read(path, revision, Range="bytes=0-300000")
     at = head.find(BUCKETS.to_bytes(8, "little"))
     return int.from_bytes(head[at + 24:at + 32], "little") if at > 0 else None
 
 
-def keep(api, states):
+def keep(api, states, known):
+    """`known`: what was read before, by the file's content."""
+    def once(path, what):
+        if (path, files[path]) not in known:
+            known[path, files[path]] = what()
+        return known[path, files[path]]
+
     revision = api.dataset_info(DATASET).sha
-    files = {f.path for f in api.list_repo_tree(DATASET, repo_type="dataset", recursive=True, revision=revision) if hasattr(f, "size")}
+    files = {f.path: f.blob_id for f in api.list_repo_tree(DATASET, repo_type="dataset", recursive=True, revision=revision) if hasattr(f, "size")}
     work = []
     for strategy in sorted(f for f in files if re.fullmatch(r"training/[^/]+/strategy\.bin", f)):
         folder = strategy.rsplit("/", 1)[0]
         table = folder.split("/")[1]
         if f"{folder}/game.json" not in files:
             continue
-        game = json.loads(read(f"{folder}/game.json", revision))
+        game = once(f"{folder}/game.json", lambda: json.loads(read(f"{folder}/game.json", revision)))
         if "passes" not in game:
             continue
         kept = [("strategy.bin", game["passes"])]
         if (table in states or "all" in states) and f"{folder}/state.bin" in files:
-            kept.append(("state.bin", state_passes(f"{folder}/state.bin", revision)))
+            kept.append(("state.bin", once(f"{folder}/state.bin", lambda: state_passes(f"{folder}/state.bin", revision))))
         for name, passes in kept:
             if passes is None:
                 print("no passes found in", folder, name, flush=True)
@@ -78,9 +92,10 @@ def main():
     p.add_argument("--every", type=float)
     p.add_argument("--states", nargs="*", default=[])
     a = p.parse_args()
+    known = {}
     while True:
         try:
-            keep(HfApi(), a.states)
+            keep(HfApi(), a.states, known)
         except Exception as e:  # the Hub is sometimes away: the next turn tries again
             if a.every is None:
                 raise
