@@ -94,7 +94,7 @@ impl<'a> SelfPlay<'a> {
         boards: Option<&[CardSet]>,
         buckets: &mut super::BucketsOf,
     ) -> Result<Self, Error> {
-        let n = solver.setup.players();
+        let players = solver.setup.players();
         solver.find_decision(node)?;
         let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
@@ -106,10 +106,10 @@ impl<'a> SelfPlay<'a> {
             }
             Some(boards) => {
                 let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| err!("{} never gets here on this board", solver.seats()[player]))?;
-                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
+                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, players)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; players], runouts: None, spare: None }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
@@ -140,7 +140,7 @@ impl<'a> SelfPlay<'a> {
             Dealing::Ranges(dealer) => dealer.deal(&mut self.worker.rng, &mut self.worker.hands),
         };
         let table = combos();
-        let classes = self.worker.hands.iter().map(|&h| table.class[h] as usize).collect();
+        let classes = self.worker.hands.iter().map(|&hand| table.class[hand] as usize).collect();
         let mut deal =
             Deal { buckets: [Some(classes), None, None, None], hands: self.worker.hands.clone(), boards, strength: Vec::new(), runouts: None };
         let end = play(solver, &mut self.worker.rng, &mut deal, self.start);
@@ -150,10 +150,10 @@ impl<'a> SelfPlay<'a> {
 
 /// The action for the random number `r` in `[0, 1)`: the first at which the running sum of the
 /// frequencies reaches it, the first action if rounding leaves the sum short.
-pub(super) fn choose(strategy: &[f64], mut r: f64) -> usize {
-    for (a, p) in strategy.iter().enumerate() {
-        r -= p;
-        if r <= 0.0 {
+pub(super) fn choose(strategy: &[f64], mut random: f64) -> usize {
+    for (a, share) in strategy.iter().enumerate() {
+        random -= share;
+        if random <= 0.0 {
             return a;
         }
     }
@@ -166,10 +166,10 @@ pub(super) fn play(solver: &McSolver, rng: &mut Rng, deal: &mut Deal, mut index:
     loop {
         match &solver.nodes[index].kind {
             NodeKind::End(_) => return index,
-            NodeKind::Decision(d) => {
-                let bucket = deal.bucket(&*solver.abstraction, d.street, d.actor);
-                let strategy = d.average(bucket);
-                index = d.children[choose(&strategy, rng.next_double())];
+            NodeKind::Decision(decision) => {
+                let bucket = deal.bucket(&*solver.abstraction, decision.street, decision.actor);
+                let strategy = decision.average(bucket);
+                index = decision.children[choose(&strategy, rng.next_double())];
             }
         }
     }

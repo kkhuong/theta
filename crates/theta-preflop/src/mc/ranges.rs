@@ -30,11 +30,11 @@ impl GuideTable {
         let size = weights.len();
         let mut cumulative = Vec::with_capacity(size);
         let mut sum = 0.0;
-        for &w in weights {
-            if !(w >= 0.0 && w.is_finite()) {
+        for &weight in weights {
+            if !(weight >= 0.0 && weight.is_finite()) {
                 return None;
             }
-            sum += w;
+            sum += weight;
             cumulative.push(sum);
         }
         if !(sum > 0.0 && sum.is_finite()) {
@@ -62,20 +62,20 @@ impl GuideTable {
     // Always inlined, as `McSolver::try_branch_hands`: with calls `solve_branch` was 10 % slower.
     #[inline(always)]
     pub(crate) fn sample(&self, rng: &mut Rng) -> usize {
-        let u = rng.next_double();
-        let mut x = self.guide[(u * (self.guide.len() - 1) as f64) as usize] as usize;
-        while x != 0 && u <= self.cumulative[x - 1] {
-            x -= 1;
+        let random = rng.next_double();
+        let mut entry = self.guide[(random * (self.guide.len() - 1) as f64) as usize] as usize;
+        while entry != 0 && random <= self.cumulative[entry - 1] {
+            entry -= 1;
         }
-        while !self.has_weight(x) {
-            x += 1;
+        while !self.has_weight(entry) {
+            entry += 1;
         }
-        x
+        entry
     }
 
     /// Whether index `x` has a weight above zero.
-    fn has_weight(&self, x: usize) -> bool {
-        self.cumulative[x] > if x == 0 { 0.0 } else { self.cumulative[x - 1] }
+    fn has_weight(&self, entry: usize) -> bool {
+        self.cumulative[entry] > if entry == 0 { 0.0 } else { self.cumulative[entry - 1] }
     }
 }
 
@@ -115,7 +115,7 @@ impl Subtree {
 /// A range without the combos that share a card with `dead` (`lq.b(double[], long)`).
 pub fn mask_range(range: &[f64], dead: CardSet) -> Vec<f64> {
     let cards = &combos().cards;
-    range.iter().enumerate().map(|(combo, &w)| if cards[combo] & dead == 0 { w } else { 0.0 }).collect()
+    range.iter().enumerate().map(|(combo, &weight)| if cards[combo] & dead == 0 { weight } else { 0.0 }).collect()
 }
 
 /// Mode 1 of HRC's sampling loop (`mn` created by `mn.b(..)`): what it needs
@@ -207,9 +207,9 @@ impl RangeDealer {
         for (hand, sampler) in hands.iter_mut().zip(&self.samplers) {
             if sampler.is_none() {
                 *hand = loop {
-                    let c = rng.below(NUM_COMBOS as u32) as usize;
-                    if cards[c] & used == 0 {
-                        break c;
+                    let combo = rng.below(NUM_COMBOS as u32) as usize;
+                    if cards[combo] & used == 0 {
+                        break combo;
                     }
                 };
                 used |= cards[*hand];
@@ -232,9 +232,9 @@ pub(crate) fn deal_board_around(rng: &mut Rng, mut used: CardSet, given: &[CardS
                 let mut board = boards[street - 1];
                 for _ in 0..count {
                     let card = loop {
-                        let c = 1u64 << rng.below(52);
-                        if c & used == 0 {
-                            break c;
+                        let card = 1u64 << rng.below(52);
+                        if card & used == 0 {
+                            break card;
                         }
                     };
                     used |= card;

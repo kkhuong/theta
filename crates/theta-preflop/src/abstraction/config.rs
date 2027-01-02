@@ -128,9 +128,9 @@ impl SubtreeConfig {
     pub fn parse(&self) -> Result<SubtreeSpec, Error> {
         let board = Board::parse(&self.board).ok_or_else(|| err!("cannot read the board {:?}", self.board))?;
         let mut ranges = Vec::with_capacity(self.players.len());
-        for (index, p) in self.players.iter().enumerate() {
-            ranges.push(if p.active {
-                parse_combo_range_checked(&p.range).context(format_args!("the range of player {index}"))?
+        for (index, given) in self.players.iter().enumerate() {
+            ranges.push(if given.active {
+                parse_combo_range_checked(&given.range).context(format_args!("the range of player {index}"))?
             } else {
                 None
             });
@@ -161,8 +161,8 @@ fn truncated(boards: &[CardSet], len: usize) -> &[CardSet] {
     &boards[..boards.len().min(len)]
 }
 
-fn shared<A: StreetAbstraction + 'static>(a: A) -> Arc<dyn StreetAbstraction> {
-    Arc::new(a)
+fn shared<A: StreetAbstraction + 'static>(groups: A) -> Arc<dyn StreetAbstraction> {
+    Arc::new(groups)
 }
 
 /// The abstractions of a postflop calculation (the `"subtree"` branch of
@@ -225,9 +225,9 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
         } else if id(2)? == "perfect" && subtree.street == 1 {
             let flop = *fixed.get(1).ok_or_else(|| err!("the subtree has no flop"))?;
             let inner = shared(super::PerfectNext::new(&[0, flop])?);
-            let mut a = Restricted::turn_after_flop(inner, flop, ranges)?;
-            a.total = -1;
-            shared(a)
+            let mut restricted = Restricted::turn_after_flop(inner, flop, ranges)?;
+            restricted.total = -1;
+            shared(restricted)
         } else if id(2)? == "perfect" && subtree.street >= 2 {
             shared(PerfectFixed::new(fixed, ranges)?)
         } else {
@@ -259,7 +259,7 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
     // Settings saved by HRC carry the bucket counts; they must still hold.
     for (street, config) in streets.iter().enumerate().take(4).skip(1) {
         let total = set.num_buckets(street);
-        if config.buckets.is_some_and(|b| b != total) && total > 0 {
+        if config.buckets.is_some_and(|stated| stated != total) && total > 0 {
             return Err(err!("Unexpected number of buckets on street {street}: {total}"));
         }
         if let Some(effective) = &config.effective {

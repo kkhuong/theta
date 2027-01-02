@@ -120,7 +120,7 @@ impl Table {
     /// Outcome frequencies with the players seated as `(h1, h2, h3)`.
     pub fn results(&self, h1: usize, h2: usize, h3: usize) -> [f64; 13] {
         let (idx, perm) = Self::locate(h1, h2, h3);
-        std::array::from_fn(|i| self.results[idx + perm[i]])
+        std::array::from_fn(|outcome| self.results[idx + perm[outcome]])
     }
 
     /// The 13 stored numbers of a triple (in its sorted order) and the renumbering for the seat
@@ -150,9 +150,9 @@ impl Table {
     pub fn add_results(&self, h1: usize, h2: usize, h3: usize, out: &mut [f64; 13], weight: f64) {
         if weight != 0.0 {
             let (idx, perm) = Self::locate(h1, h2, h3);
-            let r = &self.results[idx..idx + OUTCOMES];
+            let shares = &self.results[idx..idx + OUTCOMES];
             for i in 0..OUTCOMES {
-                out[i] += weight * r[perm[i]];
+                out[i] += weight * shares[perm[i]];
             }
         }
     }
@@ -180,7 +180,7 @@ fn source() -> Result<Source, Error> {
     }
     Err(err!(
         "3wh.tdat or 3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
-        dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
+        dirs.iter().map(|dir| dir.display().to_string()).collect::<Vec<_>>().join(", ")
     ))
 }
 
@@ -190,7 +190,7 @@ fn source_key(src: &Source) -> Result<u64, Error> {
     Ok(match src {
         Source::File(path) => {
             let meta = std::fs::metadata(path).context(path.display())?;
-            let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+            let time = meta.modified().ok().and_then(|changed| changed.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |since| since.as_nanos());
             let path = path.to_string_lossy();
             crate::native::mapped::key(&[b"3wh", b"theta", b"file", path.as_bytes(), &meta.len().to_le_bytes(), &time.to_le_bytes()])
         }
@@ -214,21 +214,21 @@ fn decode(src: &Source) -> Result<Vec<f64>, Error> {
         }
     };
     let counts = |bytes: &[u8], what: &str| {
-        crate::native::equity::table_doubles(bytes).context(what).and_then(|d| checked(d, what))
+        crate::native::equity::table_doubles(bytes).context(what).and_then(|doubles| checked(doubles, what))
     };
     match src {
         Source::Embedded(bytes) => counts(bytes, "the 3wh.tdat built into the program"),
         Source::File(path) => {
             let what = &path.display().to_string();
             let bytes = std::fs::read(path).context(what)?;
-            if path.extension().is_some_and(|x| x == "tdat") {
+            if path.extension().is_some_and(|extension| extension == "tdat") {
                 return counts(&bytes, what);
             }
             if bytes.len() != expected * 8 {
                 return Err(err!("{what} has {} bytes, expected {}", bytes.len(), expected * 8));
             }
-            let c = crate::native::equity::Counts::from_hrc(&bytes).context(what)?;
-            checked(c.doubles(false), what)
+            let counts = crate::native::equity::Counts::from_hrc(&bytes).context(what)?;
+            checked(counts.doubles(false), what)
         }
     }
 }

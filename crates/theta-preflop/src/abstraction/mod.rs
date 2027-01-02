@@ -115,7 +115,7 @@ pub trait StreetAbstraction: Send + Sync {
 /// Bytes of a list of optional tables, for [`StreetAbstraction::heap_bytes`].
 pub(crate) fn tables_bytes(tables: &Vec<Option<Vec<i32>>>) -> usize {
     tables.capacity() * std::mem::size_of::<Option<Vec<i32>>>()
-        + tables.iter().flatten().map(|t| t.capacity() * std::mem::size_of::<i32>()).sum::<usize>()
+        + tables.iter().flatten().map(|table| table.capacity() * std::mem::size_of::<i32>()).sum::<usize>()
 }
 
 /// Refuses `boards` that do not start with the fixed `prefix` (the private `a(long[])`
@@ -127,7 +127,7 @@ pub(crate) fn check_prefix(boards: &[CardSet], prefix: &[CardSet]) -> Result<(),
 /// A table entry for a hand; an index outside the table is HRC's
 /// `ArrayIndexOutOfBoundsException`.
 pub(crate) fn lookup(table: &[i32], hand: i32) -> Result<i32, BucketError> {
-    usize::try_from(hand).ok().and_then(|h| table.get(h)).copied().ok_or(BucketError::NoHand(hand))
+    usize::try_from(hand).ok().and_then(|index| table.get(index)).copied().ok_or(BucketError::NoHand(hand))
 }
 
 /// The card dealt between two cumulative boards, as HRC finds it: the lowest
@@ -145,8 +145,8 @@ pub(crate) fn dealt_card(boards: &[CardSet], index: usize) -> Result<usize, Buck
 
 /// Checks a range array handed to a constructor.
 pub(crate) fn check_ranges(ranges: &Ranges) -> Result<(), Error> {
-    match ranges.iter().flatten().find(|r| r.len() != NUM_COMBOS) {
-        Some(r) => Err(err!("a range has {} weights instead of {NUM_COMBOS}", r.len())),
+    match ranges.iter().flatten().find(|range| range.len() != NUM_COMBOS) {
+        Some(range) => Err(err!("a range has {} weights instead of {NUM_COMBOS}", range.len())),
         None => Ok(()),
     }
 }
@@ -177,10 +177,10 @@ impl StreetAbstraction for Preflop {
     }
 
     fn fill_hand_buckets(&self, hands: &[i32], _boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
-        let t = combos();
-        for (o, &hand) in out.iter_mut().zip(hands) {
-            let class = usize::try_from(hand).ok().and_then(|h| t.class.get(h));
-            *o = *class.ok_or(BucketError::NoHand(hand))? as i32;
+        let table = combos();
+        for (bucket, &hand) in out.iter_mut().zip(hands) {
+            let class = usize::try_from(hand).ok().and_then(|index| table.class.get(index));
+            *bucket = *class.ok_or(BucketError::NoHand(hand))? as i32;
         }
         Ok(true)
     }
@@ -189,7 +189,7 @@ impl StreetAbstraction for Preflop {
         if boards.first() != Some(&0) {
             return Err(err!("the first board must be the empty preflop board"));
         }
-        Ok(Some(combos().class.iter().map(|&c| c as i32).collect()))
+        Ok(Some(combos().class.iter().map(|&class| class as i32).collect()))
     }
 }
 
@@ -266,13 +266,13 @@ impl AbstractionSet {
     /// Buckets of a street, see [`StreetAbstraction::num_buckets`]; 0 for an
     /// absent street (`oj.a(int)`).
     pub fn num_buckets(&self, street: usize) -> i32 {
-        self.street(street).map_or(0, |a| a.num_buckets())
+        self.street(street).map_or(0, |groups| groups.num_buckets())
     }
 
     /// Buckets of one player on a street; 0 for an absent street
     /// (`oj.a(int, int)`).
     pub fn player_buckets(&self, street: usize, player: usize) -> usize {
-        self.street(street).map_or(0, |a| a.player_buckets(player))
+        self.street(street).map_or(0, |groups| groups.player_buckets(player))
     }
 
     /// The bucket of all 1326 combos for one player on a street

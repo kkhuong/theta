@@ -70,44 +70,44 @@ impl<'a> Container<'a> {
     pub fn section(&self, tag: &[u8; 4]) -> Result<&Section<'a>, DataFileError> {
         self.sections
             .iter()
-            .find(|s| &s.tag == tag)
+            .find(|section| &section.tag == tag)
             .ok_or_else(|| DataFileError::NoSection(String::from_utf8_lossy(tag).into()))
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
         let meta = serde_json::to_vec(&self.meta).unwrap();
-        let mut out = Vec::with_capacity(64 + self.sections.iter().map(|s| 40 + s.stored.len()).sum::<usize>());
+        let mut out = Vec::with_capacity(64 + self.sections.iter().map(|section| 40 + section.stored.len()).sum::<usize>());
         out.extend_from_slice(MAGIC);
         out.extend(VERSION.to_le_bytes());
         out.extend(self.kind.to_le_bytes());
         out.extend((meta.len() as u32).to_le_bytes());
         out.extend(&meta);
         out.extend((self.sections.len() as u32).to_le_bytes());
-        for s in &self.sections {
-            out.extend(s.tag);
-            out.extend([s.codec, s.filter, s.width, 0]);
-            out.extend(s.count.to_le_bytes());
-            out.extend(s.raw_len.to_le_bytes());
-            out.extend((s.stored.len() as u64).to_le_bytes());
-            out.extend(s.stored.iter());
+        for section in &self.sections {
+            out.extend(section.tag);
+            out.extend([section.codec, section.filter, section.width, 0]);
+            out.extend(section.count.to_le_bytes());
+            out.extend(section.raw_len.to_le_bytes());
+            out.extend((section.stored.len() as u64).to_le_bytes());
+            out.extend(section.stored.iter());
         }
         out
     }
 
     pub fn parse(bytes: &'a [u8]) -> Result<Container<'a>, Error> {
         let mut at = 0usize;
-        let mut take = |n: usize| -> Result<&'a [u8], Error> {
-            let end = at.checked_add(n).filter(|&e| e <= bytes.len()).ok_or(DataFileError::EndsEarly)?;
-            let s = &bytes[at..end];
+        let mut take = |count: usize| -> Result<&'a [u8], Error> {
+            let end = at.checked_add(count).filter(|&end| end <= bytes.len()).ok_or(DataFileError::EndsEarly)?;
+            let taken = &bytes[at..end];
             at = end;
-            Ok(s)
+            Ok(taken)
         };
         if take(8)? != MAGIC {
             return Err(DataFileError::NotTheta.into());
         }
-        let u16_of = |b: &[u8]| u16::from_le_bytes(b.try_into().unwrap());
-        let u32_of = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
-        let u64_of = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap());
+        let u16_of = |raw: &[u8]| u16::from_le_bytes(raw.try_into().unwrap());
+        let u32_of = |raw: &[u8]| u32::from_le_bytes(raw.try_into().unwrap());
+        let u64_of = |raw: &[u8]| u64::from_le_bytes(raw.try_into().unwrap());
         let version = u16_of(take(2)?);
         if version != VERSION {
             return Err(DataFileError::OtherVersion(version).into());
@@ -115,16 +115,16 @@ impl<'a> Container<'a> {
         let kind = u16_of(take(2)?);
         let meta_len = u32_of(take(4)?) as usize;
         let meta = serde_json::from_slice(take(meta_len)?).context("the file's description")?;
-        let n = u32_of(take(4)?);
+        let listed = u32_of(take(4)?);
         let mut sections = Vec::new();
-        for _ in 0..n {
+        for _ in 0..listed {
             let tag: [u8; 4] = take(4)?.try_into().unwrap();
-            let h = take(4)?;
+            let head = take(4)?;
             let count = u64_of(take(8)?);
             let raw_len = u64_of(take(8)?);
             let stored_len = usize::try_from(u64_of(take(8)?)).map_err(|_| DataFileError::LargeSectionStored)?;
             let stored = std::borrow::Cow::Borrowed(take(stored_len)?);
-            sections.push(Section { tag, codec: h[0], filter: h[1], width: h[2], count, raw_len, stored });
+            sections.push(Section { tag, codec: head[0], filter: head[1], width: head[2], count, raw_len, stored });
         }
         Ok(Container { kind, meta, sections })
     }
@@ -132,23 +132,23 @@ impl<'a> Container<'a> {
 
 /// Byte planes of `width`-byte elements.
 pub fn to_planes(bytes: &[u8], width: usize) -> Vec<u8> {
-    let n = bytes.len() / width;
+    let count = bytes.len() / width;
     let mut out = vec![0u8; bytes.len()];
     for (i, element) in bytes.chunks_exact(width).enumerate() {
-        for (b, &v) in element.iter().enumerate() {
-            out[b * n + i] = v;
+        for (b, &byte) in element.iter().enumerate() {
+            out[b * count + i] = byte;
         }
     }
     out
 }
 
 pub fn from_planes(planes: &[u8], width: usize) -> Vec<u8> {
-    let n = planes.len() / width;
+    let count = planes.len() / width;
     let mut out = vec![0u8; planes.len()];
     for b in 0..width {
-        let plane = &planes[b * n..(b + 1) * n];
-        for (i, &v) in plane.iter().enumerate() {
-            out[i * width + b] = v;
+        let plane = &planes[b * count..(b + 1) * count];
+        for (i, &byte) in plane.iter().enumerate() {
+            out[i * width + b] = byte;
         }
     }
     out
@@ -158,8 +158,8 @@ pub fn from_planes(planes: &[u8], width: usize) -> Vec<u8> {
 pub fn pack_bits(values: impl IntoIterator<Item = u32>, bits: u32) -> Vec<u8> {
     let mut out = Vec::new();
     let (mut acc, mut have) = (0u64, 0u32);
-    for v in values {
-        acc |= u64::from(v) << have;
+    for value in values {
+        acc |= u64::from(value) << have;
         have += bits;
         while have >= 8 {
             out.push(acc as u8);
@@ -227,7 +227,7 @@ impl Section<'_> {
         let raw = match self.codec {
             CODEC_RAW => self.stored.to_vec(),
             CODEC_ZSTD => zstd::bulk::decompress(&self.stored, raw_len).context("zstd")?,
-            c => return Err(DataFileError::UnknownCodec(c).into()),
+            codec => return Err(DataFileError::UnknownCodec(codec).into()),
         };
         if raw.len() != raw_len {
             return Err(DataFileError::SectionLength { bytes: raw.len(), header: raw_len }.into());
@@ -244,28 +244,28 @@ impl Section<'_> {
             FILTER_BITS => return unpack_bits(&raw, u32::from(self.width), count),
             FILTER_NONE => raw,
             FILTER_PLANES => from_planes(&raw, width),
-            f => return Err(DataFileError::UnknownFilter(f).into()),
+            filter => return Err(DataFileError::UnknownFilter(filter).into()),
         };
         if bytes.len() != count * width {
             return Err(DataFileError::OtherCount.into());
         }
         Ok(match width {
             1 => bytes.into_iter().map(u32::from).collect(),
-            2 => bytes.chunks_exact(2).map(|b| u32::from(u16::from_le_bytes([b[0], b[1]]))).collect(),
-            4 => bytes.chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect(),
-            w => return Err(DataFileError::ElementWidth(w).into()),
+            2 => bytes.chunks_exact(2).map(|pair| u32::from(u16::from_le_bytes([pair[0], pair[1]]))).collect(),
+            4 => bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect(),
+            width => return Err(DataFileError::ElementWidth(width).into()),
         })
     }
 }
 
 impl Section<'_> {
     /// [`Self::values`] one at a time, in order, without collecting them; returns how many.
-    pub fn visit_values(&self, mut f: impl FnMut(u32) -> Result<(), Error>) -> Result<usize, Error> {
+    pub fn visit_values(&self, mut visit: impl FnMut(u32) -> Result<(), Error>) -> Result<usize, Error> {
         let count = usize::try_from(self.count).map_err(|_| DataFileError::LargeSection)?;
         if self.filter != FILTER_BITS {
             let values = self.values()?;
-            for &v in &values {
-                f(v)?;
+            for &value in &values {
+                visit(value)?;
             }
             return Ok(values.len());
         }
@@ -282,7 +282,7 @@ impl Section<'_> {
                 at += 1;
                 have += 8;
             }
-            f((acc & mask) as u32)?;
+            visit((acc & mask) as u32)?;
             acc >>= bits;
             have -= bits;
         }
@@ -300,7 +300,7 @@ pub fn best_section(tag: &[u8; 4], values: &[u32], level: i32) -> Section<'stati
         9..=16 => 2,
         _ => 4,
     };
-    let le: Vec<u8> = values.iter().flat_map(|&v| v.to_le_bytes()[..width].to_vec()).collect();
+    let le: Vec<u8> = values.iter().flat_map(|&value| value.to_le_bytes()[..width].to_vec()).collect();
     let mut candidates = vec![Section::build(tag, FILTER_NONE, width as u8, count, &le, level)];
     if width > 1 {
         candidates.push(Section::build(tag, FILTER_PLANES, width as u8, count, &to_planes(&le, width), level));
@@ -308,7 +308,7 @@ pub fn best_section(tag: &[u8; 4], values: &[u32], level: i32) -> Section<'stati
     if bits as usize != 8 * width {
         candidates.push(Section::build(tag, FILTER_BITS, bits as u8, count, &pack_bits(values.iter().copied(), bits), level));
     }
-    candidates.into_iter().min_by_key(|s| s.stored.len()).unwrap()
+    candidates.into_iter().min_by_key(|section| section.stored.len()).unwrap()
 }
 
 /// The directories data files are looked for in: `$THETA_DATA_DIR` if set, then this crate's `data/`.

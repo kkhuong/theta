@@ -84,7 +84,7 @@ theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
 theta-postflop copied 4011
-theta-preflop copied 1367
+theta-preflop copied 1329
 theta-runtime copied 79
 theta-save copied 77
 theta-script copied 19
@@ -107,7 +107,7 @@ theta-payout one-letter 295
 theta-pio one-letter 1527
 theta-play one-letter 902
 theta-postflop one-letter 7026
-theta-preflop one-letter 2753
+theta-preflop one-letter 2512
 theta-runtime one-letter 1172
 theta-save one-letter 315
 theta-script one-letter 43

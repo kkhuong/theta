@@ -22,8 +22,8 @@ pub fn read_back(solver: &mut McSolver) -> Result<(), Error> {
     for node in &mut solver.nodes {
         node.edge.shrink_to_fit();
         node.path.shrink_to_fit();
-        if let NodeKind::Decision(d) = &mut node.kind {
-            d.children.shrink_to_fit();
+        if let NodeKind::Decision(decision) = &mut node.kind {
+            decision.children.shrink_to_fit();
         }
     }
     solver.restart_count();
@@ -36,15 +36,15 @@ pub fn read_back(solver: &mut McSolver) -> Result<(), Error> {
 
 /// The deals the hand has seen: those through its first decision.
 pub fn deals(solver: &McSolver) -> u64 {
-    solver.nodes.iter().find_map(|n| n.decision()).map_or(0, |d| d.visits())
+    solver.nodes.iter().find_map(|node| node.decision()).map_or(0, |decision| decision.visits())
 }
 
 /// A look at the hand in the middle of a run (a view, a write): `f` sees the hand, and what
 /// showing or saving it changes besides (the counters a node writes out) is put back afterwards
 /// ([`McSolver::counters`], [`McSolver::put_counters`]).
-pub fn look<R>(solver: &McSolver, f: impl FnOnce(&McSolver) -> R) -> R {
+pub fn look<R>(solver: &McSolver, read: impl FnOnce(&McSolver) -> R) -> R {
     let kept = solver.counters();
-    let out = f(solver);
+    let out = read(solver);
     solver.put_counters(&kept);
     out
 }

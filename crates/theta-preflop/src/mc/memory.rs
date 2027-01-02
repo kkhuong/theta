@@ -328,7 +328,7 @@ fn walk(
     if with.limit > 0 && with.seen > with.limit {
         return Err(crate::faults::tree_too_large(&format!("{} nodes", with.limit), "bet sizes"));
     }
-    if with.seen % 4096 == 0 && with.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+    if with.seen % 4096 == 0 && with.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(err!("cancelled"));
     }
     let mut kids = children(&pos, with.max_active, fold_when_checking, with.rules, with.postflop, &with.check);
@@ -389,7 +389,7 @@ impl McSolver {
         limit: u64,
         cancel: Option<&AtomicBool>,
     ) -> Result<TreeSize, Error> {
-        Self::tree_sizes(setup, max_active, rules, postflop, check, abstraction, start, stores, limit, cancel, None).map(|s| s.0)
+        Self::tree_sizes(setup, max_active, rules, postflop, check, abstraction, start, stores, limit, cancel, None).map(|sizes| sizes.0)
     }
 
     /// [`Self::tree_size`], and from the same walk the bytes this program
@@ -445,8 +445,8 @@ impl McSolver {
         for node in &self.nodes {
             let acted = acted(&node.path);
             match &node.kind {
-                NodeKind::Decision(d) => {
-                    size.add_decision(d.street, d.children.len(), acted, d.buckets(), d.store.kind);
+                NodeKind::Decision(decision) => {
+                    size.add_decision(decision.street, decision.children.len(), acted, decision.buckets(), decision.store.kind);
                 }
                 NodeKind::End(end) => size.add_end(self.setup.players(), end.players.len(), acted),
             }
@@ -477,16 +477,16 @@ impl McSolver {
             let mut bytes = node_bytes + (node.edge.capacity() + node.path.capacity()) * action;
             own.path_bytes += (node.path.capacity() * action) as u64;
             match &node.kind {
-                NodeKind::Decision(d) => {
-                    bytes += d.children.capacity() * size_of::<usize>();
-                    bytes += (d.store.data.capacity() + d.store.written.capacity()) * cell;
-                    bytes += d.locks.capacity() * size_of::<Option<Vec<f64>>>();
-                    bytes += d.locks.iter().flatten().map(|l| l.capacity() * size_of::<f64>()).sum::<usize>();
-                    if let Some(target) = &d.store.target {
+                NodeKind::Decision(decision) => {
+                    bytes += decision.children.capacity() * size_of::<usize>();
+                    bytes += (decision.store.data.capacity() + decision.store.written.capacity()) * cell;
+                    bytes += decision.locks.capacity() * size_of::<Option<Vec<f64>>>();
+                    bytes += decision.locks.iter().flatten().map(|lock| lock.capacity() * size_of::<f64>()).sum::<usize>();
+                    if let Some(target) = &decision.store.target {
                         bytes += target.wanted.capacity() * size_of::<f64>();
                         bytes += (target.edge.capacity() + target.edge_played.capacity()) * cell;
                     }
-                    own.decision_bytes[d.street] += bytes as u64;
+                    own.decision_bytes[decision.street] += bytes as u64;
                 }
                 NodeKind::End(end) => {
                     bytes += (end.players.capacity() + end.order.capacity()) * size_of::<usize>();

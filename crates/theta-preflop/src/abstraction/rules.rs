@@ -132,13 +132,13 @@ impl Rule {
             }
         }
         let combo = iso::canonical_with(&order, combo);
-        let board = |i: usize| iso::canonical_with(&order, boards[i]);
-        let n = boards.len();
+        let board = |street: usize| iso::canonical_with(&order, boards[street]);
+        let streets = boards.len();
         let (mut exact, mut a, mut b) = (0u64, 0u64, 0u64);
         match self {
             Rule::Strict => return Ok([runout, combo as i64, 0, 0]),
             Rule::FlopBalanced => {
-                if n != 2 {
+                if streets != 2 {
                     return Err(BucketError::RuleNeedsFlop.into());
                 }
                 let flop = board(1);
@@ -153,7 +153,7 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, 0])
             }
             Rule::FlopRelaxed => {
-                if n != 2 {
+                if streets != 2 {
                     return Err(BucketError::RuleNeedsFlop.into());
                 }
                 let flop = board(1);
@@ -170,7 +170,7 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, b as i64])
             }
             Rule::TurnBalanced => {
-                if n != 3 {
+                if streets != 3 {
                     return Err(BucketError::RuleNeedsTurn.into());
                 }
                 let (flop, turn) = (board(1), board(2));
@@ -186,7 +186,7 @@ impl Rule {
                 Ok([runout, exact as i64, a as i64, b as i64])
             }
             Rule::TurnRelaxed | Rule::RiverBalanced => {
-                if (self == Rule::TurnRelaxed && n != 3) || (self == Rule::RiverBalanced && n < 4) {
+                if (self == Rule::TurnRelaxed && streets != 3) || (self == Rule::RiverBalanced && streets < 4) {
                     return Err(BucketError::RuleForOtherBoards.into());
                 }
                 let turn = board(2);
@@ -271,14 +271,14 @@ impl RuleAbstraction {
                             let next = found.len() as i32;
                             *entry = *found.entry(key).or_insert(next);
                         }
-                        Err(e) => error = Some(e),
+                        Err(why) => error = Some(why),
                     }
                 }
             }
             tables[index] = Some(table);
         });
-        if let Some(e) = error {
-            return Err(e);
+        if let Some(why) = error {
+            return Err(why);
         }
         // HRC numbers the keys in sorted order.
         let mut sorted: Vec<(Key, i32)> = found.into_iter().collect();
@@ -288,7 +288,7 @@ impl RuleAbstraction {
             position[provisional as usize] = i as i32;
         }
         for table in tables.iter_mut().flatten() {
-            for entry in table.iter_mut().filter(|e| **e >= 0) {
+            for entry in table.iter_mut().filter(|bucket| **bucket >= 0) {
                 *entry = position[*entry as usize];
             }
         }
@@ -298,7 +298,7 @@ impl RuleAbstraction {
             .iter()
             .map(|range| {
                 let range = range.as_ref()?;
-                let in_range: Vec<bool> = range.iter().map(|&w| w > 0.0).collect();
+                let in_range: Vec<bool> = range.iter().map(|&weight| weight > 0.0).collect();
                 let mut renumber = vec![-1i32; sorted.len()];
                 for table in tables.iter().flatten() {
                     for (combo, &bucket) in table.iter().enumerate() {
@@ -308,7 +308,7 @@ impl RuleAbstraction {
                     }
                 }
                 let mut count = 0;
-                for r in renumber.iter_mut().filter(|r| **r == 0) {
+                for r in renumber.iter_mut().filter(|number| **number == 0) {
                     *r = count as i32;
                     count += 1;
                 }
@@ -347,8 +347,8 @@ fn each_runout(boards: &mut Vec<CardSet>, cards: usize, visit: &mut impl FnMut(&
 fn runout_index(prefix: &[CardSet], depth: usize, boards: &[CardSet]) -> Result<usize, Error> {
     let mut index = 0;
     let mut last = prefix[prefix.len() - 1];
-    for i in 0..depth - 1 {
-        let board = *boards.get(prefix.len() + i).ok_or_else(|| err!("the boards end before this street"))?;
+    for later in 0..depth - 1 {
+        let board = *boards.get(prefix.len() + later).ok_or_else(|| err!("the boards end before this street"))?;
         let card = (last ^ board).trailing_zeros() as usize;
         if card >= 52 {
             return Err(err!("no card was dealt"));
@@ -361,7 +361,7 @@ fn runout_index(prefix: &[CardSet], depth: usize, boards: &[CardSet]) -> Result<
 
 impl StreetAbstraction for RuleAbstraction {
     fn heap_bytes(&self) -> usize {
-        let players = self.players.iter().flatten().map(|p| p.in_range.capacity() + p.renumber.capacity() * std::mem::size_of::<i32>());
+        let players = self.players.iter().flatten().map(|own| own.in_range.capacity() + own.renumber.capacity() * std::mem::size_of::<i32>());
         super::tables_bytes(&self.tables)
             + self.players.capacity() * std::mem::size_of::<Option<PlayerBuckets>>()
             + players.sum::<usize>()
@@ -376,7 +376,7 @@ impl StreetAbstraction for RuleAbstraction {
     }
 
     fn player_buckets(&self, player: usize) -> usize {
-        self.players.get(player).and_then(|p| p.as_ref()).map_or(0, |p| p.count)
+        self.players.get(player).and_then(|own| own.as_ref()).map_or(0, |p| p.count)
     }
 
     fn is_shared(&self) -> bool {
@@ -393,13 +393,13 @@ impl StreetAbstraction for RuleAbstraction {
 
     fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         check_prefix(boards, &self.prefix)?;
-        for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
-            let p = self.players.get(player).ok_or(BucketError::NoPlayer(player))?;
-            *o = match (p, if p.is_some() { self.table(boards)? } else { None }) {
-                (Some(p), Some(table)) => {
+        for (player, (out_bucket, &hand)) in out.iter_mut().zip(hands).enumerate() {
+            let own = self.players.get(player).ok_or(BucketError::NoPlayer(player))?;
+            *out_bucket = match (own, if own.is_some() { self.table(boards)? } else { None }) {
+                (Some(own), Some(table)) => {
                     let bucket = lookup(table, hand)?;
-                    if bucket >= 0 && p.in_range[hand as usize] {
-                        p.renumber[bucket as usize]
+                    if bucket >= 0 && own.in_range[hand as usize] {
+                        own.renumber[bucket as usize]
                     } else {
                         -1
                     }
@@ -412,11 +412,11 @@ impl StreetAbstraction for RuleAbstraction {
 
     fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
         check_prefix(boards, &self.prefix)?;
-        let Some(p) = self.players.get(player).ok_or(BucketError::NoPlayer(player))? else {
+        let Some(own) = self.players.get(player).ok_or(BucketError::NoPlayer(player))? else {
             return Ok(None);
         };
         let Some(table) = self.table(boards)? else { return Ok(None) };
-        let bucket = |(combo, &b): (usize, &i32)| if b >= 0 && p.in_range[combo] { p.renumber[b as usize] } else { -1 };
+        let bucket = |(combo, &group): (usize, &i32)| if group >= 0 && own.in_range[combo] { own.renumber[group as usize] } else { -1 };
         Ok(Some(table.iter().enumerate().map(bucket).collect()))
     }
 }

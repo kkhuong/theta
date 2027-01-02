@@ -53,7 +53,7 @@ impl SpotTree for Solver {
         &self.nodes[node].path
     }
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])> {
-        self.nodes[node].decision().map(|d| (d.actor, 0, &d.children[..]))
+        self.nodes[node].decision().map(|decision| (decision.actor, 0, &decision.children[..]))
     }
     fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
         Ok(self.nodes[node].decision().expect("a decision").strategy[action].clone())
@@ -74,7 +74,7 @@ impl SpotTree for McSolver {
         &self.nodes[node].path
     }
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])> {
-        self.nodes[node].decision().map(|d| (d.actor, d.street, &d.children[..]))
+        self.nodes[node].decision().map(|decision| (decision.actor, decision.street, &decision.children[..]))
     }
     fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
         let decision = self.nodes[node].decision().expect("a decision");
@@ -172,7 +172,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, Error>
             node = parent;
         }
         let state = BettingState::after(tree.setup(), tree.path(node));
-        if (0..state.players()).any(|p| state.is_all_in(p)) {
+        if (0..state.players()).any(|player| state.is_all_in(player)) {
             return Err(NOT_EXPORTABLE.into());
         }
         let two_left = state.live_players() == 2;
@@ -181,7 +181,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, Error>
             Some((_, 1, _)) => return if two_left { Ok(node) } else { Err(NOT_EXPORTABLE.into()) },
             Some((_, _, children)) => {
                 let depth = tree.path(node).len();
-                let check = children.iter().copied().find(|&c| tree.path(c).get(depth).is_some_and(|a| a.kind == ActionKind::Check));
+                let check = children.iter().copied().find(|&child| tree.path(child).get(depth).is_some_and(|action| action.kind == ActionKind::Check));
                 node = check.unwrap_or(children[0]);
             }
         }
@@ -226,7 +226,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, Error> {
     let setup = tree.setup();
     let n = setup.players();
     let state = BettingState::after(setup, tree.path(node));
-    let mut seats: Vec<usize> = (0..n).filter(|&p| !state.is_all_in(p) && !state.is_folded(p)).collect();
+    let mut seats: Vec<usize> = (0..n).filter(|&player| !state.is_all_in(player) && !state.is_folded(player)).collect();
     if seats.len() != 2 {
         return Err(NOT_EXPORTABLE.into());
     }
@@ -244,7 +244,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, Error> {
             seat,
             starting_stack: setup.stacks[seat],
             remaining_stack: state.stacks[seat],
-            range: range.iter().map(|&x| jmath::round(x * 1000.0) as f64 / 1000.0).collect(),
+            range: range.iter().map(|&weight| jmath::round(weight * 1000.0) as f64 / 1000.0).collect(),
         })
     };
     let players = [player(seats[0])?, player(seats[1])?];

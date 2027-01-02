@@ -21,7 +21,7 @@ impl Decision {
     ) -> Result<Decision, Error> {
         let actions = children.len();
         let store_kind = StoreKind::from_code(kind).ok_or_else(|| err!("the saved node has data of the unsupported type {kind}"))?;
-        let buckets = buckets_of(kind, actions, values.len()).filter(|&b| b > 0).ok_or_else(|| err!("the saved node has no buckets"))?;
+        let buckets = buckets_of(kind, actions, values.len()).filter(|&count| count > 0).ok_or_else(|| err!("the saved node has no buckets"))?;
         let mut decision = Decision {
             warm_up: 0,
             warm_values: Box::default(),

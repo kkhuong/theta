@@ -93,7 +93,7 @@ pub fn sizing_geometric_hint(pos: &Position, hint: f64) -> Option<i64> {
 /// `sizingsPreflop`: the sizes a text in preflop notation stands for here.
 pub fn sizings_preflop(pos: &Position, text: &str) -> Result<Vec<i64>, Error> {
     let sizings = Sizings::parse(text).map_err(|_| err!("Sizing format issue for: {text}"))?;
-    let needs_actor = sizings.list.iter().any(|s| s.0.iter().any(|t| matches!(t, Term::Pot(_))));
+    let needs_actor = sizings.list.iter().any(|size| size.0.iter().any(|term| matches!(term, Term::Pot(_))));
     if pos.actor.is_none() && needs_actor {
         return Err(NO_ACTOR.into());
     }
@@ -103,7 +103,7 @@ pub fn sizings_preflop(pos: &Position, text: &str) -> Result<Vec<i64>, Error> {
 /// `sizingsPostflop`: the sizes a text in postflop notation stands for here.
 pub fn sizings_postflop(pos: &Position, text: &str) -> Result<Vec<i64>, Error> {
     let sizings = PostflopSizings::parse(text).map_err(|_| err!("Sizing format issue for: {text}"))?;
-    let needs_actor = sizings.list.iter().any(|t| match t {
+    let needs_actor = sizings.list.iter().any(|term| match term {
         PostflopTerm::GeometricHint(_) | PostflopTerm::Pot(_) => true,
         PostflopTerm::Geometric(bets) => *bets > 1,
         _ => false,
@@ -141,8 +141,8 @@ pub fn small_blind_seat(setup: &HandSetup) -> i32 {
 /// `isPlayerInPosition`: whether seat `a` acts after seat `b` after the flop.
 /// Any integers are accepted, as in HRC.
 pub fn is_in_position(setup: &HandSetup, a: i32, b: i32) -> bool {
-    let (button, n) = (setup.button() as i32, setup.players() as i32);
-    let order = |seat: i32| if seat > button { seat.wrapping_sub(button) } else { seat.wrapping_add(n).wrapping_sub(button) };
+    let (button, players) = (setup.button() as i32, setup.players() as i32);
+    let order = |seat: i32| if seat > button { seat.wrapping_sub(button) } else { seat.wrapping_add(players).wrapping_sub(button) };
     order(a) > order(b)
 }
 

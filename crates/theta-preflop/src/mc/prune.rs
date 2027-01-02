@@ -12,14 +12,14 @@ use super::{link, McSolver, Node, NodeKind, Store};
 fn emit(old: &mut [Option<Node>], out: &mut Vec<Node>, index: usize, children: &dyn Fn(usize, &[usize]) -> Vec<usize>) -> usize {
     let node = old[index].take().expect("a node is reached twice");
     let kids = match &node.kind {
-        NodeKind::Decision(d) => children(index, &d.children),
+        NodeKind::Decision(decision) => children(index, &decision.children),
         NodeKind::End(_) => Vec::new(),
     };
     let at = out.len();
     out.push(node);
     let new: Vec<usize> = kids.into_iter().map(|kid| emit(old, out, kid, children)).collect();
-    if let NodeKind::Decision(d) = &mut out[at].kind {
-        d.children = new;
+    if let NodeKind::Decision(decision) = &mut out[at].kind {
+        decision.children = new;
     }
     at
 }
@@ -59,13 +59,13 @@ impl McSolver {
             edge.extend(self.nodes[sibling].edge.iter().copied());
             self.nodes[sibling].edge = edge;
             let above = parents[node];
-            let flags = above.map(|p| {
-                let d = self.nodes[p].decision().unwrap();
-                (d.fold_despite_check, d.check_continues)
+            let flags = above.map(|parent| {
+                let decision = self.nodes[parent].decision().unwrap();
+                (decision.fold_despite_check, decision.check_continues)
             });
             let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
             let mut out = Vec::with_capacity(old.len());
-            let replace = |_: usize, kids: &[usize]| -> Vec<usize> { kids.iter().map(|&k| if k == node { sibling } else { k }).collect() };
+            let replace = |_: usize, kids: &[usize]| -> Vec<usize> { kids.iter().map(|&kid| if kid == node { sibling } else { kid }).collect() };
             let root = if above.is_none() { sibling } else { 0 };
             emit(&mut old, &mut out, root, &replace);
             self.nodes = out;
@@ -73,9 +73,9 @@ impl McSolver {
                 // Indices up to the decision's parent are unchanged by the rebuild.
                 let children = self.nodes[above].decision().unwrap().children.clone();
                 link(&mut self.nodes, above, children);
-                if let (true, Some((fold, check)), NodeKind::Decision(d)) = (sampled, flags, &mut self.nodes[above].kind) {
-                    d.fold_despite_check = fold;
-                    d.check_continues = check;
+                if let (true, Some((fold, check)), NodeKind::Decision(decision)) = (sampled, flags, &mut self.nodes[above].kind) {
+                    decision.fold_despite_check = fold;
+                    decision.check_continues = check;
                 }
             }
             return Ok(());
@@ -84,17 +84,17 @@ impl McSolver {
         let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
         let mut out = Vec::with_capacity(old.len());
         let drop = |index: usize, kids: &[usize]| -> Vec<usize> {
-            kids.iter().enumerate().filter(|&(i, _)| !(index == node && i == action)).map(|(_, &k)| k).collect()
+            kids.iter().enumerate().filter(|&(at, _)| !(index == node && at == action)).map(|(_, &kid)| kid).collect()
         };
         emit(&mut old, &mut out, 0, &drop);
         self.nodes = out;
         // `McDecisionNode.m1927_a`: a new node with a new store of the same kind.
         let children = self.nodes[node].decision().unwrap().children.clone();
-        let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        d.store = Store::new(buckets, n - 1, kind);
-        d.warm_up = 0;
-        d.warm_values = Box::default();
-        d.locks = vec![None; n - 1];
+        let NodeKind::Decision(decision) = &mut self.nodes[node].kind else { unreachable!() };
+        decision.store = Store::new(buckets, n - 1, kind);
+        decision.warm_up = 0;
+        decision.warm_values = Box::default();
+        decision.locks = vec![None; n - 1];
         link(&mut self.nodes, node, children);
         Ok(())
     }
@@ -132,15 +132,15 @@ impl McSolver {
         let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
         let mut out = Vec::with_capacity(old.len());
         let replace = |index: usize, kids: &[usize]| -> Vec<usize> {
-            kids.iter().enumerate().map(|(i, &k)| if index == node && i == action { end } else { k }).collect()
+            kids.iter().enumerate().map(|(i, &kid)| if index == node && i == action { end } else { kid }).collect()
         };
         emit(&mut old, &mut out, 0, &replace);
         self.nodes = out;
         let children = self.nodes[node].decision().unwrap().children.clone();
         link(&mut self.nodes, node, children);
-        if let (true, NodeKind::Decision(d)) = (sampled, &mut self.nodes[node].kind) {
-            d.fold_despite_check = flags.0;
-            d.check_continues = flags.1;
+        if let (true, NodeKind::Decision(decision)) = (sampled, &mut self.nodes[node].kind) {
+            decision.fold_despite_check = flags.0;
+            decision.check_continues = flags.1;
         }
         Ok(true)
     }

@@ -40,7 +40,7 @@ fn reached_buckets(
         }
     }
     let mut next = 0;
-    for entry in map.iter_mut().filter(|e| **e == 0) {
+    for entry in map.iter_mut().filter(|number| **number == 0) {
         *entry = next;
         next += 1;
     }
@@ -62,7 +62,7 @@ fn maps_for(
 
 /// The cards not in `board`.
 fn other_cards(board: CardSet) -> impl Iterator<Item = CardSet> {
-    (0..52).map(|c| 1u64 << c).filter(move |c| board & c == 0)
+    (0..52).map(|card| 1u64 << card).filter(move |c| board & c == 0)
 }
 
 impl Restricted {
@@ -72,10 +72,10 @@ impl Restricted {
             return Err(err!("only a shared abstraction can be restricted"));
         }
         let buckets = usize::try_from(inner.num_buckets()).unwrap_or(0);
-        if maps.iter().flatten().any(|m| m.len() != buckets || m.is_empty()) {
+        if maps.iter().flatten().any(|map| map.len() != buckets || map.is_empty()) {
             return Err(err!("a bucket map must have {buckets} entries"));
         }
-        let counts = maps.iter().map(|m| m.as_ref().map_or(0, |m| (m.iter().copied().max().unwrap_or(-1) + 1) as usize));
+        let counts = maps.iter().map(|map| map.as_ref().map_or(0, |map| (map.iter().copied().max().unwrap_or(-1) + 1) as usize));
         Ok(Restricted { street, counts: counts.collect(), inner, maps })
     }
 
@@ -88,7 +88,7 @@ impl Restricted {
             return Err(err!("not a shared turn abstraction"));
         }
         let boards: Vec<Vec<CardSet>> =
-            other_cards(flop).filter(|c| (flop | c).count_ones() == 4).map(|c| vec![0, flop, flop | c]).collect();
+            other_cards(flop).filter(|card| (flop | card).count_ones() == 4).map(|c| vec![0, flop, flop | c]).collect();
         let maps = maps_for(inner.as_ref(), ranges, &boards)?;
         FixedBoard::new(&[0, flop], &Restricted::new(inner, 2, maps)?, ranges.len())
     }
@@ -117,7 +117,7 @@ impl Restricted {
     pub fn perfect_after(prefix: &[CardSet], ranges: &Ranges) -> Result<FixedBoard, Error> {
         let &board = prefix.last().ok_or(BucketError::NoBoard)?;
         let inner: Arc<dyn StreetAbstraction> = Arc::new(PerfectNext::new(prefix)?);
-        let boards: Vec<Vec<CardSet>> = other_cards(board).map(|c| [prefix, &[board | c]].concat()).collect();
+        let boards: Vec<Vec<CardSet>> = other_cards(board).map(|card| [prefix, &[board | card]].concat()).collect();
         let maps = maps_for(inner.as_ref(), ranges, &boards)?;
         let street = inner.street();
         let mut fixed = FixedBoard::new(prefix, &Restricted::new(inner, street, maps)?, ranges.len())?;
@@ -155,10 +155,10 @@ impl StreetAbstraction for Restricted {
         if !self.inner.fill_hand_buckets(hands, boards, out)? {
             return Err(BucketError::NoBuckets.into());
         }
-        for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
+        for (player, (bucket, &hand)) in out.iter_mut().zip(hands).enumerate() {
             let map = self.maps.get(player).ok_or(BucketError::NoPlayer(player))?;
-            *o = match map {
-                Some(map) if hand >= 0 => lookup(map, *o)?,
+            *bucket = match map {
+                Some(map) if hand >= 0 => lookup(map, *bucket)?,
                 _ => -1,
             };
         }
@@ -170,7 +170,7 @@ impl StreetAbstraction for Restricted {
             return Ok(None);
         };
         let mut table = self.inner.combo_buckets(boards, player)?.ok_or(BucketError::NoBuckets)?;
-        for entry in table.iter_mut().filter(|e| **e >= 0) {
+        for entry in table.iter_mut().filter(|bucket| **bucket >= 0) {
             *entry = lookup(map, *entry)?;
         }
         Ok(Some(table))
@@ -245,8 +245,8 @@ impl StreetAbstraction for FixedBoard {
 
     fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         check_prefix(boards, &self.prefix)?;
-        for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
-            *o = match self.table(boards, player)? {
+        for (player, (bucket, &hand)) in out.iter_mut().zip(hands).enumerate() {
+            *bucket = match self.table(boards, player)? {
                 Some(table) => lookup(table, hand)?,
                 None => -1,
             };

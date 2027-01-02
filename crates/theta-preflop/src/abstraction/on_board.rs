@@ -15,7 +15,7 @@ pub fn buckets_on(
     player: usize,
 ) -> Result<Vec<i32>, Error> {
     let Some(set) = set else {
-        return Ok(combos().class.iter().map(|&c| i32::from(c)).collect());
+        return Ok(combos().class.iter().map(|&class| i32::from(class)).collect());
     };
     let boards = boards
         .get(..=street)

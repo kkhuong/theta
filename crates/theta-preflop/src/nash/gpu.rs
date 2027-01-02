@@ -33,9 +33,9 @@ impl Solver {
     /// [`crate::nash_gpu::GPU_WORK_PER_TASK`] per task run on the CPU ([`crate::nash_gpu::GPU_MIN_WORK`] by default;
     /// 0: every flush on the GPU; `u64::MAX`: none). No effect without [`Solver::use_gpu`].
     pub fn set_gpu_min_work(&mut self, min_work: u64) {
-        if let Some(g) = &mut self.gpu {
-            g.min_work = min_work;
-            g.work_per_task = if min_work == 0 {
+        if let Some(flush) = &mut self.gpu {
+            flush.min_work = min_work;
+            flush.work_per_task = if min_work == 0 {
                 0
             } else {
                 crate::nash_gpu::GPU_WORK_PER_TASK
@@ -53,8 +53,8 @@ impl Solver {
     /// Whether an end with flushed updates (a three-way showdown, or a two-way end with a triple) is bunched: two-way
     /// showdowns after a third player put chips in and folded are ([`Solver::folders_of`]).
     pub(crate) fn has_bunched_flush(&self) -> bool {
-        self.nodes.iter().any(|n| {
-            matches!(&n.kind, NodeKind::End(e) if e.bunch.is_some() && (e.kind == EndKind::Showdown3 || e.triple.is_some()))
+        self.nodes.iter().any(|node| {
+            matches!(&node.kind, NodeKind::End(e) if e.bunch.is_some() && (e.kind == EndKind::Showdown3 || e.triple.is_some()))
         })
     }
 
@@ -94,23 +94,23 @@ impl Solver {
     /// (no GPU, or it failed under auto / gpu: recorded, the CPU from then on). A failure under `gpu_only` is an error.
     pub(super) fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, Error> {
         use crate::nash_gpu::{Batch, Job, JobOut};
-        let Some(g) = self.gpu.as_mut().filter(|g| g.on) else {
+        let Some(flush) = self.gpu.as_mut().filter(|flush| flush.on) else {
             return Ok(false);
         };
         // The density threshold (`nash_gpu::GPU_MIN_WORK`), counted from the tasks before anything is packed.
-        if g.min_work > 0 {
-            let nonzero = |v: &[f64]| v.iter().filter(|&&x| x != 0.0).count() as u64;
+        if flush.min_work > 0 {
+            let nonzero = |values: &[f64]| values.iter().filter(|&&value| value != 0.0).count() as u64;
             let (mut table, mut triple) = (0u64, 0u64);
-            for t in tasks.iter() {
-                match t {
-                    Task::Table(t) => table += nonzero(&t.delta) * nonzero(&t.other),
-                    Task::Triple(t) => triple += nonzero(&t.delta) * N as u64,
+            for task in tasks.iter() {
+                match task {
+                    Task::Table(lookup) => table += nonzero(&lookup.delta) * nonzero(&lookup.other),
+                    Task::Triple(task) => triple += nonzero(&task.delta) * N as u64,
                 }
             }
             let ops = crate::nash_gpu::flush_ops(table, triple);
-            if !crate::nash_gpu::dense_enough(ops, tasks.len() as u64, g.min_work, g.work_per_task)
+            if !crate::nash_gpu::dense_enough(ops, tasks.len() as u64, flush.min_work, flush.work_per_task)
             {
-                g.cpu_flushes += 1;
+                flush.cpu_flushes += 1;
                 return Ok(false);
             }
         }
@@ -118,19 +118,19 @@ impl Solver {
             &tasks
                 .iter()
                 .map(|t| match t {
-                    Task::Table(t) => Job::Table {
-                        delta: &t.delta,
-                        other: &t.other,
+                    Task::Table(table) => Job::Table {
+                        delta: &table.delta,
+                        other: &table.other,
                     },
-                    Task::Triple(t) => Job::Triple {
-                        delta: &t.delta,
-                        reach_c: &t.reach_c,
-                        reach_d: &t.reach_d,
+                    Task::Triple(triple) => Job::Triple {
+                        delta: &triple.delta,
+                        reach_c: &triple.reach_c,
+                        reach_d: &triple.reach_d,
                     },
                 })
                 .collect::<Vec<_>>(),
         );
-        let raw = crate::nash_gpu::backend().and_then(|mut b| b.run(&batch));
+        let raw = crate::nash_gpu::backend().and_then(|mut kernel| kernel.run(&batch));
         #[cfg(all(test, feature = "gpu", target_os = "macos"))]
         if let Ok(raw) = &raw {
             capture::record(&batch, raw, tasks);
@@ -140,7 +140,7 @@ impl Solver {
             Ok(outs) => {
                 for (task, out) in tasks.iter_mut().zip(outs) {
                     match (task, out) {
-                        (Task::Table(t), JobOut::Table(rows)) => t.out = rows,
+                        (Task::Table(table), JobOut::Table(rows)) => table.out = rows,
                         (
                             Task::Triple(t),
                             JobOut::Triple {
@@ -158,22 +158,22 @@ impl Solver {
                         }
                     }
                 }
-                g.batches += 1;
-                g.tasks += batch.heads.len() as u64;
-                g.pairs += crate::nash_gpu::work(&batch);
+                flush.batches += 1;
+                flush.tasks += batch.heads.len() as u64;
+                flush.pairs += crate::nash_gpu::work(&batch);
                 Ok(true)
             }
-            Err(e) if g.strict => Err(theta_runtime::fault::said::gpu().error(format!(
-                "{}gpu: the GPU failed at iteration {}: {e}",
+            Err(why) if flush.strict => Err(theta_runtime::fault::said::gpu().error(format!(
+                "{}gpu: the GPU failed at iteration {}: {why}",
                 theta_runtime::device::DEVICE_REFUSED,
                 self.iterations + 1
             ))),
-            Err(e) => {
-                g.on = false;
-                g.failure = Some(format!(
-                    "at iteration {} (after {} batches on the GPU): {e}",
+            Err(why) => {
+                flush.on = false;
+                flush.failure = Some(format!(
+                    "at iteration {} (after {} batches on the GPU): {why}",
                     self.iterations + 1,
-                    g.batches
+                    flush.batches
                 ));
                 Ok(false)
             }

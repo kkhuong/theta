@@ -63,19 +63,19 @@ impl<'a> HandsFrom<'a> {
         boards: Option<&[CardSet]>,
         buckets: &mut super::BucketsOf,
     ) -> Result<Self, Error> {
-        let n = solver.setup.players();
-        let d = solver.find_decision(node)?;
+        let players = solver.setup.players();
+        let decision = solver.find_decision(node)?;
         let boards = solver.board_for_hands(boards)?.unwrap_or_default();
         // `C_V_.m38_a`: "Select a valid board".
-        if d.street > 0 && boards.len() <= d.street {
+        if decision.street > 0 && boards.len() <= decision.street {
             return Err(err!(
                 "the decision is on street {}: a board of at least {} cards is needed",
-                d.street,
-                d.street + 2
+                decision.street,
+                decision.street + 2
             ));
         }
         let unreachable = || err!("This line can't be reached, sampling is not available.");
-        let (dealing, strategy) = if d.street == 0 {
+        let (dealing, strategy) = if decision.street == 0 {
             let mut branch = solver
                 .class_branch(node)
                 .map_err(|_| unreachable())?;
@@ -85,25 +85,25 @@ impl<'a> HandsFrom<'a> {
                 &solver.seats(),
             )?;
             let strategy = (0..NUM_CLASSES)
-                .map(|class| Some(d.average(class)))
+                .map(|class| Some(decision.average(class)))
                 .collect();
             (Dealing::Classes(branch), strategy)
         } else {
             let ranges = solver.ranges_to_deal(node, &boards, buckets, |_| unreachable())?;
-            let mask = boards[d.street];
+            let mask = boards[decision.street];
             let dealer = RangeDealer::with_mask(
                 Subtree {
                     boards: boards.clone(),
                     ranges,
                 },
-                n,
+                players,
                 mask,
             )
             .map_err(|_| unreachable())?;
             // `ReachRanges.m1741_a`: the strategy of every combo that has a bucket.
-            let strategy = buckets(d.street, d.actor)?
+            let strategy = buckets(decision.street, decision.actor)?
                 .iter()
-                .map(|&b| (b >= 0).then(|| d.average(b as usize)))
+                .map(|&bucket| (bucket >= 0).then(|| decision.average(bucket as usize)))
                 .collect();
             (Dealing::Ranges(dealer), strategy)
         };
@@ -135,10 +135,10 @@ impl<'a> HandsFrom<'a> {
 
     /// Room for one thread.
     pub fn room(&self) -> Room {
-        let n = self.solver.setup.players();
-        let list = || Vec::with_capacity(n + 16);
+        let players = self.solver.setup.players();
+        let list = || Vec::with_capacity(players + 16);
         Room {
-            hands: vec![0; n],
+            hands: vec![0; players],
             deal: Deal {
                 buckets: [Some(list()), None, None, None],
                 hands: list(),
@@ -152,7 +152,7 @@ impl<'a> HandsFrom<'a> {
     /// Deals one hand and plays it to the end. `None`: stopped while it looked for a deal ([`Self::stop_when`]).
     pub fn play(&self, rng: &mut Rng, room: &mut Room) -> Result<Option<PlayedHand<'a>>, Error> {
         let solver = self.solver;
-        let d = solver.nodes[self.node].decision().expect("a decision");
+        let decision = solver.nodes[self.node].decision().expect("a decision");
         let table = combos();
         // One deal, filled anew for every hand: its lists keep their memory.
         let Room { hands, deal } = room;
@@ -171,11 +171,11 @@ impl<'a> HandsFrom<'a> {
         };
         let mut classes = deal.buckets[0].take().unwrap_or_default();
         classes.clear();
-        classes.extend(hands.iter().map(|&h| table.class[h] as usize));
-        let key = if d.street == 0 {
-            classes[d.actor]
+        classes.extend(hands.iter().map(|&hand| table.class[hand] as usize));
+        let key = if decision.street == 0 {
+            classes[decision.actor]
         } else {
-            hands[d.actor]
+            hands[decision.actor]
         };
         let strategy = self.strategy[key]
             .as_ref()
@@ -185,7 +185,7 @@ impl<'a> HandsFrom<'a> {
         deal.hands.clone_from(hands);
         deal.boards = boards;
         deal.strength.clear();
-        let end_index = play(solver, rng, deal, d.children[action]);
+        let end_index = play(solver, rng, deal, decision.children[action]);
         let NodeKind::End(end) = &solver.nodes[end_index].kind else {
             unreachable!()
         };

@@ -15,7 +15,7 @@ pub fn blinds(big: f64, small: f64) -> Fault {
 
 /// Which of the two is not usable: a stack, or the blinds and the ante.
 pub fn stacks_or_blinds(setup: &HandSetup) -> Fault {
-    if setup.stacks.iter().any(|&s| s <= 0) {
+    if setup.stacks.iter().any(|&stack| stack <= 0) {
         said::seat_stacks()
     } else {
         blinds(setup.big_blind as f64, setup.small_blind as f64)
@@ -36,7 +36,7 @@ pub fn no_decision() -> Error {
 /// The stacks, the blinds or the ante of a Monte Carlo hand are not above 0, if one is not.
 #[track_caller]
 pub fn check_stacks_and_blinds(setup: &HandSetup) -> Result<(), Error> {
-    let usable = setup.stacks.iter().all(|&s| s > 0) && setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0;
+    let usable = setup.stacks.iter().all(|&stack| stack > 0) && setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0;
     if usable {
         Ok(())
     } else {

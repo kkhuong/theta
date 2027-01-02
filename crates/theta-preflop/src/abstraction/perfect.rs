@@ -36,7 +36,7 @@ impl PerfectNext {
             iso::canonical_with(&order, combo_cards[combo] | card_set) | canonical_card << 52
         };
         let possible = |card: usize, combo: usize| (board | 1u64 << card) & combo_cards[combo] == 0;
-        let cards: Vec<usize> = (0..52).filter(|&c| board & (1u64 << c) == 0).collect();
+        let cards: Vec<usize> = (0..52).filter(|&card| board & (1u64 << card) == 0).collect();
 
         let mut keys = Vec::new();
         for &card in &cards {
@@ -91,9 +91,9 @@ impl StreetAbstraction for PerfectNext {
 
     fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         let table = self.table(boards)?;
-        for (o, &hand) in out.iter_mut().zip(hands) {
-            *o = match table {
-                Some(t) => lookup(t, hand)?,
+        for (bucket, &hand) in out.iter_mut().zip(hands) {
+            *bucket = match table {
+                Some(buckets) => lookup(buckets, hand)?,
                 None => -1,
             };
         }
@@ -138,7 +138,7 @@ impl PerfectFixed {
             // As in HRC, any combo with the key of a range hand gets its
             // bucket, whatever its own weight.
             let table: Vec<i32> = (0..NUM_COMBOS)
-                .map(|combo| keys.binary_search(&iso::canonical_with(&order, combo_cards[combo])).map_or(-1, |i| i as i32))
+                .map(|combo| keys.binary_search(&iso::canonical_with(&order, combo_cards[combo])).map_or(-1, |bucket| bucket as i32))
                 .collect();
             counts.push((table.iter().copied().max().unwrap_or(-1) + 1) as usize);
             tables.push(Some(table));
@@ -177,9 +177,9 @@ impl StreetAbstraction for PerfectFixed {
             return Err(err!("{} hands for {} players", hands.len(), self.tables.len()));
         }
         check_prefix(boards, &self.prefix)?;
-        for ((o, &hand), table) in out.iter_mut().zip(hands).zip(&self.tables) {
-            *o = match table {
-                Some(t) if hand >= 0 => lookup(t, hand)?,
+        for ((bucket, &hand), table) in out.iter_mut().zip(hands).zip(&self.tables) {
+            *bucket = match table {
+                Some(buckets) if hand >= 0 => lookup(buckets, hand)?,
                 _ => -1,
             };
         }
@@ -189,7 +189,7 @@ impl StreetAbstraction for PerfectFixed {
     fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
         check_prefix(boards, &self.prefix)?;
         match self.tables.get(player) {
-            Some(Some(t)) => Ok(Some(t.clone())),
+            Some(Some(table)) => Ok(Some(table.clone())),
             _ => Err(BucketError::NoRange(player).into()),
         }
     }

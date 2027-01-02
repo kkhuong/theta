@@ -55,8 +55,8 @@ pub fn preview(
             return Err(err!("the tree has more than {limit} decisions"));
         }
         let index = out.len();
-        if let Some((p, e)) = parent {
-            out[p].edges[e].child = Some(index);
+        if let Some((above, edge)) = parent {
+            out[above].edges[edge].child = Some(index);
         }
         let edges = kids.iter().map(|(kid, _)| Edge { actions: kid.actions[pos.actions.len()..].to_vec(), child: None }).collect();
         out.push(Decision {
@@ -66,8 +66,8 @@ pub fn preview(
             street: pos.state.street,
             edges,
         });
-        for (e, (kid, flag)) in kids.into_iter().enumerate().rev() {
-            stack.push((kid, flag, Some((index, e))));
+        for (edge, (kid, flag)) in kids.into_iter().enumerate().rev() {
+            stack.push((kid, flag, Some((index, edge))));
         }
     }
     match super::take_error() {

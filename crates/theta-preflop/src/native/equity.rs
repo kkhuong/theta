@@ -48,21 +48,21 @@ impl Counts {
         let (outcomes, total) = match bytes.len() {
             344_760 => (3, TOTAL_2),
             85_155_720 => (13, TOTAL_3),
-            n => return Err(err!("{n} bytes is neither 2wh.dat nor 3wh.dat")),
+            length => return Err(err!("{length} bytes is neither 2wh.dat nor 3wh.dat")),
         };
-        let t = total as f64;
+        let out_of = total as f64;
         let mut counts = Vec::with_capacity(bytes.len() / 8);
         let mut ulps = Vec::with_capacity(bytes.len() / 8);
-        for (i, b) in bytes.chunks_exact(8).enumerate() {
-            let d = f64::from_le_bytes(b.try_into().unwrap());
-            let c = (d * t).round();
-            if !(0.0..=u32::MAX as f64).contains(&c) {
-                return Err(err!("entry {i} ({d}) is not a 32-bit count"));
+        for (entry, eight) in bytes.chunks_exact(8).enumerate() {
+            let equity = f64::from_le_bytes(eight.try_into().unwrap());
+            let count = (equity * out_of).round();
+            if !(0.0..=u32::MAX as f64).contains(&count) {
+                return Err(err!("entry {entry} ({equity}) is not a 32-bit count"));
             }
-            let q = c / t;
-            let delta = d.to_bits() as i64 - q.to_bits() as i64;
-            let delta = i8::try_from(delta).ok().filter(|d| d.abs() <= 1).ok_or_else(|| err!("entry {i}: {d} is not within one unit of {c} / {total}"))?;
-            counts.push(c as u32);
+            let quotient = count / out_of;
+            let delta = equity.to_bits() as i64 - quotient.to_bits() as i64;
+            let delta = i8::try_from(delta).ok().filter(|equity| equity.abs() <= 1).ok_or_else(|| err!("entry {entry}: {equity} is not within one unit of {count} / {total}"))?;
+            counts.push(count as u32);
             ulps.push(delta);
         }
         Ok(Counts { outcomes, total, counts, ulps })
@@ -74,7 +74,7 @@ impl Counts {
         let total = match outcomes {
             3 => TOTAL_2,
             13 => TOTAL_3,
-            n => return Err(DataFileError::OtherOutcomes(n).into()),
+            other => return Err(DataFileError::OtherOutcomes(other).into()),
         };
         let ulps = hrc_ulps.unwrap_or_else(|| vec![0; counts.len()]);
         if ulps.len() != counts.len() {
@@ -85,22 +85,22 @@ impl Counts {
 
     /// The table's doubles: `count / total`, or with `hrc` HRC's own numbers.
     pub fn doubles(&self, hrc: bool) -> Vec<f64> {
-        let t = self.total as f64;
+        let out_of = self.total as f64;
         if hrc {
             self.counts
                 .iter()
                 .zip(&self.ulps)
-                .map(|(&c, &u)| f64::from_bits(((c as f64 / t).to_bits() as i64 + i64::from(u)) as u64))
+                .map(|(&count, &units)| f64::from_bits(((count as f64 / out_of).to_bits() as i64 + i64::from(units)) as u64))
                 .collect()
         } else {
-            self.counts.iter().map(|&c| c as f64 / t).collect()
+            self.counts.iter().map(|&count| count as f64 / out_of).collect()
         }
     }
 
     /// The file. `level` is zstd's (19 for the files theta ships, 0 for no compression).
     pub fn to_bytes(&self, level: i32) -> Vec<u8> {
         let name = if self.outcomes == 3 { "2wh" } else { "3wh" };
-        let differing = self.ulps.iter().filter(|&&u| u != 0).count();
+        let differing = self.ulps.iter().filter(|&&units| units != 0).count();
         let words = Words {
             table: name.into(),
             outcomes: self.outcomes,
@@ -112,17 +112,17 @@ impl Counts {
         let mut file = Container::new(KIND_EQUITY, serde_json::json!(words));
         file.sections.push(best_section(b"CNTS", &columns(&self.counts, self.outcomes), level));
         if differing > 0 {
-            let dense = best_section(b"ULPS", &self.ulps.iter().map(|&u| (u + 1) as u32).collect::<Vec<_>>(), level);
+            let dense = best_section(b"ULPS", &self.ulps.iter().map(|&units| (units + 1) as u32).collect::<Vec<_>>(), level);
             let mut gaps = Vec::with_capacity(differing);
             let mut signs = Vec::with_capacity(differing);
             let mut last = 0usize;
-            for (i, &u) in self.ulps.iter().enumerate().filter(|(_, &u)| u != 0) {
-                gaps.push((i - last) as u32);
+            for (entry, &u) in self.ulps.iter().enumerate().filter(|(_, &units)| units != 0) {
+                gaps.push((entry - last) as u32);
                 signs.push((u + 1) as u32);
-                last = i;
+                last = entry;
             }
             let sparse = [best_section(b"ULPG", &gaps, level), best_section(b"ULPV", &signs, level)];
-            if sparse.iter().map(|s| s.stored.len()).sum::<usize>() < dense.stored.len() {
+            if sparse.iter().map(|section| section.stored.len()).sum::<usize>() < dense.stored.len() {
                 file.sections.extend(sparse);
             } else {
                 file.sections.push(dense);
@@ -140,25 +140,25 @@ impl Counts {
         let records = columns.len() / outcomes;
         let mut counts = vec![0u32; columns.len()];
         for (k, column) in columns.chunks_exact(records).enumerate() {
-            for (r, &c) in column.iter().enumerate() {
-                counts[r * outcomes + k] = c;
+            for (r, &count) in column.iter().enumerate() {
+                counts[r * outcomes + k] = count;
             }
         }
         let mut ulps = vec![0i8; counts.len()];
-        let to_ulp = |v: u32| -> Result<i8, Error> { (v <= 2).then(|| v as i8 - 1).ok_or_else(|| err!("a correction is out of range")) };
+        let to_ulp = |stored: u32| -> Result<i8, Error> { (stored <= 2).then(|| stored as i8 - 1).ok_or_else(|| err!("a correction is out of range")) };
         if let Ok(dense) = file.section(b"ULPS") {
             let values = dense.values()?;
             if values.len() != counts.len() {
                 return Err(err!("the corrections do not match the counts"));
             }
-            for (u, v) in ulps.iter_mut().zip(values) {
-                *u = to_ulp(v)?;
+            for (units, stored) in ulps.iter_mut().zip(values) {
+                *units = to_ulp(stored)?;
             }
         } else if let (Ok(gaps), Ok(signs)) = (file.section(b"ULPG"), file.section(b"ULPV")) {
             let mut at = 0usize;
-            for (g, s) in gaps.values()?.into_iter().zip(signs.values()?) {
-                at += g as usize;
-                *ulps.get_mut(at).ok_or_else(|| err!("a correction is past the end of the table"))? = to_ulp(s)?;
+            for (gap, sign) in gaps.values()?.into_iter().zip(signs.values()?) {
+                at += gap as usize;
+                *ulps.get_mut(at).ok_or_else(|| err!("a correction is past the end of the table"))? = to_ulp(sign)?;
             }
         }
         let table = Counts::from_counts(outcomes, counts, Some(ulps))?;
@@ -202,7 +202,7 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
     let total = match outcomes {
         3 => TOTAL_2,
         13 => TOTAL_3,
-        n => return Err(DataFileError::OtherOutcomes(n).into()),
+        other => return Err(DataFileError::OtherOutcomes(other).into()),
     };
     if stated != total.to_string() {
         return Err(DataFileError::OtherTotal { stated, ways: ways(outcomes), total }.into());
@@ -213,7 +213,7 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
         return Err(DataFileError::PartRecords.into());
     }
     let records = count / outcomes;
-    let t = total as f64;
+    let out_of = total as f64;
     let width = usize::from(section.width);
     let fast = matches!(section.filter, FILTER_NONE | FILTER_PLANES) && matches!(width, 1 | 2 | 4);
     let mut out = vec![0.0f64; count];
@@ -223,17 +223,17 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
             return Err(DataFileError::OtherCount.into());
         }
         // Element `i` of the section is outcome `i / records` of record `i % records`.
-        let value = |i: usize| -> u32 {
+        let value = |index: usize| -> u32 {
             let mut v = 0u32;
             for b in 0..width {
-                let byte = if section.filter == FILTER_PLANES { raw[b * count + i] } else { raw[i * width + b] };
+                let byte = if section.filter == FILTER_PLANES { raw[b * count + index] } else { raw[index * width + b] };
                 v |= u32::from(byte) << (8 * b);
             }
             v
         };
         for k in 0..outcomes {
             for r in 0..records {
-                out[r * outcomes + k] = value(k * records + r) as f64 / t;
+                out[r * outcomes + k] = value(k * records + r) as f64 / out_of;
             }
         }
     } else {
@@ -241,8 +241,8 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
         if values.len() != count {
             return Err(DataFileError::OtherCount.into());
         }
-        for (i, &v) in values.iter().enumerate() {
-            out[(i % records) * outcomes + i / records] = v as f64 / t;
+        for (i, &value) in values.iter().enumerate() {
+            out[(i % records) * outcomes + i / records] = value as f64 / out_of;
         }
     }
     Ok(out)
@@ -252,7 +252,7 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
 /// of one outcome are alike, and zstd finds more to share.
 fn columns(counts: &[u32], outcomes: usize) -> Vec<u32> {
     let records = counts.len() / outcomes;
-    (0..outcomes).flat_map(|k| (0..records).map(move |r| counts[r * outcomes + k])).collect()
+    (0..outcomes).flat_map(|k| (0..records).map(move |record| counts[record * outcomes + k])).collect()
 }
 
 /// Sizes of the sections of a file, for reports: (tag, stored bytes, raw bytes, filter).
