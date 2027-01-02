@@ -553,7 +553,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   against the best comes first, with a Best tag at that action; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
   parts (a call against the fold: Favourite; Underdog, gains; Chops; Underdog, loses; Favourite, loses). A result without `whys` shows the older
   Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
-  set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
+  set whose tree fits in 70 % of the free memory, `treeMemory` of postflop/common.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
 - **Practice** page (`X`, `app/js/practice.js`, model `practicemodel.js`; `practice_round`, `practice_grade`,
   `practice_score`; after GTOpen 1.60.0, the redesign canvas's Practice board): your own decisions from the last My
@@ -772,7 +772,7 @@ study tabs (summary, equity graph with hover, buckets and hand categories filter
 side by side (postflop, and preflop at a decision after an all-in), the quiz (postflop and preflop) and the flop
 report (in progress and done), light and dark at 1440 px. Found and fixed then: `postflop_node` leaves out per-hand
 and per-class EV and equity whenever a hand of the 1326 has no value (blocked by the board): the app now fills them
-from the players' 1326 rows (`enrichNode` in postflop.js); bucket names were blank; `[hidden]` lost to `display`
+from the players' 1326 rows (`enrichNode` in postflop/decision.js); bucket names were blank; `[hidden]` lost to `display`
 rules (now `!important`); the legend under a study filter gives the filtered combos' frequencies.
 
 GTOpen-inspired tools pass (2026-12-14 night, stream W23; jsdom only, no browser): `node smoke.mjs exploit` (a river

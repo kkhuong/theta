@@ -7,7 +7,7 @@
 import { qualityNote, solvingOnNote } from './qualitynote.js';
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
-import { h, clear, fmt, listField, field, num, text, select, button, progressBar, toast, dialog, store, handoff, showProblem, clearProblem, named, replace } from './ui.js';
+import { h, clear, fmt, listField, field, num, text, select, button, toast, dialog, store, handoff, showProblem, clearProblem, named, replace } from './ui.js';
 import { argumentsOf, numberOf, startOver } from './refusals.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -21,7 +21,7 @@ import { Problem, asProblem } from './problem.js';
 import { numbersIn } from './typed.js';
 import { CHANGED } from './stale.js';
 import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
-import { createSolve, drawControls, hasReport, isAtWork } from './solvestate.js';
+import { createSolve, drawControls, hasReport, isAtWork, solveControls } from './solvestate.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { betSizeFields, SIZES_HELP } from './betsizeform.js';
@@ -60,11 +60,7 @@ export function multiwayPage() {
   const sizeEl = h('span', { class: 'small muted', role: 'status' });
   const accEl = h('div', { class: 'acc-line small', role: 'status', hidden: true });
   const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, CHANGED);
-  const pb = progressBar();
-  pb.el.hidden = true;
-  const solveBtn = button('Solve', () => startSolve(), { kind: 'primary', keys: '⌘↵' });
-  const stopBtn = button('Stop', () => solve.stop(), { ico: 'stop' });
-  stopBtn.hidden = true;
+  const { solve_button: solveBtn, stop_button: stopBtn, bar: pb } = solveControls({ start: () => startSolve(), stop: () => solve.stop() });
   const toSims = h('button', { type: 'button', class: 'btn ghost sm', title: 'The solved spot on the Sims screen', onclick: () => showSims() }, 'Sims screen');
   const pane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, '3-way spot'), h('span', { class: 'row', style: { gap: '2px' } }, toSims,

@@ -8,6 +8,9 @@ use std::process::Command;
 use theta_server::http::HttpServer;
 
 mod common;
+#[path = "common/scripts.rs"]
+mod scripts;
+use scripts::scripts;
 mod spot;
 use common::ask;
 use spot::{wait, with};
@@ -463,9 +466,8 @@ fn the_app_shows_them() {
 fn no_screen_matches_error_texts() {
     let js = Path::new(env!("CARGO_MANIFEST_DIR")).join("web/app/js");
     let mut bad = vec![];
-    for f in std::fs::read_dir(js).unwrap().map(|e| e.unwrap().path()) {
-        let name = f.file_name().unwrap().to_string_lossy().into_owned();
-        for (i, line) in std::fs::read_to_string(&f).unwrap().lines().enumerate() {
+    for (name, text) in scripts(&js) {
+        for (i, line) in text.lines().enumerate() {
             let matched = [
                 ".test(e.message",
                 ".test(err.message",

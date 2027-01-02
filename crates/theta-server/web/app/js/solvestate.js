@@ -8,7 +8,7 @@
 //                                                                    whole of it is over, showing the answer too. Throws what went wrong, and while something else
 //                                                                    is at work: one at a time, or Stop would end one and leave the other
 //   solve.stop(), solve.leave()                                      leave: another page is shown. The server works on, and nothing is drawn any more
-import { fmt, runJob, store, watchJob } from './ui.js';
+import { button, fmt, progressBar, runJob, store, watchJob } from './ui.js';
 import { jobs } from './api.js';
 import { asking, notSolved, WAIT } from './formandsolve.js';
 import { SILENT, untilOver } from './follower.js';
@@ -32,6 +32,14 @@ import { asProblem, isOffline, Problem } from './problem.js';
 export const isAtWork = (now) => 'about' in now;
 /** Whether there is a report to draw: none came yet, or nobody answers, and `drawControls` has said so. @type {(now: Solve) => now is AtWork & { report: Progress }} */
 export const hasReport = (now) => isAtWork(now) && now.report != null && now.state !== 'silent';
+
+/** Solve, Stop and the progress bar of a page that does not work yet; `drawControls` draws them. @param {{ start: () => unknown, stop: () => unknown }} page */
+export function solveControls({ start, stop }) {
+  const controls = { solve_button: button('Solve', start, { kind: 'primary', keys: '⌘↵' }), stop_button: button('Stop', stop, { ico: 'stop' }), bar: progressBar() };
+  controls.stop_button.hidden = true;
+  controls.bar.el.hidden = true;
+  return controls;
+}
 
 /** Solve, Stop and the progress bar of a page, as far as they are the same on every page.
  *  @param {{ solve_button: HTMLButtonElement, stop_button: HTMLElement, bar: { el: HTMLElement, set: (share: number | null, text: string) => void } }} controls @param {Solve} now */

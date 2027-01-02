@@ -105,6 +105,7 @@ export default async function (t) {
   list = await listed();
   check('another one\'s solve is there, with its seats', await until(() => /SB and CO.*% of the pot/.test(text(line(/Qh9c3d7s/))), 20000), text(list));
   const names = (li) => [...li.querySelectorAll('button')].map(text).join();
+  await until(() => line(/Jh8c2d5s/), 8000);
   check('one that somebody waits for has Stop alone', names(line(/Jh8c2d5s/)) === 'Stop' && names(line(/Qh9c3d7s/)) === 'Show,Stop', text(list));
   click(/^Stop$/, line(/Jh8c2d5s/));
   check('and Stop gives them what it has', (await waited).result?.exploitability_pct > 0);

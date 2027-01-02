@@ -37,7 +37,7 @@ const PAGES = {
   postflop: {
     settings: POSTFLOP_SETTINGS,
     form: (big_blind) => Postflop.spotForm(Postflop.freshForm(), { board: 'Kh7d2c', pot: 9 * big_blind, stack: 20 * big_blind, oop: RANGES[0], ip: RANGES[1], oopPos: 'BB', ipPos: 'BTN', bets, cap: 2, bunching: 'none' }),
-    // (As postflop.js argsNow puts a question together.)
+    // (As postflop/setup.js argsNow puts a question together.)
     send: (form) => {
       const args = { board: form.board, pot: form.pot, stack: form.stack, oop_range: form.oop, ip_range: form.ip, bets: { river: { bet: '75,a', raise: '100' } }, cap: 2, settle: 'early', seats: { oop: form.oopPos, ip: form.ipPos } };
       return Amounts.sayBlinds(form, Settings.sendSettings(POSTFLOP_SETTINGS, form, Object.assign(args, Postflop.limitArgs(form))));

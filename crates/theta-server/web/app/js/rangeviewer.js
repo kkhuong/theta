@@ -23,7 +23,7 @@
 //       evModes: optional [{ id, label, value(cell) -> number | null, note }]: more displays drawn as
 //                diverging EV heat (the preflop page's EV vs fold / EV vs best)
 //       evUnits: optional [{ id, label, symbol, title, native, value(cell or combo) -> number | null, map(ev) -> number }]:
-//                the EV units of the view (under ICM: chip EV bb, CSTE, CSTE % of pot, $EV, TEQ; postflop.js); a select
+//                the EV units of the view (under ICM: chip EV bb, CSTE, CSTE % of pot, $EV, TEQ; postflop/values.js); a select
 //                next to the display picks one (kept in the store), the first is the default. A unit converts every EV
 //                the viewer shows: cells and combos by `value`, action EVs by `map` (none: left out); `native` keeps
 //                the data's own EVs. One unit or none: no select.

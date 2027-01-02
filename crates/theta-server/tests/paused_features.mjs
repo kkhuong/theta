@@ -2,7 +2,8 @@
 // Exits 1 and prints the failures.
 //
 //   node tests/paused_features.mjs WEB_APP_JS_DIR paused | back
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { appFiles } from './app_files.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -83,8 +84,8 @@ const MODEL_PARTS = ['seatModelsSection', 'seatModelsNote', 'modelsArg', 'preflo
 const MAY_LINK = [moduleOf.hands, moduleOf.practice];
 const modules = Object.values(moduleOf).join('|').replaceAll('.', '\\.');
 const ADDRESS = new RegExp(`#/(${pages.join('|')})\\b`, 'g');
-const LOADED = new RegExp(`import\\(\\s*['"\`]\\./(${modules})`, 'g');
-const TAKEN = new RegExp(`(?:import|export)\\s+([^;]*?)\\s+from\\s+['"]\\./(${modules})['"]`, 'g');
+const LOADED = new RegExp(`import\\(\\s*['"\`]\\.{1,2}/(${modules})`, 'g');
+const TAKEN = new RegExp(`(?:import|export)\\s+([^;]*?)\\s+from\\s+['"]\\.{1,2}/(${modules})['"]`, 'g');
 // An operation of these features is run by their own pages, or on a line that asks.
 const operations = Object.values(OPERATIONS_OF_FEATURES).flat();
 const OPERATION = new RegExp(`['"\`](${operations.join('|')})['"\`]`, 'g');
@@ -106,11 +107,11 @@ function waysIn(file, text) {
     .flatMap((line) => [...line.matchAll(OPERATION)].map((m) => m[1])).filter((name) => !RUNS_NO_WAY_IN[file]?.includes(name));
   return [...links, ...loads, ...takes, ...runs].map((way) => `${file}: ${way}`);
 }
-const files = readdirSync(jsDir).filter((f) => f.endsWith('.js') && f !== 'paused.js');
+const files = appFiles(jsDir).filter((f) => f !== 'paused.js');
 eq('ways in that do not ask paused.js', files.flatMap((f) => waysIn(f, source(f))), []);
 // The check itself: each of these, put into any file but the pages' own, is found.
 for (const file of files.filter((f) => !MAY_LINK.includes(f))) {
-  const forgotten = [...pages.map((page) => `location.hash = '#/${page}';`), "import { modelsPage } from './models.js';", "import * as hands from './myhands.js';", ...(file === 'main.js' ? [] : ["import('./myhands.js');"]), ...(file === moduleOf.models ? [] : ["run('practice_round', {});"])];
+  const forgotten = [...pages.map((page) => `location.hash = '#/${page}';`), "import { modelsPage } from './models.js';", "import * as hands from './myhands.js';", "import * as hands from '../myhands.js';", ...(file === 'main.js' ? [] : ["import('./myhands.js');"]), ...(file === moduleOf.models ? [] : ["run('practice_round', {});"])];
   for (const way of forgotten) if (waysIn(file, `${source(file)}\n${way}`).length !== 1) bad.push(`the check misses ${way} in ${file}`);
 }
 

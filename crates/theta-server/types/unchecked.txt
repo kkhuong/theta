@@ -37,6 +37,17 @@ play.js
 playmodel.js
 plots.js
 postflop.js
+postflop/bestresponse.js
+postflop/common.js
+postflop/decision.js
+postflop/files.js
+postflop/ladder.js
+postflop/nodelocks.js
+postflop/setup.js
+postflop/side.js
+postflop/sims.js
+postflop/solving.js
+postflop/values.js
 postflopcalc.js
 postflopform.js
 practice.js

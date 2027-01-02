@@ -6,6 +6,10 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 use theta_server::http::{HttpServer, MAX_BODY_BYTES};
 
+#[path = "common/module_path.rs"]
+mod module_path;
+use module_path::resolve;
+
 struct Reply {
     status: u16,
     headers: Vec<(String, String)>,
@@ -120,22 +124,6 @@ fn post(addr: SocketAddr, path: &str, body: &Value) -> Reply {
     )
 }
 
-/// Resolves the module path `spec` imported by the module at `from` ("/app/js/main.js").
-fn resolve(from: &str, spec: &str) -> String {
-    let mut parts: Vec<&str> = from.split('/').filter(|p| !p.is_empty()).collect();
-    parts.pop();
-    for piece in spec.split('/') {
-        match piece {
-            "." | "" => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
-
 /// The module paths a script imports: `import .. from './x.js'`, `} from './x.js'`,
 /// `export { .. } from './x.js'` and `import('./x.js')` (the pages load lazily).
 fn imports_of(script: &str) -> Vec<String> {
@@ -151,7 +139,7 @@ fn imports_of(script: &str) -> Vec<String> {
             }
         }
         let mut rest = line;
-        while let Some(at) = rest.find("import('./") {
+        while let Some(at) = rest.find("import('.") {
             let tail = &rest[at + "import('".len()..];
             let spec = tail.split('\'').next().unwrap();
             if spec.ends_with(".js") {
@@ -161,6 +149,16 @@ fn imports_of(script: &str) -> Vec<String> {
         }
     }
     found
+}
+
+/// The addresses a module makes from its own (`new URL('../../api/server', import.meta.url)`): one moved to another folder asks at another.
+fn addresses_of(script: &str) -> Vec<&str> {
+    let found = script.split("new URL('").skip(1);
+    found
+        .filter_map(|rest| rest.split_once("', import.meta.url)"))
+        .map(|(address, _)| address)
+        .filter(|address| !address.contains('\''))
+        .collect()
 }
 
 #[test]
@@ -214,6 +212,13 @@ fn serves_the_app_and_every_module_it_imports() {
         );
         for spec in imports_of(reply.text()) {
             todo.push(resolve(&path, &spec));
+        }
+        for address in addresses_of(reply.text()) {
+            let asked = resolve(&path, address);
+            assert!(
+                ["/", "/api", "/api/server"].contains(&asked.as_str()),
+                "{path} asks the server at {asked} ({address})"
+            );
         }
     }
     assert!(

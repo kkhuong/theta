@@ -53,8 +53,8 @@ show and not to keep. (Settled with F3, 2027-01-02.)
 
 ## The parts of the Postflop page
 
-`postflopPage` is one function of 1,780 lines with about a hundred inner functions over shared variables. After commit 5 the parts share one object, the open spot (its handle, line, decision, answer and view); what one does for another stands in what it returns, and the rest it keeps to
-itself. The cut is a script, `scripts/cut-postflop-page.mjs`, tried on the page of 2 January (eight smoke pages pass):
+`postflopPage` was one function of 1,780 lines with about a hundred inner functions over shared variables. Since commit 5a the parts share one object, `onScreen`: the open spot (its handle, line, decision, answer and view). What one does for another stands in what it
+returns (`pageParts`), the rest it keeps to itself. Where a part still sets a value of another (`pageParts.nodelocks.lockCompare = null`), 5b makes it a thing the other does.
 
 | Part | Shows or does |
 |---|---|
@@ -69,6 +69,7 @@ itself. The cut is a script, `scripts/cut-postflop-page.mjs`, tried on the page 
 | `postflop/side.js` | the pane on the right: game value, both ranges; the trainer |
 | `postflop/sims.js` | the Sims screen and the flop reports |
 | `postflop/files.js` | open, save, autosave |
+| `postflop/common.js` | the memory a tree needs, and what else more than one part uses |
 
 3-way and 4-way use the same parts where they show the same thing (commit 6).
 
@@ -85,7 +86,7 @@ Each has its test first and is green alone.
    begins the sampling once the tree is built. "Solve on from here" and "Try a size" (`fromhere.js`, `othersizes.js`) still follow a job of their own beside the page's state:
    they go through `solve.during` once the branches that change them are on main.
 4. Preflop's three forms as typed spots. The tournament set-up keeps its entries, prize pool and field beside the question: they are no part of it.
-5. Postflop: 5a the parts above, moved and nothing else, right after 3, as F3 and F18 change the same page; then 5b its fields into the table. The three other writers hand over a
+5. Postflop: 5a the parts above, moved and nothing else (done); then 5b its fields into the table. The three other writers hand over a
    question.
 6. 3-way and 4-way the same, on the one solve command (F2; boxes A28, B35, B36).
 7. `keptpage.js`.
