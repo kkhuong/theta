@@ -503,7 +503,7 @@ fn table_asked(
         (None, all) => all.first().copied().unwrap_or(usual.big_blinds),
     };
     let asked = library::Table {
-        players: players,
+        players,
         big_blinds: asked,
     };
     let Some(table) = library::played_like(asked, &known) else {

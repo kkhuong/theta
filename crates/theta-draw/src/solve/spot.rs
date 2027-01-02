@@ -58,7 +58,7 @@ impl Mean {
     }
 
     pub fn get(self) -> Option<f64> {
-        (self.1 > 0.0).then(|| self.0 / self.1)
+        (self.1 > 0.0).then_some(self.0 / self.1)
     }
 }
 
