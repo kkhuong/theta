@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use theta_runtime::fault::Told;
 use theta_runtime::registry::{self, Limits, Registry};
-use theta_runtime::running::{newest_first, since_1970, Id, Kind, Question, State, Work};
+use theta_runtime::running::{about, newest_first, since_1970, Id, Kind, Question, State, Work};
 
 /// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
 /// theta-runtime since refactor phase 4, so that the services (theta-study, theta-play) see it without the API.
@@ -211,7 +211,7 @@ pub fn running() -> usize {
 pub fn list() -> Value {
     let job = |(id, job): (u64, Job)| Work {
         kind: Kind::Job, id: Id::Number(id), state: job.state(), stopping: job.is_stopping(), started: Some(since_1970(job.started)),
-        caller_waits: job.waited, progress: job.progress.lock().unwrap().clone(), operation: job.operation,
+        caller_waits: job.waited, about: about(&job.arguments), progress: job.progress.lock().unwrap().clone(), operation: job.operation,
     };
     let mut all: Vec<Work> = all().into_iter().map(job).chain(crate::live::works()).chain(theta_study::report_queue::works()).collect();
     newest_first(&mut all);

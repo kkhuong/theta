@@ -1,7 +1,8 @@
 //! What works in this program or waits to: one [`Work`] for each, whatever keeps it (theta-api's jobs and live hands, theta-study's report queue).
 //! Each is read where it lives; `GET /api/jobs` puts them into one list, so that a page asks one thing to show them and stop them.
 
-use serde::Serialize;
+use crate::amount::big_blinds_text;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -41,6 +42,8 @@ pub struct Work {
     pub kind: Kind,
     pub id: Id,
     pub operation: String,
+    /// What it works on, in a few words ([`about`]).
+    pub about: Option<String>,
     pub state: State,
     /// Told to stop, and not at its next look yet. (Beside `state`, not in it: who waits while that is "running" goes on waiting.)
     pub stopping: bool,
@@ -66,4 +69,104 @@ pub fn since_1970(time: SystemTime) -> u64 {
 /// The newest first, and before them what waits.
 pub fn newest_first(list: &mut [Work]) {
     list.sort_by_key(|w| std::cmp::Reverse(w.started.unwrap_or(u64::MAX)));
+}
+
+/// What the arguments of an operation say of the spot, whichever operation it is.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Spot {
+    board: Option<String>,
+    seats: Seats,
+    players: Vec<Player>,
+    stacks: Vec<f64>,
+    big_blind: Option<f64>,
+    path: Option<String>,
+    file: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Seats {
+    oop: Option<String>,
+    ip: Option<String>,
+    in_pot: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Player {
+    name: Option<String>,
+}
+
+/// What a question is about, for a line in a list: "Kh7d2c, BB and BTN", "6 players, 12 to 30 bb", or the file it reads. None where it says nothing of
+/// the kind (a question to a spot that is open already).
+pub fn about(arguments: &Value) -> Option<String> {
+    // (Arguments of another shape are some other operation's.)
+    let spot = Spot::deserialize(arguments).unwrap_or_default();
+    let who = match (spot.seats.oop, spot.seats.ip) {
+        (Some(oop), Some(ip)) => vec![oop, ip],
+        _ if !spot.seats.in_pot.is_empty() => spot.seats.in_pot,
+        _ => spot.players.into_iter().filter_map(|p| p.name).collect(),
+    };
+    let parts = [
+        spot.board.filter(|b| !b.trim().is_empty()),
+        names(&who),
+        table(&spot.stacks, spot.big_blind),
+    ];
+    let said: Vec<String> = parts.into_iter().flatten().collect();
+    if said.is_empty() {
+        return spot
+            .path
+            .or(spot.file)
+            .and_then(|p| Some(p.rsplit(['/', '\\']).next()?.to_string()));
+    }
+    Some(said.join(", "))
+}
+
+/// "SB, BB and BTN".
+fn names(who: &[String]) -> Option<String> {
+    let (last, others) = who.split_last()?;
+    Some(if others.is_empty() {
+        last.clone()
+    } else {
+        format!("{} and {last}", others.join(", "))
+    })
+}
+
+/// "6 players, 12 to 30 bb".
+fn table(stacks: &[f64], big_blind: Option<f64>) -> Option<String> {
+    let least = stacks.iter().copied().reduce(f64::min)?;
+    let most = stacks.iter().copied().fold(least, f64::max);
+    let players = format!("{} players", stacks.len());
+    let Some(big_blind) = big_blind.filter(|bb| *bb > 0.0) else {
+        return Some(players);
+    };
+    let [least, most] = [least, most].map(|stack| big_blinds_text(stack / big_blind));
+    Some(if least == most {
+        format!("{players}, {least} bb")
+    } else {
+        format!("{players}, {least} to {most} bb")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_question_says_what_it_is_about() {
+        for (arguments, said) in [
+            (json!({"board": "Kh7d2c", "pot": 6, "seats": {"oop": "BB", "ip": "BTN"}}), Some("Kh7d2c, BB and BTN")),
+            (json!({"board": "Kh7d2c", "pot": 6}), Some("Kh7d2c")),
+            (json!({"board": "Kh7d2c", "players": [{"name": "SB"}, {"name": "BB"}, {"name": "BTN"}]}), Some("Kh7d2c, SB, BB and BTN")),
+            (json!({"stacks": [1500, 1500, 1500], "big_blind": 100}), Some("3 players, 15 bb")),
+            (json!({"stacks": [1250, 3000], "big_blind": 100}), Some("2 players, 12.5 to 30 bb")),
+            (json!({"path": "/home/me/hands/final.theta", "threads": 2}), Some("final.theta")),
+            (json!({"path": "C:\\hands\\final.theta"}), Some("final.theta")),
+            (json!({"handle": "pf1", "line": "r:0"}), None),
+            (json!({"players": 6}), None),
+        ] {
+            assert_eq!(about(&arguments).as_deref(), said, "{arguments}");
+        }
+    }
 }

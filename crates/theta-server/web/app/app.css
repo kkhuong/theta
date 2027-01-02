@@ -232,6 +232,13 @@ dialog > .toasts { position: absolute; }
 .bar-crumb .bc-tab.bc-here { background: #eef3fa; }
 .bar-settings { border: 0; background: none; padding: 0 4px; color: #0066be; font: inherit; font-size: var(--fs); cursor: pointer; }
 .bar-settings:hover { color: #00175a; text-decoration: underline; }
+/* What the server works on (running.js). */
+.bar-running { border: 1px solid #b9cbe6; border-radius: 999px; background: #fff; padding: 2px 10px; color: #0a2a5e; font: inherit; font-size: var(--fs); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.bar-running[hidden] { display: none; }
+.bar-running-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9d55; }
+.run-list { list-style: none; margin: 0; padding: 0; }
+.run-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e3e8f2; }
+.run-list .run-t { font-variant-numeric: tabular-nums; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .nav kbd { opacity: 0; transition: opacity 0.15s; }
 .nav a:hover kbd { opacity: 1; }
 .bar-spacer { flex: 1; }
@@ -1687,6 +1694,9 @@ dd.im-v-mistake { color: var(--danger); }
 .pf-page { height: 100%; }
 .pf-page > .study { height: 100%; }
 .sm-host { height: 100%; }
+.sm-host:not([hidden]):has(> .rare-note) { display: flex; flex-direction: column; }
+.sm-host > .rare-note { flex: none; margin: 6px 12px; }
+.sm-host > .rare-note + * { flex: 1; min-height: 0; }
 .sm-page { container: smpage / inline-size; height: 100%; overflow: auto; background: #F4F4F4; color: #3D3D3D; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; font-size: 13px; position: relative; }
 .sm-page button { font-family: inherit; }
 .sm-top { position: relative; max-width: 1392px; margin: 0 auto; padding: 12px 24px 0; }
@@ -2225,7 +2235,7 @@ dd.im-v-mistake { color: var(--danger); }
   .bar .brand { min-height: 44px; min-width: 44px; justify-content: center; }
   .nav a { min-width: 44px; justify-content: center; box-sizing: border-box; }
   .sr-page .sm-linkbtn { min-height: 44px; }
-  .sr-page .seg button { min-height: 44px; min-width: 44px; }
+  .sr-page .seg button, .unit-seg button, .bar-running, .run-list .btn { min-height: 44px; min-width: 44px; }
   .ts-slider { height: 44px; margin: -10px 0; }
   .sm-panel .sm-linkbtn, .sm-panel .btn { min-height: 44px; display: inline-flex; align-items: center; }
 }

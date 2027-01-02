@@ -102,6 +102,8 @@ export interface Work {
   kind: 'job' | 'live' | 'report';
   id: number | string;
   operation: string;
+  /** What it works on, in a few words; null: its arguments do not say. */
+  about: string | null;
   state: 'waiting' | 'running' | 'idle' | 'done' | 'failed';
   stopping: boolean;
   /** ms since 1970; null: it waits. */

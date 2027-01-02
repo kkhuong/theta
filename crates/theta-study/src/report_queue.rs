@@ -441,12 +441,12 @@ pub fn works() -> Vec<Work> {
     load(&mut q);
     // (A file that cannot be read is said by `list`; here are then the reports of this program.)
     let _ = look(&mut q);
-    let work = |id: u64, state: State, started: Option<f64>| Work {
-        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
+    let work = |id: u64, label: &str, state: State, started: Option<f64>| Work {
+        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), about: Some(label.into()), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
     };
-    let running = q.running.iter().map(|r| Work { stopping: r.cancel.load(Ordering::Relaxed), progress: Some(r.seen()), ..work(r.of.id, State::Running, Some(r.started)) });
-    let waiting = q.waiting().map(|w| work(w.id, State::Waiting, None));
-    let done = q.done.iter().map(|d| work(d.id, if d.result.is_ok() { State::Done } else { State::Failed }, Some(d.finished - d.seconds)));
+    let running = q.running.iter().map(|r| Work { stopping: r.cancel.load(Ordering::Relaxed), progress: Some(r.seen()), ..work(r.of.id, &r.of.label, State::Running, Some(r.started)) });
+    let waiting = q.waiting().map(|w| work(w.id, &w.label, State::Waiting, None));
+    let done = q.done.iter().map(|d| work(d.id, &d.label, if d.result.is_ok() { State::Done } else { State::Failed }, Some(d.finished - d.seconds)));
     running.chain(waiting).chain(done).collect()
 }
 
