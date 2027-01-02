@@ -11,16 +11,44 @@
 //!
 //! No other decision is dealt to: its strategy stays as it is, to the last bit.
 //!
-//! From [`crate::rare`] come only how many deals and rounds, and the note of a pass that the hand's file keeps ([`RarePass`]): they have that name there and in the file.
+//! How many deals and rounds that takes is said here, and the note of a pass over a whole hand that its file keeps ([`AimedPass`]).
 
 use super::branch::Stop;
 pub use super::together::Before;
 use super::together::Learner;
 use super::McSolver;
-use crate::rare::{RarePass, AIMED_DEALS, ROUNDS, SOLVED_VISITS};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use theta_runtime::control::Control;
+
+/// A rare decision with fewer visits than this is not solved yet. Against the exact engine, 3 players, ChipEV and ICM, seeds 1 to 3: of the spots
+/// with 10,000 to 30,000 visits 61 % and 39 % lose over 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %.
+/// (Measured with 3 players only.)
+pub const SOLVED_VISITS: u64 = 100_000;
+/// Deals aimed at each rare decision that learns. Four times [`SOLVED_VISITS`] because they learn against each other, from ranges that
+/// move (results/rare_spots_2026-12-31, "Together": what 100,000, 200,000, 400,000 and 1,000,000 did).
+pub const AIMED_DEALS: u64 = 400_000;
+/// What a rare decision learnt before counts as so many visits when it learns on. It counts by the square of its visits: with 800,000 of them
+/// it could not follow the others any more (the same place has 10,000, 30,000 and 100,000).
+pub const OLD_COUNTS_AS: u64 = 30_000;
+/// The deals come in so many rounds over all the decisions that learn together. 20 and 400 did alike; 1 did worse.
+pub const ROUNDS: u64 = 20;
+
+/// What the last pass over the rare spots of a hand did: kept with the hand and in its file.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AimedPass {
+    /// Of its random numbers.
+    pub seed: u64,
+    /// Deals aimed at each decision.
+    pub deals_each: u64,
+    /// It took the decisions with fewer visits than this.
+    pub under_visits: u64,
+    /// Decisions it solved, refused (the ranges there never fit together), and did not get to (it was stopped).
+    pub finished: usize,
+    pub refused: usize,
+    pub left: usize,
+}
 
 /// How the deals are aimed.
 pub struct Aim<'a> {
@@ -221,7 +249,7 @@ impl McSolver {
     /// Keeps with the hand what the passes over it did: how many decisions all of them finished, what this one refused and has left of `wanted`.
     fn note_the_pass(&mut self, seed: u64, finished_before: usize, done: &Aimed, wanted: usize) {
         let (finished, refused) = (done.finished.len(), done.refused.len());
-        self.rare_pass = Some(RarePass {
+        self.rare_pass = Some(AimedPass {
             seed,
             deals_each: AIMED_DEALS,
             under_visits: SOLVED_VISITS,

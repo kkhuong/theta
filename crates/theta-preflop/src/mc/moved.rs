@@ -12,7 +12,7 @@
 
 use super::*;
 use crate::hands::class_weight;
-use crate::rare::{line_reach, McLines, RARE};
+use crate::reach::{share_of_all_hands, RARE};
 use serde::{Deserialize, Serialize};
 
 /// The first time the strategies are remembered, deals.
@@ -159,10 +159,9 @@ impl McSolver {
         let before = halves
             .before_the_last_half(deals)
             .filter(|(_, was)| was.len() == self.nodes.len());
-        let (street, lines) = (
-            self.nodes[0].decision().map_or(0, |d| d.street),
-            McLines::new(self),
-        );
+        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let by_class = self.subtree().is_none() && self.buckets_are_classes(0);
+        let parents = by_class.then(|| self.parents());
         let first_street = self
             .nodes
             .iter()
@@ -170,7 +169,7 @@ impl McSolver {
             .filter_map(|(i, n)| Some((i, n.decision().filter(|d| d.street == street)?)));
         first_street
             .filter_map(|(i, d)| {
-                let (reached, range) = self.comes_here(i, d, lines.as_ref(), deals);
+                let (reached, range) = self.comes_here(i, d, parents.as_deref(), deals);
                 let moved = before.and_then(|(at, was)| {
                     Some(d.moved_since(
                         was[i].as_ref()?,
@@ -195,20 +194,29 @@ impl McSolver {
         &self,
         index: usize,
         d: &Decision,
-        lines: Option<&McLines>,
+        parents: Option<&[Option<usize>]>,
         deals: u64,
     ) -> (f64, Vec<f64>) {
-        let Some(steps) = lines.and_then(|l| l.line(index)) else {
+        let by_class = |way: &Vec<(usize, usize)>| {
+            way.iter().all(|&(at, _)| {
+                self.nodes[at]
+                    .decision()
+                    .is_some_and(|d| d.buckets() == NUM_CLASSES)
+            })
+        };
+        let way = parents.map(|p| self.line_by(p, index)).filter(by_class);
+        let Some(way) = way else {
             return (
                 d.visits() as f64 / deals.max(1) as f64,
                 vec![1.0; d.buckets()],
             );
         };
-        let mut range: Vec<f64> = (0..d.buckets()).map(|c| class_weight(c) as f64).collect();
-        for s in steps.iter().filter(|s| s.actor == d.actor) {
-            range.iter_mut().zip(&s.strategy).for_each(|(w, x)| *w *= x);
-        }
-        (line_reach(&steps, self.setup.players()).reached, range)
+        let reached = (0..self.setup.players())
+            .map(|player| share_of_all_hands(&self.reach_along(&way, player)))
+            .product();
+        let mut range = self.reach_along(&way, d.actor);
+        (range.iter_mut().enumerate()).for_each(|(class, w)| *w *= f64::from(class_weight(class)));
+        (reached, range)
     }
 }
 

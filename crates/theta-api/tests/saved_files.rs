@@ -61,13 +61,18 @@ fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     }
 }
 
-/// Three and more players had bet sizes in a form of their own.
+/// Two players and more had a list each of what a spot is built from, those of more with bet sizes in a form of their own first.
 #[test]
-fn files_with_the_old_sizes_of_three_players_are_refused_in_plain_words() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2027-01-01-menus/3way-f32.theta");
-    let e = call("postflop_load_multiway", &json!({"file": file})).unwrap_err();
-    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-    assert!(e.contains("bet sizes of 3 and more players in the form of two: solve the spot again") && plain.contains("older version"), "{e} / {plain}");
+fn files_with_a_list_for_two_players_or_for_more_are_refused_in_plain_words() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
+    for (file, op) in [
+        ("before-2027-01-01-one-list/f32-reduced.theta", "postflop_load"), ("before-2027-01-01-one-list/3way-f32.theta", "postflop_load_multiway"),
+        ("before-2027-01-01-menus/3way-f32.theta", "postflop_load_multiway"),
+    ] {
+        let e = call(op, &json!({"file": folder.join(file)})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("one list of inputs for two players and more: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
 }
 
 /// Two players had their own sizes as `oop` and `ip`, whatever seats the spot gave.

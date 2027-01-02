@@ -1,5 +1,5 @@
 //! On the river a hand that nothing in the other player's range beats never folds, whatever frequency is asked (the owner's rule,
-//! 2026-12-28; theta-postflop's unbeaten.rs): every tool that moves hands to a number, at a target of 1.0. What a user writes for exact
+//! 2026-12-28; theta-study's unbeaten.rs): every tool that moves hands to a number, at a target of 1.0. What a user writes for exact
 //! hands stays as written. (3-way: no tool aims at a frequency there; its nodelocks are ranges per action.)
 
 use serde_json::{json, Value};

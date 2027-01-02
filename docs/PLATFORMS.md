@@ -247,7 +247,7 @@ theta has two kinds of parallel code:
 - **theta-preflop (preflop, ICM, FGS, Monte Carlo; from pie-rs)** uses `std::thread::scope`, not rayon. The thread
   count is `theta_preflop::resources::threads()` (the call's `threads`, else `THETA_THREADS`, else
   `available_parallelism()`). Workers take small batches from an atomic counter (FGS values, `nash.rs` end values,
-  `fgs/review`, `theta-data`, and since 2026-12-14 `McSolver::run_parallel`: 1024 deals at a time, all threads
+  theta-study's review of imported hands, `theta-data`, and since 2026-12-14 `McSolver::run_parallel`: 1024 deals at a time, all threads
   updating the same regrets without locks, as HRC does), which balances itself across fast and slow cores.
   `mtt_de` splits its nodes into equal parts (each node costs the same). A worker runs with a budget of one thread
   (`resources::as_worker`), so FGS inside an end valuation, or DE-ICM inside FGS, does not start threads of its own.

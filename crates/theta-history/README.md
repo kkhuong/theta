@@ -17,8 +17,7 @@ classes, cards, bounties) and theta-runtime only.
 | `vault` | The VAULT reader: the owner's hand database (SQLite, `hands` table, one JSON hand per row), opened read-only through `sqlite3` |
 
 Users: theta-study (the review of imported hands, My Hands, the VAULT model builder), theta-library (HRC's number
-text), theta-api (the `import_hands`, `tracker_import` and `review_hands` operations). The FGS review in theta-preflop
-does not read hands: theta-study turns a parsed hand into its `ReviewHand`.
+text), theta-api (the `import_hands`, `tracker_import` and `review_hands` operations). theta-study's `review` turns a parsed hand into its `ReviewHand`; theta-preflop solves it and does not read hands.
 
 Tests: `cargo test --profile fast-test -p theta-history` (the fixtures in `tests/data/history/`: HRC's own parse of
 every sample file it reads right and theta's of the others, compared field by field; the writer and tracker conversions).

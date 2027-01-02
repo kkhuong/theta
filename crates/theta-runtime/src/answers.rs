@@ -7,7 +7,7 @@
 use serde_json::Value;
 
 /// Fields of a list that are not in it, by their place, and why.
-pub const LEFT_OUT: [(&str, &str); 11] = [
+pub const LEFT_OUT: [(&str, &str); 13] = [
     ("version", "the form of the list, not the game"),
     ("poker_game", "the first word of the game's own fingerprint"),
     ("betting", "the second word of it"),
@@ -16,6 +16,8 @@ pub const LEFT_OUT: [(&str, &str); 11] = [
     ("rake", "the game as built has it"),
     ("table", "the hand as built has all of it"),
     ("blinds_given", "words: whether the call named the blinds"),
+    ("dealt_in", "words: the players in the pot are listed in the order they act, and who folded counts by `bunching`"),
+    ("seats", "the same"),
     ("flop_values/accuracy_of", "what the flop solves' accuracy is held against: how exact they are, no part of the game (`gains::Rule`)"),
     ("payoffs/method_chosen", "words: who chose the method; the method is in it"),
     ("payoffs/model/method_chosen", "the same"),

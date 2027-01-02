@@ -23,8 +23,8 @@ use theta_preflop::hands::{combo_index, combos, NUM_COMBOS};
 use theta_preflop::mc::Subtree;
 use theta_preflop::mtt_de::MttMethod;
 use theta_preflop::nash::{AlgorithmKind, Bounty as Prize, EquityModel};
+use theta_preflop::mc::aimed::AimedPass;
 use theta_preflop::mc::Accuracy;
-use theta_preflop::rare::RarePass;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use theta_preflop::tree::{
     BasicPostflop, CheckNode, CheckRules, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SeatSizes, SimpleRules, Sizings, TreeRules,
@@ -929,7 +929,7 @@ impl Inputs {
 
     fn board(&self) -> Result<Option<Board>, Error> {
         let Some(s) = &self.start else { return Ok(None) };
-        Board::parse(&s.board).filter(|b| b.streets.len() > 1).map(Some).ok_or_else(|| err!("start.board: {:?} is no board", s.board))
+        Board::given(&s.board).map(Some).map_err(|_| err!("start.board: {:?} is no board", s.board))
     }
 
     /// The actions before the first decision (none: from the deal on).
@@ -1020,7 +1020,7 @@ struct InAFile {
     stale: Option<String>,
     /// Null: no pass over the rare spots.
     #[serde(deserialize_with = "named")]
-    rare_spots: Option<RarePass>,
+    rare_spots: Option<AimedPass>,
     /// Left out: not measured (files of before 2027-01-01 never say it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     accuracy: Option<Accuracy>,
@@ -1164,11 +1164,11 @@ pub fn put_stale(settings: &mut Value, why: &str) {
 }
 
 /// The last pass over the hand's rare spots; None: none.
-pub fn rare_pass(settings: &Value) -> Result<Option<RarePass>, Error> {
-    settings.get(RARE_PASS).filter(|p| !p.is_null()).map(|p| RarePass::deserialize(p).context(RARE_PASS)).transpose()
+pub fn rare_pass(settings: &Value) -> Result<Option<AimedPass>, Error> {
+    settings.get(RARE_PASS).filter(|p| !p.is_null()).map(|p| AimedPass::deserialize(p).context(RARE_PASS)).transpose()
 }
 
-pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
+pub fn put_rare_pass(settings: &mut Value, pass: Option<AimedPass>) {
     match pass {
         Some(pass) => settings[RARE_PASS] = serde_json::json!(pass),
         None => drop(settings.as_object_mut().and_then(|s| s.shift_remove(RARE_PASS))),
@@ -1321,7 +1321,7 @@ pub(crate) mod tests {
             assert!(weights(bad).is_err(), "{bad}");
         }
 
-        let pass = RarePass { seed: 1, deals_each: 2, under_visits: 3, finished: 4, refused: 5, left: 6 };
+        let pass = AimedPass { seed: 1, deals_each: 2, under_visits: 3, finished: 4, refused: 5, left: 6 };
         for more in [json!({}), json!({STALE: "reset", RARE_PASS: pass, "notes": "of HRC's"})] {
             let before = settings(more);
             let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});

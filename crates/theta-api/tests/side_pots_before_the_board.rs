@@ -107,7 +107,7 @@ fn a_file_says_who_can_win_which_pot() {
     let load = |f: &str, more: u32| theta_api::call("postflop_load_multiway", &json!({"file": f, "iterations": more, "target_exploitability": 0, "threads": 1, "device": "cpu", "save": at("on.theta")})).map(|o| o.json);
     let wide = |put: [f64; 3]| [(50.0, put[0], "QQ,AKs,JTs"), (0.0, put[1], "KK,AQs,77"), (50.0, put[2], "JJ,KQs,A5s")];
     let without = |file: &str, out: &str| {
-        let changed = theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), |m| drop(m["settings"]["inputs"].as_object_mut().unwrap().remove("invested")));
+        let changed = theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), |m| m["settings"]["inputs"]["invested"] = Value::Null);
         std::fs::write(out, changed).unwrap();
     };
     for (what, more) in [("chips", json!({})), ("prizes", json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}))] {

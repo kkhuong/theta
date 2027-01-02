@@ -1,11 +1,10 @@
-//! Lines the solution never plays (was theta-api `nash/rare.rs`; refactor phase 2): how often the
-//! hands reach a preflop decision, and a decision reached less than [`RARE`] (0.1 %) of the time is
+//! Lines the solution never plays: how often the hands reach a preflop decision, and a decision reached less than [`RARE`] (0.1 %) of the time is
 //! marked ([`Mark`]), with the action that led off the solution. theta-api writes the result into the
 //! `nash` / `load` JSON (`reached`, `mark`, `led_off`, `study`).
 //!
 //! The Monte Carlo solver works on a spot in proportion to how often hands reach it. Behind an action
 //! the solution almost never takes a decision gets too few deals to be solved, and two solves can
-//! disagree completely. With enough deals (aimed at it, [`RarePass`]) it is solved, but against ranges
+//! disagree completely. With enough deals (aimed at it, `theta_preflop::mc::aimed`) it is solved, but against ranges
 //! that hardly ever come: the right answer to them, no proof of what they should be.
 //!
 //! How often a decision is reached: the product over the players of the share of their hands that
@@ -13,24 +12,10 @@
 //! between the players is left out). The idea and the 0.1 % line come from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
-use crate::betting::format_path;
-use crate::hands::{class_weight, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::betting::format_path;
+use theta_preflop::hands::NUM_CLASSES;
+use theta_preflop::reach::{play_on, share_of_all_hands, RARE};
 use std::collections::HashMap;
-
-/// A decision reached less often than this is marked ([`Mark`]).
-pub const RARE: f64 = 0.001;
-/// A rare decision with fewer visits than this is not solved yet. Against the exact engine, 3 players, ChipEV and ICM, seeds 1 to 3: of the spots
-/// with 10,000 to 30,000 visits 61 % and 39 % lose over 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %.
-/// (Measured with 3 players only.)
-pub const SOLVED_VISITS: u64 = 100_000;
-/// Deals aimed at each rare decision that learns. Four times [`SOLVED_VISITS`] because they learn against each other, from ranges that
-/// move (results/rare_spots_2026-12-31, "Together": what 100,000, 200,000, 400,000 and 1,000,000 did).
-pub const AIMED_DEALS: u64 = 400_000;
-/// What a rare decision learnt before counts as so many visits when it learns on. It counts by the square of its visits: with 800,000 of them
-/// it could not follow the others any more (the same place has 10,000, 30,000 and 100,000).
-pub const OLD_COUNTS_AS: u64 = 30_000;
-/// The deals come in so many rounds over all the decisions that learn together. 20 and 400 did alike; 1 did worse.
-pub const ROUNDS: u64 = 20;
 
 /// What there is to say of a rare decision. [`Mark::of`] decides it, and nothing else does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -52,22 +37,6 @@ impl Mark {
             (true, true) => Some(Mark::RareLine),
         }
     }
-}
-
-/// What the last pass over the rare spots of a hand did: kept with the hand and in its file.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RarePass {
-    /// Of its random numbers.
-    pub seed: u64,
-    /// Deals aimed at each decision.
-    pub deals_each: u64,
-    /// It took the decisions with fewer visits than this.
-    pub under_visits: u64,
-    /// Decisions it solved, refused (the ranges there never fit together), and did not get to (it was stopped).
-    pub finished: usize,
-    pub refused: usize,
-    pub left: usize,
 }
 
 /// One step of a line: the decision, the action taken there, its actor and the action's
@@ -101,7 +70,7 @@ pub struct LineReach {
 
 impl LineReach {
     /// The mark of the decision at the end of the line; None: it is no rare one. `solved`: enough deals came by
-    /// ([`crate::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal). Where nobody gets there is nothing
+    /// ([`theta_preflop::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal). Where nobody gets there is nothing
     /// to solve it against, whatever the count.
     pub fn mark(&self, solved: bool) -> Option<Mark> {
         Mark::of(self.reached, solved)
@@ -111,16 +80,6 @@ impl LineReach {
 /// "<0.1%" below [`RARE`], else the share with one decimal.
 pub fn reached_text(p: f64) -> String {
     if p < RARE { "<0.1%".into() } else { format!("{:.1}%", p * 100.0) }
-}
-
-/// A player's range, by hand class, once its hands have taken an action as often as `strategy` says.
-pub fn play_on(range: &mut [f64], strategy: &[f64]) {
-    range.iter_mut().zip(strategy).for_each(|(r, s)| *r *= s);
-}
-
-/// The share of all hands that a range by hand class holds.
-pub fn share_of_all_hands(range: &[f64]) -> f64 {
-    (0..NUM_CLASSES).map(|class| range[class] * f64::from(class_weight(class))).sum::<f64>() / NUM_COMBOS as f64
 }
 
 /// How often `players` players' hands reach the end of `steps` (from the root), and the step that
@@ -144,13 +103,13 @@ pub fn line_reach(steps: &[Step], players: usize) -> LineReach {
 }
 
 /// An edge as a step's label: the action without the path's brackets.
-pub fn step_label(edge: &[crate::betting::Action]) -> String {
+pub fn step_label(edge: &[theta_preflop::betting::Action]) -> String {
     let edge = format_path(edge);
     edge.trim_start_matches('[').trim_end_matches(']').to_string()
 }
 
 /// The decisions of the enumerated engine's tree by their path.
-pub fn exact_decisions(solver: &crate::nash::Solver) -> HashMap<String, usize> {
+pub fn exact_decisions(solver: &theta_preflop::nash::Solver) -> HashMap<String, usize> {
     let mut by_path: HashMap<String, usize> = HashMap::new();
     for (i, n) in solver.nodes.iter().enumerate() {
         if n.decision().is_some() {
@@ -161,7 +120,7 @@ pub fn exact_decisions(solver: &crate::nash::Solver) -> HashMap<String, usize> {
 }
 
 /// The line from the root to decision `at` of the enumerated engine.
-pub fn exact_line(solver: &crate::nash::Solver, at: usize) -> Vec<Step> {
+pub fn exact_line(solver: &theta_preflop::nash::Solver, at: usize) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut i = at;
     while let Some((parent, k)) = solver.nodes[i].parent {
@@ -176,7 +135,7 @@ pub fn exact_line(solver: &crate::nash::Solver, at: usize) -> Vec<Step> {
 /// The lines of the Monte Carlo engine's preflop decisions, when they are by hand class (a whole
 /// hand; a postflop calculation has no preflop decision).
 pub struct McLines<'a> {
-    solver: &'a crate::mc::McSolver,
+    solver: &'a theta_preflop::mc::McSolver,
     parents: Vec<Option<usize>>,
     /// The preflop decisions by their path.
     pub decisions: HashMap<String, usize>,
@@ -184,8 +143,8 @@ pub struct McLines<'a> {
 
 impl<'a> McLines<'a> {
     /// `None` when the solver's decisions are not by hand class (a subtree, buckets).
-    pub fn new(solver: &'a crate::mc::McSolver) -> Option<McLines<'a>> {
-        use crate::mc::NodeKind;
+    pub fn new(solver: &'a theta_preflop::mc::McSolver) -> Option<McLines<'a>> {
+        use theta_preflop::mc::NodeKind;
         if solver.subtree().is_some() || !solver.buckets_are_classes(0) {
             return None;
         }
@@ -213,12 +172,12 @@ impl<'a> McLines<'a> {
         way.into_iter().map(step).collect()
     }
 
-    /// [`crate::mc::McSolver::line_to`] decision `at`.
+    /// [`theta_preflop::mc::McSolver::line_to`] decision `at`.
     pub fn way(&self, at: usize) -> Vec<(usize, usize)> {
         self.solver.line_by(&self.parents, at)
     }
 
-    /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`crate::mc::McSolver::reach_classes`]
+    /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`theta_preflop::mc::McSolver::reach_classes`]
     /// for one decision; here the parents are known, for all of them.)
     pub fn range_at(&self, at: usize) -> Vec<f64> {
         match self.solver.nodes[at].decision() {
@@ -243,7 +202,7 @@ mod tests {
         // AA takes 10 % of the time: 0.023 %: not a strategy.
         let only_aa = |w: f64| {
             let mut s = vec![0.0; NUM_CLASSES];
-            s[crate::hands::class_index("AA").unwrap()] = w;
+            s[theta_preflop::hands::class_index("AA").unwrap()] = w;
             s
         };
         let steps = vec![

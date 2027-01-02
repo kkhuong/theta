@@ -4,8 +4,7 @@
 
 use theta_runtime::quality::Quality;
 use crate::Output;
-use theta_preflop::fgs::review::{Outcome, Settings, Verdict};
-use theta_study::review;
+use theta_study::review::{self, Outcome, Settings, Verdict};
 use theta_preflop::hands::class_name;
 use theta_history as history;
 use theta_preflop::range::format_range;

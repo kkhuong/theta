@@ -695,14 +695,20 @@ mod tests {
             CheckRules::app(false),
         )
         .unwrap();
-        let places = crate::rare::exact_decisions(&exact);
-        for n in &mc.nodes {
+        let of_path = |path: String| {
+            let here = |n: &crate::nash::Node| n.decision().is_some() && n.path_string() == path;
+            exact.nodes.iter().position(here).expect("the same tree")
+        };
+        let places: Vec<usize> = (mc.nodes.iter())
+            .map(|n| n.decision().map_or(0, |_| of_path(n.path_string())))
+            .collect();
+        for (n, &place) in mc.nodes.iter().zip(&places) {
             if let Some(d) = n.decision() {
                 let plays: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| d.average(c)).collect();
                 let rows: Vec<Vec<f64>> = (0..d.children.len())
                     .map(|a| plays.iter().map(|p| p[a]).collect())
                     .collect();
-                exact.set_strategy(places[&n.path_string()], &rows).unwrap();
+                exact.set_strategy(place, &rows).unwrap();
             }
         }
         let gains = (0..stacks.len())

@@ -37,8 +37,9 @@ fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
     let river = json!({"bet": [33.0, 75.0], "raise": [60.0], "reraise": [], "donk": null, "allin": false}); // (The streets of the board on.)
     same("nothing more", &list(json!({})), &json!({
         "version": 1, "poker_game": "holdem", "betting": "no_limit", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
+        "dealt_in": null, "seats": null, "invested": null,
         "tree": {"board": "Kh9h5d2d3c", "pot": 100.0, "stacks": [200.0, 200.0], "bets": [[none, none, river], [none, none, river]], "bets_and_raises_per_street": 4, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
-            "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": []},
+            "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": [], "sits_out": [false, false], "parts_of_a_chip": 1_000_000},
         "hands": [[[1.0, "QdQc"]], [[0.5, "JdJc"]]], "rake": null, "payoffs": null, "bunching": null,
     }));
 }

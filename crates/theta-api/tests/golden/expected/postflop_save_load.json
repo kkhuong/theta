@@ -601,7 +601,12 @@
               "bet_increment": null,
               "min_bet": null
             },
-            "runout_rules": []
+            "runout_rules": [],
+            "sits_out": [
+              false,
+              false
+            ],
+            "parts_of_a_chip": 1000000
           }
         },
         "cfr_variant": "dcfr-g4",
@@ -1604,7 +1609,12 @@
               "bet_increment": null,
               "min_bet": null
             },
-            "runout_rules": []
+            "runout_rules": [],
+            "sits_out": [
+              false,
+              false
+            ],
+            "parts_of_a_chip": 1000000
           }
         },
         "cfr_variant": "dcfr-g4",
@@ -2412,7 +2422,12 @@
               "bet_increment": null,
               "min_bet": null
             },
-            "runout_rules": []
+            "runout_rules": [],
+            "sits_out": [
+              false,
+              false
+            ],
+            "parts_of_a_chip": 1000000
           }
         },
         "cfr_variant": "dcfr-g4",

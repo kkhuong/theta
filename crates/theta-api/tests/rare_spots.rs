@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use std::sync::Arc;
 use theta_api::control::{call_with, Control};
-use theta_preflop::rare::{AIMED_DEALS, SOLVED_VISITS};
+use theta_preflop::mc::aimed::{AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::tempdir::TempDir;
 
 mod rare_hand;

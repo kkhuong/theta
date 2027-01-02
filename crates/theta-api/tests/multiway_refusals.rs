@@ -131,24 +131,21 @@ fn two_players_say_one_rake() {
     two(json!({"rake": null, "cash": "wa-1-3", "equity": rake(0.02, 1.0)})).unwrap();
 }
 
-/// The seats are of players who act in this order after the flop, as with two players: the small blind, the big blind, the others; a button that sits
-/// where the small blind would is last.
+/// Players with a `seat` are taken in any order: the one they act in is worked out from their places.
 #[test]
-fn seats_that_act_in_another_order_are_refused() {
+fn players_with_a_seat_are_taken_in_any_order() {
     let seated = |seats: [usize; 3]| {
         let stacks = [60, 40, 20, 35];
         let mut v = spot();
         for (i, s) in seats.into_iter().enumerate() {
-            (v["players"][i]["seat"], v["players"][i]["stack"]) = (json!(s), json!(stacks[s]));
+            (v["players"][i]["name"], v["players"][i]["seat"], v["players"][i]["stack"]) = (json!(["a", "b", "c", "d"][s]), json!(s), json!(stacks[s]));
         }
-        solve(&v)
+        let answer = solve(&v).unwrap_or_else(|e| panic!("{seats:?}: {e}"));
+        answer["players"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()).collect::<String>()
     };
-    for good in [[2, 3, 0], [2, 0, 1], [3, 0, 1], [3, 0, 2]] {
-        seated(good).unwrap_or_else(|e| panic!("{good:?}: {e}"));
-    }
-    for (bad, words) in [([3, 1, 0], "seat 0 acts before seat 1 after the flop"), ([0, 1, 3], "seat 3 acts before seat 1 after the flop"), ([3, 2, 0], "seat 2 acts before seat 3 after the flop")] {
-        let e = seated(bad).unwrap_err();
-        assert!(e.contains(words) && e.contains("the last seat of table_stacks is the big blind"), "{bad:?}: {e}");
+    // (Seat 2 is the small blind, wherever it is listed: nobody says that the small blind was dead.)
+    for (seats, as_they_act) in [([2, 3, 0], "cda"), ([2, 0, 1], "cab"), ([3, 0, 1], "dab"), ([3, 0, 2], "cda"), ([3, 1, 0], "dab"), ([0, 1, 3], "dab"), ([3, 2, 0], "cda")] {
+        assert_eq!(seated(seats), as_they_act, "{seats:?}");
     }
     refused(&[("players.0.seat", json!(4))], &["no seat 4 in table_stacks"]);
 }
@@ -158,8 +155,8 @@ fn seats_that_act_in_another_order_are_refused() {
 fn who_pays_the_ante_reaches_the_next_hands() {
     let worth = |kind: &str| {
         let v = with(&spot(), &[("small_blind", json!(1)), ("big_blind", json!(2)), ("ante", json!(2)), ("ante_type", json!(kind)), ("equity", json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}))]);
-        let list = theta_api::postflop::multiway::inputs::Inputs::of_call(&v).unwrap();
-        (json!(list)["ante_type"].clone(), list.pot_worth().unwrap())
+        let list = theta_api::postflop::multiway::inputs::of_call(&v).unwrap();
+        (json!(list)["ante_type"].clone(), theta_api::postflop::multiway::inputs::worth_of_the_pot(&list).unwrap())
     };
     let [all, after, before] = ["regular", "bb_blind_first", "bb_ante_first"].map(worth);
     assert_eq!([&all.0, &after.0, &before.0], ["every_player", "big_blind_blind_first", "big_blind_ante_first"]);

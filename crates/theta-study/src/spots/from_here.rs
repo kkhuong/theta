@@ -17,7 +17,7 @@ use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_runtime::quality::ROUGH_GAIN_PCT;
 use theta_postflop::solver::cut_out::{CutOut, Entrance, GainsAt};
-use theta_preflop::rare::{reached_text, Mark};
+use crate::rarespots::lines::{reached_text, Mark};
 
 
 /// What a decision is solved on to, % of the pot there, where the call names nothing.

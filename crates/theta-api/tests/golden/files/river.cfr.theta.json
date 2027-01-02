@@ -1,16 +1,5 @@
 {
   "spot": {
-    "board": "Ks9d5c2h2d",
-    "pot": 20.0,
-    "stack": 40.0,
-    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
-    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-    "bets": {
-      "river": {
-        "bet": "50,100",
-        "raise": "100"
-      }
-    },
     "cap": null,
     "allin_threshold": null,
     "allin_commit": null,
@@ -22,10 +11,8 @@
     "cash": null,
     "small_blind": null,
     "big_blind": null,
-    "ante": 0.0,
+    "ante": null,
     "ante_type": null,
-    "accuracy": 0.2,
-    "max_iterations": 400,
     "algorithm": null,
     "isomorphic": null,
     "equity": null,
@@ -42,129 +29,40 @@
     "spike_grace": null,
     "settle": null,
     "check_timing": null,
-    "check_every": null
-  },
-  "inputs": {
-    "version": 1,
-    "poker_game": "holdem",
-    "betting": "no_limit",
-    "small_blind": 0.5,
-    "big_blind": 1.0,
-    "blinds_given": false,
-    "ante": 0.0,
-    "ante_type": null,
-    "tree": {
-      "board": "Ks9d5c2h2d",
-      "pot": 20.0,
-      "stacks": [
-        40.0,
-        40.0
-      ],
-      "bets": [
-        [
-          {
-            "bet": [],
-            "raise": [],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          },
-          {
-            "bet": [],
-            "raise": [],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          },
-          {
-            "bet": [
-              50.0,
-              100.0
-            ],
-            "raise": [
-              100.0
-            ],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          }
-        ],
-        [
-          {
-            "bet": [],
-            "raise": [],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          },
-          {
-            "bet": [],
-            "raise": [],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          },
-          {
-            "bet": [
-              50.0,
-              100.0
-            ],
-            "raise": [
-              100.0
-            ],
-            "reraise": [],
-            "donk": null,
-            "allin": false
-          }
-        ]
-      ],
-      "bets_and_raises_per_street": 4,
-      "allin_threshold": 0.0,
-      "allin_commit": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "chip_unit": 1.0,
-      "caps": {
-        "max_bet": null,
-        "max_bet_total": null,
-        "max_raises": null,
-        "bet_increment": null,
-        "min_bet": null
-      },
-      "runout_rules": []
+    "check_every": null,
+    "board": "Ks9d5c2h2d",
+    "pot": 20.0,
+    "stack": 40.0,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+      "river": {
+        "bet": "50,100",
+        "raise": "100"
+      }
     },
-    "hands": [
-      [
-        [
-          1.0,
-          "2d2c 2h2c 2h2d 2s2c 2s2d 2s2h 3d3c 3h3c 3h3d 3s3c 3s3d 3s3h 4d4c 4h4c 4h4d 4s4c 4s4d 4s4h 5d5c 5h5c 5h5d 5s5c 5s5d 5s5h 6d6c 6h6c 6h6d 6s6c 6s6d 6s6h 7d7c 7h7c 7h7d 7s7c 7s7d 7s7h 8d8c 8h8c 8h8d 8s8c 8s8d 8s8h 9c8c 9d8d 9d9c 9h8h 9h9c 9h9d 9s8s 9s9c 9s9d 9s9h Tc9c Td9d TdTc Th9h ThTc ThTd Ts9s TsTc TsTd TsTh JcTc JcTd JcTh JcTs JdTc JdTd JdTh JdTs JdJc JhTc JhTd JhTh JhTs JhJc JhJd JsTc JsTd JsTh JsTs JsJc JsJd JsJh QcJc QcJd QcJh QcJs QdJc QdJd QdJh QdJs QdQc QhJc QhJd QhJh QhJs QhQc QhQd QsJc QsJd QsJh QsJs QsQc QsQd QsQh Kc9c Kc9d Kc9h Kc9s KcTc KcTd KcTh KcTs KcJc KcJd KcJh KcJs KcQc KcQd KcQh KcQs Kd9c Kd9d Kd9h Kd9s KdTc KdTd KdTh KdTs KdJc KdJd KdJh KdJs KdQc KdQd KdQh KdQs KdKc Kh9c Kh9d Kh9h Kh9s KhTc KhTd KhTh KhTs KhJc KhJd KhJh KhJs KhQc KhQd KhQh KhQs KhKc KhKd Ks9c Ks9d Ks9h Ks9s KsTc KsTd KsTh KsTs KsJc KsJd KsJh KsJs KsQc KsQd KsQh KsQs KsKc KsKd KsKh Ac8c Ac8d Ac8h Ac8s Ac9c Ac9d Ac9h Ac9s AcTc AcTd AcTh AcTs AcJc AcJd AcJh AcJs AcQc AcQd AcQh AcQs AcKc AcKd AcKh AcKs Ad8c Ad8d Ad8h Ad8s Ad9c Ad9d Ad9h Ad9s AdTc AdTd AdTh AdTs AdJc AdJd AdJh AdJs AdQc AdQd AdQh AdQs AdKc AdKd AdKh AdKs AdAc Ah8c Ah8d Ah8h Ah8s Ah9c Ah9d Ah9h Ah9s AhTc AhTd AhTh AhTs AhJc AhJd AhJh AhJs AhQc AhQd AhQh AhQs AhKc AhKd AhKh AhKs AhAc AhAd As8c As8d As8h As8s As9c As9d As9h As9s AsTc AsTd AsTh AsTs AsJc AsJd AsJh AsJs AsQc AsQd AsQh AsQs AsKc AsKd AsKh AsKs AsAc AsAd AsAh"
-        ]
-      ],
-      [
-        [
-          1.0,
-          "2d2c 2h2c 2h2d 2s2c 2s2d 2s2h 3d3c 3h3c 3h3d 3s3c 3s3d 3s3h 4d4c 4h4c 4h4d 4s4c 4s4d 4s4h 5d5c 5h5c 5h5d 5s5c 5s5d 5s5h 6d6c 6h6c 6h6d 6s6c 6s6d 6s6h 7d7c 7h7c 7h7d 7s7c 7s7d 7s7h 8c7c 8d7d 8d8c 8h7h 8h8c 8h8d 8s7s 8s8c 8s8d 8s8h 9d9c 9h9c 9h9d 9s9c 9s9d 9s9h Tc9c Td9d TdTc Th9h ThTc ThTd Ts9s TsTc TsTd TsTh JcTc JcTd JcTh JcTs JdTc JdTd JdTh JdTs JdJc JhTc JhTd JhTh JhTs JhJc JhJd JsTc JsTd JsTh JsTs JsJc JsJd JsJh QcJc QcJd QcJh QcJs QdJc QdJd QdJh QdJs QdQc QhJc QhJd QhJh QhJs QhQc QhQd QsJc QsJd QsJh QsJs QsQc QsQd QsQh KcTc KcTd KcTh KcTs KcJc KcJd KcJh KcJs KcQc KcQd KcQh KcQs KdTc KdTd KdTh KdTs KdJc KdJd KdJh KdJs KdQc KdQd KdQh KdQs KdKc KhTc KhTd KhTh KhTs KhJc KhJd KhJh KhJs KhQc KhQd KhQh KhQs KhKc KhKd KsTc KsTd KsTh KsTs KsJc KsJd KsJh KsJs KsQc KsQd KsQh KsQs KsKc KsKd KsKh Ac8c Ac8d Ac8h Ac8s Ac9c Ac9d Ac9h Ac9s AcTc AcTd AcTh AcTs AcJc AcJd AcJh AcJs AcQc AcQd AcQh AcQs AcKc AcKd AcKh AcKs Ad8c Ad8d Ad8h Ad8s Ad9c Ad9d Ad9h Ad9s AdTc AdTd AdTh AdTs AdJc AdJd AdJh AdJs AdQc AdQd AdQh AdQs AdKc AdKd AdKh AdKs AdAc Ah8c Ah8d Ah8h Ah8s Ah9c Ah9d Ah9h Ah9s AhTc AhTd AhTh AhTs AhJc AhJd AhJh AhJs AhQc AhQd AhQh AhQs AhKc AhKd AhKh AhKs AhAc AhAd As8c As8d As8h As8s As9c As9d As9h As9s AsTc AsTd AsTh AsTs AsJc AsJd AsJh AsJs AsQc AsQd AsQh AsQs AsKc AsKd AsKh AsKs AsAc AsAd AsAh"
-        ]
-      ]
-    ],
-    "rake": null,
-    "payoffs": null,
-    "bunching": null
+    "accuracy": 0.2,
+    "max_iterations": 400
   },
-  "iterations": 96,
+  "iterations": 77,
+  "results": {
+    "ev": [
+      10.117949762038503,
+      9.882050207334585
+    ],
+    "mes": [
+      10.16009209419185,
+      9.907570874865447
+    ],
+    "exploitability": 0.03383148452864759
+  },
   "locked": [],
-  "held": [],
-  "stale": null,
-  "played_as_model": null,
-  "ladders": [],
   "target": {
     "accuracy_pct": 0.2,
     "max_iterations": 400,
+    "accuracy_of": "mean gain",
     "time_limit_s": null,
-    "reached_pct": 0.1547908515385199,
-    "accuracy_of": "largest gain",
+    "reached_pct": null,
     "check_every": {
       "part_of_those_done": 0.25,
       "least": 10,
@@ -174,19 +72,12 @@
     "spike_guard": false,
     "spike_grace": 0.25
   },
-  "results": {
-    "ev": [
-      10.124552142981825,
-      9.875447606404403
-    ],
-    "mes": [
-      10.155510313289529,
-      9.893409987521396
-    ],
-    "exploitability": 0.024460150405463565
-  },
-  "pot_worth": null,
+  "held": [],
+  "stale": null,
+  "ladders": [],
+  "inputs": null,
+  "played_as_model": null,
   "locked_by_commands": [],
-  "averaging": 2,
-  "tree": "01b5affae8bac84d"
+  "pot_worth": null,
+  "averaging": 2
 }

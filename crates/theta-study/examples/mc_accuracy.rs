@@ -1,7 +1,7 @@
 //! How near the sampled measure of a Monte Carlo solve (`McSolver::gains`) comes to the truth: the strategies go into the enumerated engine,
 //! whose exploitability counts every hand and board (results/answer_quality_2027-01-01).
 //!
-//!   cargo run --release -p theta-preflop --example mc_accuracy -- SPOT SOLVE_DEALS MEASURE_DEALS [SEED]
+//!   cargo run --release -p theta-study --example mc_accuracy -- SPOT SOLVE_DEALS MEASURE_DEALS [SEED]
 //!
 //! SPOT: hu10, hu20 (all-in or fold, heads-up), hu25r (heads-up with raises), ft3, ft6 (ICM final tables of plateau_preflop.rs), p6 (six players, 12bb, chips).
 //!
@@ -27,8 +27,8 @@ use theta_preflop::hands::class_weight;
 use theta_preflop::mc::settled::AllSeats;
 use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
-use theta_preflop::rare;
 use theta_preflop::tree::{BasicPostflop, CheckRules, GeneralRules, PostflopRules, TreeRules};
+use theta_study::rarespots::lines as rare;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

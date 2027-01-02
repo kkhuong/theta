@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use theta_preflop::rare::reached_text;
+use theta_study::rarespots::lines::reached_text;
 use theta_runtime::gains::max64;
 use theta_runtime::quality::{
     Gain, GainOf, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,

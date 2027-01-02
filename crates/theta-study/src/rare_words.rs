@@ -1,7 +1,7 @@
 //! What a user reads of a rare decision: the words of each [`Mark`], and the problem an answer's quality names for it. Which decision is marked is
-//! `theta_preflop::rare`'s to say.
+//! `crate::rarespots::lines`'s to say.
 
-use theta_preflop::rare::Mark;
+use crate::rarespots::lines::Mark;
 use theta_runtime::quality::{NotGood, Problem};
 
 /// What the solver did too little of at a decision that is not solved yet.

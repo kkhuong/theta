@@ -1854,7 +1854,7 @@ mod tests {
         // gtow: GTO Wizard's flop menu (the fixtures' sizes), one size below, cap 3, all-in at 65 % of the stack; the
         // lead raise leaves its sized raises alone.
         let (bets, cap, commit) = menu(json!({"spot": spot, "sizes": "gtow"})).unwrap();
-        assert_eq!(bets, gtow_sizes(&bets::two_players(None)));
+        assert_eq!(bets, gtow_sizes(&bets::two_players(None, None)));
         assert_eq!(bets["ip"]["flop"]["bet"], "20,33,55,83,125,a");
         assert_eq!(bets["oop"]["flop"]["bet"], "33,a");
         assert_eq!(bets["ip"]["flop"]["raise"], "33,55,a | a");

@@ -1506,7 +1506,7 @@ pub struct McSolver {
     /// Its file has it.
     pub stale: Option<String>,
     /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
-    pub rare_pass: Option<crate::rare::RarePass>,
+    pub rare_pass: Option<aimed::AimedPass>,
     /// What was measured of the strategies as they are ([`Self::measure`]); None: nothing since they changed. Its file has it.
     pub accuracy: Option<Accuracy>,
     /// The strategies as they were on the way ([`Self::learnt`]).

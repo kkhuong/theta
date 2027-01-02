@@ -380,7 +380,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let Source { tree, settings, pre_hand, own, decision, buckets: buckets_on, quality } = source;
     let boards = match &a.board {
         Some(text) => {
-            let board = Board::given(text)?.streets;
+            let board = Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets;
             // HRC refuses a board that does not continue the calculation's own.
             if own.as_ref().is_some_and(|own| own.len() > board.len() || own.iter().zip(&board).any(|(a, b)| a != b)) {
                 return Err("board: it must start with the board of the calculation".into());

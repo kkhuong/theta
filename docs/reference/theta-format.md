@@ -47,7 +47,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 
 ## The game: `settings.inputs`
 
-The spot is built from this and nothing else.
+The spot is built from this and nothing else. One list for any number of players, of one Rust type (`theta-study/src/spots/resolved.rs`): every field is there, null where there is nothing.
 
 | Field | What |
 |---|---|
@@ -56,15 +56,19 @@ The spot is built from this and nothing else.
 | `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV or ICM depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them: there they are in it |
 | `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
 | `ante`, `ante_type` | for any number of players and every payoff: `ante`: chips, 0 for none; never null: a file without it is not written, and refused when read. It is what each player posts with "every_player", one amount for the whole table with "big_blind_ante_first" and "big_blind_blind_first", which the big blind posts before or after the blind. `ante_type` is null where nobody said it: with an ante above 0, now or at FGS's next level, a list without it is refused (`game.table` of a hand before the flop has the same names). Its chips are in `pot` already. As the blinds: no answer under chip EV or ICM depends on it, and there it is not in the `fingerprint`; FGS and the continuation model play the next hands with it: there it is |
-| `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
+| `dealt_in`, `seats` | how many were dealt in, those who folded too (null: nobody said); by player, the seat's name ("BB", "BTN"; null: not all are known). Words: the lists by player are in the order they act already, and neither is in the `fingerprint` |
+| `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in. Of two players the smaller of the two for both, of more each player's own |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
 | `tree.allin_threshold` | a bet that leaves less than this fraction of the pot behind becomes all-in (the fraction of the pot to the nearest millionth of a chip; `allin_commit` too) |
 | `tree.allin_commit` | flop, turn, river: a bet of at least this fraction of the player's chips behind becomes all-in; 0: off |
 | `tree.chip_unit` | bets are multiples of it, chips; 0.0001 or more |
 | `tree.caps` | `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street |
-| `tree.runout_rules` | other sizes on some cards: `street`, `cards` (null: any), `line` (without its cards; null: any), `spr` (from, below), `bets` by player (null: as the tree's) |
+| `tree.runout_rules` | other sizes on some cards: `street`, `cards` (null: any), `line` (without its cards; null: any), `spr` (from, below), `bets` by player (null: as the tree's). Of two players: with more this Theta refuses them |
+| `tree.sits_out` | by player: can only fold at the first decision. This Theta plays it with three and more |
+| `tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3). Of two players always 1,000,000 |
 | `hands` | by player: pairs of a weight (above 0, 1 at most) and the hands that have it, by name |
+| `invested` | chips put into the pot before the board that count against each other, which say who can win which part of it (docs/reference/multiway.md): `by_player`, without the ante a big blind pays for the table, and `folded`, what is known of the players who folded. What else is in the pot is the main pot's. Null but where a player's stack is 0. A file that has such a player and null, and does not show equal amounts (`payoffs.stacks` less `.behind`), was solved with this player winning the others' side pot too (until 2026-12-29), and is refused |
 | `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
 | `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot (three and more: what `invested` says; not said, as with two: an equal share each) |
 | `payoffs.seats` | by player: the place in those lists |
@@ -75,18 +79,12 @@ The spot is built from this and nothing else.
 
 ## Three and more players
 
-The same list and the same rules, built by `theta-api/src/postflop/multiway/inputs.rs`; lists by player for any number of them. What is not as above:
+The same list, built by `theta-api/src/postflop/multiway/inputs.rs`. What is not as above:
 
 | Field | What |
 |---|---|
-| `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
-| `inputs.invested` | chips put into the pot before the board that count against each other, which say who can win which part of it (docs/reference/multiway.md): `by_player`, without the ante a big blind pays for the table, and `folded`, what is known of the players who folded. What else is in the pot is the main pot's. There only where a player's stack is 0. A file without it that has such a player, and does not show equal amounts (`payoffs.stacks` less `.behind`), was solved with this player winning the others' side pot too (until 2026-12-29), and is refused |
-| `inputs.tree.bets`, `inputs.tree.allin_commit` | as two players' |
-| `inputs.tree.sits_out` | by player: can only fold at the first decision |
-| `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3) |
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
-| not there | `runout_rules` |
 | `fingerprint` | the poker game, the board, hands and weights, rake, every decision's line, player, pot and actions, and what the list says beside: what the ends pay, who folded |
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |

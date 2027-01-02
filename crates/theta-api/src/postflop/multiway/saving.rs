@@ -108,7 +108,7 @@ impl Results {
 }
 
 fn listed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<super::inputs::Inputs, D::Error> {
-    super::inputs::Inputs::parse(&serde::Deserialize::deserialize(d)?).map_err(serde::de::Error::custom)
+    super::inputs::parse(&serde::Deserialize::deserialize(d)?).map_err(serde::de::Error::custom)
 }
 
 impl Contents {
@@ -121,7 +121,7 @@ impl Contents {
         let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(String::from).map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
-        said.inputs.solved_here().map_err(|e| format!("{path}: settings.inputs: {e}"))?;
+        super::inputs::solved_here(&said.inputs).map_err(|e| format!("{path}: settings.inputs: {e}"))?;
         let (typed, players) = (said.spot.players.len(), said.inputs.players());
         if typed != players {
             return Err(unread(format!("settings.spot.players: {typed} of them, and settings.inputs (tree.stacks) has {players}")));

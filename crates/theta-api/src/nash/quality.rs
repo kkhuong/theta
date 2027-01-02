@@ -7,7 +7,7 @@ use super::*;
 use theta_preflop::betting::Position;
 use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, MIN_DEALS, SETTLED_MOVE_POINTS};
 use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
-use theta_preflop::rare::Mark;
+use theta_study::rarespots::lines::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     self, Bounds, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled,
@@ -73,7 +73,7 @@ struct Entry {
     #[serde(rename = "type")]
     kind: Kind,
     path: String,
-    /// Of a rare decision ([`theta_preflop::rare`]).
+    /// Of a rare decision ([`theta_study::rarespots::lines`]).
     mark: Option<Mark>,
     /// Deals can be aimed at it (`rare_spots`).
     #[serde(default)]

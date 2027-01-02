@@ -36,6 +36,7 @@ use theta_preflop::nash::{EquityModel, Valuation};
 use filled_in::{amounts, filled_in, range_of};
 use typed::Compress;
 mod saving;
+pub use order::{as_they_act, in_any_order};
 pub use saving::{Contents, Target};
 pub use typed::Call;
 
@@ -139,13 +140,18 @@ pub struct Beside {
 /// Every player's range of a spot (1326 weights each).
 pub fn ranges(call: &Call, beside: &Beside) -> Result<Vec<Vec<f32>>, String> {
     if let Some((_, said)) = &beside.file {
-        return said.inputs.ranges();
+        return inputs::ranges(&said.inputs);
     }
     call.players.iter().enumerate().map(|(i, p)| range_of(p, i)).collect()
 }
 
 fn name_of(p: &typed::Player, i: usize) -> String {
-    p.name.clone().unwrap_or(format!("P{i}"))
+    p.name.clone().unwrap_or_else(|| unnamed(i))
+}
+
+/// What a player without a name is called, by number.
+fn unnamed(player: usize) -> String {
+    format!("P{player}")
 }
 
 /// A call, whose players can sit as it says.
@@ -157,7 +163,7 @@ pub fn read(args: &Value) -> Result<Call, theta_runtime::error::Error> {
 
 /// The spot of a call.
 pub fn parse(args: &Value) -> Result<Parsed, String> {
-    parse_with(&read(args)?, &Beside::default())
+    parse_with(&read(&as_they_act(args))?, &Beside::default())
 }
 
 fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
@@ -169,7 +175,7 @@ fn parse_with(call: &Call, beside: &Beside) -> Result<Parsed, String> {
         Some((_, said)) => (said.inputs.clone(), vec![]),
         None => filled_in(call, beside.folds.as_ref(), beside.seats.as_ref().or(call.seats.as_ref()))?,
     };
-    let built = inputs.build(isomorphism, depth_ruled);
+    let built = inputs::build(inputs, isomorphism, depth_ruled);
     let mut parsed = match &beside.file {
         Some((path, _)) => built.map_err(|e| format!("{path}: settings.inputs: {e}"))?,
         None => built?,
@@ -189,7 +195,7 @@ fn locks(call: &Call, names: &[String]) -> Result<Vec<typed::Lock>, String> {
 }
 
 pub fn solve(args: Value) -> Result<Value, String> {
-    solve_with(read(&args)?, None, &Beside::default())
+    solve_with(read(&as_they_act(&args))?, None, &Beside::default())
 }
 
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
@@ -720,7 +726,7 @@ pub fn schema() -> Value {
             "pot": {"type": "number", "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says"},
             "players": {
                 "type": "array", "minItems": 2, "maxItems": 4,
-                "description": "postflop action order: the first acts first",
+                "description": "players by seat (name a seat as BB or BTN, or seat with table_stacks) in any order: Theta works out who acts first; else in the order they act after the flop",
                 "items": {
                     "type": "object", "required": ["stack", "range"],
                     "properties": {
@@ -749,7 +755,7 @@ pub fn schema() -> Value {
             "bunching": theta_study::spots::bunching::schema(),
             "seats": theta_study::spots::bunching::seats_schema(),
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
-            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs). The place before the big blind is the small blind's; after a dead small blind (seats.dead_sb, or a player called BTN there) the button's"},
             "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
             "locks": {"type": "array", "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
                 "line": {"type": "string"}, "player": {"type": ["string", "integer"], "description": "name or index"},
