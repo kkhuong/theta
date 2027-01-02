@@ -14,6 +14,8 @@
 //                                    folder takes a relative one from its root)
 
 import { weakerSide } from './problem.js';
+import { PASSIVE } from './actions.js';
+import { readSizes, sizeIn, sizeParts } from './typed.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./simsmodel.js').Pos} Pos */
@@ -28,14 +30,19 @@ export const LEAKS = [
   ['passive', 'bets / raises less', 'Bets and raises become checks or calls, the smallest EV gain first; +100: never'],
 ];
 
+/** The steps as their field looks at them: why a part is none, or what was read where a comma could have been meant otherwise. @param {string} text @returns {{ why?: string, shown?: string }} */
+export function readSteps(text) {
+  return text.trim() ? { ...readSizes(text.replaceAll('+', ' '), { unit: '', allIn: [], like: '+5 +10 +20' }) } : {};
+}
+
 /** @param {string | null | undefined} text */
 export function parseSteps(text) {
-  const parts = String(text ?? '').split(/[\s,;]+/).map((s) => s.trim().replace(/^\+/, '').replace(/%$/, '')).filter(Boolean);
+  const parts = sizeParts(text).map((s) => s.replace(/^\+/, '')).filter(Boolean);
   if (!parts.length) throw new Error('steps: e.g. +5 +10 +20');
   /** @type {number[]} */
   const out = [];
   for (const p of parts) {
-    const x = Number(p);
+    const x = sizeIn(p);
     if (!Number.isFinite(x) || x <= 0 || x > 100) throw new Error(`steps: "${p}" is not 0 < points ≤ 100`);
     if (!out.includes(x)) out.push(x);
   }
@@ -47,6 +54,13 @@ export function playerName(who, names) {
   const k = String(who).toLowerCase() === 'oop' ? 'oop' : 'ip';
   return names?.[k] || String(who).toUpperCase();
 }
+
+/** @type {Record<string, string>} */
+const WORDS = { ...PASSIVE, allin: 'all-in' };
+/** An action of a ladder in words; a size stays b33 or r55. @param {string | null | undefined} short */
+export const actionWord = (short) => WORDS[short ?? ''] ?? String(short ?? '');
+/** A line of a ladder in words: "OOP x, IP b33" is "BB check, BTN b33"; the first decision has no line. @param {string | null | undefined} line @param {import('./simsmodel.js').Pos | null} names */
+export const lineWords = (line, names) => (!line || line === 'root' ? 'first decision' : line.split(', ').map((step) => { const [who, ...act] = step.split(' '); return `${/^(oop|ip)$/i.test(who) ? playerName(who, names) : who} ${actionWord(act.join(' '))}`; }).join(', '));
 
 /** Leaks the decision allows: overfold / overcall need a fold and a call; the others a bet or raise.
  *  @param {Array<{ action: string }> | null | undefined} actions */

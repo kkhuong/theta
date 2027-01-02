@@ -175,7 +175,8 @@ async function walk(browser, engine, kind, sizes, notes) {
   await audit('preflop');
   if (kind === 'mouse') out.push(...(await focusCheck(page, engine, 'preflop', errors)));
   // postflop
-  await page.evaluate((f) => { localStorage.setItem('theta.postflop.form', JSON.stringify(f)); localStorage.setItem('theta.postflop.handle', 'null'); localStorage.setItem('theta.postflop.simView', 'true'); }, PFORM);
+  // (A tab keeps its own spot, and this one is open already: ui.js OF_THE_TAB.)
+  await page.evaluate((f) => { for (const [key, value] of Object.entries({ form: f, handle: null, simView: true })) sessionStorage.setItem(`theta.postflop.${key}`, JSON.stringify(value)); }, PFORM);
   await go('#/postflop');
   await sleep(800);
   await page.locator('button', { hasText: /^Solve/ }).first().click();

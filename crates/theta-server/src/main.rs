@@ -11,12 +11,13 @@ use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const USAGE: &str = "\
-Poker calculations ported from HoldemResources Calculator, as a server.
+Theta, the poker solver, as a web page on this computer.
 
 Usage:
+  theta-website                      the app: prints its address (http://127.0.0.1:8787/) to open in a browser
   theta-website mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
   theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME]..
-                                   HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
+                                   the same with options: the app and its HTTP/JSON API (default 127.0.0.1:8787; port 0 picks a free one).
                                    Every file the server reads or writes is in DIR (default ~/theta; --workspace
                                    is the old name): the file dialogs cannot leave it, requests naming a
                                    file elsewhere are refused, unsaved hands go to DIR/work and temporary
@@ -80,7 +81,8 @@ fn main() -> ExitCode {
             };
             confine(root, false).and_then(|_| Ok(theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())?))
         }
-        ["http", options @ ..] => match http_options(options) {
+        // Without a word, and with an option first, it is the app.
+        [] | ["http" | "--addr" | "--root" | "--workspace" | "--allow-host", ..] => match http_options(args.strip_prefix(&["http"]).unwrap_or(&args)) {
             Some(options) => {
                 if let Err(message) = confine(options.workspace, true) {
                     eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);

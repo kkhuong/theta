@@ -27,10 +27,29 @@ export default async function (t) {
   await sleep(300);
   check('shift-click: AJs+ (12 combos)', /^12 combos/.test(text('.rv-stats')), text('.rv-stats'));
   // exact %
-  const exact = $$('.re-fill input[type=number]')[0];
+  const exact = $$('.re-fill input.num-in')[0];
   input(exact, '5');
   exact.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('exact 5%', await until(() => /5\.0% of hands/.test(text('.rv-stats')), 5000), text('.rv-stats'));
+  // (Enter in a field that is refused says so: it is a press.)
+  input(exact, '12,5');
+  exact.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  check('Enter on 12,5 is told how to write it', /Use a point for decimals: 12\.5/.test($$('.toast-refusal').map(text).join()), $$('.toast-refusal').map(text).join());
+  input(exact, '5');
+  // The brush weight that is chosen, pressed again: back from the eraser, and in place of a custom one.
+  const [mode, weight] = ['Mode', 'Brush weight'].map((name) => $(`.seg[aria-label="${name}"]`));
+  const chosen = (seg) => text([...seg.children].find((x) => x.getAttribute('aria-checked') === 'true'));
+  const custom = $('[aria-label="Custom brush weight in percent"]');
+  click('Eraser', mode);
+  click('100%', weight);
+  check('the chosen weight again takes the brush back', chosen(mode) === 'Brush', chosen(mode));
+  input(custom, '1,5');
+  const had = text('.rv-stats');
+  at(12, 12);
+  canvas.dispatchEvent(new w.MouseEvent('pointerup', { bubbles: true }));
+  check('a refused weight paints nothing, and says so', text('.rv-stats') === had && /1\.5/.test($$('.toast-refusal').map(text).join()), text('.rv-stats'));
+  click('100%', weight);
+  check('and takes a refused custom weight away', custom.dataset.unread === undefined && custom.value === '', custom.outerHTML);
   // grow / shrink
   click('Grow / shrink this range');
   const slider = $('input[type=range]');
@@ -127,14 +146,14 @@ export default async function (t) {
   click('EVs', $('.re-ev', d));
   await sleep(200);
   check('ev legend', $$('.heat-legend', d).length > 0);
-  const ex = $('.re-fill input[type=number]', d);
+  const ex = $('.re-fill input.num-in', d);
   input(ex, '10');
   ex.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('ranked fill', await until(() => /10\.0% of hands/.test(text('.rv-stats', d)), 5000), text('.rv-stats', d));
   document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'e', ctrlKey: true, bubbles: true }));
   check('filter by edge dialog (Ctrl+E)', await until(() => /Filter by edge/.test(text(dialog()?.querySelector('h2'))), 5000));
   const fd = dialog();
-  input(fd.querySelector('input[type=number]'), '0.2');
+  input(fd.querySelector('input.num-in'), '0.2');
   await sleep(600);
   check('edge readout', /of hands/.test(text(fd)), text(fd).slice(0, 120));
   click('Use these hands', fd.querySelector('footer'));

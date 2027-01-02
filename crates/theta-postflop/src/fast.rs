@@ -245,16 +245,21 @@ pub(crate) fn no_reach(reach: &[f32]) -> bool {
 }
 
 /// 0 for the hands of `p` that `c` takes, in each of `rows`.
-#[inline]
+#[inline(always)]
 fn take_out(g: &Tables, p: usize, c: Card, rows: &mut [f32]) {
-    for row in rows.chunks_exact_mut(g.hands[p].len()) {
-        for &h in &g.card_hands[p][c as usize] {
-            row[h as usize] = 0.0;
-        }
+    let n = g.hands[p].len();
+    let taken = &g.card_hands[p][c as usize][..];
+    if rows.len() == n {
+        // (Nearly always: no division for the count of rows.)
+        return taken.iter().for_each(|&h| rows[h as usize] = 0.0);
+    }
+    for row in rows.chunks_exact_mut(n) {
+        taken.iter().for_each(|&h| row[h as usize] = 0.0);
     }
 }
 
 /// The reach `r` of `p` (one row, or one for each kind of player in the seat) behind `c`.
+#[inline(always)]
 fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
     let mut r = Buf::copy_of(r);
     take_out(g, p, c, &mut r);

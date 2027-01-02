@@ -20,8 +20,9 @@ import { run, fs, joinPath } from './api.js';
 import {
   CLASS_NAMES, RANKS, cellClass, cellOf, combosIn, combosOf, comboIndexes, classMeans, expandClasses, comboRangeText, kindOf,
 } from './range.js';
-import { parseRangeFull, cardsText } from './rangeviewer.js';
-import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, handoff, button, field } from './ui.js';
+import { isNumbers, readRange } from './rangetext.js';
+import { cardsText } from './rangeviewer.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, handoff, button, field, num } from './ui.js';
 import { libraryManager, libraryFile, rangeWarnings } from './libmanager.js';
 import { heatLegend } from './heat.js';
 import { fitGrid } from './fit.js';
@@ -56,8 +57,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   const gridWrap = h('div', { class: 'rv-gridwrap re-grid' }, canvas);
   const stats = h('span', { class: 'rv-stats' });
   const title = h('div', { class: 'rv-head' }, h('div', { class: 'rv-name' }, h('span', { class: 'rv-title' }, 'Range'), stats), h('div', { class: 'rv-tools' }));
-  const undoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Undo (⌘/Ctrl+Z)', onclick: () => doUndo() }, 'Undo');
-  const redoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Redo (⇧⌘/Ctrl+Shift+Z)', onclick: () => doRedo() }, 'Redo');
+  const undoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Undo (⌘Z)', onclick: () => doUndo() }, 'Undo');
+  const redoBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Redo (⇧⌘Z)', onclick: () => doRedo() }, 'Redo');
   const clearBtn = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => apply(() => new Float64Array(1326)) }, 'Clear');
   title.lastChild.append(undoBtn, redoBtn, clearBtn);
 
@@ -77,8 +78,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (t === lastWritten) return;
     if (!t) { apply(() => new Float64Array(1326), { fromText: true }); taStatus.textContent = ''; warn.clear(); return; }
     try {
-      const r = await parseRangeFull(t);
-      apply(() => r.combos || expandClasses(r.classes), { fromText: true });
+      const r = await readRange(t);
+      apply(() => r.combos, { fromText: true });
       taStatus.textContent = '';
       ta.classList.remove('bad');
     } catch (e) {
@@ -89,7 +90,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
   /** What HRC's parser ignores or misreads in the text (range_warnings), shown under the box. */
   async function checkWarnings(t) {
-    if (/^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t)) { warn.clear(); return; }
+    if (isNumbers(t)) { warn.clear(); return; }
     try { warn.show(await run('range', { range: t })); } catch { warn.clear(); }
   }
   async function writeText() {
@@ -110,8 +111,11 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
 
   // ---------- tools ----------
   const brushSeg = segmented([['1', '100%'], ['0.75', '75%'], ['0.5', '50%'], ['0.25', '25%']], '1', (v) => { brush = Number(v); custom.value = ''; setErase(false); }, { label: 'Brush weight' });
-  const custom = h('input', { type: 'number', min: 0, max: 100, step: 1, placeholder: 'custom %', style: { width: '86px' }, 'aria-label': 'Custom brush weight in percent' });
+  brushSeg.dataset.insteadOf = 'Custom brush weight in percent';
+  const custom = num('', { min: 0, max: 100, step: 1, placeholder: 'custom %', width: '86px', label: 'Custom brush weight in percent' });
   custom.addEventListener('input', () => { const v = Number(custom.value); if (custom.value !== '' && v >= 0 && v <= 100) { brush = v / 100; brushSeg.setValue(''); setErase(false); } });
+  /** What the brush paints with. Not the weight before while the custom one is refused: that is said instead. */
+  const weight = () => { void custom.value; return brush; };
   const modeSeg = segmented([['paint', 'Brush'], ['erase', 'Eraser']], 'paint', (v) => setErase(v === 'erase'), { label: 'Mode' });
   function setErase(on) { erase = on; modeSeg.setValue(on ? 'erase' : 'paint'); }
 
@@ -127,7 +131,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     rule('Connectors', (k) => kindOf(k) !== 'pair' && gap(k) === 1),
     rule('Suited gappers', (k) => kindOf(k) === 'suited' && gap(k) === 2),
     rule('Ax', (k) => kindOf(k) !== 'pair' && Math.max(Math.floor(k / 13), k % 13) === 12),
-    h('button', { type: 'button', class: 'preset', title: 'Every hand in the range out, every hand out of it in (at the brush weight)', onclick: () => apply((x) => x.map((v) => (v > 0 ? 0 : brush))) }, 'Invert'));
+    h('button', { type: 'button', class: 'preset', title: 'Every hand in the range out, every hand out of it in (at the brush weight)', onclick: () => { const on = weight(); apply((x) => x.map((v) => (v > 0 ? 0 : on))); } }, 'Invert'));
 
   // top X% by a ranking (the server's: HRC's range editor ranking, or the hands' EVs when known).
   // The slider takes the best hands from the top (exact: whole classes, the last one in part) or,
@@ -136,7 +140,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   let fillMode = store.get('re.fillMode', 'exact');
   const topSlider = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: 0, 'aria-label': 'Top percent of hands', style: { flex: 1 } });
   const topLabel = h('span', { class: 'num small', style: { minWidth: '120px' } }, '0%, 0 combos');
-  const topField = h('input', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '%', 'aria-label': 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
+  const topField = num('', { min: 0, max: 100, placeholder: '%', label: 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
   const fillSeg = segmented([['exact', 'From the top'], ['slider', 'Grow / shrink this range']], fillMode, (v) => { fillMode = v; store.set('re.fillMode', v); }, { small: true, label: 'How the percent fills the range' });
   const fillArgs = (fraction, mode) => ({ range: mode === 'slider' ? (comboRangeText(expandClasses(classMeans(w)), 'pio') || '') : '', fill: Math.max(0, Math.min(1, fraction)), fill_mode: mode, ...(ranking ? { ranking } : {}) });
   async function fillTo(p, mode) {
@@ -178,7 +182,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
         const x = w[idx[n]];
         const b = h('button', { type: 'button', class: x > 0 ? '' : 'off', title: `${name}: ${fmt.pct(x)} — click to set to the brush weight, again to remove` },
           cardsText(name), h('span', { class: 'ce-w' }, fmt.pct(x)), h('span', { class: 'ce-fill', style: { width: `${x * 100}%` } }));
-        b.addEventListener('click', () => apply((v) => { const y = v.slice(); y[idx[n]] = (y[idx[n]] > 0 && Math.abs(y[idx[n]] - (erase ? 0 : brush)) < 1e-9) || erase ? 0 : brush; return y; }));
+        b.addEventListener('click', () => apply((v) => { const y = v.slice(); y[idx[n]] = (y[idx[n]] > 0 && Math.abs(y[idx[n]] - (erase ? 0 : weight())) < 1e-9) || erase ? 0 : weight(); return y; }));
         return b;
       })));
     }
@@ -259,7 +263,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     const m = libraryManager('ranges', {
       onChange: () => loadLib(),
       onUse: async (r) => {
-        try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); toast(`${r.name}: in the editor`); } catch (e) { toast(e, 'error'); }
+        try { const p = await readRange(r.range); apply(() => p.combos); toast(`${r.name}: in the editor`); } catch (e) { toast(e, 'error'); }
       },
     });
     const keys = (e) => { if (e.key === 'Escape') return; e.stopPropagation(); };
@@ -294,7 +298,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       for (const r of rs) {
         const b = h('button', { type: 'button', class: 'lib-item', role: 'option', title: r.range }, h('span', null, r.name), h('span', { class: 'faint small' }, `${fmt.combos(r.combos)} c`));
         b.addEventListener('click', async () => {
-          try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); } catch (e) { toast(e, 'error'); }
+          try { const p = await readRange(r.range); apply(() => p.combos); } catch (e) { toast(e, 'error'); }
         });
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); setCompare(r.range, r.path); });
         libList.append(b);
@@ -343,8 +347,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
   async function setCompare(textValue, label) {
     try {
-      const p = await parseRangeFull(textValue);
-      compare = p.combos || expandClasses(p.classes);
+      const p = await readRange(textValue);
+      compare = p.combos;
       compare.label = label;
       showTab('compare');
       drawCompareInfo();
@@ -376,7 +380,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     try { first = await run('filter_by_edge', { ev: evs, edge: 0, factor }); } catch (e) { toast(e, 'error'); return; }
     const sl = first.slider || null;
     const slider = h('input', { type: 'range', min: 0, max: sl?.steps ?? 100, step: 1, value: Math.round(sl?.start ?? 0), 'aria-label': 'Edge', style: { width: '100%' } });
-    const edgeIn = h('input', { type: 'number', step: 'any', value: 0, 'aria-label': `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
+    const edgeIn = num(0, { label: `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
     const info = h('p', { class: 'small muted', role: 'status' });
     const notation = h('p', { class: 'mono small' });
     let latest = first;
@@ -415,8 +419,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     for (const [n, x] of Object.entries(latest.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
     apply(() => expandClasses(cls));
   }
-  const evSec = evs ? h('div', { class: 'sec re-ev' }, h('div', { class: 'sec-t' }, 'EVs', h('span', { class: 'faint' }, '⌘/Ctrl+E')), evSeg,
-    h('div', { class: 'rin-btns' }, button('Filter by edge…', () => filterByEdge(), { kind: 'sm', title: 'The hands whose EV is at least an edge (⌘/Ctrl+E)' })),
+  const evSec = evs ? h('div', { class: 'sec re-ev' }, h('div', { class: 'sec-t' }, 'EVs', h('span', { class: 'faint' }, '⌘E')), evSeg,
+    h('div', { class: 'rin-btns' }, button('Filter by edge…', () => filterByEdge(), { kind: 'sm', title: 'The hands whose EV is at least an edge (⌘E)' })),
     evLegend, h('p', { class: 'small faint' }, 'Top % fills by the hands\' EVs here, best first.')) : null;
   drawEvLegend();
 
@@ -432,7 +436,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'sec-t' }, 'As text'), fmtSeg), ta, warn.el, taStatus,
       h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
     combos: comboPanel,
-    saved: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘/Ctrl+B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
+    saved: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
     compare: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Compare'), compareInfo, compareRow, equityEl),
     ...(evSec ? { ev: evSec } : {}),
   };
@@ -491,7 +495,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   function paintClasses(test, group = null) {
     apply((v) => {
       const y = v.slice();
-      for (let k = 0; k < 169; k++) if (test(k)) for (const i of comboIndexes(k)) y[i] = erase ? 0 : brush;
+      for (let k = 0; k < 169; k++) if (test(k)) for (const i of comboIndexes(k)) y[i] = erase ? 0 : weight();
       return y;
     }, { group });
   }
@@ -617,7 +621,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (e.shiftKey) {
       // Shift+click: this hand and every better one of its kind, at the brush weight (or out).
       const m0 = classMeans(w)[k];
-      const target = erase ? 0 : Math.abs(m0 - brush) < 1e-9 ? 0 : brush;
+      const target = erase ? 0 : Math.abs(m0 - weight()) < 1e-9 ? 0 : weight();
       const set = betterHands(k);
       apply((v) => { const y = v.slice(); for (const c of set) for (const i of comboIndexes(c)) y[i] = target; return y; });
       return;
@@ -627,7 +631,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     painted.clear();
     // Clicking a hand that already has the brush weight takes it out (a toggle); a drag keeps that choice.
     const m = classMeans(w)[k];
-    dragTarget = erase ? 0 : Math.abs(m - brush) < 1e-9 ? 0 : brush;
+    dragTarget = erase ? 0 : Math.abs(m - weight()) < 1e-9 ? 0 : weight();
     undo.push({ w, group: null }); // the drag is one step
     redo.length = 0;
     const before = undo.length;
@@ -657,7 +661,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     else if (e.key === 'ArrowDown') i = Math.min(12, i + 1);
     else if (e.key === 'ArrowLeft') j = Math.max(0, j - 1);
     else if (e.key === 'ArrowRight') j = Math.min(12, j + 1);
-    else if (e.key === ' ') { const m = classMeans(w)[k]; const t = erase ? 0 : Math.abs(m - brush) < 1e-9 ? 0 : brush; apply((v) => { const y = v.slice(); for (const ii of comboIndexes(k)) y[ii] = t; return y; }); e.preventDefault(); return; }
+    else if (e.key === ' ') { const m = classMeans(w)[k]; const t = erase ? 0 : Math.abs(m - weight()) < 1e-9 ? 0 : weight(); apply((v) => { const y = v.slice(); for (const ii of comboIndexes(k)) y[ii] = t; return y; }); e.preventDefault(); return; }
     else if (e.key === 'Enter') { openClass = k; drawCombos(); showTab('combos'); draw(); e.preventDefault(); return; }
     else return;
     e.preventDefault();
@@ -679,7 +683,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (e.key === 'b') { setErase(false); return true; }
     if (e.key === 'e') { setErase(true); return true; }
     const b = { 1: 1, 2: 0.75, 3: 0.5, 4: 0.25 }[e.key];
-    if (b) { brush = b; brushSeg.setValue(String(b)); setErase(false); return true; }
+    if (b) { brush = b; custom.value = ''; brushSeg.setValue(String(b)); setErase(false); return true; }
     return false;
   }
 
@@ -760,6 +764,6 @@ export function editorPage() {
       h('h1', null, 'Range editor'),
       h('span', { class: 'small muted' }, 'Drag to paint, right-click a hand for its combos, text and grid stay in sync')),
     ed.el));
-  if (fromHash) parseRangeFull(fromHash).then((p) => ed.set(p.combos || p.classes)).catch((e) => toast(e, 'error'));
+  if (fromHash) readRange(fromHash).then((p) => ed.set(p.combos)).catch((e) => toast(e, 'error'));
   return { el, onKey: ed.onKey, dispose: ed.dispose };
 }

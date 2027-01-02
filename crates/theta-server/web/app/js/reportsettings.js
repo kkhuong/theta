@@ -3,7 +3,7 @@
 // tests/report_settings.rs.
 import { isPaused } from './paused.js';
 import { sendSettings } from './advancedmodel.js';
-import { sizesIn } from './payouts.js';
+import { sizesIn } from './typed.js';
 
 /** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */

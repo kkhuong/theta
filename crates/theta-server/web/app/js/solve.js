@@ -21,6 +21,7 @@ import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 import { chipTwin, notSampledOn } from './preflopsettings.js';
 import { asProblem, problemOf } from './problem.js';
+import { store } from './ui.js';
 
 /** Fast mode's sample count for Monte Carlo, from the server's nash schema (mode x-fast.mc_deals). */
 async function fastDeals() {
@@ -185,8 +186,11 @@ export async function solve(spot) {
     }
   }
   if (current?.session) {
-    if (['running', 'building', 'starting'].includes(current.state)) await live.cancel(current.session).catch(() => {});
-    live.close(current.session);
+    // (Another tab's: it stays there.)
+    if (!current.shared) {
+      if (['running', 'building', 'starting'].includes(current.state)) await live.cancel(current.session).catch(() => {});
+      live.close(current.session);
+    }
     if (current.compare?.session) live.close(current.compare.session);
   }
   const run = newRun(spot);
@@ -246,6 +250,7 @@ async function solveEnumerated(run) {
   run.session = await live.create({ ...spot.args, ...iterations, mode: spot.mode || studyMode() });
   run.state = 'building';
   emit('state');
+  remember();
   const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
   run.revision = status.revision;
   run.iterations = status.iterations;
@@ -282,12 +287,7 @@ async function solveMc(run) {
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
     : { ...toBuild(spot.args), engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
-  run.session = await live.create(create);
-  run.created = Date.now();
-  run.state = 'building';
-  emit('state');
-  const opened = await waitIdle(run.session, run, { onTick: () => emit('progress') });
-  run.deals = opened.deals;
+  run.deals = (await begin(run, create)).deals;
   if (spot.open) {
     // An opened file: show it as it is; the user samples more with Continue.
     run.state = 'idle';
@@ -296,6 +296,16 @@ async function solveMc(run) {
   const deals = await defaultDeals(spot);
   await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
   run.saved = false;
+}
+
+/** Begins the session of a run and waits until it has done what it was created for. Resolves to its status. */
+async function begin(run, create) {
+  run.session = await live.create(create);
+  run.created = Date.now();
+  run.state = 'building';
+  emit('state');
+  remember();
+  return waitIdle(run.session, run, { onTick: () => emit('progress') });
 }
 
 const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : SOLVER.deals);
@@ -307,14 +317,10 @@ async function solveValued(run, work) {
   run.target = iterations;
   run.userTarget = !!spot.targetCi;
   run.valuing = true;
-  run.session = await live.create({
+  const status = await begin(run, {
     ...spot.args, engine: 'monte_carlo', iterations, threads: Number(settings.get('threads')) || 0, work, autosave_seconds: 0, mode: spot.mode || studyMode(),
     ...(spot.targetCi ? { target_ci: spot.targetCi, ci_interval: Math.max(500_000, Math.round(iterations / 20)) } : {}),
   });
-  run.created = Date.now();
-  run.state = 'building';
-  emit('state');
-  const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
   run.revision = status.revision;
   run.deals = status.deals;
   run.cancelled = !!run.cancelled;
@@ -495,6 +501,7 @@ export async function cont(iterations, targetCi, opts = {}) {
   if (!run || run.spot.engine !== 'monte_carlo' || run.state !== 'idle') return;
   if (notSampledOn(run.spot.args)) throw new Error(notSampledOn(run.spot.args));
   try {
+    run.cancelled = false; // (Said of the run before, by its Stop.)
     await ensureSession(run);
     if (run !== current) return;
     if (run.cancelled) { backToFile(run); return; }
@@ -520,6 +527,8 @@ export async function cancel() {
   if (run.compare?.session && run.compare.state !== 'idle') await live.cancel(run.compare.session).catch(() => {});
 }
 
+/** The session on screen. @returns {string | null} */
+export const shownSession = () => current?.session ?? null;
 export const busy = () => !!current && ['starting', 'building', 'running'].includes(current.state);
 
 const cache = new Map();
@@ -650,18 +659,26 @@ export const lostSession = (e) => e?.status === 404;
 
 // ---------- after a reload ----------
 
-const KEY = 'theta.preflop.current';
+const KEY = 'preflop.current';
+/** This page load and its reloads: who began a session may close it. */
+const begun = new Set(begunBefore());
+/** @returns {string[]} none where the browser keeps nothing */
+function begunBefore() { try { return JSON.parse(sessionStorage.getItem('theta.preflop.begun') || '[]'); } catch { return []; } }
 
-/** Keeps the spot on screen and its session, so a reload finds it again. */
+/** Keeps the spot on screen and its session, from the moment it runs: a reload, or Continue in a new tab, finds it again. */
 function remember() {
   const run = current;
-  try {
-    if (!run || run.state !== 'idle') return;
-    const { spot } = run;
-    sessionStorage.setItem(KEY, JSON.stringify({ spot, session: run.session, ci: run.ci ?? null, cancelled: run.cancelled }));
-  } catch {
-    /* storage refused: nothing to restore */
-  }
+  if (!run || run.state === 'failed') return;
+  store.set(KEY, { spot: run.spot, session: run.session, ci: run.ci ?? null, cancelled: run.cancelled });
+  if (!run.session || run.shared || begun.has(run.session)) return;
+  begun.add(run.session);
+  try { sessionStorage.setItem('theta.preflop.begun', JSON.stringify([...begun].slice(-20))); } catch { /* storage refused */ }
+}
+
+/** Shows a session of the server that another tab began, or that no page shows any more. `spot`: what it solves. @param {string} session @param {object} spot */
+export function showSession(session, spot) {
+  current = null;
+  store.set(KEY, { spot, session, ci: null, cancelled: false });
 }
 
 /**
@@ -669,28 +686,30 @@ function remember() {
  * has it; a Monte Carlo hand otherwise from its working file. Resolves to whether there was one.
  */
 export async function restore() {
-  let saved;
-  try {
-    saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-  } catch {
-    saved = null;
-  }
+  const saved = store.get(KEY, null);
   if (!saved?.spot || current) return false;
+  let run = null;
   try {
     const status = await live.status(saved.session);
     if (status.state === 'failed') throw new Error('failed');
-    const run = newRun(saved.spot);
-    Object.assign(run, { session: saved.session, revision: status.revision, state: status.state === 'idle' ? 'idle' : status.state, ci: saved.ci, cancelled: saved.cancelled, iterations: status.iterations, deals: status.deals });
+    run = newRun(saved.spot);
+    Object.assign(run, { session: saved.session, shared: !begun.has(saved.session), revision: status.revision, state: status.state === 'idle' ? 'idle' : status.state, ci: saved.ci, cancelled: saved.cancelled, iterations: status.iterations, deals: status.deals });
     current = run;
     emit('state');
     if (run.state !== 'idle') {
-      await waitIdle(run.session, run, { onTick: () => emit('progress') });
-      run.state = 'idle';
+      const over = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+      if (run !== current) return true;
+      Object.assign(run, { state: 'idle', revision: over.revision, iterations: over.iterations, deals: over.deals, cancelled: run.cancelled || !!over.last?.cancelled });
+      if (run.spot.engine === 'monte_carlo') run.saved = false;
+      remember();
       emit('state');
     }
+    // (Reloaded between the building of the tree and its first sample.)
+    if (run.spot.engine === 'monte_carlo' && !run.spot.open && !run.deals && !run.cancelled) await cont(await defaultDeals(run.spot), run.spot.targetCi);
     emit('result');
     return true;
   } catch {
+    if (run && run === current) current = null;
     // Shown from its file: shown from it again.
     if (!saved.session && saved.spot.open) {
       solve(saved.spot);

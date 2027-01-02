@@ -164,6 +164,8 @@ export interface FileEntry {
   dir: boolean;
   size: number | null;
   modified: number | null;
+  /** What a .theta file holds. */
+  kind: 'preflop' | 'postflop' | 'multiway' | null;
 }
 
 export interface Listing {

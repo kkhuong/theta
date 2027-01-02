@@ -6,9 +6,20 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 mod cfr_inside;
+mod seat_names;
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     cfr_inside::call(op, args).map(|o| o.json)
+}
+
+/// An answer from before 2027-01-01, whose seats were UTG, UTG+1, BU: they have ours now.
+fn with_todays_names(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    let Some(n) = answer["seats"].as_array().map(Vec::len) else { return answer };
+    use theta_preflop::{named::shown_names, positions::seat_names};
+    let dead_sb = !answer["seats"].as_array().unwrap().contains(&json!("SB"));
+    seat_names::rename(&mut answer, &seat_names(n, dead_sb), &shown_names(n, dead_sb));
+    answer
 }
 
 /// The first place two answers differ: numbers by more than a rounding.
@@ -113,7 +124,7 @@ fn files_of_earlier_days_open_and_say_the_same() {
                 }
             }
             match call(op, &args) {
-                Ok(now) => wrong.extend(differ(&about["answer"], &now, "").map(|d| format!("{name}{d}"))),
+                Ok(now) => wrong.extend(differ(&with_todays_names(&about["answer"]), &now, "").map(|d| format!("{name}{d}"))),
                 Err(e) => wrong.push(format!("{name}: {e}")),
             }
         }

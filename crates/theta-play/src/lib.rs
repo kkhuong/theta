@@ -13,6 +13,7 @@
 //!
 //! For study and sparring only: no site connectors, no live-play assistance.
 
+pub mod badugi;
 pub mod exact;
 pub mod flop;
 pub mod hh;

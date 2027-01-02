@@ -166,8 +166,8 @@ mod tests {
         };
         let bf = with("bf_csv").text;
         let lines: Vec<&str> = bf.split("\r\n").collect();
-        assert_eq!(lines[0], "PLAYER,BU,SB,BB");
-        assert!(lines[1].starts_with("BU,,1.") && lines.len() == 5 && lines[4].is_empty(), "{bf}");
+        assert_eq!(lines[0], "PLAYER,BTN,SB,BB");
+        assert!(lines[1].starts_with("BTN,,1.") && lines.len() == 5 && lines[4].is_empty(), "{bf}");
         let rp = with("rp_csv").text;
         assert!(rp.lines().nth(2).unwrap().starts_with("SB,"), "{rp}");
         let parsed: Value = serde_json::from_str(&with("json").text).unwrap();

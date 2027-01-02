@@ -608,9 +608,11 @@ fn ladders(args: &Value) -> Result<Output, String> {
         return Ok(Output { text: format!("removed ladder {i}"), json: json!({"handle": a.handle, "removed": i, "count": spot.kept.ladders.len()}) });
     }
     let quality = of_the_ladder(&record, &spot);
+    // An export is for others to read: without the folders of this computer, as in a saved file.
+    let given = super::ladder_record::of_a_file(record.clone());
     let (mut text, format) = match a.format.as_deref() {
-        None | Some("json") => (serde_json::to_string_pretty(&record).unwrap_or_default(), "json"),
-        Some("csv") => (record.csv(), "csv"),
+        None | Some("json") => (serde_json::to_string_pretty(&given).unwrap_or_default(), "json"),
+        Some("csv") => (given.csv(), "csv"),
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {

@@ -19,6 +19,7 @@
 
 import { SOLVER } from './defaults.js';
 import { decorate, inkOn } from './actions.js';
+import { boardCards } from './boardtext.js';
 import { setView, viewNow } from './answerunit.js';
 import { weakerSide } from './problem.js';
 import { ruleWords } from './stoprule.js';
@@ -53,7 +54,7 @@ import { ruleWords } from './stoprule.js';
  * The cards of the decision strip.
  * @typedef {{ index: number, status: string }} Placed
  * @typedef {Placed & { kind: 'street', street: string, cards: string[], pot: Num, empty?: boolean, first?: boolean }} StreetCard
- * @typedef {Placed & { kind: 'seat', pos: string, stack: number, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
+ * @typedef {Placed & { kind: 'seat', pos: string, name?: string, stack: number | null, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
  * @typedef {Placed & { kind: 'end', text: string }} EndCard
  * @typedef {{ kind: 'next', status: string, text: string }} NextCard
  * @typedef {Placed & { kind: 'folds', from: string, to: string, count: number, freq: number, cards: SeatCard[] }} FoldsCard
@@ -179,8 +180,6 @@ export function cardText(id) {
   const r = id[0].toUpperCase();
   return { t: (r === 'T' ? '10' : r) + SUITS[id[1].toLowerCase()][0], color: SUITS[id[1].toLowerCase()][1] };
 }
-/** @param {string | null | undefined} board */
-export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). @param {Num} x @param {number} [d] */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
@@ -188,13 +187,11 @@ const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Mat
 /** Default mode's iteration cap and accuracy target (% of the pot) where the form leaves them blank: the solver's.
  *  @param {string | null | undefined} board */
 export function defaultMaxIterations(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
+  return boardCards(board).length <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
 }
 /** @param {string | null | undefined} board */
 export function defaultAccuracyPct(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
+  return boardCards(board).length <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
 }
 
 /**
@@ -269,6 +266,19 @@ export function postflopNode(raw, ctx) {
   };
 }
 
+/** What the end of a line says: who wins the pot, or the pot that is shown down. `i`: the end's place on the line. @param {ReadonlyArray<{ node: any, token?: string | null }>} line (any: a node of either page, or its end) @param {number} i */
+export function endText(line, i) {
+  const own = line[i]?.node;
+  if (own?.text) return String(own.text); // (A preflop line says its own: simspremodel.js preflopEnd.)
+  const last = line.slice(0, i).reverse().find((s) => s.node.type === 'decision');
+  if (!last) return 'Hand over';
+  const { node } = last;
+  const action = node.actions.find((/** @type {{ token: string }} */ a) => a.token === last.token);
+  const left = node.stacks.map((/** @type {[string, number]} */ x) => x[0]).filter((/** @type {string} */ p) => p !== node.actor);
+  if (action?.kind === 'fold' && left.length === 1) return `${left[0]} wins ${bb(node.pot - (node.toCall || 0))}`; // (What nobody called goes back.)
+  return `Showdown for ${bb(node.pot + (action?.kind === 'call' || action?.kind === 'allin' ? Math.min(node.toCall || 0, node.behind?.[node.actorKey] ?? Infinity) : 0))}`;
+}
+
 /**
  * The decision strip of a line: `line` is the nodes along it ({ node, token }: token = the step taken from that node,
  * null at the last one). Returns cards { kind: 'street'|'seat'|'end', status: 'past'|'cur'|'next', ... } in order:
@@ -293,7 +303,7 @@ export function stripCards(line, { cur = line.length - 1 } = {}) {
       cards.push({ kind: 'street', street: next, cards: dealt ? [dealt] : [], empty: !dealt, pot: step.pot ?? null, index: i, status });
       return;
     }
-    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || 'Hand over' }); return; }
+    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || endText(line, i) }); return; }
     const s = n.street.toUpperCase();
     if (s !== street) {
       street = s;

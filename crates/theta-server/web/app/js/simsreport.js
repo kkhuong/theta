@@ -18,13 +18,15 @@
 //   r.flop(report?, request?); r.turn(path); r.river(path); r.file(doc); r.setFlop(report, request); r.close(); r.dispose()
 
 import { run } from './api.js';
-import { h, clear, fmt, toast } from './ui.js';
+import { h, clear, problemEl, toast } from './ui.js';
+import { EMPTY, queueRows, readQueue } from './reportqueue.js';
 import { unitSwitch } from './amountswitch.js';
-import { labelOf, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
+import { labelOf, menuName, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { qualityNote } from './qualitynote.js';
-import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
+import { boardCards } from './boardtext.js';
+import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 import { isPaused } from './paused.js';
 
@@ -34,7 +36,7 @@ const keep = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(`theta.sims.report.${k}`)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`theta.sims.report.${k}`, JSON.stringify(v)); } catch { /* refused */ } },
 };
-const sameFlop = (a, b) => [...String(a || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join() === [...String(b || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join();
+const sameFlop = (a, b) => boardCards(a).sort().join() === boardCards(b).sort().join();
 
 /** A card in the four-colour deck. */
 function chip(id, cls = 'sr-c') {
@@ -59,7 +61,10 @@ export function createReports(o) {
   const turns = {}; // { flop: turn doc }
   const rivers = {}; // { "flop turn": river doc }
   let cur = null; // { kind, side, doc }
-  let running = null; // { id, progress }
+  let queue = EMPTY; // the server's reports, whoever began them
+  const asked = []; // those begun here, the newest last: { id, args }
+  let lost = null; // why the queue cannot be read now
+  let doneOpen = false;
   let poll = null;
   let set = null;
   const nodes = new Map();
@@ -129,6 +134,7 @@ export function createReports(o) {
   function openFlop(r = null, req = null, side = 'first') {
     if (r) { flopRaw = r; request = req; changed(); }
     show('flop', side, flopDoc());
+    watch();
   }
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
@@ -213,42 +219,46 @@ export function createReports(o) {
     try { args = reportArgs(o.spot(), reportPrefs(pos), set); } catch (e) { toast(e, 'error'); return; }
     try {
       const r = await run('report_queue', { action: 'add', args, label: labelOf(args) });
-      running = { id: r.id, args, progress: null };
+      asked.push({ id: r.id, args });
       sayAdded(r);
-      clearInterval(poll);
-      poll = setInterval(tick, 1000);
-      draw();
+      await watch();
     } catch (e) { toast(e, 'error'); }
   }
-  let ticking = false;
-  async function tick() {
-    if (!running || ticking) return;
-    ticking = true;
-    try {
-      const q = await run('report_queue', { action: 'list' });
-      const done = (q.done || []).find((d) => d.id === running.id);
-      if (done) {
-        const { args } = running;
-        running = null;
-        clearInterval(poll);
-        if (!done.ok) { toast(about('Report', problemOf(done)), 'error'); draw(); return; }
-        const r = await run('report_queue', { action: 'result', id: done.id });
-        set = null;
-        if (cur?.kind === 'flop') openFlop(r, args, cur.side);
-        else { flopRaw = r; request = args; changed(); }
-        toast(r.cancelled ? 'Stopped: the flops done so far' : 'Report done');
-        return;
-      }
-      if (q.running?.id === running.id) {
-        running.progress = q.running.progress || null;
-        const st = await run('report_queue', { action: 'result', id: running.id });
-        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: running.args.spot }, ctx); }
-      } else running.progress = { status: `waiting (${(q.waiting || []).findIndex((w) => w.id === running.id) + 1} in the queue)` };
-      if (cur?.kind === 'flop') draw();
-    } catch { /* busy or restarting: next second */ } finally { ticking = false; }
+  /** Shows the server's queue, now and every second while there is something in it. */
+  let reading = null;
+  function watch() {
+    clearTimeout(poll);
+    reading ??= tick().finally(() => {
+      reading = null;
+      if (cur?.kind === 'flop' && (lost || asked.length || queue.running || queue.waiting.length)) poll = setTimeout(watch, 1000);
+    });
+    return reading;
   }
-  async function stop() {
-    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e, 'error'); }
+  async function tick() {
+    try {
+      queue = await readQueue();
+      lost = null;
+      const over = asked.filter((x) => queue.done.some((d) => d.id === x.id));
+      for (const x of over) asked.splice(asked.indexOf(x), 1);
+      const last = over.at(-1);
+      if (last) {
+        const d = queue.done.find((y) => y.id === last.id);
+        if (!d.ok) toast(about('Report', problemOf(d)), 'error');
+        else { await openDone(last.id, last.args); toast(d.stopped ? 'Stopped: the flops done so far' : 'Report done'); return; }
+      } else if (queue.running && asked.some((x) => x.id === queue.running.id)) {
+        const st = await run('report_queue', { action: 'result', id: queue.running.id });
+        const { args } = asked.find((x) => x.id === queue.running.id);
+        if (st.progress?.partial?.length && cur?.kind === 'flop') cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: args.spot }, ctx);
+      }
+    } catch (e) { lost = e; }
+    if (cur?.kind === 'flop') draw();
+  }
+  /** A finished report of the queue on the page. */
+  async function openDone(id, args = null) {
+    const r = await run('report_queue', { action: 'result', id });
+    set = null;
+    if (cur?.kind === 'flop') openFlop(r, args ?? r.args, cur.side);
+    else { flopRaw = r; request = args ?? r.args; changed(); }
   }
 
   // ---------- the next street's report from the tree ----------
@@ -320,7 +330,7 @@ export function createReports(o) {
     }
     if (!doc || !doc.rows.length) {
       clear(el, h('section', { class: 'sr-main sr-solo', 'aria-label': title }, head(title, null), isFlop ? toolbar(null) : null,
-        h('p', { class: 'sm-note' }, running ? 'Solving the first flop…' : isFlop ? 'No flop report yet.' : 'No cards.')));
+        h('p', { class: 'sm-note' }, queue.running ? 'Solving the first flop…' : isFlop ? 'No flop report yet.' : 'No cards.')));
       return;
     }
     const who = side === 'reply' ? 'ip' : 'oop';
@@ -392,19 +402,13 @@ export function createReports(o) {
       if (!opts.some(([id]) => id === set)) set = opts[0][0];
       out.push(seg(opts, set, (x) => { set = x; draw(); }, 'Flop set'));
       const n = SETS.find(([id]) => id === set)?.[2];
-      const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
-      out.push(runBtn);
+      const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : queue.running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
+      out.push(runBtn, set === 'cur' ? null : h('span', { class: 'sm-note', title: 'The bets of the trees this report solves; Settings… has the choice' }, `with ${menuName(reportPrefs(pos).sizes)}`));
       out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: `Accuracy, sizes, ${isPaused('playerModels') ? '' : 'player model, '}device, Insights, best size, compare, CSV`, onclick: () => o.settings?.() }, 'Settings…'));
       out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);
-    if (isFlop && running) {
-      const p = running.progress || {};
-      return [bar, h('div', { class: 'sr-prog' },
-        h('span', { class: 'sr-prog-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((p.fraction || 0) * 100)}%` } })),
-        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${fmt.time(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
-        h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => stop() }, 'Stop'))];
-    }
+    if (isFlop) return [bar, lost ? problemEl(lost, { small: true }) : null, queueRows(queue, { changed: watch, open: (id) => openDone(id), opened: doneOpen, onToggle: (x) => { doneOpen = x; } })];
     return bar;
   }
 
@@ -526,7 +530,7 @@ export function createReports(o) {
     redraw,
     get open() { return cur?.kind || null; },
     close,
-    dispose: () => { clearInterval(poll); },
+    dispose: () => { clearTimeout(poll); },
   };
 }
 

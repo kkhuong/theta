@@ -15,6 +15,10 @@ const WITHOUT: &[(&str, &[&str])] = &[
             "equity",
             "icm",
             "eval",
+            "badugi_hand",
+            "badugi_deal",
+            "badugi_draw",
+            "badugi_showdown",
             "filter_by_edge",
             "ev_graph",
             "bunching",
@@ -73,6 +77,11 @@ const WITHOUT: &[(&str, &[&str])] = &[
             "play_state",
             "play_end",
             "play_structures",
+            "badugi_play_new",
+            "badugi_play_act",
+            "badugi_play_draw",
+            "badugi_play_next",
+            "badugi_play_state",
         ],
     ),
     (
@@ -128,7 +137,15 @@ fn every_operation_is_on_a_list() {
 }
 
 /// Operations whose `quality` a test of this crate calls for, where no recorded answer has one: here, and `fast_pack.rs`.
-const CALLED_HERE: &[&str] = &["postflop_ladder", "postflop_ladders", "fast_pack"];
+/// (`badugi_study` needs a trained table: what it says is tested in `badugi_quality.rs`.)
+const CALLED_HERE: &[&str] = &[
+    "postflop_ladder",
+    "postflop_ladders",
+    "fast_pack",
+    "badugi_study",
+    "badugi_solve_last_round",
+    "badugi_play_review",
+];
 
 /// The operations a recorded answer (golden/expected) shows `quality` of.
 fn recorded_with_quality() -> std::collections::BTreeSet<String> {
@@ -254,6 +271,31 @@ fn a_stale_spot_is_never_good() {
         q.verdict >= Verdict::NotMeasured && q.not_good.iter().any(|n| n.what == Problem::Stale),
         "{q:?}"
     );
+}
+
+/// The betting after the last draw is solved, and says what both players could still win; a review goes by strategies nobody measured.
+#[test]
+fn badugi_says_it() {
+    let args = |iterations: u32| json!({"cards": "As2h3d4c", "iterations": iterations});
+    let (json, rough) = asked("badugi_solve_last_round", args(5));
+    let both = 200.0 * json["off"].as_f64().unwrap();
+    assert!(
+        (rough.gain.unwrap().pct - both).abs() < 1e-9 && rough.verdict > Verdict::Good,
+        "{rough:?}"
+    );
+    let (_, more) = asked("badugi_solve_last_round", args(40));
+    assert!(
+        more.gain.unwrap().pct < both && more.verdict <= rough.verdict,
+        "{more:?}"
+    );
+    let game = call("badugi_play_new", &json!({"seed": 1})).unwrap().json;
+    call(
+        "badugi_play_act",
+        &json!({"session": game["session"], "action": "fold"}),
+    )
+    .unwrap();
+    let (_, q) = asked("badugi_play_review", json!({"session": game["session"]}));
+    assert_eq!(q.verdict, Verdict::NotMeasured, "{q:?}");
 }
 
 #[test]

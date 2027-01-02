@@ -11,15 +11,24 @@ fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
+/// A text of ours with what it says in its own way on purpose, the program and the button, as HRC says it.
+fn as_hrc_writes(text: &str) -> String {
+    text.replace("THETA TOURNAMENT SELFPLAY", "HRC TOURNAMENT SELFPLAY").replace("THETA CASHGAME SELFPLAY", "HRC CASHGAME SELFPLAY").replace("BTN", "BU")
+}
+
 #[test]
 fn hands_are_written_as_hrc_writes_them() {
     let cases = Cases::read(fixture("selfplay.jsonl"));
     let texts = cases.check(|case, _| {
         let mut args = case["args"].clone();
+        // (HRC puts its name before every seat where nothing else is asked for.)
+        if args["prefix"].is_null() {
+            args["prefix"] = json!("HRC|");
+        }
         args["path"] = json!(fixture(case["file"].as_str().unwrap()));
         let out = theta_api::call("hand_histories", &args).unwrap().json;
         assert_eq!(out["hands"], args["hands"], "{}", case["name"]);
-        out["text"].clone()
+        as_hrc_writes(out["text"].as_str().unwrap()).into()
     });
     // (The fourth starts at the big blind's decision after a raise and a fold: every hand has those.)
     let from_there = texts[3].as_str().unwrap();

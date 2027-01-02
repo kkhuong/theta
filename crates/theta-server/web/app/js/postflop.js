@@ -23,7 +23,8 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
+import { argumentsOf, startOver } from './refusals.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
@@ -51,6 +52,7 @@ import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
 import { hasMinBet, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
+import { boardCards } from './boardtext.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { asksAnte, isTournament } from './payouts.js';
 import { askFolds, bunchingSection, playersField } from './bunchingform.js';
@@ -106,7 +108,11 @@ export function postflopPage() {
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
-  const again = () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped);
+  const again = () => argumentsOf(formBody, () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
+  /** What solves the spot, by a button or by a key. It goes by numbers of the form, so it fails while one cannot be read, as a job fails. `build` makes its arguments. */
+  const solveJob = (op, build, onProgress) => {
+    try { return runJob(op, argumentsOf(formBody, build), onProgress); } catch (why) { return { promise: Promise.reject(why), cancel() {} }; }
+  };
   let accIn = null, itersIn = null;
   const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
@@ -133,7 +139,10 @@ export function postflopPage() {
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm pf-to-sims', title: 'The solved spot on the Sims screen: the strip of decisions, the grid and its panels', onclick: () => showSims(sims?.node?.path || store.get('postflop.simPath', 'r:0')) }, 'Sims screen'),
       h('a', { class: 'btn ghost sm', href: '#/multiway', title: 'A pot with three or four players' }, '3-way'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Choose the bet and raise sizes of this spot automatically from a rich menu', onclick: () => { store.set('postflop.form', f); location.hash = '#/autosizing'; } }, 'Auto sizes'),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Choose the bet and raise sizes of this spot automatically from a rich menu', onclick: () => {
+        try { store.set('postflop.form', argumentsOf(formBody, () => f)); } catch (e) { formError(e); return; }
+        location.hash = '#/autosizing';
+      } }, 'Auto sizes'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file (.theta); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
@@ -165,12 +174,13 @@ export function postflopPage() {
     Object.assign(f, part);
     save();
     drawBunching();
+    showSpr();
   }
   // Drawn again on its own, so the field being typed in keeps the focus.
   let bunchEl = null;
   function drawBunching() {
     const next = bunchingSection({ f, save, redraw: drawForm });
-    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    if (bunchEl?.isConnected) replace(bunchEl, next);
     bunchEl = next;
     return next;
   }
@@ -192,7 +202,11 @@ export function postflopPage() {
     onChange: (k, v) => { f[k] = v; save(); if (k === 'treePreset' || k === 'algorithm') drawForm(); },
   });
 
+  const sprEl = h('p', { class: 'small faint', role: 'status' });
+  const showSpr = () => { sprEl.textContent = f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : ''; };
+
   function drawForm() {
+    showSpr();
     clear(formBody,
       boardPicker(f, save),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
@@ -200,8 +214,8 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' }))), playersField({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
-        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
-        h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { needs: true, above: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { needs: true, above: 0, step: 0.5, label: 'Effective stack' })))),
+        sprEl),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
       sizesSection(),
@@ -215,19 +229,20 @@ export function postflopPage() {
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${SOLVER.flopAccuracy} % on a flop, ${SOLVER.laterAccuracy} % on a turn or river`, onInput: (v) => { typeHow(f, 'accuracy', v); save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
+        field('Max iterations', itersIn = num(f.maxIterations, { int: true, min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${SOLVER.flopIterations} on a flop, ${SOLVER.laterIterations} on a turn or river`, onInput: (v) => { typeHow(f, 'maxIterations', v); save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
       advanced.el);
     advanced.refresh();
   }
 
-  function argsOf({ noBoard = false } = {}) {
-    const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
-    if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
+  const argsOf = (how) => argumentsOf(formBody, () => argsNow(how));
+  function argsNow({ noBoard = false } = {}) {
+    const cards = boardCards(noBoard ? 'AcKdQh' : f.board);
+    const n = cards.length;
+    if (n < 3 || n > 5) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
     if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
     if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
-    const n = board.length / 2;
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets: betsArg(f.bets, n), cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
+    const args = { board: cards.join(''), pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets: betsArg(f.bets, n), cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -242,17 +257,21 @@ export function postflopPage() {
 
   // ---------- memory: shown live, asked before a big tree ----------
   let memTimer = null;
+  let memAsked = 0; // the newest question: an older one that is answered later says nothing
   let memInfo = null; // treeMemory's answer
   function memoryCheck() {
     clearTimeout(memTimer);
     memTimer = setTimeout(async () => {
+      const mine = ++memAsked;
       try {
         const args = argsOf();
         stale.form(args);
-        memInfo = await treeMemory(args);
+        const info = await treeMemory(args);
+        if (mine !== memAsked) return;
+        memInfo = info;
         memEl.className = `small ${treeFits(memInfo, 0.7) ? 'muted' : 'err'}`;
         memEl.textContent = `Tree ≈ ${fmtMb(memInfo.storageMb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} ${args.memory_mb ? 'allowed' : 'free on this machine'}` : ''}`;
-      } catch (e) { memInfo = null; memEl.textContent = ''; }
+      } catch { if (mine === memAsked) { memInfo = null; memEl.textContent = ''; } }
     }, 500);
   }
 
@@ -326,6 +345,8 @@ export function postflopPage() {
       }
     } catch { /* the solve itself says what is wrong */ }
     if (job || closing) return;
+    const nodelocks = handle ? await locks.keep(solveInfo?.board).catch(() => null) : null;
+    if (job || closing) return;
     closing = letGo();
     handle = null;
     node = null;
@@ -336,6 +357,7 @@ export function postflopPage() {
     locks.reset();
     ladderReset();
     const started = Date.now();
+    const goingOn = again(); // (What a second solve for the nodelocks goes by: the form of now, not of when this one ends.)
     setBusy(true);
     showIn(f, args);
     pb.set(null, 'Building the tree…');
@@ -343,7 +365,7 @@ export function postflopPage() {
     // keep the list of who shows what.)
     await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
     closing = null;
-    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job = solveJob('postflop_solve', () => args, (p) => progress(p, started));
     try {
       const r = await job.promise;
       handle = r.handle;
@@ -366,7 +388,8 @@ export function postflopPage() {
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }
-      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
+      const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, started, !r.run?.cancelled) : '';
+      toast(kept || stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
       await go('r:0');
       if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
     } catch (e) {
@@ -375,6 +398,25 @@ export function postflopPage() {
       job = null;
       setBusy(false);
     }
+  }
+
+  /** The nodelocks of the spot solved before, in this one: put back, and solved with. Resolves to what to say of it. `kept`: exploit.js keep; `goingOn`: the accuracy and limits of the
+   *  solve it belongs to. */
+  async function nodelockAgain(kept, goingOn, started, solve) {
+    const back = await locks.putBack(kept, solveInfo?.board);
+    // (Stopped: they are in the tree, and the next Re-solve goes on with them.)
+    const stopped = 'Stopped. Your nodelocks are set, and the answer is not solved with them to the end: Re-solve goes on.';
+    if (back.put && !solve) { await locks.refresh(); return stopped; }
+    if (back.put) {
+      pb.set(null, 'Solving again with the nodelocks…');
+      job = runJob('postflop_resolve', { handle, ...goingOn }, (p) => progress(p, started));
+      const r = await job.promise;
+      await solvedAgain(r);
+      locks.solved();
+      await locks.refresh();
+      if (r.run?.cancelled) return stopped;
+    }
+    return back.text;
   }
 
   /** What the page knows of the open spot's solve beside its nodes, kept for the page opened again: without its numbers by hand
@@ -420,6 +462,7 @@ export function postflopPage() {
    *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
    *  without a solve: that changes nothing here (the node says "Not re-solved"). */
   async function solvedAgain(r) {
+    solveTick++;
     if (!handle || !solveInfo) return;
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
@@ -492,7 +535,7 @@ export function postflopPage() {
     startPct = null;
     setBusy(true);
     pb.set(null, 'Solving to the Default accuracy…');
-    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job = solveJob('postflop_solve', () => args, (p) => progress(p, started));
     job.exact = true;
     try {
       const r = await job.promise;
@@ -553,6 +596,7 @@ export function postflopPage() {
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
     // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
+    startOver(formBody);
     f = spotForm(f, { ...solveSpotFields(a, 1, f.amounts).fields, ...(a.accuracy ? { accuracy: a.accuracy } : {}) });
     store.set('postflop.form', f);
     drawForm();
@@ -597,11 +641,18 @@ export function postflopPage() {
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions' });
   const rv = createRangeViewer({ title: '', onUnit: () => draw() });
-  const study = createStudy({ onFilter: () => draw() });
+  const study = createStudy({ onFilter: () => draw(), nameOf: (who) => nameOf(who) });
   const pair = sideBySide(rv);
-  let studyPath = null;
+  let studied = null;
+  /** Reads the study of the node on screen, once for each solve of it. */
+  function studyNode(deco) {
+    const key = `${handle}|${path}|${solveTick}`;
+    if (studied === key) return;
+    studied = key;
+    study.load(handle, path, deco).then(() => { if (deco.length && studied === key) study.setNode(node); });
+  }
   const centerBody = h('div', { class: 'center-body' });
-  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
+  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop(), nameOf: (who) => nameOf(who) });
   // Trust the read drops down over the grid from the model's chip (GTOpen's Play as model); the chip, × or Esc close it.
   const trustDrop = h('div', { class: 'trust-drop', hidden: true });
   function toggleTrustDrop(open = trustDrop.hidden) {
@@ -659,7 +710,8 @@ export function postflopPage() {
           showSims(sims?.node?.path || 'r:0');
         },
         solving: () => (job ? () => job?.cancel() : null),
-        classic: (q) => { showSetup(); go(q); },
+        save: saveTree,
+        lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
         riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
@@ -741,12 +793,12 @@ export function postflopPage() {
   function draw() {
     // line: board, then each step
     clear(lineEl);
-    lineEl.append(h('button', { type: 'button', class: 'ln-step', title: 'Back to the root (Home)', onclick: () => go('r:0') }, h('span', { class: 'ln-board' }, boardCards(solveInfo?.board || history[0]?.node.board || ''))));
+    lineEl.append(h('button', { type: 'button', class: 'ln-step', title: 'Back to the root (Home)', onclick: () => go('r:0') }, h('span', { class: 'ln-board' }, boardEls(solveInfo?.board || history[0]?.node.board || ''))));
     history.forEach((st, i) => {
       const next = history[i + 1];
       if (!next) {
         lineEl.append(h('span', { class: 'ln-sep' }, '›'));
-        const label = st.node.type === 'decision' ? [h('b', null, st.node.player), h('span', { class: 'faint' }, 'to act')] : st.node.type === 'chance' ? [h('span', { class: 'faint' }, 'next card')] : [h('span', { class: 'faint' }, 'end of hand')];
+        const label = st.node.type === 'decision' ? [h('b', null, nameOf(st.node.player)), h('span', { class: 'faint' }, 'to act')] : st.node.type === 'chance' ? [h('span', { class: 'faint' }, 'next card')] : [h('span', { class: 'faint' }, 'end of hand')];
         lineEl.append(h('span', { class: 'ln-step current', 'aria-current': 'step' }, label, st.node.locked ? icon(ICONS.lock, 12) : null));
         return;
       }
@@ -756,12 +808,12 @@ export function postflopPage() {
         lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: 'Pick another card' }, cardEl(tok, true)));
       } else {
         const a = decoOf(st.node).find((x) => x.token === tok);
-        lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: `Back to ${st.node.player}'s decision` },
-          h('b', null, st.node.player), h('span', { class: 'ln-act' }, h('span', { class: 'sw', style: { background: a?.color } }), a?.label || tok), st.node.locked ? icon(ICONS.lock, 12) : null));
+        lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: `Back to ${nameOf(st.node.player)}'s decision` },
+          h('b', null, nameOf(st.node.player)), h('span', { class: 'ln-act' }, h('span', { class: 'sw', style: { background: a?.color } }), a?.label || tok), st.node.locked ? icon(ICONS.lock, 12) : null));
         // Branch: take another action at this past decision (the line from there on is dropped).
         const others = decoOf(st.node).filter((x) => x.token !== tok);
         if (others.length) {
-          const sel = h('select', { class: 'ln-branch', 'aria-label': `Another action for ${st.node.player} here`, title: 'Take another action here' },
+          const sel = h('select', { class: 'ln-branch', 'aria-label': `Another action for ${nameOf(st.node.player)} here`, title: 'Take another action here' },
             h('option', { value: '' }, '▾'), others.map((x) => h('option', { value: x.token }, x.label)));
           sel.addEventListener('change', () => { if (!sel.value) return; history.length = i + 1; go(`${st.path}:${sel.value}`); });
           lineEl.append(sel);
@@ -777,10 +829,10 @@ export function postflopPage() {
     }
     const deco = decoOf(node);
     clear(nodeHead,
-      h('span', null, h('b', null, node.player), ' to act'),
+      h('span', null, h('b', null, nameOf(node.player)), ' to act'),
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} ${amountUnit()}`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} ${amountUnit()}`)) : null,
-      h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
+      h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardEls(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
       node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null,
@@ -810,23 +862,23 @@ export function postflopPage() {
       if (!combos.has(name)) combos.set(name, []);
       combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, chip: x.chip_ev, aev: x.action_ev });
     }
-    rv.setTitle(`${node.player} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
+    rv.setTitle(`${nameOf(node.player)} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : amountUnit(), evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     // (Only where the solve dealt the turn card: a spot that starts on the turn has no other ones.)
-    if (String(node.board || '').replace(/[\s,]/g, '').length === 8 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
+    if (boardCards(node.board).length === 4 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
-    pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
+    pair.set([{ id: opp, label: nameOf(opp), weights: ow }], opp);
     const onHand = node.quality?.to_do?.do === 'solve_on' && !job && !strategiesAlone();
     const quality = qualityNote(node.quality, { help: onHand ? (todo) => resolveAgain(todo.accuracy) : null });
     if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl), alt.panel);
     else clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
-    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
+    studyNode(deco);
     study.setNode(node);
     drawSide(deco);
     publishRanges();
@@ -891,9 +943,9 @@ export function postflopPage() {
       eqrNote: nodeHasEqr() ? node.eqr_note || '' : '',
       detailExtra: (k) => {
         const v = node.players?.[opp]?.class_values?.[CLASS_NAMES[k]];
-        if (!v) return h('div', { class: 'hd-eq opp small' }, `${opp.toUpperCase()}: not in range`);
-        return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
-          kv(...[h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
+        if (!v) return h('div', { class: 'hd-eq opp small' }, `${nameOf(opp)}: not in range`);
+        return h('div', { class: 'hd-eq opp small', title: `${nameOf(opp)} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
+          kv(...[h('b', null, `${nameOf(opp)} ${CLASS_NAMES[k]}`),
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
             v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} ${amountUnit()}`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
@@ -925,33 +977,34 @@ export function postflopPage() {
     if (r.error) return { panel: h('p', { class: 'small err' }, r.error) };
     if (view === 'best') {
       const bv = bestResponseView(r, node, deco);
-      rv.setTitle(`${node.player} best response`);
+      rv.setTitle(`${nameOf(node.player)} best response`);
       rv.set({ ...withEq(bv), unit: unitOf(), ...eqrExtras() });
       const t = r.totals || {};
       return { panel: h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, h('span', null, 'Best response'), h('span', { class: 'faint' }, 'no re-solve')),
-        h('p', { class: 'small muted' }, `Each hand's best reply from here on to ${node.player === 'OOP' ? 'IP' : 'OOP'} as he plays now (his locks included), pure per combo. Cell weights are the solved reach.`),
+        h('p', { class: 'small muted' }, `Each hand's best reply from here on to ${nameOf(node.player === 'OOP' ? 'ip' : 'oop')} as he plays now (his locks included), pure per combo. Cell weights are the solved reach.`),
         h('dl', { class: 'kv' },
           h('dt', null, 'Solved EV'), h('dd', null, `${fmt.num(t.ev, 2)} ${unitOf()}`),
           h('dt', null, 'Best response EV'), h('dd', null, `${fmt.num(t.best_ev, 2)} ${unitOf()}`),
           h('dt', null, 'Gain a hand'), h('dd', null, `${fmt.signed(t.gain, 3)} ${unitOf()}`))) };
     }
     const filterKind = whyPreview ?? whyPin;
-    rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? `, ${filterKind}` : ''}`);
+    rv.setTitle(`${nameOf(node.player)}: why ${r.target?.label || 'bet'}${filterKind ? `, ${filterKind}` : ''}`);
     rv.set({ ...withEq(whyView(r, filterKind)), unit: unitOf(), ...eqrExtras() });
     const targets = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => ({ index: a.index, label: a.label, token: a.token }));
     return { panel: whyPanel(r, {
       pinned: whyPin,
       targets,
       onTarget: (t) => { whyTarget = t.token; draw(); },
-      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? `, ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
+      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${nameOf(node.player)}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? `, ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
       onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
     }) };
   }
 
   // ---------- exploit ladder (ladder.js, laddermodel.js) ----------
-  /** Our position names for OOP and IP. */
-  function ladderNames() {
+  /** The two players by their positions, where the spot or the form says them. */
+  const nameOf = (who) => sideNames()[String(who).toLowerCase() === 'oop' ? 'oop' : 'ip'];
+  function sideNames() {
     const sp = store.get('postflop.solvedSpot', {}) || {};
     const ok = (x) => x && x !== 'OOP' && x !== 'IP';
     return { oop: ok(sp.oop) ? sp.oop : f.oopPos || 'OOP', ip: ok(sp.ip) ? sp.ip : f.ipPos || 'IP' };
@@ -979,7 +1032,7 @@ export function postflopPage() {
     ladderLoad();
     return ladderPanel({
       record: ladder.record,
-      names: ladderNames(),
+      names: sideNames(),
       node,
       picked: ladder.picked,
       reply: ladder.reply,
@@ -1020,7 +1073,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');
-    job = runJob('postflop_ladder', args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
+    job = solveJob('postflop_ladder', () => args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1111,7 +1164,7 @@ export function postflopPage() {
     pb.set(null, noLock() ? 'Solving from the start…' : 'Solving on…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = runJob('postflop_resolve', { handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }, (p) => progress(p, started));
+    job = solveJob('postflop_resolve', () => ({ handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }), (p) => progress(p, started));
     try {
       const r = await job.promise;
       await solvedAgain(r);
@@ -1129,7 +1182,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = runJob(op, { ...again(), ...args }, (p) => progress(p, started));
+    job = solveJob(op, () => ({ ...again(), ...args }), (p) => progress(p, started));
     try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
   }
 
@@ -1157,10 +1210,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
-    const args = { handle, ...again() };
-    if (level === 'sweep') args.sweep = true;
-    else args.trust = level;
-    job = runJob('postflop_trust', args, (p) => progress(p, started));
+    job = solveJob('postflop_trust', () => ({ handle, ...again(), ...(level === 'sweep' ? { sweep: true } : { trust: level }) }), (p) => progress(p, started));
     try {
       const r = await job.promise;
       await solvedAgain(r);
@@ -1190,11 +1240,11 @@ export function postflopPage() {
         deck.append(b);
       }
     }
-    clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))), h('span', null, `${cards.length} cards can come`));
-    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, []); }
-    clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, node.board && node.board.length >= 8 ? 'Pick the river' : 'Pick the turn'), deck,
+    clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardEls(node.board))), h('span', null, `${cards.length} cards can come`));
+    studyNode([]);
+    clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, boardCards(node.board).length >= 4 ? 'Pick the river' : 'Pick the turn'), deck,
       h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.'),
-      node.board && node.board.replace(/[\s,]/g, '').length === 6 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
+      boardCards(node.board).length === 3 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
     drawSide(null);
   }
 
@@ -1252,7 +1302,7 @@ export function postflopPage() {
       if (!p) continue;
       const w = new Float64Array(169);
       for (const [name, c] of Object.entries(p.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) w[k] = c / combosIn(k); }
-      const v = createRangeViewer({ title: who.toUpperCase(), compact: true, showDetail: false });
+      const v = createRangeViewer({ title: nameOf(who), compact: true, showDetail: false });
       v.setRange(w, { label: 'Range' });
       v.el.querySelector('.rv-tools').append(button('Edit', () => { handoff.editor = expandClasses(w); location.hash = '#/ranges'; }, { kind: 'ghost sm', title: 'Open in the range editor' }));
       rangesRow.append(h('div', null, v.el, h('p', { class: 'small muted', title: EQR_HELP }, rangeValuesText(p))));
@@ -1265,8 +1315,8 @@ export function postflopPage() {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
         h('dl', { class: 'kv' },
-          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
-          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
+          h('dt', null, `${nameOf('oop')} game value`), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
+          h('dt', null, `${nameOf('ip')} game value`), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
           h('dt', null, 'Exploitable, average'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           r.worst_gain?.gain_pct != null ? [h('dt', null, 'Exploitable, worst player'), h('dd', { title: 'The larger of the two mistakes: what one player could still win by switching to the best response' }, `${fmt.num(r.worst_gain.gain_pct, 3)}% of the pot`)] : null,
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
@@ -1274,7 +1324,7 @@ export function postflopPage() {
           fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
-        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
+        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or small for viewing)' }))));
     }
     clear(sideBody, playedModelNote(asModel), parts);
   }
@@ -1312,7 +1362,7 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
-        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: String(node.board || '').length > 6 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
+        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: boardCards(node.board).length > 3 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
         button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
     const bonus = h('p', { class: 'small', hidden: true });
@@ -1324,7 +1374,7 @@ export function postflopPage() {
       const a = lockCompare.after?.game_value || {};
       s.append(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Game value'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'After'), h('th', { class: 'num' }, 'Change'))),
-        h('tbody', null, ['oop', 'ip'].map((p) => h('tr', null, h('td', null, p.toUpperCase()), h('td', { class: 'num' }, fmt.num(b[p], 2)), h('td', { class: 'num' }, fmt.num(a[p], 2)), h('td', { class: 'num' }, fmt.signed((a[p] ?? 0) - (b[p] ?? 0), 2)))))),
+        h('tbody', null, ['oop', 'ip'].map((p) => h('tr', null, h('td', null, nameOf(p)), h('td', { class: 'num' }, fmt.num(b[p], 2)), h('td', { class: 'num' }, fmt.num(a[p], 2)), h('td', { class: 'num' }, fmt.signed((a[p] ?? 0) - (b[p] ?? 0), 2)))))),
       lockCompare.path === path && lockCompare.replies?.length ? h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Reply'), h('th', { class: 'num' }, 'Before'), h('th', { class: 'num' }, 'After'))),
         h('tbody', null, lockCompare.replies.flatMap((rep) => rep.actions.map((a, i) => h('tr', null,
@@ -1345,6 +1395,9 @@ export function postflopPage() {
   async function doLock(extra) {
     if (!handle) return;
     if (noLock()) { toast(noLock()); return; }
+    // (The form is read now, before anything is waited for: mended later, it must not start what was refused.)
+    let goingOn;
+    try { goingOn = again(); } catch (e) { toast(e, 'error'); return; }
     const solveNow = lockOpts.solve !== false;
     const beforeLock = await locks.capture(path).catch(() => null);
     extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
@@ -1354,7 +1407,7 @@ export function postflopPage() {
     const started = Date.now();
     const lockedPath = path;
     const before = await responses(lockedPath).catch(() => []);
-    job = runJob('postflop_lock', { handle, line: path, ...again(), ...extra }, (p) => progress(p, started));
+    job = solveJob('postflop_lock', () => ({ handle, line: path, ...goingOn, ...extra }), (p) => progress(p, started));
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1377,17 +1430,20 @@ export function postflopPage() {
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
     openNodelock({
-      names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
+      names: (() => { const n = sideNames(); return { OOP: n.oop, IP: n.ip }; })(),
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
-      runLock: (args) => locks.around(async () => {
-        pb.el.hidden = false;
-        pb.set(null, 'Nodelocking and solving again…');
-        solveBtn.disabled = true;
-        const started = Date.now();
-        job = runJob('postflop_lock', { ...again(), ...args }, (p) => progress(p, started));
-        stopBtn.hidden = false;
-        try { const r = await job.promise; heedWarnings(r, lockedPath); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
-      }),
+      runLock: async (args) => {
+        const goingOn = again(); // (Read before the locks are: as in doLock.)
+        return locks.around(async () => {
+          pb.el.hidden = false;
+          pb.set(null, 'Nodelocking and solving again…');
+          solveBtn.disabled = true;
+          const started = Date.now();
+          job = solveJob('postflop_lock', () => ({ ...goingOn, ...args }), (p) => progress(p, started));
+          stopBtn.hidden = false;
+          try { const r = await job.promise; heedWarnings(r, lockedPath); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+        });
+      },
       // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
       onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
@@ -1435,14 +1491,14 @@ export function postflopPage() {
    *  where a nodelock has one (planOf). */
   function frequencyFields(deco, now, fit = () => null) {
     const typed = deco.map(() => null);
-    const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
+    const inputs = deco.map((a, i) => num(Math.round((now[i] ?? 0) * 100), { min: 0, max: 100, step: 1, label: `${a.label}, %`, width: '80px' }));
     const says = h('div', { class: 'small', role: 'status' });
     const shares = () => { if (fit() && fit() !== 'ev') oneTyped(now, typed); return sharesOf(now, typed); };
     const show = (at = -1) => {
       try {
         shares();
         const all = shownShares(now, typed, fit());
-        inputs.forEach((y, j) => { if (typed[j] == null && j !== at) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
+        inputs.forEach((y, j) => { if (typed[j] == null && j !== at && y.dataset.unread === undefined) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
         clear(says);
       } catch (e) { clear(says, problemEl(e, { small: true })); }
     };
@@ -1492,21 +1548,20 @@ export function postflopPage() {
       if (!p) return null;
       const w = new Float64Array(169);
       for (const [name, c] of Object.entries(p.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) w[k] = c / combosIn(k); }
-      return { label: who.toUpperCase(), where: `at ${where} (postflop)`, weights: Array.from(w) };
+      return { label: nameOf(who), where: `at ${where} (postflop)`, weights: Array.from(w) };
     }).filter((x) => x && x.weights);
   }
 
   async function saveTree() {
     if (!handle) { toast('Solve or open a spot first.'); return; }
-    const target = await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree' });
-    if (!target) return;
-    try {
+    const write = async (target) => {
       const r = await run('postflop_save', { handle, save: target.path, overwrite: target.overwrite, ...(target.precision ? { precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
       toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}${(r.warnings || []).map((w) => `. Not in the file: ${w}`).join('')}`);
-    } catch (e) { toast(e, 'error'); }
+    };
+    await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree', write }).catch((e) => toast(e, 'error'));
   }
   async function openSaved() {
     const path = await openDialog({ kind: 'postflop' });
@@ -1562,6 +1617,7 @@ export function postflopPage() {
         delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot, 1, undefined, r.inputs?.tree);
         ruleTyped = null;
+        startOver(formBody);
         f = spotForm(f, { ...fields, ...targetFields(r.target) });
         store.set('postflop.form', f);
         drawForm();
@@ -1611,7 +1667,7 @@ export function postflopPage() {
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);
-    const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
+    const where = `${nameOf(node.player)} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
     openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
   }
 
@@ -1774,12 +1830,12 @@ export function postflopPage() {
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { clearTimeout(memTimer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------
 
-function boardCards(board) { return (String(board).match(/[2-9TJQKA][shdc]/gi) || []).map((c) => cardEl(c, true)); }
+function boardEls(board) { return boardCards(board).map((c) => cardEl(c, true)); }
 
 function classOfHand(hand) {
   const c = canonCombo(hand);

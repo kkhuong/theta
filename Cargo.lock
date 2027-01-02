@@ -4343,6 +4343,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "theta-cards",
+ "theta-draw",
  "theta-history",
  "theta-hrc",
  "theta-library",
@@ -4405,6 +4407,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-draw"
+version = "0.1.0"
+dependencies = [
+ "cubecl",
+ "theta-cards",
+ "theta-runtime",
+]
+
+[[package]]
 name = "theta-grade"
 version = "0.1.0"
 dependencies = [
@@ -4451,6 +4462,7 @@ name = "theta-payout"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "serde",
  "serde_json",
  "theta-runtime",
 ]
@@ -4473,6 +4485,8 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "theta-cards",
+ "theta-draw",
  "theta-grade",
  "theta-postflop",
  "theta-preflop",

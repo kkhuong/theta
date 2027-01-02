@@ -2,6 +2,7 @@
 // as it is ("33,75", "33,55 | a"): what it means is the solver's to say (theta-study's spots/bets.rs). The fields themselves: betsizeform.js.
 import { SOLVER } from './defaults.js';
 import { afterFlop, SEATS } from './positions.js';
+import { POT_RAISES, POT_SIZES, readSizes } from './typed.js';
 
 /** @import { Grid, GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -10,6 +11,9 @@ import { afterFlop, SEATS } from './positions.js';
 /** Which player (in the order they act) and which kind of size a row of the table of own sizes is. @typedef {Record<string, [number, string]>} OwnRows */
 
 export const STREETS = ['flop', 'turn', 'river'];
+
+/** How a field looks at the sizes of a kind as they are typed (ui.js listField): why a part is none. The solver reads them the same (bets.rs `SizeList`). @param {string} kind */
+export const looksAt = (kind) => (/** @type {string} */ typed) => readSizes(typed, kind === 'raise' ? POT_RAISES : POT_SIZES);
 
 /** `bets` of a request: the form's sizes of the streets that are played, as typed. @param {FormSizes | null | undefined} sizes @param {number} cards on the board */
 export const betsArg = (sizes, cards) => Object.fromEntries(STREETS.slice(cards - 3).map((street) => [street, { bet: String(sizes?.[street]?.[0] ?? ''), raise: String(sizes?.[street]?.[1] ?? '') }]));
@@ -79,6 +83,7 @@ export function readOwnSizes(args, names, rows) {
  *  @returns {Setting[]} */
 export const treeSettings = ({ names, own, dealt, ...table }) => [
   { key: 'ownSizes', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '', ...table,
+    look: (row) => looksAt(own[row]?.[1] ?? 'bet'),
     cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']], colOff: dealt,
     send: (v, args, f) => sendOwnSizes(v, args, names(args), own, (street) => dealt[street]?.(f)),
     read: (args) => readOwnSizes(args, names(args), own) },

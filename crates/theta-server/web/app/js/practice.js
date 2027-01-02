@@ -12,8 +12,9 @@
 
 import { qualityNote } from './qualitynote.js';
 import { TOO_CLOSE } from './qualitymodel.js';
-import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
+import { h, clear, segmented, button, num, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
+import { argumentsOf } from './refusals.js';
 import { formSizes } from './betsizes.js';
 import * as M from './practicemodel.js';
 import { solveSpotFields, spotForm } from './postflopform.js';
@@ -83,7 +84,7 @@ export function practicePage() {
 
   async function start(name, extra) {
     try {
-      const r = await call('practice_round', M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, closeBb: pref.closeBb, seed: Date.now() % 1e9, ...extra }));
+      const r = await call('practice_round', argumentsOf(leftBody, () => M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, closeBb: pref.closeBb, seed: Date.now() % 1e9, ...extra })));
       if (!r.items?.length) { toast(pref.closeOnly ? 'No close hands in this leak.' : 'No hands to deal in this leak.'); return; }
       round = { name, items: r.items, i: 0, answers: new Map(), results: [], score: null };
       graded = null;
@@ -145,9 +146,9 @@ export function practicePage() {
       return;
     }
     const rows = M.leakRows(leaks);
-    const hands = h('input', { type: 'number', min: 1, max: 40, step: 1, value: pref.hands, class: 'pr-num', id: 'pr-hands', oninput: (e) => { pref.hands = Number(e.target.value) || 12; save(); } });
+    const hands = num(pref.hands, { needs: true, int: true, min: 1, max: 40, step: 1, class: 'pr-num', id: 'pr-hands', onInput: (v) => { pref.hands = v || 12; save(); } });
     const mixBox = h('input', { type: 'checkbox', checked: pref.mixRight, onchange: (e) => { pref.mixRight = e.target.checked; save(); } });
-    const closeIn = h('input', { type: 'number', min: 0.01, step: 0.05, value: pref.closeBb ?? '', placeholder: '0.3', disabled: !pref.closeOnly, class: 'pr-num', 'aria-label': 'Close means within (bb)', oninput: (e) => { pref.closeBb = e.target.value; save(); } });
+    const closeIn = num(pref.closeBb, { min: 0.01, step: 0.05, placeholder: '0.3', disabled: !pref.closeOnly, class: 'pr-num', label: 'Close means within (bb)', onInput: (v) => { pref.closeBb = v ?? ''; save(); } });
     const closeBox = h('input', { type: 'checkbox', checked: pref.closeOnly, onchange: (e) => { pref.closeOnly = e.target.checked; closeIn.disabled = !pref.closeOnly; save(); } });
     clear(leftBody,
       segmented(M.GROUPS.map(([id, t]) => [id, t]), pref.by, (v) => { pref.by = v; save(); loadLeaks(); }, { label: 'Group by', small: true }),
@@ -221,7 +222,7 @@ export function practicePage() {
         h('div', { class: 'pr-vals' }, M.valueRows(graded).map((x) => h('div', { title: x.tip }, h('span', null, x.t), h('b', null, x.v))))),
       h('div', { class: 'row pr-end' },
         item.open?.spot ? button('Open in Sims', () => openInSims(item), { title: 'This flop in Postflop, ranges assumed as My hands assumed them' }) : null,
-        button(round.i + 1 < round.items.length ? 'Next hand' : 'Round score', () => next(), { kind: 'primary', keys: 'Space' })));
+        button(round.i + 1 < round.items.length ? 'Next hand' : 'Round score', () => next(), { kind: 'primary', idle: true, keys: 'Space' })));
   }
 
   function drawEnd() {

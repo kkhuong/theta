@@ -54,10 +54,10 @@ impl Drop for Server {
 }
 
 fn start(name: &str) -> Server {
+    // (Without the word `http`: what it is when nothing is said.)
     let dir = theta_runtime::tempdir::TempDir::new(&format!("shutdown-{name}"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
         .args([
-            "http",
             "--addr",
             "127.0.0.1:0",
             "--workspace",

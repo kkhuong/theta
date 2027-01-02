@@ -27,6 +27,7 @@ use theta_runtime::amount::big_blinds_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
+use theta_runtime::split_mix::SplitMix64;
 
 const BYS: [&str; 5] = ["spot", "class", "position", "street", "line"];
 
@@ -261,19 +262,12 @@ fn kind_from_name(name: &str) -> MixKind {
     }
 }
 
-/// SplitMix64: a small repeatable generator for the shuffle.
-struct Mix(u64);
+/// A repeatable shuffle.
+struct Mix(SplitMix64);
 impl Mix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
     fn shuffle<T>(&mut self, v: &mut [T]) {
         for i in (1..v.len()).rev() {
-            let j = (self.next() % (i as u64 + 1)) as usize;
+            let j = (self.0.next() % (i as u64 + 1)) as usize;
             v.swap(i, j);
         }
     }
@@ -432,7 +426,7 @@ pub fn round(args: &Value) -> Result<Output, String> {
     let mut leaks: Vec<Leak> = groups.into_iter().map(|(key, (n, misses, l))| Leak { key, decisions: n, misses, loss_bb: r3(l), loss_per_decision: r3(l / n as f64) }).collect();
     leaks.sort_by(|x, y| y.loss_bb.unwrap_or(0.0).total_cmp(&x.loss_bb.unwrap_or(0.0)).then(y.misses.cmp(&x.misses)));
 
-    let mut rng = Mix(a.seed.unwrap_or(1));
+    let mut rng = Mix(SplitMix64::new(a.seed.unwrap_or(1)));
     let mut items: Vec<&Item> = if let Some(only) = &a.only {
         let mut v: Vec<&Item> = only.iter().filter_map(|id| all.iter().map(|x| &x.1).find(|x| x.id == *id)).collect();
         rng.shuffle(&mut v);

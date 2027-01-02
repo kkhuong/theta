@@ -21,7 +21,7 @@ export default async function (t) {
   await sleep(200);
   const d = dialog();
   check('generate dialog', /Generate the stacks/.test(text(d)));
-  const nums = [...d.querySelectorAll('input[type=number]')];
+  const nums = [...d.querySelectorAll('input.num-in')];
   input(nums[1], '30');
   input(nums[2], '20');
   d.querySelector('input[type=checkbox]').click(); // randomize
@@ -48,7 +48,7 @@ export default async function (t) {
   check('summary after paste', await until(() => /Other tables/.test(text(sec())), 10000));
   // redraw (players left follows the typed stacks)
   input($$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Name of this spot'), 'MTT smoke');
-  click('ICM', $('.pane-l .seg[aria-label="Payout model"]'));
+  for (const model of ['Chip EV', 'ICM']) click(model, $('.pane-l .seg[aria-label="Payout model"]'));
   await sleep(300);
   const leftNow = $$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Players left');
   check('players left = table + typed', leftNow?.disabled && Number(leftNow.value) === 18, leftNow?.value);

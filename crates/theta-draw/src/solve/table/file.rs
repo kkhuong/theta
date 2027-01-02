@@ -1,0 +1,368 @@
+//! Table trainings and strategies in files: a training goes on with the same bits as if it never stopped.
+//!
+//! A file says what it is of ([`TableSpec::describe`]) and brings the draw each hand was offered, from which the buckets
+//! of hands follow. So it can be read by a later program and on another computer.
+
+use super::super::checkpoint::{write, Input, Output, Sums};
+use super::super::error::StoreError;
+use super::super::hand_buckets::{buckets_with, Labels};
+use super::spec::TableSpec;
+use super::strategy::{Chances, TableStrategy};
+use super::trainer::{Guess, Row, TableTrainer};
+use super::view::{View, VIEW_BYTES};
+use crate::hands::classes::Classes;
+use crate::hands::draw_value::Rng;
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// A kind of file, and the version of what is in it.
+type Magic = [u8; 8];
+const TRAINING: Magic = *b"THBDTT06";
+/// A training whose strategy sums have half the digits. It is read, and written again as [`TRAINING`].
+const SHORT_TRAINING: Magic = *b"THBDTT05";
+const STRATEGY: Magic = *b"THBDTS05";
+
+/// Actions of a view at most, in the lists of a file.
+const MOST_ACTIONS: usize = 4;
+/// Bytes of a description at most.
+const MOST_WORDS: usize = 1 << 16;
+
+fn write_of(
+    path: &Path,
+    magic: Magic,
+    spec: &TableSpec,
+    labels: &Labels,
+    numbers: &[u64],
+    rows: impl FnOnce(&mut Output) -> std::io::Result<()>,
+) -> Result<(), StoreError> {
+    write(path, |out| {
+        out.put(&magic)?;
+        let game = spec.describe();
+        out.put(&(game.len() as u64).to_le_bytes())?;
+        out.put(game.as_bytes())?;
+        out.put(labels.second.as_flattened())?;
+        out.put(&labels.print().to_le_bytes())?;
+        // For the record: how the training went about it. Another computer may choose otherwise.
+        out.put(&spec.batch.to_le_bytes())?;
+        out.put(&u64::from(spec.sample_draws_from).to_le_bytes())?;
+        numbers.iter().try_for_each(|x| out.put(&x.to_le_bytes()))?;
+        rows(out)
+    })
+}
+
+/// Opens a file of one of `magics` made for `spec`: what follows, its labels, and which it is.
+fn open(
+    path: &Path,
+    magics: &[Magic],
+    spec: &TableSpec,
+) -> Result<(Input, Arc<Labels>, Magic), StoreError> {
+    let mut file = Input::open(path)?;
+    let mut found = Magic::default();
+    file.take(&mut found)?;
+    if !magics.contains(&found) {
+        return Err(StoreError::NotOne);
+    }
+    let words = file.word()? as usize;
+    if words > MOST_WORDS {
+        return Err(StoreError::Damaged);
+    }
+    let mut game = vec![0u8; words];
+    file.take(&mut game)?;
+    if game != spec.describe().as_bytes() {
+        return Err(StoreError::OtherGame);
+    }
+    let mut second = vec![[0u8; 4]; Classes::get().count()];
+    file.take(second.as_flattened_mut())?;
+    if second.as_flattened().iter().any(|&m| m > 15) {
+        return Err(StoreError::Damaged);
+    }
+    let labels = Labels::with(second);
+    // The ranking of hands or the numbering of suit classes changed: the rows would belong to other hands.
+    if file.word()? != labels.print() {
+        return Err(StoreError::OtherGame);
+    }
+    file.word()?;
+    file.word()?;
+    Ok((file, Arc::new(labels), found))
+}
+
+fn view<F: Read>(file: &mut Sums<F>) -> Result<View, StoreError> {
+    let mut b = [0u8; VIEW_BYTES];
+    file.take(&mut b)?;
+    Ok(View::from_bytes(&b))
+}
+
+/// Views in an order of their own, so that the same training makes the same file.
+fn sorted<'a, T: 'a>(
+    rows: impl Iterator<Item = (&'a View, &'a T)>,
+) -> Vec<([u8; VIEW_BYTES], &'a T)> {
+    let mut v: Vec<_> = rows.map(|(v, r)| (v.to_bytes(), r)).collect();
+    v.sort_unstable_by_key(|x| x.0);
+    v
+}
+
+impl TableTrainer {
+    /// Write everything learned. The file at `path` is replaced only once the new one is whole. A responder is not
+    /// kept: read back, it would pass for a strategy of its own.
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+        self.save_as(path, TRAINING)
+    }
+
+    fn save_as(&self, path: &Path, magic: Magic) -> Result<(), StoreError> {
+        if self.against.is_some() {
+            return Err(StoreError::Unsuited);
+        }
+        write_of(
+            path,
+            magic,
+            &self.spec,
+            &self.buckets.labels,
+            &[self.iters, self.rng.state(), self.rows.len() as u64],
+            |out| {
+                for (view, row) in sorted(self.rows.iter()) {
+                    out.put(&view)?;
+                    out.put_list(row.regrets.iter().map(|x| x.to_le_bytes()))?;
+                    if magic == SHORT_TRAINING {
+                        out.put_list(row.sums.iter().map(|&x| (x as f32).to_le_bytes()))?;
+                    } else {
+                        out.put_list(row.sums.iter().map(|x| x.to_le_bytes()))?;
+                    }
+                    for g in &row.guess[..self.spec.setup.stacks.len()] {
+                        out.put(&g.seen.to_le_bytes())?;
+                        out.put(&g.scale.to_le_bytes())?;
+                        let bytes: Vec<u8> = g.value.iter().flat_map(|x| x.to_le_bytes()).collect();
+                        out.put(&bytes)?;
+                    }
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// Go on with the training of `spec` that [`Self::save`] wrote.
+    pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
+        let (mut file, labels, magic) = open(path, &[TRAINING, SHORT_TRAINING], &spec)?;
+        let mut t = TableTrainer::with(spec, buckets_with(&labels))?;
+        t.iters = file.word()?;
+        t.rng = Rng::new(file.word()?);
+        let k = labels.len();
+        for _ in 0..file.word()? {
+            let view = view(&mut file)?;
+            let regrets = file.take_list(MOST_ACTIONS * k, f32::from_le_bytes)?;
+            let sums = if magic == SHORT_TRAINING {
+                file.take_list(MOST_ACTIONS * k, |b| f64::from(f32::from_le_bytes(b)))?
+            } else {
+                file.take_list(MOST_ACTIONS * k, f64::from_le_bytes)?
+            };
+            let mut row = Row {
+                regrets,
+                sums,
+                ..Row::default()
+            };
+            for g in &mut row.guess[..t.spec.setup.stacks.len()] {
+                let (mut seen, mut scale) = ([0u8; 4], [0u8; 4]);
+                file.take(&mut seen)?;
+                file.take(&mut scale)?;
+                let value = if seen == [0; 4] { 0 } else { k };
+                let value = file.take_row(value, i16::from_le_bytes)?;
+                *g = Guess {
+                    seen: u32::from_le_bytes(seen),
+                    scale: f32::from_le_bytes(scale),
+                    value,
+                };
+            }
+            t.rows.insert(view, row);
+        }
+        file.end()?;
+        Ok(t)
+    }
+}
+
+impl TableStrategy {
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+        // One that lies in a file is there already.
+        let Chances::Held(rows) = &self.rows else {
+            return Err(StoreError::Unsuited);
+        };
+        write_of(
+            path,
+            STRATEGY,
+            &self.spec,
+            &self.labels,
+            &[self.passes, rows.len() as u64],
+            |out| {
+                for (view, row) in sorted(rows.iter()) {
+                    out.put(&view)?;
+                    out.put(&(row.len() as u64).to_le_bytes())?;
+                    out.put(row)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// Read a strategy of `spec`. A file from another game or grouping is refused.
+    pub fn open(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
+        Self::read(
+            spec,
+            path,
+            |_, row| row.to_vec(),
+            |_, rows| Chances::Held(rows),
+        )
+    }
+
+    /// The same, leaving the chances in the file: for one who looks at few decisions. The file is still checked whole.
+    pub fn open_filed(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
+        let filed = |file, at| Chances::Filed {
+            file: Mutex::new(file),
+            at,
+        };
+        Self::read(spec, path, |start, row| (start, row.len()), filed)
+    }
+
+    /// Goes through a file: `keep` says what to keep of every view, from where its chances start and what they are, and
+    /// `chances` what is made of all that and the file.
+    fn read<T>(
+        spec: TableSpec,
+        path: &Path,
+        keep: impl Fn(u64, &[u8]) -> T,
+        chances: impl FnOnce(File, HashMap<View, T>) -> Chances,
+    ) -> Result<Self, StoreError> {
+        let (mut file, labels, _) = open(path, &[STRATEGY], &spec)?;
+        let buckets = labels.len();
+        let passes = file.word()?;
+        let (mut kept, mut row) = (HashMap::new(), Vec::new());
+        for _ in 0..file.word()? {
+            let view = view(&mut file)?;
+            let n = file.word()? as usize;
+            if n == 0 || !n.is_multiple_of(buckets) || n > MOST_ACTIONS * buckets {
+                return Err(StoreError::Damaged);
+            }
+            let start = file.file.stream_position().map_err(StoreError::file)?;
+            row.resize(n, 0);
+            file.take(&mut row)?;
+            kept.insert(view, keep(start, &row));
+        }
+        Ok(TableStrategy {
+            rows: chances(file.end()?, kept),
+            labels,
+            spec,
+            passes,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use theta_runtime::tempdir::TempDir;
+
+    /// The words files are recognised by. They may gain a version, never change: files of hours of training would no
+    /// longer open.
+    #[test]
+    fn a_file_says_what_it_is_of() {
+        assert_eq!(
+            TableSpec::deep(6).describe(),
+            concat!(
+                r#"{"game":"badugi","betting":"fixed limit","table":"6-max","stacks":[400, 400, 400, 400, 400, 400],"button":0,"#,
+                r#""blinds":[5,10],"limits":[10,20],"ante":0,"bets_a_round":4,"heads_up_event":false,"draws":3,"#,
+                r#""most_cards_a_draw":3,"values":"chips","seats":"grouped","two_way":{"pots":"steps of 25%","last_bettor":true},"#,
+                r#""multiway":{"pots":"steps of 50%","last_bettor":false},"view_rules":1}"#
+            )
+        );
+    }
+
+    #[test]
+    fn a_stopped_table_training_goes_on_as_if_it_never_had() {
+        let spec = TableSpec {
+            draws: 1,
+            ..TableSpec::whole_hand(3, 45, 5)
+        };
+        let dir = TempDir::new("badugi-table");
+        let (half, a, b, kept) = (
+            dir.path().join("half"),
+            dir.path().join("a"),
+            dir.path().join("b"),
+            dir.path().join("kept"),
+        );
+        let mut whole = TableTrainer::new(spec.clone()).unwrap();
+        whole.train(8, 2);
+        whole.save(&half).unwrap();
+        let mut again = TableTrainer::resume(spec.clone(), &half).unwrap();
+        whole.train(8, 2);
+        again.train(8, 1);
+        whole.save(&a).unwrap();
+        again.save(&b).unwrap();
+        assert!(std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap());
+
+        let s = whole.strategy();
+        s.save(&kept).unwrap();
+        let read = TableStrategy::open(spec.clone(), &kept).unwrap();
+        assert_eq!(read.passes(), 16);
+        let (Chances::Held(made), Chances::Held(got)) = (&s.rows, &read.rows) else {
+            panic!("both are in memory")
+        };
+        assert_eq!(made, got);
+        // Left in the file, the same chances.
+        let filed = TableStrategy::open_filed(spec.clone(), &kept).unwrap();
+        assert!(made
+            .iter()
+            .all(|(view, row)| filed.rows.get(view).unwrap().as_deref() == Some(&row[..])));
+
+        let other = TableSpec {
+            max_bets: 2,
+            ..spec.clone()
+        };
+        assert!(matches!(
+            TableTrainer::resume(other, &a),
+            Err(StoreError::OtherGame)
+        ));
+        assert!(matches!(
+            TableStrategy::open(spec.clone(), &a),
+            Err(StoreError::NotOne)
+        ));
+        let mut bytes = std::fs::read(&kept).unwrap();
+        let at = bytes.len() - 100;
+        bytes[at] ^= 1;
+        std::fs::write(&kept, &bytes).unwrap();
+        assert!(matches!(
+            TableStrategy::open(spec.clone(), &kept),
+            Err(StoreError::Damaged)
+        ));
+        std::fs::write(&kept, &bytes[..bytes.len() / 2]).unwrap();
+        assert!(matches!(
+            TableStrategy::open(spec, &kept),
+            Err(StoreError::EndsEarly)
+        ));
+    }
+
+    /// The first long trainings were kept with half the digits in their sums. They go on from where they were.
+    #[test]
+    fn a_training_with_shorter_sums_goes_on() {
+        let spec = TableSpec {
+            draws: 1,
+            ..TableSpec::whole_hand(3, 45, 5)
+        };
+        let dir = TempDir::new("badugi-short");
+        let path = dir.path().join("short");
+        let mut whole = TableTrainer::new(spec.clone()).unwrap();
+        whole.train(8, 2);
+        whole.save_as(&path, SHORT_TRAINING).unwrap();
+        let mut again = TableTrainer::resume(spec, &path).unwrap();
+        assert_eq!((again.passes(), again.views()), (8, whole.views()));
+        whole.train(8, 2);
+        again.train(8, 2);
+        for (view, row) in whole.rows.iter() {
+            let other = again.rows.get(view).unwrap();
+            assert_eq!((&row.regrets, &row.guess), (&other.regrets, &other.guess));
+            assert!(row
+                .sums
+                .iter()
+                .zip(&other.sums)
+                .all(|(a, b)| (a - b).abs() <= 1e-6 * a.abs()));
+        }
+    }
+}

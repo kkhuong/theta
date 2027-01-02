@@ -166,7 +166,7 @@ fn monte_carlo_steps() {
     // A line that is rarely reached is sampled with a warning, one never reached is refused.
     let rare = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.004"}], "solve_branch": {"node": "R220", "iterations": 250}})).unwrap().json;
     assert_eq!(rare["warnings"][0]["code"], "rarely_reached");
-    assert_eq!(rare["warnings"][0]["players"], json!(["BU"]));
+    assert_eq!(rare["warnings"][0]["players"], json!(["BTN"]));
     let never = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.00001"}], "solve_branch": {"node": "R220", "iterations": 250}}));
     assert!(never.unwrap_err().contains("never reached"));
 }

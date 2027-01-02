@@ -4,6 +4,7 @@
 
 use crate::{jdate, jtext, Event, Hand};
 use serde_json::{json, Value};
+use theta_runtime::error::Error;
 use theta_preflop::betting::{ActionKind, AnteType};
 use theta_preflop::hands::class_name;
 
@@ -158,6 +159,11 @@ pub fn summary(h: &Hand) -> String {
         if h.skip_sb { "  (no SB)" } else { "" },
         hero,
     )
+}
+
+/// Why a text has no hand in it, for a feature that needs one.
+pub fn nothing_read(text: &str) -> Error {
+    theta_runtime::fault::said::no_hands(crate::cash_hands(text) > 0).error("no hand could be read from the text")
 }
 
 /// The largest file of hands read at once: reading one takes three times its size in memory.

@@ -92,6 +92,13 @@ pub fn board(problem: &str) -> Fault {
     .field("board")
 }
 
+pub const WRITE_BOARD: &str = "Write the board like Kh7d2c.";
+
+/// A text that is no board, or has commas in it.
+pub fn board_unread(text: &str) -> Fault {
+    board(&format!("\"{}\" is not a board.", text.trim())).fix(WRITE_BOARD)
+}
+
 // ---------------------------------------------------------------- pot, stacks, blinds, sizes, rake
 
 pub fn pot() -> Fault {
@@ -150,6 +157,20 @@ pub fn max_bet(cap: &str) -> Fault {
 
 pub fn min_bet() -> Fault {
     say(Code::Blinds, "The smallest bet is less than a big blind.", "The smallest bet in no-limit hold'em is one big blind: leave it blank, or enter a larger one.").field("caps.min_bet")
+}
+
+/// A hand-history text with no hand in it that is read; `cash`: it has cash hands.
+pub fn no_hands(cash: bool) -> Fault {
+    let (plain, fix) = if cash {
+        ("These are cash hands, and only tournament hands are read.", "Use the hand histories of tournaments.")
+    } else {
+        ("No hand could be read from this text.", "Use whole hand histories, as the poker room writes them. Import says which rooms are read.")
+    };
+    say(Code::BadRequest, plain, fix).field("text")
+}
+
+pub fn small_over_big() -> Fault {
+    say(Code::Blinds, "The small blind is larger than the big blind.", "Enter the small blind first, then the big blind.").field("small_blind")
 }
 
 pub fn blinds(field: &str) -> Fault {
@@ -641,12 +662,12 @@ pub fn files_there(paths: &[&str]) -> Fault {
     say(Code::FileThere, format!("{} {exist} already.", names.join(" and ")), format!("Choose another name, or say that {they_are} to be replaced."))
 }
 
-/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code).
-pub fn value(name: &str, what: &str) -> Fault {
+/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code). `advice`: ": write 1.5, without quotes", or nothing.
+pub fn value(name: &str, what: &str, advice: &str) -> Fault {
     let plain = |text: &str| text.replace('_', " ");
     let (name, what) = (plain(name), plain(what.split(", not ").next().unwrap_or(what)));
     let name = name.chars().take(1).flat_map(char::to_uppercase).chain(name.chars().skip(1)).collect::<String>();
-    say(Code::Value, format!("{name} {what}."), "Change it and try again.")
+    say(Code::Value, format!("{name} {what}{advice}."), "Change it and try again.")
 }
 
 pub fn broke_down() -> Fault {
@@ -733,7 +754,7 @@ mod tests {
             broke_down(),
             files_there(&["b.theta"]),
             files_there(&["b.theta", "b.hrcv"]),
-            value("max_iterations", "must be at least 0, not -1"),
+            value("max_iterations", "must be at least 0, not -1", ""),
             internal(),
         ];
         for f in all {

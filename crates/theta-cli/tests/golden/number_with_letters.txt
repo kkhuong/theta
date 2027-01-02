@@ -1,0 +1,6 @@
+$ theta nash --stacks 10x,10
+exit: 2
+--- stdout
+
+--- stderr
+error: --stacks <STACKS>: "10x" is no number
