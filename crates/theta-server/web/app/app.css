@@ -438,6 +438,8 @@ dialog > .toasts { position: absolute; }
 .deck button.s-h[aria-pressed="true"] { background: #c23b32; }
 .deck button.s-d[aria-pressed="true"] { background: #2a62c9; }
 .deck button.s-c[aria-pressed="true"] { background: #2b8a4b; }
+.bs-cols .deck { margin: var(--s2) 0 var(--s3); }
+.deck button.apart { opacity: 0.45; text-decoration: line-through; }
 .deck button:disabled { opacity: 0.25; cursor: default; }
 .board-row { display: flex; gap: 4px; align-items: center; }
 

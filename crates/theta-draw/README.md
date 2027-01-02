@@ -384,7 +384,7 @@ One round alone, the rest played as trained (120 lines each):
 1. **Who uses it:** `badugi_study` with `hand`, and the field "Your hand" of Badugi study where the chart has no EVs. It is `TableStrategy::tried`, which Play's review uses already.
 2. **Silent mistakes:** a wrong share of the cards between three hands, or a walk that gives a wrong range, would shift every EV a little and look fine. So whole hands are dealt from a full deck and played, those along the line kept, and what they win is held against what is said of the same hands, with three and four players, deep and short, before and after a draw (`what_is_said_of_many_players_is_what_dealt_hands_win`). The large run, 3-max with 40bb after 300 passes, in chips, dealt against said: first decision 0.52 ± 0.05 and 0.53 ± 0.10; raise, call, call 21.23 ± 0.21 and 20.93 ± 0.13; after draw 1 18.79 ± 0.45 and 18.66 ± 0.14.
 3. **A lesson on the way:** the first two runs of that test were 2 to 4 errors apart, and the test was at fault. It met every hand with the same 250 deals, so its errors were larger than it said, and it shuffled and played by the same small seeds.
-4. **Left out:** cards the player threw before are not known in Study (Play knows them), and folded hands are held against each hand by itself.
+4. **Cards thrown** before are typed beside the hand (`thrown`): nobody else holds or draws them. The solve between two players does not know them, and the page says so. **Left out:** folded hands are held against each hand by itself.
 
 ## Think-through, what every choice wins (2027-01-02)
 

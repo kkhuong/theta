@@ -20,7 +20,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Cards, boards, hands, ranges
 - cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, is_card_name, board_str, combo_index, combo_cards, combo_str`
-- a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
+- the 52 cards to click, app: `js/spotparts.js: cardDeck`; a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
 - the 169 classes: `theta-cards/src/hands.rs: class_name, class_index, class_of_cards, class_weight, combos`; in the order of a 13x13 grid: `theta-cards/src/combo_range.rs: grid_class_name`; app: `js/range.js: CLASS_NAMES, classOfCombo, combosOf, classMeans`
 - a range from text, HRC's notation, strict: `theta-cards/src/range.rs: parse_whole`; what it did not read: `theta-cards/src/range_warn.rs: unread`; Pio's notation: `theta-cards/src/combo_range.rs: ComboRange`
 - a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights; a range typed or pasted, app: `js/rangetext.js: readRange`

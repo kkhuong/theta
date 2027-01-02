@@ -125,7 +125,8 @@ pub(crate) fn operations() -> Vec<Operation> {
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
                     "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
                     "values": {"type": "boolean", "default": false, "description": "Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second."},
-                    "hand": {"type": "string", "description": "Four cards of the player to act, e.g. \"As2h3dKd\": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says; cards thrown before are not known to it."},
+                    "hand": {"type": "string", "description": "Four cards of the player to act, e.g. \"As2h3dKd\": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says."},
+                    "thrown": {"type": "string", "default": "", "description": "With hand: the cards this player threw in earlier draws, e.g. \"KdQs\", no more than it drew. Nobody else can hold or draw them. Left out: as if they were still about."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                     "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables."},
                 }),
@@ -437,6 +438,8 @@ struct BadugiStudyArgs {
     #[serde(default)]
     values: bool,
     hand: Option<String>,
+    #[serde(default)]
+    thrown: String,
 }
 
 fn two() -> usize {
@@ -553,10 +556,15 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         .as_deref()
         .map(theta_cards::badugi::parse_hand)
         .transpose()?;
+    let thrown = theta_cards::cards::parse_cards(&a.thrown)
+        .ok_or_else(|| err!("thrown: could not read {}", a.thrown))?;
+    if thrown != 0 && hand.is_none() {
+        return Err(err!("thrown: goes with hand"));
+    }
     let mut yours = hand.map(|_| no_evs("the strategy built in has none; fetch the table"));
     let (walked, passes, deep) = if let Some(b) = library::strategy(table)? {
         if let Some(hole) = hand {
-            yours = Some(yours_json(&b, &line, hole)?);
+            yours = Some(yours_json(&b, &line, hole, thrown)?);
         }
         let net = library::net(&b).unwrap_or_else(|e| {
             problem = Some(e.to_string());
@@ -618,6 +626,17 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         ));
     };
     let walked = walked.map_err(|e| err!("line: {e}"))?;
+    if let Reached::Decision(s) = &walked.reached {
+        let drew = walked.steps.iter().filter(|x| x.actor == s.actor);
+        let drew = drew.map(|x| match x.choices[x.took] {
+            Choice::Draw(n) => u32::from(n),
+            Choice::Bet(_) => 0,
+        });
+        let drew: u32 = drew.sum();
+        if thrown.count_ones() > drew {
+            return Err(err!("thrown: this player drew {drew} so far"));
+        }
+    }
     // Above this many big blinds every stack is played alike.
     let deep_above = table.spec().most_bet() / BIG_BLIND;
     let each = if deep {
@@ -710,8 +729,16 @@ fn no_evs(problem: &str) -> Value {
 }
 
 /// What each choice of `hole` wins after `line`.
-fn yours_json(strategy: &TableStrategy, line: &[Choice], hole: [Card; 4]) -> Result<Value, Error> {
-    let tried = match strategy.tried(line, hole, 0, None, PLAYED_OUT, 1) {
+fn yours_json(
+    strategy: &TableStrategy,
+    line: &[Choice],
+    hole: [Card; 4],
+    thrown: u64,
+) -> Result<Value, Error> {
+    if thrown & theta_cards::cards::mask_of(&hole) != 0 {
+        return Err(err!("thrown: a card cannot be in the hand too"));
+    }
+    let tried = match strategy.tried(line, hole, thrown, None, PLAYED_OUT, 1) {
         Ok(tried) => tried,
         Err(SolveError::NotADecision) => return Ok(no_evs("the hand is over")),
         Err(SolveError::Stopped) => return Ok(no_evs("stopped")),
