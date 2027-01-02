@@ -5,6 +5,7 @@
 use theta_preflop::mc::{End, McSolver};
 use theta_preflop::positions::seat_names;
 use theta_preflop::nash::EquityModel;
+use theta_runtime::error::Error;
 
 /// Of the largest value beside it. (The file's ends are in single precision, about 6e-8.)
 const SAME: f64 = 1e-6;
@@ -23,7 +24,7 @@ fn shown(solver: &McSolver, v: f64) -> f64 {
 
 const WHY: &str = "The strategies were solved with the file's values, which stay; to solve with this Theta's, solve the hand again.";
 
-pub(crate) fn starts(solver: &McSolver, said: &[f64]) -> Result<Option<String>, String> {
+pub(crate) fn starts(solver: &McSolver, said: &[f64]) -> Result<Option<String>, Error> {
     let here = solver.start_equity()?;
     let scale = here.iter().fold(0.0f64, |m, v| m.max(v.abs()));
     let far = |(a, b): (&f64, &f64)| differ(*a, *b, scale);

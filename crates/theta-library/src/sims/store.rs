@@ -24,6 +24,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 
 pub const INDEX: &str = "index.json";
 pub const FAVOURITES: &str = "favourites.json";
@@ -93,28 +95,27 @@ struct FavouritesFile<Id> {
 }
 
 /// Reads one index entry; `dir` is the library folder.
-pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
+pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, Error> {
     // (Which one is wrong, where it says that.)
     let named = record.get("id").and_then(Value::as_str).unwrap_or("without an id");
-    let record: Record = theta_runtime::words::part(record).map_err(|e| format!("entry {named}: {e}"))?;
+    let record: Record = theta_runtime::words::part(record).context(format_args!("entry {named}"))?;
     let id = record.id;
-    let bad = |what: String| format!("entry {id}: {what}");
     if id.is_empty() {
-        return Err("an entry without an id".into());
+        return Err(err!("an entry without an id"));
     }
     let (players, depth) = (record.players, record.depth);
     if !(2..=10).contains(&players) {
-        return Err(bad("players: 2 to 10".into()));
+        return Err(err!("entry {id}: players: 2 to 10"));
     }
     if depth <= 0.0 {
-        return Err(bad("depth: above 0".into()));
+        return Err(err!("entry {id}: depth: above 0"));
     }
-    let acts = line::parse(&record.line).map_err(bad)?;
-    let walk = line::walk(&acts, players, depth).map_err(bad)?;
+    let acts = line::parse(&record.line).context(format_args!("entry {id}"))?;
+    let walk = line::walk(&acts, players, depth).context(format_args!("entry {id}"))?;
     let hero = walk
         .to_act
-        .ok_or_else(|| bad("nobody acts after the line".into()))?;
-    let name = line::name(&acts, players, depth, hero).map_err(bad)?;
+        .ok_or_else(|| err!("entry {id}: nobody acts after the line"))?;
+    let name = line::name(&acts, players, depth, hero).context(format_args!("entry {id}"))?;
     let path = if record.file.is_empty() { PathBuf::new() } else { dir.join(&record.file) };
     let state = match record.state {
         _ if !path.is_file() => State::Remote,
@@ -135,20 +136,20 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
         source: Source::Theta,
         pack: record.pack.unwrap_or("Theta library".into()),
         exploitability_pct: record.exploitability_pct,
-        ante: record.ante.unwrap_or(Ante::NOT_STATED).checked().map_err(bad)?,
+        ante: record.ante.unwrap_or(Ante::NOT_STATED).checked().context(format_args!("entry {id}"))?,
         tree: record.tree,
         version: record.version,
         state,
         bytes: record.bytes.or_else(|| std::fs::metadata(&path).ok().map(|m| m.len())),
         path: path.display().to_string(),
-        grid: record.grid.map(|g| Grid::of(g.actions)).transpose().map_err(bad)?.map(Arc::new),
+        grid: record.grid.map(|g| Grid::of(g.actions)).transpose().context(format_args!("entry {id}"))?.map(Arc::new),
         id: format!("theta:{id}"),
     })
 }
 
 /// The entries of a library folder's index; a folder without one has none. Entries that cannot be
 /// read are listed in the problems.
-pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
+pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), Error> {
     let file = dir.join(INDEX);
     if !file.is_file() {
         return Ok((Vec::new(), Vec::new()));
@@ -160,33 +161,33 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     for r in &index.entries {
         match entry_of(r, dir) {
             Ok(e) => entries.push(e),
-            Err(e) => problems.push(e),
+            Err(e) => problems.push(e.to_string()),
         }
     }
     Ok((entries, problems))
 }
 
 impl Index {
-    fn read(file: &Path) -> Result<Index, String> {
-        Index::of(file, &std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?)
+    fn read(file: &Path) -> Result<Index, Error> {
+        Index::of(file, &std::fs::read(file).context(file.display())?)
     }
 
-    fn of(file: &Path, held: &[u8]) -> Result<Index, String> {
-        let index: Index = serde_json::from_slice(held).map_err(|e| format!("{}: {e}", file.display()))?;
-        if index.format == INDEX_FORMAT { Ok(index) } else { Err(format!("{}: not a theta library index ({INDEX_FORMAT})", file.display())) }
+    fn of(file: &Path, held: &[u8]) -> Result<Index, Error> {
+        let index: Index = serde_json::from_slice(held).context(file.display())?;
+        if index.format == INDEX_FORMAT { Ok(index) } else { Err(err!("{}: not a theta library index ({INDEX_FORMAT})", file.display())) }
     }
 }
 
-fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
-    Ok((serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n").into_bytes())
+fn pretty(v: &impl Serialize) -> Result<Vec<u8>, Error> {
+    Ok((serde_json::to_string_pretty(v)? + "\n").into_bytes())
 }
 
 /// Adds an entry to a library folder's index, or replaces the entry of the same id. The record is
 /// checked first (as [`read_index`] reads it).
-pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
+pub fn upsert(dir: &Path, record: &Value) -> Result<(), Error> {
     entry_of(record, dir)?;
     let file = dir.join(INDEX);
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).context(dir.display())?;
     theta_runtime::files::change(&file, |old| {
         let mut index = match old {
             Some(old) => Index::of(&file, old)?,
@@ -226,14 +227,14 @@ fn favourites_in(file: &Path, held: Option<&[u8]>) -> Favourites {
 
 
 /// Marks or unmarks a favourite; returns the favourites.
-pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Favourites, String> {
+pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Favourites, Error> {
     let id = &pack::normalise_id(id);
     let file = dir.join(FAVOURITES);
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).context(dir.display())?;
     theta_runtime::files::change(&file, |old| {
         let Favourites { mut ids, mut problem, unreadable } = favourites_in(&file, old);
         if let Some(old) = old.filter(|_| unreadable) {
-            let aside = theta_runtime::files::put_aside(&file, old).map_err(|e| format!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
+            let aside = theta_runtime::files::put_aside(&file, old).map_err(|e| err!("{}: it cannot be read, and not be put aside ({e}): nothing was changed", file.display()))?;
             problem = problem.map(|p| format!("{p}. The file is kept as {}, and a new one is begun", aside.display()));
         }
         ids.retain(|x| pack::normalise_id(x) != *id);
@@ -249,7 +250,7 @@ pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Favourites, Strin
 pub type ReadPack = (Arc<Pack>, Arc<Vec<Entry>>);
 
 /// Reads a pack file and lists its entries; `Ok(None)`: not a pack.
-pub fn read_pack(path: &Path) -> Result<Option<ReadPack>, String> {
+pub fn read_pack(path: &Path) -> Result<Option<ReadPack>, Error> {
     Ok(Pack::read(path)?.map(|p| {
         let entries = p.entries();
         (Arc::new(p), Arc::new(entries))
@@ -276,7 +277,7 @@ impl Catalog {
     pub fn load_with(
         library: Option<&Path>,
         reference: &[PathBuf],
-        read: &mut dyn FnMut(&Path) -> Result<Option<ReadPack>, String>,
+        read: &mut dyn FnMut(&Path) -> Result<Option<ReadPack>, Error>,
     ) -> Catalog {
         let mut entries = Vec::new();
         let mut problems = Vec::new();
@@ -290,7 +291,7 @@ impl Catalog {
                             .map(|e| (dir.join(INDEX).display().to_string(), e)),
                     );
                 }
-                Err(e) => problems.push((dir.display().to_string(), e)),
+                Err(e) => problems.push((dir.display().to_string(), e.to_string())),
             }
             let read = self::favourites(dir);
             problems.extend(read.problem.map(|e| (dir.join(FAVOURITES).display().to_string(), e)));
@@ -316,7 +317,7 @@ impl Catalog {
                         "not a Range Library pack or a kk/1 tree".into(),
                     )),
                     Ok(None) => {}
-                    Err(e) => problems.push((f.display().to_string(), e)),
+                    Err(e) => problems.push((f.display().to_string(), e.to_string())),
                 }
             }
         }

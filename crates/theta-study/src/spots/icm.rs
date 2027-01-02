@@ -470,10 +470,11 @@ impl Payoffs {
         Ok(theta_preflop::pot::pot_swing(player, &won_by?))
     }
 
-    /// Whether the pot is worth nothing to both: [`Self::pot_value`] is then only something to divide by, and is not said.
-    pub fn pot_is_nothing(&self, pot: f64) -> Result<bool, theta_runtime::error::Error> {
-        let swings = [self.pot_swing(0, self.start(), pot)?, self.pot_swing(1, self.start(), pot)?];
-        Ok(swings.iter().all(Option::is_none))
+    /// Where the pot is worth nothing to both, the most that one of them holds ([`Self::pot_value`] is then only something to divide by, and is not said).
+    pub fn held_if_the_pot_is_nothing(&self, pot: f64) -> Option<f64> {
+        let worth_something = |player: usize| self.pot_swing(player, self.start(), pot).map_or(true, |swing| swing.is_some());
+        let ends = self.pot_won(pot).ok()?;
+        (!worth_something(0) && !worth_something(1)).then(|| ends.iter().flatten().fold(0.0f64, |most, value| most.max(value.abs())))
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over
@@ -782,7 +783,7 @@ mod tests {
         assert_eq!(p.icm_method(), None);
         let nothing = payoffs(json!({"model": "icm", "payouts": [10, 10]}), vec![]).pot_value(100.0).unwrap();
         assert!((nothing / 1e-11 - 1.0).abs() < 1e-3, "{nothing:e}");
-        let said = |payouts: serde_json::Value| payoffs(json!({"model": "icm", "payouts": payouts}), vec![]).pot_is_nothing(100.0).unwrap();
-        assert_eq!([said(json!([10, 10])), said(json!([10, 5]))], [true, false]);
+        let said = |payouts: serde_json::Value| payoffs(json!({"model": "icm", "payouts": payouts}), vec![]).held_if_the_pot_is_nothing(100.0);
+        assert_eq!([said(json!([10, 10])), said(json!([10, 5]))], [Some(10.0), None]);
     }
 }

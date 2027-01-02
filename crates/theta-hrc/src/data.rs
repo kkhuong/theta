@@ -4,11 +4,13 @@
 //! structure library and HTML export read them through [`data_file`].
 
 use theta_preflop::native::data_dirs;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// The text of one of HRC's small data files (`structures.json`,
 /// `htmlexport.template`): from `THETA_DATA_DIR` or the source tree when there, else the copies built into
 /// the program.
-pub fn data_file(name: &str) -> Result<String, String> {
+pub fn data_file(name: &str) -> Result<String, Error> {
     let dirs = data_dirs();
     for dir in &dirs {
         if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
@@ -25,7 +27,7 @@ pub fn data_file(name: &str) -> Result<String, String> {
         }
         _ => {}
     }
-    Err(format!(
+    Err(err!(
         "{name} not found (looked in {}); copy it from the HRC jar or set THETA_DATA_DIR",
         dirs.iter()
             .map(|d| d.display().to_string())

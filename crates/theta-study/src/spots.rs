@@ -19,6 +19,7 @@ mod aim;
 pub(crate) mod by_frequency;
 mod call_value;
 mod rarely_played;
+mod set_shares;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -28,6 +29,12 @@ pub mod blinds;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+// How exact a decision is, and solving on from there.
+pub mod from_here;
+// Other bet sizes at one decision.
+pub mod other_sizes;
+#[cfg(test)]
+mod solved_turn;
 pub(crate) mod faults;
 use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;
@@ -113,6 +120,7 @@ pub(crate) use engine::NodeKind;
 use engine::{Engine, Results, NUM_COMBOS};
 use theta_preflop::evunits;
 use theta_preflop::grain::Grain;
+use theta_preflop::pot::PotScale;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -479,7 +487,7 @@ fn check_range(range: &Value) -> Result<(), String> {
         // (Either notation.)
         Value::String(t) => theta_postflop::range::Range::parse(t).map(drop).or_else(|e| {
             let read = theta_preflop::range::parse_range(t).filter(|_| theta_preflop::range_warn::unread(t).is_none());
-            if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e) }
+            if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e.into()) }
         }),
         _ => match the_one(range) {
             Some(("gtow", v)) => theta_runtime::words::part::<crate::gtow::Source>(v).map(drop).map_err(String::from),
@@ -1615,18 +1623,19 @@ fn spot_results(spot: &mut Spot) -> Result<Results, String> {
 
 impl Spot {
     /// The exploitability of the solve in % of the pot (of what it is worth, under a payout model).
+    /// Not a number where the pot is worth nothing and somebody gains.
     fn exploitability_pct(&self) -> f64 {
-        self.results.exploitability / self.scale * 100.0
+        self.worth().pct(self.results.exploitability).unwrap_or(f64::NAN)
     }
 
-    /// `value`, what a pot of the spot is worth, as an answer says it: null where that is nothing.
-    fn pot_value_said(&self, value: f64) -> Option<f64> {
-        let nothing = self.payoffs.as_ref().is_some_and(|payoffs| payoffs.pot_is_nothing(self.pot).unwrap_or(false));
-        (!nothing).then_some(value)
+    /// What the pot of the spot is worth: what its gains are shares of.
+    fn worth(&self) -> PotScale {
+        let held = self.payoffs.as_ref().and_then(|payoffs| payoffs.held_if_the_pot_is_nothing(self.pot));
+        held.map_or(PotScale { pot: Some(self.scale), held: self.scale }, |held| PotScale { pot: None, held })
     }
 
     fn sides(&self) -> Sides {
-        Sides::of(self.results.gain, self.scale, &bunching::two_seats(self.kept.typed.as_deref()))
+        Sides::of(self.results.gain, self.worth(), &bunching::two_seats(self.kept.typed.as_deref()))
     }
 }
 
@@ -1639,7 +1648,7 @@ fn results_json(spot: &Spot) -> Value {
         "exploitability_pct": spot.exploitability_pct(),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
-        "pot_value": spot.pot_value_said(spot.scale),
+        "pot_value": spot.worth().said(spot.scale),
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.kept.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
@@ -1825,7 +1834,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability,
         if spot.general { "$" } else { "chips" },
-        r.exploitability / spot.scale * 100.0,
+        spot.exploitability_pct(),
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
         spot.sides().words(spot.exploitability_pct(), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.kept.iterations
@@ -2117,7 +2126,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
         json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
         combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
         values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, pot_swing: None, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
-        locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
+        locked: false, shares_note: None, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
     let units = match (&spot.payoffs, &kind) {
@@ -2226,12 +2235,10 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["player"] = json!(name);
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
-            // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
-            node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
-            out["pot_value"] = json!(spot.pot_value_said(node.pot_value));
-            if let Some(payoffs) = &spot.payoffs {
-                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
-                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+            node.pot_value = spot.worth_of(pot + invested[0] + invested[1]);
+            out["pot_value"] = json!(spot.worth().said(node.pot_value));
+            if spot.payoffs.is_some() {
+                node.pot_swing = spot.pot_swing(p, *invested, pot + invested[0] + invested[1])?;
                 out["pot_swing"] = json!(node.pot_swing);
             }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
@@ -2250,6 +2257,14 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 out["stale"] = json!(why);
             }
             out["actions"] = json!(node.actions);
+            if let Some(set) = spot.nodelocks.set.get(path).filter(|set| node.locked && !set.shares.is_empty()) {
+                let shares = set_shares::now(&set.shares, &node.actions);
+                node.shares_note = set_shares::sentence(&shares);
+                out["set_shares"] = json!(shares);
+                if let Some(note) = &node.shares_note {
+                    out["set_shares_note"] = json!(note);
+                }
+            }
             out["grid"] = Value::Object(grid);
             if with_hands {
                 node.hands = (0..NUM_COMBOS).filter(|&i| range[i] > 0.0).map(|i| action::Hand {
@@ -2377,6 +2392,9 @@ fn node_text(node: &action::Node, eqr_pot: Option<[f64; 2]>) -> String {
             s.push_str(&format!("{who} to act on {board}, pot {}, to call {}\n", fmt_num(pot + invested[0] + invested[1]), fmt_num(node.to_call)));
             for a in &node.actions {
                 s.push_str(&format!("  {:<20} {:>6.1}%   EV {}\n", a.action.label, a.frequency.unwrap_or(0.0) * 100.0, ev(a.ev.flatten())));
+            }
+            if let Some(note) = &node.shares_note {
+                s.push_str(&format!("{note}\n"));
             }
         }
         NodeKind::Chance { board } => s.push_str(&format!("card dealt to {board}: {}\n", node.cards)),
@@ -2536,12 +2554,20 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
     Ok(meta)
 }
 
+fn is_multiway_file(path: &str) -> bool {
+    theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY)
+}
+
+fn multiway_file() -> theta_runtime::fault::Fault {
+    said::file_kind("a pot with three or more players", Some("3-way"))
+}
+
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
 fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
-        return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
+    if is_multiway_file(path) {
+        return Err(multiway_file().text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         let own = opening::Own::on(device);

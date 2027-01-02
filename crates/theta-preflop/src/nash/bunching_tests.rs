@@ -680,13 +680,13 @@ fn the_exploitability_is_what_playing_the_best_response_brings() {
 struct Words(std::collections::VecDeque<u64>, bool);
 
 impl state::Tape for Words {
-    fn floats(&mut self, values: &mut [f64]) -> Result<(), String> {
+    fn floats(&mut self, values: &mut [f64]) -> Result<(), theta_runtime::error::Error> {
         for v in values {
             if self.1 { *v = f64::from_bits(self.0.pop_front().ok_or("the end")?) } else { self.0.push_back(v.to_bits()) }
         }
         Ok(())
     }
-    fn word(&mut self, value: &mut u64) -> Result<(), String> {
+    fn word(&mut self, value: &mut u64) -> Result<(), theta_runtime::error::Error> {
         if self.1 { *value = self.0.pop_front().ok_or("the end")? } else { self.0.push_back(*value) }
         Ok(())
     }

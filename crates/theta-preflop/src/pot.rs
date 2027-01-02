@@ -1,10 +1,10 @@
 //! What the pot of a decision before the flop is worth to the player to act: what the quiz, the nodelocks and a solve's accuracy hold a loss against.
 //! (After the flop: theta-study's `spots::icm::Payoffs::pot_swing`; both by [`pot_swing`].)
 
-pub use theta_payout::pot::pot_swing;
 use crate::betting::{BettingState, EndState, HandSetup};
 use crate::grain::Grain;
 use crate::nash::{EquityModel, Valuation};
+pub use theta_payout::pot::{pot_swing, PotScale};
 use theta_runtime::error::Error;
 
 /// How a hand's pots are valued.

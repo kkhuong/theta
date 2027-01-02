@@ -31,6 +31,7 @@ use theta_runtime::gains::Rule;
 use theta_runtime::choice::{self, Choice};
 use crate::spots::{Run, Simplified, StoppedBy};
 use crate::worst_gain::{Sides, Weaker, Worst};
+use theta_preflop::pot::PotScale;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -233,6 +234,11 @@ pub fn accuracy_text(pct: f64) -> String {
     format!("accurate to {pct:.*}% of the pot", digits(pct))
 }
 
+/// "off by 75% of the pot on average", as the same number reads where it is large.
+pub fn off_text(pct: f64) -> String {
+    format!("off by {pct:.*}% of the pot on average", digits(pct))
+}
+
 fn digits(pct: f64) -> usize {
     if pct < 0.1 {
         3
@@ -397,12 +403,13 @@ fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     // (A NaN is an error here, not a player left out.)
     let gains = out.exploitability.map(|v| v.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect::<Vec<f64>>());
     let worst = gains.as_ref().map(|gains| theta_runtime::gains::worst_gain(gains)).transpose()?;
-    let shares = gains.iter().flatten().zip(out.pot_swings.iter().flatten()).filter_map(|(gain, pot)| Some((gain / (*pot).filter(|pot| *pot > 0.0)? * 100.0, (*pot)?)));
-    let (pct, pot) = shares.reduce(|most, next| if next.0 > most.0 { next } else { most }).unzip();
-    // (Where the pot is worth nothing to anybody there is no share; and where nobody gains either, nothing is off.)
     let held = out.start_equity.iter().flatten().flatten().fold(0.0f64, |most, equity| most.max(equity.abs()));
-    let nothing_to_gain = worst.is_some_and(|gain| gain <= crate::tolerances::NOT_ZERO * held);
-    let pct = pct.or(nothing_to_gain.then_some(0.0));
+    let pots = out.pot_swings.iter().flatten();
+    let shares = gains.iter().flatten().zip(pots).filter_map(|(gain, pot)| Some((PotScale { pot: Some((*pot)?), held }.pct(*gain)?, *pot)));
+    // (Where the pot is worth nothing to anybody, the largest gain is held against nothing.)
+    let nobodys = || Some((PotScale { pot: None, held }.pct(worst.filter(|_| out.pot_swings.is_some())?)?, None));
+    let (pct, pot) = shares.reduce(|most, next| if next.0 > most.0 { next } else { most }).or_else(nobodys).unzip();
+    let pot = pot.flatten();
     let unit = out.unit.and_then(|u| u.symbol).unwrap_or_default();
     let text = match (worst, pct) {
         (Some(w), Some(p)) => format!("{} (a player gains at most {} {unit} by deviating; {iterations} iterations)", accuracy_text(p), fmt_num(w)).replace("  ", " "),

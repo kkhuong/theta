@@ -22,9 +22,62 @@ pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
     (swing.is_finite() && swing > MIN_POT_WORTH * won.abs()).then_some(swing)
 }
 
+/// What a gain is a share of.
+#[derive(Clone, Copy, Debug)]
+pub struct PotScale {
+    /// What the pot is worth, in the unit of the gains; None: nothing ([`pot_swing`]).
+    pub pot: Option<f64>,
+    /// The most that one of the players holds, in the same unit: what doubles are off by goes by it.
+    pub held: f64,
+}
+
+impl PotScale {
+    /// Of a pot that is counted in the unit of the gains: chips.
+    pub fn chips(pot: f64) -> PotScale {
+        PotScale {
+            pot: Some(pot),
+            held: pot,
+        }
+    }
+
+    /// `gain` in % of the pot. Of a pot worth nothing there is no share: 0 where nothing is gained, else None.
+    pub fn pct(&self, gain: f64) -> Option<f64> {
+        /// A gain under this share of what is held is none.
+        const NO_GAIN: f64 = 1e-9;
+        match self.pot {
+            Some(pot) => Some(gain / pot * 100.0),
+            None => (gain.abs() <= NO_GAIN * self.held).then_some(0.0),
+        }
+    }
+
+    /// `value`, what this pot or a later one of the hand is worth, as an answer says it: None where it is nothing.
+    pub fn said(&self, value: f64) -> Option<f64> {
+        self.pot.map(|_| value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_share_of_nothing_is_none() {
+        let nothing = PotScale {
+            pot: None,
+            held: 10.0,
+        };
+        assert_eq!(
+            [nothing.pct(3.6e-15), nothing.pct(0.1), nothing.said(1e-11)],
+            [Some(0.0), None, None]
+        );
+        assert_eq!(
+            [
+                PotScale::chips(4.0).pct(0.1),
+                PotScale::chips(4.0).said(4.0)
+            ],
+            [Some(2.5), Some(4.0)]
+        );
+    }
 
     #[test]
     fn won_less_the_average_of_lost() {
@@ -34,7 +87,7 @@ mod tests {
             (1, vec![8.0, 3.0 + 1e-13, 4.0]),
         ];
         assert_eq!(pot_swing(0, &won_by), Some(3.0));
-        // (Worth a few last digits: nothing.)
+        // (PotScale a few last digits: nothing.)
         assert_eq!(pot_swing(1, &won_by), None);
         assert_eq!(pot_swing(0, &won_by[..1]), None);
         assert_eq!(pot_swing(3, &won_by[..0]), None);

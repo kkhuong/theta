@@ -21,6 +21,11 @@ async function study(seat, taken, { hook, how }) {
   if (window.dispatchEvent(asked)) toast(`Player models: give ${seat} a model that takes "${taken}", then solve again`);
 }
 
+/** The class of a note, with its mark's (`rarespots.js` markOf; null: none), and the mark in words. @param {ReturnType<typeof markOf>} mark */
+export const noteClass = (mark) => `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
+/** @param {ReturnType<typeof markOf>} mark */
+export const markLine = (mark) => (mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null);
+
 /** The progress of the spot being solved, with Stop. */
 function progressRow() {
   const pb = progressBar();
@@ -51,8 +56,8 @@ export function rareNote(node, page) {
   // (Tried to the end, it would come to the same again.)
   const again = node.solvable && (!aimed || (aimed.error === undefined && aimed.stopped)) && solver.canAim();
   if (!mark && !missing && !said && !aiming) return null;
-  return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
-    mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
+  return h('div', { class: noteClass(mark), role: 'note' },
+    markLine(mark),
     aiming ? progressRow() : null,
     said ? h('p', null, said) : null,
     missing ? h('p', null, missing) : null,

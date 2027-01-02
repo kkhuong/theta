@@ -7,6 +7,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{buy_in, cards, decimal, lines, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -61,7 +62,7 @@ impl Parser for Bovada {
         let mut hand = Hand::new(Site::Bovada, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         hand.id = m.group(2).map(str::to_string);
         hand.blind_chips[0] = decimal(m.group(5))?;
@@ -70,7 +71,7 @@ impl Parser for Bovada {
         let date = self
             .date
             .parse_plain(&stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(3), Some(date));
         let mut m = self.buy_in.matcher(text);
@@ -206,7 +207,7 @@ impl Parser for Bovada {
             }
             let mut m = self.dealt.matcher(line);
             if m.find() {
-                let hero = hand.hero.ok_or("hero cards without a hero")?;
+                let hero = hand.hero.ok_or(HandError::HeroCardsWithoutHero)?;
                 hand.seats[hero].cards = cards(m.group(2))?;
             }
         }

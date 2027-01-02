@@ -421,7 +421,7 @@ pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, player
     };
     // In whole units: doubles added up would give one hand in two sizes of chips two sums (67.64250000000001 and 6764.25).
     let chips = grain.chips(grain.units(at_table) + elsewhere.iter().map(|&stack| grain.units(grain.outer(stack))).sum::<i64>());
-    Some(theta_preflop::evunits::prizes_left(payouts, players + elsewhere.len()).map(|prizes| (chips, prizes)))
+    Some(theta_preflop::evunits::prizes_left(payouts, players + elsewhere.len()).map(|prizes| (chips, prizes)).map_err(String::from))
 }
 
 /// `chips` as an amount of a hand (0 or more) counted in `grain`: a number the engine can count.
