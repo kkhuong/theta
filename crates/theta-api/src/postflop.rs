@@ -99,7 +99,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 /// numbers, optionally solve on, and report as `postflop_solve_multiway`.
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
-    let index = theta_postflop::save::Index::read_file(&a.file).and_then(|index| Ok(index.of_many().context(&a.file)?))?;
+    let index = theta_postflop::save::Index::read_file(&a.file).and_then(|index| index.of_many().context(&a.file))?;
     let (said, passed_over) = multiway::Contents::read(&index, &a.file)?;
     let mut call = said.typed();
     let read = &said.inputs;

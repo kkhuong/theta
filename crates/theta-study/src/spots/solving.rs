@@ -202,7 +202,7 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // One that goes on where it stopped and has arrived does nothing.
     let arrived = start_at > 0 && results.held(rule) <= target && settle.may_stop_at_target();
     let grid = |done: u64| pace.check_every.after(done);
-    let (iteration, held) = spot.engine.with_game(|g| (g.iteration, g.checks_that_hold().by(rule)))?;
+    let (iteration, held) = spot.engine.with_game(|game| (game.iteration, game.checks_that_hold().by(rule)))?;
     // (A run that begins at `start_at` counts those itself.)
     let (before, earlier) = (held.done(iteration).saturating_sub(start_at), held.counted());
     settle = settle.after(before);
@@ -226,10 +226,10 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     s.report(gr.extension.map_or(max, |e| e.max_iterations), &gr.checks, gr.last_state, gr.extension, Some(&settle), Some(why), warning.as_ref());
     let Running { spot, results, memory, both_gains, timeline, iterate_ms, tracked, target_at, .. } = s;
     spot.results = results;
-    spot.engine.with_game(|g| {
-        let from = u64::from(g.iteration).saturating_sub(counted);
+    spot.engine.with_game(|game| {
+        let from = u64::from(game.iteration).saturating_sub(counted);
         let made = made.into_iter().map(|check| Check { iteration: check.iteration + from, ..check }).collect();
-        g.checks = Checks { accuracy_of: rule, counted_from: Some(from as u32), made };
+        game.checks = Checks { accuracy_of: rule, counted_from: Some(from as u32), made };
     })?;
     spot.kept.iterations = spot.engine.iteration().unwrap_or(spot.kept.iterations + done - start_at);
     let mut run = Run {

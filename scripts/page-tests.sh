@@ -20,6 +20,7 @@ theta-api tests/reference.rs
 theta-api tests/research_methods.rs
 theta-api tests/seeds.rs
 theta-play tests/play.rs
+theta-postflop src/decision_numbers.rs
 theta-runtime src/environment.rs
 theta-runtime src/number_text.rs
 theta-runtime src/recordings.rs
