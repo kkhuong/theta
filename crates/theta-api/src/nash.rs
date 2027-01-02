@@ -354,6 +354,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
     let mut a = a;
     let mut called = called::called(&mut a)?;
+    if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
+        return Err("player models (models) need the enumerated engine".into());
+    }
     if a.engine == EngineArg::MonteCarlo {
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
@@ -404,9 +407,6 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             realize: called.realization.take(),
         };
         return run_monte_carlo(&options, &called).map(Prepared::Done);
-    }
-    if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
-        return Err("player models (models) need the enumerated engine".into());
     }
     if let Some(path) = &a.save {
         exact::check(path)?;
