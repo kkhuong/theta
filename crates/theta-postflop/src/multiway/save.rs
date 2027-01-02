@@ -12,7 +12,7 @@ use crate::method::{KeptIn, SolvedBy};
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{ActionNode, Node};
 use crate::other_game::{same_tree, OtherGame};
-use crate::save::{AsBuilt, Asked, RakeInWords, Spelled};
+use crate::save::{GameAsBuilt, DecisionAsBuilt, RakeInWords, GameInWords};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
 use theta_runtime::err;
@@ -30,18 +30,18 @@ fn decisions(root: &Node, chip: i64) -> Vec<(String, &ActionNode)> {
     out
 }
 
-/// Calls `f` on every decision in file order.
-fn for_each_decision(node: &mut Node, f: &mut impl FnMut(&mut ActionNode) -> Result<(), Error>) -> Result<(), Error> {
+/// Calls `visit` on every decision in file order.
+fn for_each_decision(node: &mut Node, visit: &mut impl FnMut(&mut ActionNode) -> Result<(), Error>) -> Result<(), Error> {
     match node {
-        Node::Action(a) => {
-            f(a)?;
-            for child in a.children.iter_mut() {
-                for_each_decision(child, f)?;
+        Node::Action(decision) => {
+            visit(decision)?;
+            for child in decision.children.iter_mut() {
+                for_each_decision(child, visit)?;
             }
         }
-        Node::Chance(c) => {
-            for child in c.children.iter_mut() {
-                for_each_decision(child, f)?;
+        Node::Chance(deal) => {
+            for child in deal.children.iter_mut() {
+                for_each_decision(child, visit)?;
             }
         }
         Node::Terminal(_) => {}
@@ -50,9 +50,9 @@ fn for_each_decision(node: &mut Node, f: &mut impl FnMut(&mut ActionNode) -> Res
 }
 
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
-pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), Error> {
+pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut writer: W, options: Options) -> Result<(), Error> {
     let list = decisions(&game.root, game.ctx.cfg.chip);
-    let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len()))), options.chunk_bytes);
+    let groups = numbers::groups(list.iter().map(|(_, decision)| 8 * decision.regrets.len().max(decision.packed.as_ref().map_or(0, |rows| rows.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
     // theta-api `tests/saved_files.rs`).
     let caller = Caller::of(settings)?;
@@ -64,7 +64,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     let sums = game.iterations > 0 && !game.last_iterate;
     let words = Words {
         format: file_words::Format::Save, kind: file_words::Kind::Postflop, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
-        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&s| s), compressed: game.packed, iteration: game.iterations, checks: game.checks.clone(),
+        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&swaps| swaps), compressed: game.packed, iteration: game.iterations, checks: game.checks.clone(),
         writer: crate::save::WRITER.into(), storage, written_as: crate::save::written_as(options.precision, storage).into(), dead_rivers: false,
         averaging: game.algorithm.averaging().filter(|_| sums), averages_restart: false, trusted_read: Trusted::No(Nobody::None), incentives: vec![],
         method: Method {
@@ -74,14 +74,14 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         suit_twins: file_words::Twins::Equal, layout: layout(game, options.precision), fingerprint: crate::save::with_the_list(&fingerprint(game, &list), &caller.inputs),
     };
     let mut meta = json!(words);
-    meta["game"] = crate::save::in_words(&spelled(game), &caller);
+    meta["game"] = crate::save::in_words(&game_in_words(game), &caller);
     meta["settings"] = Caller::taken_out(settings.clone());
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
-    let mut tables = Tables::new(stored::header::begin(&mut w, &summary)?);
-    tables.write(&mut w, &groups, options.level, |i, out| Decision::of_many(list[i].1, options.precision).write(out), |i| Some(&list[i].0))?;
-    let dir = tables.directory(&meta, &[])?;
-    stored::header::end(&mut w, stored::header::POSTFLOP, &summary, tables.offset, &dir, &game.notes.remarks)
+    let mut tables = Tables::new(stored::header::begin(&mut writer, &summary)?);
+    tables.write(&mut writer, &groups, options.level, |index, out| Decision::of_many(list[index].1, options.precision).write(out), |index| Some(&list[index].0))?;
+    let directory = tables.directory(&meta, &[])?;
+    stored::header::end(&mut writer, stored::header::POSTFLOP, &summary, tables.offset, &directory, &game.notes.remarks)
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -91,37 +91,37 @@ pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
 
 /// [`crate::save::fingerprint`] of the game.
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
-    let c = &game.ctx.cfg;
-    let chips = |u: i64| u as f64 / c.chip as f64;
-    let hands = (0..game.ctx.n).map(|p| hand_names(game, p).zip(&game.ctx.init[p]).map(|(name, w)| (name, *w)).collect());
-    let of = AsBuilt { board: &c.board, hands: hands.collect(), rake: rake(game), pot: chips(c.pot), stacks: c.stacks.iter().map(|&s| chips(s)).collect() };
-    crate::save::fingerprint(&of, decisions.iter().map(|(line, a)| Asked { line, player: a.player, pot: chips(a.pot), actions: a.tokens(c.chip) }))
+    let config = &game.ctx.cfg;
+    let chips = |units: i64| units as f64 / config.chip as f64;
+    let hands = (0..game.ctx.n).map(|player| hand_names(game, player).zip(&game.ctx.init[player]).map(|(name, weight)| (name, *weight)).collect());
+    let of = GameAsBuilt { board: &config.board, hands: hands.collect(), rake: rake(game), pot: chips(config.pot), stacks: config.stacks.iter().map(|&stack| chips(stack)).collect() };
+    crate::save::fingerprint(&of, decisions.iter().map(|(line, decision)| DecisionAsBuilt { line, player: decision.player, pot: chips(decision.pot), actions: decision.tokens(config.chip) }))
 }
 
 /// (Every pot is raked, one won by a fold too.)
 fn rake(game: &Game) -> RakeInWords {
-    let (fraction, cap) = game.rake.map_or((0.0, f64::INFINITY), |r| (r.fraction, if r.cap < i64::MAX / 4 { r.cap as f64 / game.ctx.cfg.chip as f64 } else { f64::INFINITY }));
+    let (fraction, cap) = game.rake.map_or((0.0, f64::INFINITY), |rake| (rake.fraction, if rake.cap < i64::MAX / 4 { rake.cap as f64 / game.ctx.cfg.chip as f64 } else { f64::INFINITY }));
     RakeInWords { fraction, cap, folds: true }
 }
 
 /// A player's hands by name, as the rows have them.
 fn hand_names(game: &Game, player: usize) -> impl Iterator<Item = String> + '_ {
-    game.ctx.hands[player].iter().map(|&c| crate::cards::combo_str(crate::cards::combo_cards(c as usize)))
+    game.ctx.hands[player].iter().map(|&combo| crate::cards::combo_str(crate::cards::combo_cards(combo as usize)))
 }
 
 fn layout(game: &Game, precision: Precision) -> Layout {
-    let hands = (0..game.ctx.n).map(|p| hand_names(game, p).collect::<Vec<_>>().join(" "));
+    let hands = (0..game.ctx.n).map(|player| hand_names(game, player).collect::<Vec<_>>().join(" "));
     crate::save::layout(hands.collect(), game.packed, precision)
 }
 
-fn spelled(game: &Game) -> Spelled<'_> {
-    let c = &game.ctx.cfg;
-    let chips = |u: i64| u as f64 / c.chip as f64;
-    Spelled {
-        board: &c.board, pot: chips(c.pot), stacks: c.stacks.iter().map(|&s| chips(s)).collect(), menus: &c.menus, runout_rules: vec![], bets_and_raises_per_street: c.cap,
-        chip_unit: chips(c.round_to), allin_threshold: c.allin_threshold, allin_commit: c.allin_commit,
-        caps: json!({"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
-            "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)}),
+fn game_in_words(game: &Game) -> GameInWords<'_> {
+    let config = &game.ctx.cfg;
+    let chips = |units: i64| units as f64 / config.chip as f64;
+    GameInWords {
+        board: &config.board, pot: chips(config.pot), stacks: config.stacks.iter().map(|&stack| chips(stack)).collect(), menus: &config.menus, runout_rules: vec![], bets_and_raises_per_street: config.cap,
+        chip_unit: chips(config.round_to), allin_threshold: config.allin_threshold, allin_commit: config.allin_commit,
+        caps: json!({"max_bet": config.caps.max_bet.map(chips), "max_bet_total": config.caps.max_bet_total.map(chips), "max_raises": config.caps.max_raises,
+            "bet_increment": config.caps.bet_increment.map(chips), "min_bet": config.caps.min_bet.map(chips)}),
         rake: rake(game),
         // (As used, spelled out by the caller: this crate knows the values of a payoff model only.)
         payoffs: "chip_ev",
@@ -142,8 +142,8 @@ pub fn same_numbers(file: &Index, game: &Game) -> bool {
 
 /// Puts a file's numbers into `game`, built from the file's settings (`json::solve_with` with
 /// `"load"`): every decision's shape is checked. Returns the directory.
-pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Error> {
-    let index = Index::read(r)?.of_many()?;
+pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index, Error> {
+    let index = Index::read(reader)?.of_many()?;
     // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
     let (file, here) = (index.words.variant()?, game.algorithm);
     if file != here && (file.averages_apart() || here.averages_apart()) {
@@ -151,11 +151,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     }
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let here = crate::save::with_the_list(&fingerprint(game, &list), &Caller::of(index.settings())?.inputs);
-    let paths: Vec<String> = list.into_iter().map(|(p, _)| p).collect();
+    let paths: Vec<String> = list.into_iter().map(|(line, _)| line).collect();
     same_tree(&index.paths, paths.iter(), " (with bet limits or an all-in threshold, and saved before 2026-12-30, its sizes can have been others)")?;
     // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
     let (theirs, ours) = (&index.words.layout.hands, &layout(game, Precision::F32).hands);
-    let sorted = |l: &[String]| l.iter().map(|h| h.split(' ').map(String::from).collect::<std::collections::BTreeSet<_>>()).collect::<Vec<_>>();
+    let sorted = |lists: &[String]| lists.iter().map(|hands| hands.split(' ').map(String::from).collect::<std::collections::BTreeSet<_>>()).collect::<Vec<_>>();
     if theirs != ours && sorted(theirs) == sorted(ours) {
         return Err(OtherGame::OrderOfHands.into());
     }
@@ -166,31 +166,31 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     let hands_at = game.ctx.hands.clone();
     let mut paths = paths.into_iter();
     let (mut read, mut chunk) = (vec![].into_iter(), 0);
-    for_each_decision(&mut game.root, &mut |a| {
+    for_each_decision(&mut game.root, &mut |node| {
         let path = paths.next().ok_or("more decisions than the file")?;
-        let d = loop {
+        let decision = loop {
             match read.next() {
-                Some(d) => break d,
+                Some(decision) => break decision,
                 None if chunk < index.chunks() => {
-                    let (_, batch, after) = index.batch(r, chunk)?;
+                    let (_, batch, after) = index.batch(reader, chunk)?;
                     (read, chunk) = (batch.into_iter(), after);
                 }
                 None => return Err("a decision points to a missing chunk".into()),
             }
         };
-        let hands = hands_of(a);
-        if d.player != a.player || d.actions != a.actions.len() || d.hands != hands {
+        let hands = hands_of(node);
+        if decision.player != node.player || decision.actions != node.actions.len() || decision.hands != hands {
             return Err(err!(
                 "decision '{path}': player {} with {} actions and {} hands in the file, player {} with {} and {} in the tree",
-                d.player,
-                d.actions,
-                d.hands,
-                a.player,
-                a.actions.len(),
+                decision.player,
+                decision.actions,
+                decision.hands,
+                node.player,
+                node.actions.len(),
                 hands
             ));
         }
-        d.into_many(a, &path, &hands_at[a.player], last_iterate)?;
+        decision.into_many(node, &path, &hands_at[node.player], last_iterate)?;
         Ok(())
     })?;
     game.iterations = index.iteration();

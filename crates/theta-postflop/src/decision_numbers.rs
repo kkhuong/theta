@@ -95,20 +95,20 @@ pub struct Decision<'a> {
 
 /// A strategy as 16-bit fractions of 65535: a hand's add up to it.
 pub(crate) fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u16> {
-    let mut q = vec![0u16; actions * hands];
-    for h in 0..hands {
+    let mut fractions = vec![0u16; actions * hands];
+    for hand in 0..hands {
         let mut left = 65535i64;
-        for a in 0..actions {
-            let v = if a + 1 == actions {
+        for action in 0..actions {
+            let fraction = if action + 1 == actions {
                 left
             } else {
-                ((strategy[a * hands + h] as f64 * 65535.0).round() as i64).clamp(0, left)
+                ((strategy[action * hands + hand] as f64 * 65535.0).round() as i64).clamp(0, left)
             };
-            left -= v;
-            q[a * hands + h] = v as u16;
+            left -= fraction;
+            fractions[action * hands + hand] = fraction as u16;
         }
     }
-    q
+    fractions
 }
 
 fn floored(regrets: &[f32]) -> Vec<f32> {
@@ -187,10 +187,10 @@ impl Numbers<'_> {
 // ---------------------------------------------------------------- the bytes
 
 /// `actions` times `hands` of a record, which has two bytes for each at the least.
-fn entries(rec: &[u8], actions: usize, hands: usize) -> Result<usize, Error> {
+fn entries_of(record: &[u8], actions: usize, hands: usize) -> Result<usize, Error> {
     actions
         .checked_mul(hands)
-        .filter(|n| actions > 0 && hands <= rec.len() && *n <= rec.len())
+        .filter(|n| actions > 0 && hands <= record.len() && *n <= record.len())
         .ok_or_else(|| Error::new("a decision record ends early"))
 }
 
@@ -261,36 +261,37 @@ impl Decision<'_> {
         }
     }
 
-    pub(crate) fn read(rec: &[u8]) -> Result<Decision<'static>, Error> {
-        let mut c = Record(rec);
-        let (kind, player) = (c.u32()?, c.u32()? as usize);
-        let (actions, hands, flags) = (c.u32()? as usize, c.u32()? as usize, c.u32()?);
+    pub(crate) fn read(record: &[u8]) -> Result<Decision<'static>, Error> {
+        let mut words = Record(record);
+        let (kind, player) = (words.u32()?, words.u32()? as usize);
+        let (actions, hands, flags) = (words.u32()? as usize, words.u32()? as usize, words.u32()?);
         // A part this program does not know is a newer one's, and is not left out without a word.
         if flags & !KNOWN != 0 {
             return Err(FileError::UnknownNumbers.into());
         }
         let has = |bit: u32| flags & bit != 0;
-        let n = entries(rec, actions, hands)?;
+        let entries = entries_of(record, actions, hands)?;
         let numbers = match kind {
             KIND_F32 => Numbers::F32 {
-                regrets: c.f32s(n)?.into(),
-                sums: c.f32s(n)?.into(),
+                regrets: words.f32s(entries)?.into(),
+                sums: words.f32s(entries)?.into(),
             },
             KIND_SIXTEEN => {
-                let scales = c.f32s(2)?;
-                let regrets: Vec<i16> = c.u16s(n)?.into_iter().map(|x| x as i16).collect();
+                let scales = words.f32s(2)?;
+                let regrets: Vec<i16> =
+                    words.u16s(entries)?.into_iter().map(|x| x as i16).collect();
                 Numbers::Sixteen {
                     regret_scale: scales[0],
                     sum_scale: scales[1],
                     regrets: regrets.into(),
-                    sums: c.u16s(n)?.into(),
+                    sums: words.u16s(entries)?.into(),
                 }
             }
-            KIND_STRATEGY => Numbers::Strategy(c.frequencies(n)?.into()),
-            k => return Err(err!("a decision record of unknown kind {k}")),
+            KIND_STRATEGY => Numbers::Strategy(words.frequencies(entries)?.into()),
+            kind => return Err(err!("a decision record of unknown kind {kind}")),
         };
         let lock = if has(LOCK) {
-            let (strategy, mask) = (c.f32s(n)?, c.bits(hands)?);
+            let (strategy, mask) = (words.f32s(entries)?, words.bits(hands)?);
             if strategy.iter().any(|x| !x.is_finite() || *x < 0.0) {
                 return Err(
                     "a nodelock in the file has a frequency that is negative or not a number"
@@ -304,25 +305,25 @@ impl Decision<'_> {
         } else {
             None
         };
-        let mut floats = |bit: u32, n: usize| {
+        let mut floats = |bit: u32, entries: usize| {
             if has(bit) {
-                c.f32s(n)
+                words.f32s(entries)
             } else {
                 Ok(vec![])
             }
         };
-        let (predictions, steps) = (floats(PREDICTIONS, n)?, floats(STEPS, 2 * hands)?);
+        let (predictions, steps) = (floats(PREDICTIONS, entries)?, floats(STEPS, 2 * hands)?);
         let free = match kind {
             _ if !has(FREE_PLAYER) => None,
-            KIND_STRATEGY => Some((Cow::default(), c.frequencies(n)?.into())),
-            _ => Some((c.f32s(n)?.into(), c.f32s(n)?.into())),
+            KIND_STRATEGY => Some((Cow::default(), words.frequencies(entries)?.into())),
+            _ => Some((words.f32s(entries)?.into(), words.f32s(entries)?.into())),
         };
         let held_hands = if has(HELD_HANDS) {
-            Some(c.bits(hands)?.into())
+            Some(words.bits(hands)?.into())
         } else {
             None
         };
-        c.end()?;
+        words.end()?;
         Ok(Decision {
             player,
             actions,
@@ -368,46 +369,46 @@ impl<'a> Decision<'a> {
 // ---------------------------------------------------------------- the tree of two players
 
 /// The hands of who acts at `a`.
-pub(crate) fn hands_of_two(a: &two::ActionNode) -> usize {
-    let entries = match &a.packed {
-        Some(p) => p.entries(),
+pub(crate) fn hands_of_two(node: &two::ActionNode) -> usize {
+    let entries = match &node.packed {
+        Some(rows) => rows.entries(),
         // Low-memory mode, parked (`Game::park_last_iterate`): the regrets are in `strat_sum`.
-        None => a.regrets.len().max(a.strat_sum.len()),
+        None => node.regrets.len().max(node.strat_sum.len()),
     };
-    entries / a.actions.len().max(1)
+    entries / node.actions.len().max(1)
 }
 
 impl<'a> Decision<'a> {
     /// `aux`: what the predictive variants keep here; `free`: the free player's regrets and sums.
     pub(crate) fn of_two(
-        a: &'a two::ActionNode,
+        node: &'a two::ActionNode,
         aux: Option<&'a Aux>,
         free: Free<&'a [f32]>,
         precision: Precision,
     ) -> Decision<'a> {
-        let (actions, hands) = (a.actions.len(), hands_of_two(a));
+        let (actions, hands) = (node.actions.len(), hands_of_two(node));
         let small = precision == Precision::Strategy16;
-        let numbers = match a.packed.as_deref() {
+        let numbers = match node.packed.as_deref() {
             _ if small => {
-                let sums = match a.packed.as_deref() {
-                    Some(p) if !p.is_fp8() && !p.strat.is_empty() => {
-                        p.strat.iter().map(|&s| f32::from(s)).collect()
+                let sums = match node.packed.as_deref() {
+                    Some(rows) if !rows.is_fp8() && !rows.strat.is_empty() => {
+                        rows.strat.iter().map(|&s| f32::from(s)).collect()
                     }
                     // (Without sums, of a last iterate: its regrets floored at 0.)
-                    _ => a.sums(),
+                    _ => node.sums(),
                 };
                 Numbers::Strategy(positive_shares(&sums, actions, hands).into())
             }
             // 8-bit rows as f32, which every code is; installed into such a game they encode back to the same codes. And 16-bit ones
             // without sums.
-            Some(p) if p.is_fp8() || p.strat.is_empty() => {
-                let mut regrets = vec![0f32; p.entries()];
-                p.load_regrets(&mut regrets);
-                let sums = if p.has_sums8() {
-                    let mut sums = vec![0f32; p.entries()];
-                    p.load_strat(&mut sums);
+            Some(rows) if rows.is_fp8() || rows.strat.is_empty() => {
+                let mut regrets = vec![0f32; rows.entries()];
+                rows.load_regrets(&mut regrets);
+                let sums = if rows.has_sums8() {
+                    let mut sums = vec![0f32; rows.entries()];
+                    rows.load_strat(&mut sums);
                     sums
-                } else if p.is_fp8() {
+                } else if rows.is_fp8() {
                     regrets.clone()
                 } else {
                     floored(&regrets)
@@ -417,75 +418,81 @@ impl<'a> Decision<'a> {
                     sums: sums.into(),
                 }
             }
-            Some(p) => Numbers::Sixteen {
-                regret_scale: p.regret_scale,
-                sum_scale: p.strat_scale,
-                regrets: p.regrets[..].into(),
-                sums: p.strat[..].into(),
+            Some(rows) => Numbers::Sixteen {
+                regret_scale: rows.regret_scale,
+                sum_scale: rows.strat_scale,
+                regrets: rows.regrets[..].into(),
+                sums: rows.strat[..].into(),
             },
             None => {
                 // Low memory holds one array (the regrets, or parked in `strat_sum`).
-                let regrets = if a.regrets.is_empty() {
-                    &a.strat_sum
+                let regrets = if node.regrets.is_empty() {
+                    &node.strat_sum
                 } else {
-                    &a.regrets
+                    &node.regrets
                 };
-                Numbers::of_rows(regrets, &a.strat_sum)
+                Numbers::of_rows(regrets, &node.strat_sum)
             }
         };
         let aux = aux.filter(|_| !small);
-        let lock = a.strategy_lock().map(|l| (&l.strategy[..], &l.mask[..]));
+        let lock = node
+            .strategy_lock()
+            .map(|lock| (&lock.strategy[..], &lock.mask[..]));
         Decision {
-            node_locked: a.locked,
+            node_locked: node.locked,
             predictions: aux.map_or(Cow::default(), |x| x.pred[..].into()),
             steps: aux.map_or(Cow::default(), |x| x.acc[..].into()),
             free: free.map(|(regrets, sums)| match small {
                 true => (Cow::default(), positive_shares(sums, actions, hands).into()),
                 false => (regrets.into(), sums.into()),
             }),
-            held_hands: a.frozen().map(|mask| mask[..].into()),
-            ..Decision::of(a.player, [actions, hands], numbers, lock)
+            held_hands: node.frozen().map(|mask| mask[..].into()),
+            ..Decision::of(node.player, [actions, hands], numbers, lock)
         }
     }
 
     /// Into a node's own rows (its arenas), so a loaded game keeps the built layout. What is no row of the node's (`predictions`, `steps`, `free`) is the
     /// caller's.
-    pub(crate) fn into_two(self, a: &mut two::ActionNode, twins: Option<&crate::twins::TwinTable>) {
-        a.locked = self.node_locked;
-        a.set_strategy_lock(self.lock.as_ref().map(|l| two::NodeLock {
-            strategy: l.strategy.to_vec(),
-            mask: l.mask.to_vec(),
+    pub(crate) fn into_two(
+        self,
+        node: &mut two::ActionNode,
+        twins: Option<&crate::twins::TwinTable>,
+    ) {
+        node.locked = self.node_locked;
+        node.set_strategy_lock(self.lock.as_ref().map(|lock| two::NodeLock {
+            strategy: lock.strategy.to_vec(),
+            mask: lock.mask.to_vec(),
         }));
-        a.set_frozen(self.held_hands.as_ref().map(|mask| mask.to_vec()));
+        node.set_frozen(self.held_hands.as_ref().map(|mask| mask.to_vec()));
         // A decision without sums (low memory, the compact storage's rows; unparked by `install`) answers with the regret
         // match of its regrets: they get the file's answer, the regrets of a last-iterate file or else the file's average strategy, whose
         // regret match is itself (8-bit rows: to their 4 significant bits; of the other files they take only last-iterate ones, `install`
         // refuses the others).
-        let no_sums = match a.packed.as_deref() {
-            Some(p) => p.strat.is_empty(),
-            None => a.strat_sum.is_empty() && !a.regrets.is_empty(),
+        let no_sums = match node.packed.as_deref() {
+            Some(rows) => rows.strat.is_empty(),
+            None => node.strat_sum.is_empty() && !node.regrets.is_empty(),
         };
         if no_sums {
             let answer = match &self.numbers {
                 Numbers::F32 { regrets, .. } if self.numbers.last_iterate() => regrets[..].into(),
                 _ => self.strategy(),
             };
-            let (player, board) = (a.player, a.board);
-            match a.packed.as_deref_mut() {
+            let (player, board) = (node.player, node.board);
+            match node.packed.as_deref_mut() {
                 // `store`: a compact save's decoded codes come back as the same codes.
-                Some(p) if p.is_fp8() => p.store(&answer, &answer),
+                Some(rows) if rows.is_fp8() => rows.store(&answer, &answer),
                 // 16-bit rows held without sums (`store` would give them some, which nothing then updates).
-                Some(p) => {
-                    p.store_regrets(&answer, 0);
-                    if let Some(t) = twins {
-                        t.round_alike(player, &board, p, &answer, &answer);
+                Some(rows) => {
+                    rows.store_regrets(&answer, 0);
+                    if let Some(twins) = twins {
+                        twins.round_alike(player, &board, rows, &answer, &answer);
                     }
                 }
-                None => a.regrets.assign(&answer),
+                None => node.regrets.assign(&answer),
             }
             return;
         }
-        let sixteen = a.packed.as_ref().is_some_and(|p| !p.is_fp8());
+        let sixteen = node.packed.as_ref().is_some_and(|rows| !rows.is_fp8());
         match &self.numbers {
             // 16-bit rows of a 16-bit record: its codes as they are.
             Numbers::Sixteen {
@@ -494,19 +501,19 @@ impl<'a> Decision<'a> {
                 regrets,
                 sums,
             } if sixteen => {
-                let p = a.packed.as_deref_mut().expect("checked");
-                p.regrets.assign(regrets);
-                p.strat.assign(sums);
-                (p.regret_scale, p.strat_scale) = (*regret_scale, *sum_scale);
+                let rows = node.packed.as_deref_mut().expect("checked");
+                rows.regrets.assign(regrets);
+                rows.strat.assign(sums);
+                (rows.regret_scale, rows.strat_scale) = (*regret_scale, *sum_scale);
             }
             // An f32 record into 16-bit rows: as the sums the average strategy (each hand's row sums to 1), since 16 bits of the row's
             // largest raw sum lose the hands of small reach.
             Numbers::F32 { regrets, .. } if sixteen => {
-                store_in_two(a, regrets, &self.strategy(), twins)
+                store_in_two(node, regrets, &self.strategy(), twins)
             }
             other => {
                 let (regrets, sums) = other.as_f32();
-                store_in_two(a, &regrets, &sums, twins);
+                store_in_two(node, &regrets, &sums, twins);
             }
         }
     }
@@ -514,21 +521,21 @@ impl<'a> Decision<'a> {
 
 /// Regrets and sums into a decision with sums, in its storage.
 fn store_in_two(
-    a: &mut two::ActionNode,
+    node: &mut two::ActionNode,
     regrets: &[f32],
     sums: &[f32],
     twins: Option<&crate::twins::TwinTable>,
 ) {
-    let (player, board) = (a.player, a.board);
-    match a.packed.as_deref_mut() {
+    let (player, board) = (node.player, node.board);
+    match node.packed.as_deref_mut() {
         None => {
-            a.regrets.assign(regrets);
-            a.strat_sum.assign(sums);
+            node.regrets.assign(regrets);
+            node.strat_sum.assign(sums);
         }
-        Some(p) => {
-            p.store(regrets, sums);
-            if let Some(t) = twins.filter(|_| !p.is_fp8()) {
-                t.round_alike(player, &board, p, regrets, sums);
+        Some(rows) => {
+            rows.store(regrets, sums);
+            if let Some(twins) = twins.filter(|_| !rows.is_fp8()) {
+                twins.round_alike(player, &board, rows, regrets, sums);
             }
         }
     }
@@ -537,57 +544,60 @@ fn store_in_two(
 // ---------------------------------------------------------------- the tree of any number of players
 
 /// The hands of who acts at `a`.
-pub(crate) fn hands_of_many(a: &many::ActionNode) -> usize {
-    let entries = a
+pub(crate) fn hands_of_many(node: &many::ActionNode) -> usize {
+    let entries = node
         .packed
         .as_ref()
-        .map_or(a.regrets.len(), |p| p.regrets.len());
-    entries / a.actions.len().max(1)
+        .map_or(node.regrets.len(), |rows| rows.regrets.len());
+    entries / node.actions.len().max(1)
 }
 
 impl<'a> Decision<'a> {
-    pub(crate) fn of_many(a: &'a many::ActionNode, precision: Precision) -> Decision<'a> {
-        let (actions, hands) = (a.actions.len(), hands_of_many(a));
+    pub(crate) fn of_many(node: &'a many::ActionNode, precision: Precision) -> Decision<'a> {
+        let (actions, hands) = (node.actions.len(), hands_of_many(node));
         let small = precision == Precision::Strategy16;
         // (Low-memory mode, `Game::set_last_iterate`, keeps no strategy sums.)
         let numbers = if small {
-            let (regrets, sums) = a.state();
+            let (regrets, sums) = node.state();
             Numbers::Strategy(
                 positive_shares(&sums_or_answer(&regrets, &sums), actions, hands).into(),
             )
-        } else if let Some(p) = &a.packed {
-            let (sum_scale, sums) = if p.strat.is_empty() && !p.regrets.is_empty() {
-                let answer = positive_shares(&floored(&p.regrets()), actions, hands);
+        } else if let Some(rows) = &node.packed {
+            let (sum_scale, sums) = if rows.strat.is_empty() && !rows.regrets.is_empty() {
+                let answer = positive_shares(&floored(&rows.regrets()), actions, hands);
                 let codes: Vec<u16> = answer
                     .iter()
                     .map(|&x| (x * 65535.0).round() as u16)
                     .collect();
                 (1.0, codes.into())
             } else {
-                (p.sscale, p.strat[..].into())
+                (rows.sscale, rows.strat[..].into())
             };
             Numbers::Sixteen {
-                regret_scale: p.rscale,
+                regret_scale: rows.rscale,
                 sum_scale,
-                regrets: p.regrets[..].into(),
+                regrets: rows.regrets[..].into(),
                 sums,
             }
         } else {
-            Numbers::of_rows(&a.regrets, &a.strat_sum)
+            Numbers::of_rows(&node.regrets, &node.strat_sum)
         };
         let kept = |row: &'a [f32]| if small { Cow::default() } else { row.into() };
-        let lock = a.lock.as_ref().map(|l| (&l.strategy[..], &l.mask[..]));
+        let lock = node
+            .lock
+            .as_ref()
+            .map(|lock| (&lock.strategy[..], &lock.mask[..]));
         Decision {
-            predictions: kept(&a.pred),
-            steps: kept(&a.acc),
-            ..Decision::of(a.player, [actions, hands], numbers, lock)
+            predictions: kept(&node.pred),
+            steps: kept(&node.acc),
+            ..Decision::of(node.player, [actions, hands], numbers, lock)
         }
     }
 
     /// Into a node of the tree, `line` its line. `hands`: of who acts there. `last_iterate`: the game keeps no strategy sums, and takes none.
     pub(crate) fn into_many(
         self,
-        a: &mut many::ActionNode,
+        node: &mut many::ActionNode,
         line: &str,
         hands: &[u16],
         last_iterate: bool,
@@ -599,16 +609,16 @@ impl<'a> Decision<'a> {
         }
         // 16-bit strategies only (for viewing): they are the answer, kept as the sums the viewer reads.
         let viewing = matches!(self.numbers, Numbers::Strategy(_));
-        if let (true, Some(p)) = (viewing, a.packed.as_mut()) {
+        if let (true, Some(rows)) = (viewing, node.packed.as_mut()) {
             let entries = self.actions * self.hands;
-            if p.strat.len() != entries {
-                p.strat = Row::from(&vec![0u16; entries][..]);
+            if rows.strat.len() != entries {
+                rows.strat = Row::from(&vec![0u16; entries][..]);
             }
         }
-        match (&mut a.packed, &self.numbers) {
+        match (&mut node.packed, &self.numbers) {
             // Same storage: bit for bit.
             (
-                Some(p),
+                Some(rows),
                 Numbers::Sixteen {
                     regret_scale,
                     sum_scale,
@@ -616,44 +626,44 @@ impl<'a> Decision<'a> {
                     sums,
                 },
             ) => {
-                p.regrets.assign(regrets);
-                p.strat.assign(sums);
-                (p.rscale, p.sscale) = (*regret_scale, *sum_scale);
+                rows.regrets.assign(regrets);
+                rows.strat.assign(sums);
+                (rows.rscale, rows.sscale) = (*regret_scale, *sum_scale);
             }
             // Other storage: through f32.
             (packed, numbers) => {
                 let (regrets, sums) = numbers.as_f32();
                 match packed {
-                    Some(p) => p.store(&regrets, &sums),
+                    Some(rows) => rows.store(&regrets, &sums),
                     None => {
-                        a.regrets.assign(&regrets);
-                        a.strat_sum.assign(&sums);
+                        node.regrets.assign(&regrets);
+                        node.strat_sum.assign(&sums);
                     }
                 }
             }
         }
         if last_iterate && !viewing {
-            a.strat_sum = Row::new();
-            if let Some(p) = a.packed.as_mut() {
-                p.strat = Row::new();
+            node.strat_sum = Row::new();
+            if let Some(rows) = node.packed.as_mut() {
+                rows.strat = Row::new();
             }
         }
         if !self.predictions.is_empty() {
-            a.pred = self.predictions.into_owned();
+            node.pred = self.predictions.into_owned();
         }
         if !self.steps.is_empty() {
-            a.acc = self.steps.into_owned();
+            node.acc = self.steps.into_owned();
         }
-        a.lock = None;
-        if let Some(l) = self.lock {
+        node.lock = None;
+        if let Some(lock) = self.lock {
             let lock = many::Lock {
-                mask: l.mask.into_owned(),
-                strategy: l.strategy.into_owned(),
+                mask: lock.mask.into_owned(),
+                strategy: lock.strategy.into_owned(),
             };
-            a.set_lock(lock, line, hands)?;
+            node.set_lock(lock, line, hands)?;
         }
         // Rows re-encoded in 16 bits are dithered hand by hand.
-        a.tie();
+        node.tie();
         Ok(())
     }
 }
