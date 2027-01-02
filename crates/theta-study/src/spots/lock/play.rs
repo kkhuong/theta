@@ -2,13 +2,6 @@
 
 use super::*;
 
-/// Whether the combo `hand` ("As4s") holds a card of `board` ("Ks9d5c", spaces or not; any case).
-pub(super) fn blocked(hand: &str, board: &str) -> bool {
-    let b = board.replace(' ', "").to_ascii_lowercase();
-    let h = hand.to_ascii_lowercase();
-    (0..b.len() / 2).any(|i| { let c = &b[2 * i..2 * i + 2]; c == &h[..2] || c == &h[2..] })
-}
-
 /// The new strategy rows of a lock and which hands it names.
 pub(super) fn lock_rows(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[String], blind: &mut usize, short: &mut Option<Fit>) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
     let mut strategy = spot.strategy(path)?;
@@ -19,9 +12,9 @@ pub(super) fn lock_rows(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[
         return Err(format!("{path} is not a decision"));
     };
     let actions = spot.actions(path)?;
-    let ways = [args.strategy.is_some(), args.ranges.is_some(), args.frequency.is_some(), args.frequencies.is_some()].iter().filter(|x| **x).count();
+    let ways = [args.strategy.is_some(), args.ranges.is_some(), args.frequency.is_some(), args.frequencies.is_some(), args.painted.is_some()].iter().filter(|x| **x).count();
     if ways > 1 {
-        return Err("give one of strategy, ranges, frequency, frequencies".into());
+        return Err("give one of strategy, ranges, frequency, frequencies, painted".into());
     }
     if let Some(spec) = &args.strategy {
         if let Some(all) = spec.get("combos") {
@@ -49,13 +42,8 @@ pub(super) fn lock_rows(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[
             if matches.is_empty() {
                 return Err(format!("strategy: \"{key}\" is not \"all\", a hand class or a hand"));
             }
-            if level == 2 && blocked(&spot.hands[matches[0]], &board) {
-                // With all_runouts, a combo the turn or river card blocks is not in the hand on that runout: nothing to
-                // set there (it is set on every other). A card of the spot's own board is a mistake on any runout.
-                if args.all_runouts && !blocked(&spot.hands[matches[0]], &spot.board) {
-                    continue;
-                }
-                return Err(format!("strategy: {key} shares a card with the board {board}"));
+            if level == ONE_HAND && !is_dealt(spot, key, &board, args.all_runouts).map_err(|e| format!("strategy: {e}"))? {
+                continue;
             }
             for combo in matches {
                 if set[combo].as_ref().is_none_or(|(l, _)| *l <= level) {
@@ -175,6 +163,11 @@ pub(super) fn lock_rows(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[
             }
         }
     }
+    if let Some(painted) = &args.painted {
+        let missed = painted.paint(spot, Canvas { path, player, board: &board, all_runouts: args.all_runouts, actions: &actions, labels, strategy: &mut strategy, named: &mut named })?;
+        *blind += missed.without_ev;
+        *short = missed.fit.or(short.take());
+    }
     Ok((strategy, named))
 }
 
@@ -268,10 +261,15 @@ pub(in crate::spots) fn keep_from_folding(spot: &mut Spot, path: &str, player: u
 /// tried and is never exactly 0, and in what proportions they tried it says nothing of the hand.
 pub(super) const HARDLY: f64 = 1e-3;
 
+/// What is said of the hands whose rest [`share_rest`] could not give out by EV.
+pub(crate) fn rest_without_ev(hands: usize) -> String {
+    format!("{hands} hand(s) never took another action and none of the others has an EV here: they share the rest equally")
+}
+
 /// Hand `i` takes each action that is `set` as often as it says, and the others the rest: as they shared it in the solve; a hand that hardly took any
 /// of them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
 /// equal shares: true then, for the answer to say.
-pub(super) fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Option<f64>]) -> bool {
+pub(crate) fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Option<f64>]) -> bool {
     let rest = (1.0 - set.iter().flatten().sum::<f64>()).max(0.0);
     let open: Vec<usize> = (0..strat.len()).filter(|&j| set[j].is_none()).collect();
     let others: f64 = open.iter().map(|&j| strat[j][i].max(0.0)).sum();

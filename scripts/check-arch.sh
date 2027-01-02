@@ -25,7 +25,7 @@
 #  12 desktop     the desktop app's lock file out of date (scripts/check-desktop-lock.sh)
 #  13 file-words  a word of a .theta file looked up by text outside the module that knows it (scripts/check-file-words.sh,
 #                 scripts/file_words_places.txt: the places that may, with the reason)
-#  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
+#  14 repeats     more values looked up by text, text choices, written-out lists of positions or names of one letter than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 #  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
@@ -424,8 +424,8 @@ say "== 13 file-words: a .theta file's words looked up by text (scripts/check-fi
 told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
-say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+say "== 14 repeats: text lookups, text choices, copied lists and names of one letter may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
+{ self_test 5 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
 told; N_REPEATS=$N
 
 # ---------------------------------------------------------------------------------------------

@@ -5,9 +5,10 @@ use super::*;
 use super::action::{Kind, Node, Taken};
 use super::aim::Again;
 use super::run::StoppedBy;
-use super::by_frequency::{folds_go_by_the_call, give_out, Hand};
+use super::by_frequency::{fitted, folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::{Fit, Share};
+use super::painted_lock::{Canvas, Painted};
 use super::set_shares::{self, SetShare};
 use super::rarely_played::Doubts;
 use theta_runtime::error::Error;
@@ -24,7 +25,7 @@ pub use bonus::*;
 pub(super) use book::*;
 use earlier::*;
 pub use list::*;
-pub(super) use play::*;
+pub(crate) use play::*;
 pub use request::*;
 pub(crate) use worth::*;
 
@@ -89,7 +90,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let request: LockArgs = crate::parse(args)?;
     let earlier = Earlier::of(&request)?;
     if request.preview && (request.unlock || request.unlock_all || request.undo || request.undo_all || request.fit.as_deref() == Some("exploit")) {
-        return Err("preview: only of a strategy, ranges, frequency or frequencies, with fit \"ev\" or \"scale\" (\"exploit\" has to solve); it changes nothing".into());
+        return Err("preview: only of a strategy, ranges, frequency, frequencies or painted, with fit \"ev\" or \"scale\" (\"exploit\" has to solve); it changes nothing".into());
     }
     let spot = get(&request.handle)?;
     let mut spot = spot.lock().unwrap();
@@ -184,7 +185,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 if request.all_runouts && targets.len() > 1 {
                     continue;
                 }
-                return Err("partial: name the hands to lock (strategy or ranges)".into());
+                return Err("partial: name the hands to lock (strategy, ranges or painted)".into());
             }
             let NodeKind::Decision { player, .. } = spot.node(target)? else { return Err(format!("{target} is not a decision")) };
             let shares = set_shares::set(&mut spot, target, player, &actions, &asked, &strategy)?;
@@ -250,7 +251,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         text.push_str(&format!("\n{} more runout(s) have no hand of the player to act: nothing to nodelock there", left_out.len()));
     }
     if blind > 0 {
-        text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
+        text.push_str(&format!("\n{}", rest_without_ev(blind)));
     }
     let mut out = json!({"handle": request.handle, "path": path, "paths": targets, "lock": if request.unlock { "none" } else { kind }, "locked": spot.kept.locked,
                          "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),

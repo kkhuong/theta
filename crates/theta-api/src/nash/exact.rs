@@ -64,7 +64,7 @@ impl Opened {
         choose_device(&mut solver, None)?;
         let view = ReportArgs::default();
         let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
-        Ok(EnumeratedHand { seed: solver.seed, solver, first: 0, traced: 0, steps: vec![], factor, trace: vec![], json_settings: self.settings, view, save: None })
+        Ok(EnumeratedHand { seed: solver.seed, solver, first: 0, traced: 0, steps: vec![], factor, trace: vec![], json_settings: self.settings, view, save: None, said: vec![] })
     }
 }
 
@@ -120,7 +120,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     let view = ReportArgs { full: a.full, detail: std::mem::take(&mut a.detail), display: a.display.take(), nodes, plots: vec![], export: a.export.take(), pio_export: None, json_export: None };
     let steps = std::mem::take(&mut a.steps);
     let count = usize::try_from(a.iterations).map_err(|_| "iterations: too many")?;
-    let mut cancelled = false;
+    let (mut cancelled, mut said) = (false, vec![]);
     if count > 0 || !steps.is_empty() {
         choose_device(&mut solver, None)?;
         let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
@@ -128,7 +128,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
         let (before, started) = (solver.iterations, std::time::Instant::now());
         cancelled = iterate_watched(&mut solver, count, count, &Watch { factor, step: None })?;
         if !cancelled {
-            cancelled = session::run_nash(&steps, &mut solver, a.seed.unwrap_or(own_seed), factor)?;
+            cancelled = session::run_nash(&steps, &mut solver, a.seed.unwrap_or(own_seed), factor, &mut said)?;
         }
         note(&mut solver, before, started.elapsed().as_secs_f64());
     }
@@ -141,7 +141,8 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     if let (Some(path), Some(nodes)) = (only, out.json["nodes"].as_array_mut()) {
         nodes.retain(|n| n["path"] == path.as_str());
     }
-    say_rounding(&rounded(&settings), &mut out.json, &mut out.text);
+    said.extend(rounded(&settings));
+    say_warnings(&said, &mut out.json, &mut out.text);
     out.json["settings"] = without_ours(&settings);
     out.json["file_info"] = info;
     Ok(out)

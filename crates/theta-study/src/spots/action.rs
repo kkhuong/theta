@@ -148,6 +148,8 @@ pub(crate) struct Node {
     pub to_call: f64,
     /// The pot in the unit of the EVs (0 but at a decision).
     pub pot_value: f64,
+    /// Under payouts, what the pot is worth to the player to act (`equity::pot_swing`): what the quiz holds a loss against.
+    pub pot_swing: Option<f64>,
     /// The pot EQR divides by, of each player (NaN but at a decision).
     pub eqr_pot: [f64; 2],
     /// Nodelocked by one of Theta's operations.

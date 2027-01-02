@@ -23,6 +23,8 @@ pub(in crate::spots) struct LockArgs {
     #[serde(default)]
     pub(in crate::spots) frequency: Option<FrequencyLock>,
     #[serde(default)]
+    pub(super) painted: Option<Painted>,
+    #[serde(default)]
     pub(in crate::spots) partial: bool,
     #[serde(default)]
     pub(in crate::spots) unlock: bool,
@@ -68,6 +70,25 @@ pub(in crate::spots) struct LockArgs {
     pub(in crate::spots) undo_all: bool,
 }
 
+/// Whether the combo `hand` ("As4s") holds a card of `board` ("Ks9d5c", spaces or not; any case).
+pub(super) fn blocked(hand: &str, board: &str) -> bool {
+    let b = board.replace(' ', "").to_ascii_lowercase();
+    let h = hand.to_ascii_lowercase();
+    (0..b.len() / 2).any(|i| { let c = &b[2 * i..2 * i + 2]; c == &h[..2] || c == &h[2..] })
+}
+
+/// Whether the hand `name`, named for a nodelock at a decision on `board`, can be there. With `all_runouts` one that the turn or river card blocks
+/// is not, and is set on every other runout; a card of the spot's own board, or of the one decision asked for, is a mistake.
+pub(in crate::spots) fn is_dealt(spot: &Spot, name: &str, board: &str, all_runouts: bool) -> Result<bool, theta_runtime::error::Error> {
+    if !blocked(name, board) {
+        return Ok(true);
+    }
+    if all_runouts && !blocked(name, &spot.board) {
+        return Ok(false);
+    }
+    Err(theta_runtime::err!("{name} shares a card with the board {board}"))
+}
+
 pub fn lock_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["handle"],
@@ -81,7 +102,11 @@ pub fn lock_schema() -> Value {
             "frequency": {"type": "object", "additionalProperties": false, "required": ["action", "frequency"],
                           "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. Folds to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least fold, against a range filled up to 1 % (every hand bets more often, by as much as is missing), not against the few hands the solve happened to leave there. Only the bet faced counts, not the play before it; hands whose bet somebody nodelocked bet as they were set to. A bet or raise the solve makes under 3 % of the time: warnings in the answer says how rarely, and that which hands make it and the EV against it depend on the solve.",
                           "properties": {"action": {"type": "string"}, "frequency": {"type": "number"}}},
-            "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
+            "painted": {"type": "object", "additionalProperties": false, "required": ["action", "hands"],
+                        "description": "The hands of one action, painted: how often each takes it. What is left of a hand goes to the other actions as it shared it in the solve; of a hand that took none of them, to the best of them by EV. On the river a hand that nothing in the other range beats never folds, unless the fold is the action painted. Hands left out play as they did (with partial they stay free).",
+                        "properties": {"action": {"type": "string", "description": "As in a line (\"call\", \"bet 33\") or its token."},
+                                       "hands": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Per \"all\", hand class (\"AKs\") or hand (\"AhKh\"), 0 to 1; the more exact wins."}}},
+            "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy, ranges or painted); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
             "accuracy_of": crate::accuracy::schema_again(),
             "accuracy": crate::accuracy::schema_of_the_target_again(),
@@ -135,6 +160,9 @@ pub(in crate::spots) fn action_index(actions: &[Action], key: &str) -> Result<us
     })
 }
 
+/// How exact a name of one hand is (`hands_named`).
+pub(in crate::spots) const ONE_HAND: u8 = 2;
+
 /// The hands a key names: "all", a class ("AKs", "AK", "QQ") or a hand ("AhKh").
 pub(in crate::spots) fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
     if key.eq_ignore_ascii_case("all") || key == "*" {
@@ -151,9 +179,6 @@ pub(in crate::spots) fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) 
     (1, class_members(&spot.classes, key))
 }
 
-/// Typed shares may add up to this much more or less than 1 (rounded percentages); they are made to fit.
-pub(super) const SUM_MAY_BE_OFF: f64 = 0.01;
-
 impl LockArgs {
     /// Per action of a decision, the share of the range that this nodelock asks for. None: it asks for none (left to the others, or a range set by
     /// hand).
@@ -167,11 +192,6 @@ impl LockArgs {
             return Ok((0..actions.len()).map(|k| (k == at).then_some(asked.frequency)).collect());
         }
         let Some(asked) = &self.frequencies else { return Ok(vec![None; actions.len()]) };
-        let (sum, all_set) = (asked.iter().flatten().sum::<f64>(), asked.iter().all(Option::is_some));
-        if asked.len() != actions.len() || asked.iter().flatten().any(|share| !(0.0..=1.0).contains(share)) || sum > 1.0 + SUM_MAY_BE_OFF || (all_set && sum < 1.0 - SUM_MAY_BE_OFF) {
-            return Err(refused(format!("frequencies: one for each of the {} actions, between 0 and 1, adding up to 1; null for one left to the others", actions.len())));
-        }
-        let scale = if all_set || sum > 1.0 { sum } else { 1.0 };
-        Ok(asked.iter().map(|share| share.map(|share| share / scale)).collect())
+        fitted(asked, actions.len()).ok_or_else(|| refused(format!("frequencies: one for each of the {} actions, between 0 and 1, adding up to 1; null for one left to the others", actions.len())))
     }
 }
