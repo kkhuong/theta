@@ -12,6 +12,8 @@
 //! `all-in`. `2.5bb + 1bb` adds one big blind per caller, and
 //! `2.5bb + 1bb + 0.5bb` one for the first and half for each further one.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::betting::{ActionKind, Position};
 use crate::jmath;
 
@@ -49,7 +51,7 @@ fn round(x: f64) -> i64 {
 
 thread_local! {
     /// The first setting the native rules needed and found null since the last [`take_error`].
-    static RULE_ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static RULE_ERROR: std::cell::RefCell<Option<Error>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Records that a tree needed `setting`, which is null. HRC's scripts throw
@@ -60,7 +62,7 @@ thread_local! {
 fn fail(setting: &str) -> Vec<i64> {
     RULE_ERROR.with(|e| {
         e.borrow_mut().get_or_insert_with(|| {
-            format!("tree settings: {setting} is null at a decision that needs it (HRC's script fails there too)")
+            err!("tree settings: {setting} is null at a decision that needs it (HRC's script fails there too)")
         });
     });
     Vec::new()
@@ -68,9 +70,9 @@ fn fail(setting: &str) -> Vec<i64> {
 
 /// Records an error of the rules other than a null setting (see [`fail`]);
 /// the first one since the last [`take_error`] is kept.
-fn reject(message: String) {
+fn reject(error: Error) {
     RULE_ERROR.with(|e| {
-        e.borrow_mut().get_or_insert(message);
+        e.borrow_mut().get_or_insert(error);
     });
 }
 
@@ -84,14 +86,14 @@ fn failed() -> bool {
 /// earlier build left, and after: a tree built with an error is not the tree
 /// HRC builds (HRC builds none). [`crate::nash::Solver::with_rules`] and
 /// [`custom::decisions`] do so themselves.
-pub fn take_error() -> Option<String> {
+pub fn take_error() -> Option<Error> {
     RULE_ERROR.with(|e| e.borrow_mut().take())
 }
 
 impl Sizings {
     /// Parses the notation (`qw.a(String)`).
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let invalid = || theta_runtime::fault::said::preflop_size(text).text(format!("\"{text}\" is not a valid preflop sizing"));
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let invalid = || theta_runtime::fault::said::preflop_size(text).error(format!("\"{text}\" is not a valid preflop sizing"));
         let mut list = Vec::new();
         let mut s = text.to_lowercase();
         let all_in = s.contains("ai") || s.contains("allin") || s.contains("all-in");
@@ -518,8 +520,8 @@ pub struct PostflopSizings {
 
 impl PostflopSizings {
     /// Parses the notation (`qw.b(String)`). An empty text, `-` or `none` is an empty list.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let invalid = || format!("\"{text}\" is not a valid postflop sizing");
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let invalid = || err!("\"{text}\" is not a valid postflop sizing");
         let mut list = Vec::new();
         if text.is_empty() || text == "-" || text == "none" {
             return Ok(PostflopSizings { text: text.to_string(), list });
@@ -606,7 +608,7 @@ fn geometric(pos: &Position, bets: i32) -> i64 {
 /// tree build ([`take_error`]), and the all-in stands in for the size.
 fn geometric_hint(pos: &Position, hint: f64) -> i64 {
     if !(hint > 0.0 && hint.is_finite()) {
-        reject(format!(
+        reject(err!(
             "tree settings: a geometric sizing hint must be a positive pot fraction, not {}%",
             hint * 100.0
         ));
@@ -1028,7 +1030,7 @@ mod tests {
         assert_eq!(take_error(), None);
         let rules = TreeRules::General(GeneralRules { open_bu: Sizings::null(), ..GeneralRules::default() });
         assert!(rules.raise_sizes(&start).is_empty());
-        assert!(take_error().unwrap().contains("sizes_open_bu"));
+        assert!(take_error().unwrap().to_string().contains("sizes_open_bu"));
         assert_eq!(take_error(), None);
     }
 

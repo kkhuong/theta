@@ -5,7 +5,7 @@
 //
 //   heatFill(t)            t in 0..1 -> { background, color } for a cell (sequential)
 //   divergingFill(t)       t in -1..1 -> { background, color } (negative blue, positive orange)
-//   heatLegend(lo, hi, { diverging, label })  a small legend bar with its end labels
+//   heatLegend(lo, hi, { diverging, up, label })  a small legend bar with its end labels; `up`: the half of divergingFill above 0
 //   heatTable({ rows, cols, value(i, j), text(i, j), title(i, j), scale(v) -> t, caption })
 //                          a table of tinted cells (screen readers read it as a table)
 //   heatGrid169({ value(k), text(k), title(k), scale(v), label })  the 13x13 hand grid as a table
@@ -33,9 +33,9 @@ export function divergingFill(t) {
   return { background: `color-mix(in srgb, ${hue} ${p}%, var(--heat-lo))`, color: p > 60 ? 'var(--heat-ink-hi)' : 'var(--text)' };
 }
 
-/** @param {Child} lo @param {Child} hi @param {{ diverging?: boolean, label?: string, mid?: Child }} [options] */
-export function heatLegend(lo, hi, { diverging = false, label = '', mid = null } = {}) {
-  const bar = h('span', { class: `heat-bar${diverging ? ' div' : ''}`, 'aria-hidden': 'true' });
+/** @param {Child} lo @param {Child} hi @param {{ diverging?: boolean, up?: boolean, label?: string, mid?: Child }} [options] */
+export function heatLegend(lo, hi, { diverging = false, up = false, label = '', mid = null } = {}) {
+  const bar = h('span', { class: `heat-bar${diverging ? ' div' : up ? ' up' : ''}`, 'aria-hidden': 'true' });
   return h('div', { class: 'heat-legend small muted' }, label ? h('span', null, label) : null, h('span', { class: 'num' }, lo), bar,
     mid != null ? h('span', { class: 'num heat-mid' }, mid) : null, h('span', { class: 'num' }, hi));
 }

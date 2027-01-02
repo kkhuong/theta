@@ -73,7 +73,7 @@ fn a_sampling_gives_its_memory_back_before_its_thread_ends() {
             drop(bufs);
             // (Over the limit now, unless another test's solve just gave everything back.)
             eprintln!("{:?}, {limit} may lie free", held_by_this_thread(&b.client));
-            if fails { Err("lost".to_string()) } else { Ok(()) }
+            if fails { Err(theta_runtime::err!("lost")) } else { Ok(()) }
         });
         assert_eq!(done.is_err(), fails);
         let now = held_by_this_thread(&b.client);

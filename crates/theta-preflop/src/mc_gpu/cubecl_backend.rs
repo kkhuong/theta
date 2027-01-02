@@ -15,6 +15,7 @@
     unused_assignments
 )]
 
+use theta_runtime::error::Error;
 use super::*;
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device, no_panic};
@@ -722,7 +723,7 @@ pub struct CubeclBackend {
 
 impl CubeclBackend {
     /// The process's CubeCL device.
-    pub fn new() -> Result<Self, String> {
+    pub fn new() -> Result<Self, Error> {
         let (client, info) = device()?;
         Ok(CubeclBackend {
             client,
@@ -748,7 +749,7 @@ impl Backend for CubeclBackend {
         cubecl_memory::give_back(&self.client, cubecl_memory::keeps(&self.client));
     }
 
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error> {
         let c = &self.client;
         // An upload can panic too (out of memory, a lost device); the tables of the plan before are dropped first.
         self.tables = None;
@@ -770,7 +771,7 @@ impl Backend for CubeclBackend {
         Ok(())
     }
 
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error> {
         if self.tables.as_ref().is_none_or(|t| !t.proven.is_of(plan)) {
             self.prepare(plan)?;
         }
@@ -868,7 +869,7 @@ impl Backend for CubeclBackend {
                 fault,
             })
         }))
-        .map_err(String::from)
+        .map_err(Error::from)
     }
 }
 

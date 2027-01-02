@@ -12,8 +12,6 @@ use crate::library_file::{json, list, object, text, LibraryFileError};
 use crate::organize::OrganizeError;
 use crate::structure::{descend, name_parts};
 use serde_json::Value;
-use std::path::Path;
-use theta_runtime::error::{Context, Error};
 
 /// A named range (`oI`). `None` is Java's `null`.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -174,13 +172,4 @@ pub fn export_folder(
         folders,
         ranges,
     }
-}
-
-/// Reads a ranges file; a missing file is an empty folder `Custom`, as in HRC.
-pub fn read_library(path: &Path) -> Result<RangeFolder, Error> {
-    if !path.exists() {
-        return Ok(RangeFolder::new("Custom"));
-    }
-    let text = std::fs::read_to_string(path).context(path.display())?;
-    parse_ranges(&text).context(path.display())
 }

@@ -96,6 +96,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let mut spot = spot.lock().unwrap();
             spot.upi_touched = true;
             let thetas = spot.fast;
+            let tree = spot.engine.tree_number();
             let r = run(&mut spot.engine, thetas);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok(now) = as_built(&mut spot) {
@@ -104,21 +105,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 spot.scale = paid.as_ref().map_or(Ok(spot.pot), |p| p.pot_value(spot.pot))?;
                 (spot.general, spot.payoffs) = (paid.is_some(), paid);
             }
-            // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
-            // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
-            if !spot.kept.locked.is_empty() {
-                if thetas {
-                    if !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
-                        super::lock::keep_nodelocks(&mut spot, |_| false);
-                    }
-                } else {
-                    let there = spot.engine.locked_paths().unwrap_or_default();
-                    super::lock::keep_nodelocks(&mut spot, |path| there.iter().any(|locked| locked == path));
-                }
-                if spot.kept.locked.is_empty() {
-                    (spot.kept.held, spot.kept.stale, spot.kept.model, spot.nodelocks) = Default::default();
-                }
-            }
+            super::lock::door::after_upi(&mut spot, h, tree)?;
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
             if let Ok(r) = spot_results(&mut spot) {
                 spot.results = r;

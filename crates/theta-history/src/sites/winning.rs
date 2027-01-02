@@ -259,7 +259,7 @@ impl Parser for Network {
         if m.find() {
             parse_int(m.group(1))?;
         }
-        let date = date.ok_or(HandError::No("date"))?;
+        let date = date.ok_or(HandError::Missing("date"))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(tournament_id, Some(date)));
 

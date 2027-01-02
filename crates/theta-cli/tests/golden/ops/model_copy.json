@@ -1,0 +1,29 @@
+{
+  "name": "model_copy",
+  "description": "Player models: copy a profile (a preset too) under a new name, to edit it.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "from",
+      "to"
+    ],
+    "properties": {
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false
+      },
+      "dir": {
+        "type": "string",
+        "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

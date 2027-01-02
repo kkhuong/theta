@@ -1,0 +1,19 @@
+{
+  "name": "badugi_play_review",
+  "description": "Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint and table (played out many times, with the error), check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "session": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Session id from badugi_play_new."
+      }
+    },
+    "required": [
+      "session"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

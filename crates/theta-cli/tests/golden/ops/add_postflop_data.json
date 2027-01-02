@@ -1,0 +1,31 @@
+{
+  "name": "add_postflop_data",
+  "description": "HRC's \"Add Postflop Strategy Data\" for a saved Monte Carlo hand (.hrcz): the postflop nodes of a whole hand keep averaged strategies for the node only; this gives them averages per bucket, starting from the current strategies, for a better display of mixed strategies. With check it only reports how many nodes lack them and the warning HRC's range view shows there.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "A complete save (.hrcz)."
+      },
+      "save": {
+        "type": "string",
+        "description": "Where to write the converted hand. Default: over the file itself."
+      },
+      "check": {
+        "type": "boolean",
+        "default": false,
+        "description": "Only report: how many postflop decisions store no averaged strategies, and HRC's warning for them."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

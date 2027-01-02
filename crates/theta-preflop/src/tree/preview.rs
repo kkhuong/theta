@@ -2,6 +2,8 @@
 //! tab of the betting setup shows (`TreeConfigPage`, a `GameTreeSpec` under
 //! the label provider `bD`).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{CheckRules, PostflopRules, TreeRules};
 use crate::betting::{Action, HandSetup, Position};
 
@@ -37,7 +39,7 @@ pub fn preview(
     postflop: &PostflopRules,
     check: &CheckRules,
     limit: usize,
-) -> Result<(Vec<Decision>, usize), String> {
+) -> Result<(Vec<Decision>, usize), Error> {
     super::take_error();
     let mut out: Vec<Decision> = Vec::new();
     let mut ends = 0;
@@ -50,11 +52,11 @@ pub fn preview(
             continue;
         }
         if out.len() >= limit {
-            return Err(format!("the tree has more than {limit} decisions"));
+            return Err(err!("the tree has more than {limit} decisions"));
         }
         let index = out.len();
-        if let Some((p, e)) = parent {
-            out[p].edges[e].child = Some(index);
+        if let Some((above, edge)) = parent {
+            out[above].edges[edge].child = Some(index);
         }
         let edges = kids.iter().map(|(kid, _)| Edge { actions: kid.actions[pos.actions.len()..].to_vec(), child: None }).collect();
         out.push(Decision {
@@ -64,8 +66,8 @@ pub fn preview(
             street: pos.state.street,
             edges,
         });
-        for (e, (kid, flag)) in kids.into_iter().enumerate().rev() {
-            stack.push((kid, flag, Some((index, e))));
+        for (edge, (kid, flag)) in kids.into_iter().enumerate().rev() {
+            stack.push((kid, flag, Some((index, edge))));
         }
     }
     match super::take_error() {

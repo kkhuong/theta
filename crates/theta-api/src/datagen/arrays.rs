@@ -4,6 +4,9 @@
 //! (hi, lo) with hi > lo has index hi * (hi - 1) / 2 + lo (0..1326). A spot's arrays list only the combos the board
 //! does not block, in that index order (1,176 on a flop). datagen/combo_order.txt lists the 1,326 names.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
+
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn b64_encode(bytes: &[u8]) -> String {
@@ -18,17 +21,17 @@ pub fn b64_encode(bytes: &[u8]) -> String {
     out
 }
 
-pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
-    let val = |c: u8| -> Result<u32, String> { B64.iter().position(|&x| x == c).map(|i| i as u32).ok_or_else(|| format!("base64: byte {c}")) };
+pub fn b64_decode(s: &str) -> Result<Vec<u8>, Error> {
+    let val = |c: u8| -> Result<u32, Error> { B64.iter().position(|&x| x == c).map(|i| i as u32).ok_or_else(|| err!("base64: byte {c}")) };
     let b = s.as_bytes();
     if !b.len().is_multiple_of(4) {
-        return Err("base64: length not a multiple of 4".into());
+        return Err(err!("base64: length not a multiple of 4"));
     }
     let mut out = Vec::with_capacity(b.len() / 4 * 3);
     for q in b.chunks(4) {
         let pad = q.iter().rev().take_while(|&&c| c == b'=').count();
         if pad > 2 || q[..4 - pad].contains(&b'=') {
-            return Err("base64: bad padding".into());
+            return Err(err!("base64: bad padding"));
         }
         let mut n = 0u32;
         for &c in &q[..4 - pad] {
@@ -54,10 +57,10 @@ pub fn f32s_of(v: &[f64]) -> String {
     f32s(&v.iter().map(|&x| x as f32).collect::<Vec<f32>>())
 }
 
-pub fn to_f32s(s: &str) -> Result<Vec<f32>, String> {
+pub fn to_f32s(s: &str) -> Result<Vec<f32>, Error> {
     let b = b64_decode(s)?;
     if !b.len().is_multiple_of(4) {
-        return Err("f32 array: length not a multiple of 4".into());
+        return Err(err!("f32 array: length not a multiple of 4"));
     }
     Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
 }
@@ -66,10 +69,10 @@ pub fn u16s(v: &[u16]) -> String {
     b64_encode(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>())
 }
 
-pub fn to_u16s(s: &str) -> Result<Vec<u16>, String> {
+pub fn to_u16s(s: &str) -> Result<Vec<u16>, Error> {
     let b = b64_decode(s)?;
     if b.len() % 2 != 0 {
-        return Err("u16 array: odd length".into());
+        return Err(err!("u16 array: odd length"));
     }
     Ok(b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect())
 }
@@ -80,15 +83,15 @@ pub fn card_number(name: &str) -> Option<u8> {
 }
 
 /// The cards of a board text ("AsKd7c").
-pub fn board_cards(board: &str) -> Result<Vec<u8>, String> {
+pub fn board_cards(board: &str) -> Result<Vec<u8>, Error> {
     if !board.len().is_multiple_of(2) || !board.is_ascii() {
-        return Err(format!("board {board:?}"));
+        return Err(err!("board {board:?}"));
     }
-    let cards: Vec<u8> = (0..board.len()).step_by(2).map(|i| card_number(&board[i..i + 2]).ok_or_else(|| format!("board {board:?}"))).collect::<Result<_, _>>()?;
+    let cards: Vec<u8> = (0..board.len()).step_by(2).map(|i| card_number(&board[i..i + 2]).ok_or_else(|| err!("board {board:?}"))).collect::<Result<_, _>>()?;
     let mut seen = 0u64;
     for &c in &cards {
         if seen >> c & 1 == 1 {
-            return Err(format!("board {board:?}: a card twice"));
+            return Err(err!("board {board:?}: a card twice"));
         }
         seen |= 1 << c;
     }

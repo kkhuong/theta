@@ -21,6 +21,8 @@
 //! check-down value exactly. `pot` is the swing of the end's own values (what a player gets
 //! for winning the whole pot minus losing it), so the adjustment is in the model's units.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{McSolver, NodeKind};
 use crate::hands::NUM_CLASSES;
 
@@ -56,27 +58,27 @@ struct Table {
 impl Realization {
     /// Adjustments for the ends of `solver`'s tree. Every `(node, table)` must name an end with
     /// the same players in the same order.
-    pub fn new(solver: &McSolver, ends: &[(usize, EndRealization)]) -> Result<Self, String> {
+    pub fn new(solver: &McSolver, ends: &[(usize, EndRealization)]) -> Result<Self, Error> {
         let mut slot = vec![u32::MAX; solver.nodes.len()];
         let mut tables = Vec::with_capacity(ends.len());
-        for (index, r) in ends {
-            let Some(NodeKind::End(end)) = solver.nodes.get(*index).map(|n| &n.kind) else {
-                return Err(format!("node {index} is not an end"));
+        for (index, realized) in ends {
+            let Some(NodeKind::End(end)) = solver.nodes.get(*index).map(|node| &node.kind) else {
+                return Err(err!("node {index} is not an end"));
             };
-            if end.players != r.players || r.delta.len() != r.players.len() || r.mean.len() != r.players.len() {
-                return Err(format!("the realization of node {index} has other players than the end"));
+            if end.players != realized.players || realized.delta.len() != realized.players.len() || realized.mean.len() != realized.players.len() {
+                return Err(err!("the realization of node {index} has other players than the end"));
             }
-            if r.delta.iter().any(|d| d.len() != NUM_CLASSES) {
-                return Err(format!("the realization of node {index} needs {NUM_CLASSES} classes per player"));
+            if realized.delta.iter().any(|row| row.len() != NUM_CLASSES) {
+                return Err(err!("the realization of node {index} needs {NUM_CLASSES} classes per player"));
             }
             let pot = swing(end);
-            let base: Vec<f64> = r.mean.iter().map(|m| pot * m).collect();
-            let mut dev = Vec::with_capacity(r.players.len() * NUM_CLASSES);
-            for (d, m) in r.delta.iter().zip(&r.mean) {
-                dev.extend(d.iter().map(|x| pot * (x - m)));
+            let base: Vec<f64> = realized.mean.iter().map(|mean| pot * mean).collect();
+            let mut dev = Vec::with_capacity(realized.players.len() * NUM_CLASSES);
+            for (row, mean) in realized.delta.iter().zip(&realized.mean) {
+                dev.extend(row.iter().map(|share| pot * (share - mean)));
             }
             slot[*index] = tables.len() as u32;
-            tables.push(Table { players: r.players.clone(), base, dev });
+            tables.push(Table { players: realized.players.clone(), base, dev });
         }
         Ok(Realization { slot, tables })
     }
@@ -95,19 +97,19 @@ impl Realization {
     #[inline]
     pub fn adjust(&self, index: usize, player: usize, classes: &[usize]) -> f64 {
         let slot = match self.slot.get(index) {
-            Some(&s) if s != u32::MAX => s as usize,
+            Some(&found) if found != u32::MAX => found as usize,
             _ => return 0.0,
         };
-        let t = &self.tables[slot];
-        let Some(me) = t.players.iter().position(|&p| p == player) else { return 0.0 };
-        let k = t.players.len();
+        let table = &self.tables[slot];
+        let Some(me) = table.players.iter().position(|&seat| seat == player) else { return 0.0 };
+        let players = table.players.len();
         let mut others = 0.0;
-        for (j, &seat) in t.players.iter().enumerate() {
+        for (j, &seat) in table.players.iter().enumerate() {
             if j != me {
-                others += t.dev[j * NUM_CLASSES + classes[seat]];
+                others += table.dev[j * NUM_CLASSES + classes[seat]];
             }
         }
-        t.base[me] + t.dev[me * NUM_CLASSES + classes[player]] - others / (k - 1) as f64
+        table.base[me] + table.dev[me * NUM_CLASSES + classes[player]] - others / (players - 1) as f64
     }
 }
 
@@ -115,7 +117,7 @@ impl Realization {
 pub fn swing(end: &super::End) -> f64 {
     let p = end.players[0];
     let values = (0..end.outcome_count()).map(|o| end.equity(o)[p]);
-    let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), value| (lo.min(value), hi.max(value)));
     hi - lo
 }
 

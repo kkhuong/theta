@@ -27,7 +27,9 @@
 //! hand, so the written history shows the actions before the starting
 //! decision too.
 
-use super::branch::{deal_board, Branch, NoDeal, NEVER_FITS};
+use theta_runtime::err;
+use theta_runtime::error::Error;
+use super::branch::{deal_board, Branch};
 use super::ranges::{RangeDealer, Subtree};
 use super::{combos, Action, Deal, McSolver, NodeKind, Rng, Worker};
 use crate::cards::CardSet;
@@ -68,8 +70,8 @@ pub struct SelfPlay<'a> {
 impl<'a> SelfPlay<'a> {
     /// Hands from the first decision: of a whole hand with any cards, of a
     /// postflop calculation on its board with its ranges.
-    pub fn new(solver: &'a McSolver, rng: Rng) -> Result<Self, String> {
-        Self::from_node(solver, rng, 0, None, &mut |_, _| Err("no abstraction is needed at the first decision".into()))
+    pub fn new(solver: &'a McSolver, rng: Rng) -> Result<Self, Error> {
+        Self::from_node(solver, rng, 0, None, &mut |_, _| Err(err!("no abstraction is needed at the first decision")))
     }
 
     /// Hands that start at the decision `node`.
@@ -91,11 +93,9 @@ impl<'a> SelfPlay<'a> {
         node: usize,
         boards: Option<&[CardSet]>,
         buckets: &mut super::BucketsOf,
-    ) -> Result<Self, String> {
-        let n = solver.setup.players();
-        if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
-            return Err(format!("node {node} is not a decision"));
-        }
+    ) -> Result<Self, Error> {
+        let players = solver.setup.players();
+        solver.find_decision(node)?;
         let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
@@ -105,11 +105,11 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Classes(branch)
             }
             Some(boards) => {
-                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| format!("{} never gets here on this board", solver.seats()[player]))?;
-                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
+                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| err!("{} never gets here on this board", solver.seats()[player]))?;
+                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, players)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; players], runouts: None, spare: None }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
@@ -129,21 +129,18 @@ impl<'a> SelfPlay<'a> {
     }
 
     /// Deals and plays one hand. An error when it was stopped while it looked for a deal.
-    pub fn next_hand(&mut self) -> Result<Playout, String> {
+    pub fn next_hand(&mut self) -> Result<Playout, Error> {
         let solver = self.solver;
         let boards = match &self.dealing {
             Dealing::Whole => McSolver::deal(&mut self.worker),
             Dealing::Classes(branch) => {
-                let used = McSolver::deal_branch_hands(branch, &branch.dealings[0], &mut self.worker.rng, &mut self.worker.hands).map_err(|e| match e {
-                    NoDeal::Stopped => theta_runtime::interrupt::STOPPED,
-                    NoDeal::NeverFits => NEVER_FITS,
-                })?;
+                let used = McSolver::deal_branch_hands(branch, &branch.dealings[0], &mut self.worker.rng, &mut self.worker.hands)?;
                 deal_board(&mut self.worker.rng, used)
             }
             Dealing::Ranges(dealer) => dealer.deal(&mut self.worker.rng, &mut self.worker.hands),
         };
         let table = combos();
-        let classes = self.worker.hands.iter().map(|&h| table.class[h] as usize).collect();
+        let classes = self.worker.hands.iter().map(|&hand| table.class[hand] as usize).collect();
         let mut deal =
             Deal { buckets: [Some(classes), None, None, None], hands: self.worker.hands.clone(), boards, strength: Vec::new(), runouts: None };
         let end = play(solver, &mut self.worker.rng, &mut deal, self.start);
@@ -153,10 +150,10 @@ impl<'a> SelfPlay<'a> {
 
 /// The action for the random number `r` in `[0, 1)`: the first at which the running sum of the
 /// frequencies reaches it, the first action if rounding leaves the sum short.
-pub(super) fn choose(strategy: &[f64], mut r: f64) -> usize {
-    for (a, p) in strategy.iter().enumerate() {
-        r -= p;
-        if r <= 0.0 {
+pub(super) fn choose(strategy: &[f64], mut random: f64) -> usize {
+    for (a, share) in strategy.iter().enumerate() {
+        random -= share;
+        if random <= 0.0 {
             return a;
         }
     }
@@ -169,10 +166,10 @@ pub(super) fn play(solver: &McSolver, rng: &mut Rng, deal: &mut Deal, mut index:
     loop {
         match &solver.nodes[index].kind {
             NodeKind::End(_) => return index,
-            NodeKind::Decision(d) => {
-                let bucket = deal.bucket(&*solver.abstraction, d.street, d.actor);
-                let strategy = d.average(bucket);
-                index = d.children[choose(&strategy, rng.next_double())];
+            NodeKind::Decision(decision) => {
+                let bucket = deal.bucket(&*solver.abstraction, decision.street, decision.actor);
+                let strategy = decision.average(bucket);
+                index = decision.children[choose(&strategy, rng.next_double())];
             }
         }
     }

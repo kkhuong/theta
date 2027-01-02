@@ -453,7 +453,7 @@ impl Solve<'_> {
             Ok((part, held))
         })??;
         if stop() {
-            return Err(theta_runtime::interrupt::STOPPED.into());
+            return Err(theta_runtime::interrupt::stop_error());
         }
         Ok((self.read(spot, &part, known)?, held))
     }

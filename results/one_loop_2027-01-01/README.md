@@ -135,11 +135,12 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 
 | What | Goes or stays | Why, and the cost |
 |---|---|---|
-| `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | goes | the predictions must be stored by decision, as the general solver does; pruning needs an action that is not walked and a hand of unknown value. A day |
+| `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | gone | the loop (the last section) |
 | `variants.rs: update_k`, `multiway/solver.rs: learn` | gone | `street/learn.rs: update` (the last section) |
-| `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
+| `br_install.rs: install`, `multiway/solver.rs: install_br` | gone | a rule of the learning walk (the last section); they write different rows, which stays |
 | `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
-| `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
+| `rnr_walk.rs: hero_walk, free_walk, values` | gone | the trusted read is a game of the loop (`TwoTypes`, the last section) |
+| `multiway/solver.rs: es` | stays | MCCFR: one drawn deal through the tree, not every hand at once |
 | `group_walk.rs` | stays for now | many groups of opponents at once, by column: a `Measured` with the groups as rows. A day; its ends are its own kernels |
 | `variants.rs: walk_si` | stays | carries a second reach and a second row of values through the walk, for two rules hardly anybody chooses |
 | `gpu_split.rs: walk_cpu_units, top_walk` | stays | ends where the GPU begins; whoever changes it needs a Mac |
@@ -221,3 +222,108 @@ The standard errors of apdcfr+ are 6 to 12 rounds; these runs show no clear gain
 
 **What stays apart, as a property of the game** (`street.rs: Stored`): with two players a locked or frozen hand learns nothing; with three and more a locked hand goes on learning behind its lock, as a timed unlock (`unlock_at`) plays on from those regrets.
 Only two players prune and have frozen hands; only three and more tie suit twins after the update.
+
+# The rules that predict, and pruning, walk the one loop (2027-01-02)
+
+Two players had a second walk for the rules that predict (PCFR+ and its family) and for pruning. It is gone; what is left of the walks for two players is `walk_si`, for the two scale-invariant rules. Three steps, a commit each:
+
+1. **A decision has one number.** What a predicting rule remembers lay in a second tree shaped like the game's, which every walk, the saving, the loading and the locks went through beside it. It is kept by decision number now (`by_decision.rs`, the store
+   theta-pio had for its own state). For that the rivers that compact storage shares have the numbers of the unshared tree; they used to start at 0 for every card.
+2. **The rules that predict** ask the loop's `plays`. What they play was written for two players and again for more; it is `street/learn.rs: match_expected` for both.
+3. **Pruning** asks `skips`: the actions a round leaves out. The hands of unknown value behind them are `street/learn.rs: unknown_values`.
+
+**No number moved.** The stored rows of 16 rules, in f32, 16 bits and shared compact rivers, with and without pruning, with and without strategy sums, on a river, a turn and a flop: the same bits as the build before in all 448 solves, and the same counts of decisions, skipped
+actions and ends. Three and four players: the same values of every hand with dcfr, pcfr+ and apcfr+. The old walk stays in the tests as what the loop is compared with (`every_rule_in_the_loop_is_the_walk_it_was`), with the old update and the old formula.
+
+**Faster where the second walk was.** The river's ends are valued several at a time there too, and only the iterations that prune go node by node. Release builds, few hands, f32, time of a round against the build before; mean and its standard error over 9 (dcfr alone on one
+thread: 40) pairs, each with its memory placed elsewhere:
+
+| Rule | Spot | Threads | After |
+|---|---|---|---|
+| pcfr+ | river | 1 | -9.6 % +- 0.2 |
+| pcfr+ | turn | 1 | -15.2 % +- 0.4 |
+| pcfr+ | flop | 1 | -9.6 % +- 0.2 |
+| pcfr+ | turn | 4 | -12.8 % +- 0.7 |
+| dcfr, pruned | river | 1 | -12.8 % +- 0.2 |
+| dcfr, pruned | turn | 1 | -15.7 % +- 0.3 |
+| dcfr, pruned | flop | 1 | -11.2 % +- 0.2 |
+| dcfr, pruned | turn | 4 | -19 % +- 5 |
+| dcfr, pruned | flop | 4 | -20 % +- 3 |
+| pcfr+, pruned | turn | 1 | -9.6 % +- 0.4 |
+| dcfr+ | turn | 1 | -0.4 % +- 0.7 |
+| dcfr | turn | 1 | +0.3 % +- 0.2 |
+| dcfr | flop | 1 | +1.5 % +- 1.1 (median +0.2 %) |
+| dcfr | flop | 4 | -1.2 % +- 0.8 |
+
+Plain dcfr runs 0.1 to 0.2 % more instructions. A first version, with the other rules' branches inside the walk's own functions, cost it about 1 %; they are functions of their own (`river.rs`). One build varies by 5 % with where its memory lies, so single pairs of runs do not show such a
+difference.
+
+# A best answer is written by the one loop (2027-01-02)
+
+`install_best_response` writes a player's best answer to what the others play on average into his strategy. Each of the two solvers had a walk for it. It is a rule of the learning walk now (`Answer`): the others come as they play on average, he comes to every decision of his
+with every hand, and after its children a decision gets, hand by hand, the first of its best actions (`street/measure.rs: best_actions`, by the worth the measuring walk gives it). What is written stays apart: two players' sums and regrets, the general solver's sums, its
+suit twins alike.
+
+The same values and the same stored numbers, bit for bit, as the walks before (`a_best_answer_is_written_as_the_walk_before_wrote_it`, in both solvers: every storage, locks, prizes, two to four players, twins played apart; the last of the best actions instead of the first
+fails both). One difference can come where two players' f32 rows hold a lock whose frequencies do not add up to exactly 1: the opponent then plays those rows made to add up to 1, as the check that says what the answer is worth has it, not the lock's own numbers; the last bit of a
+frequency.
+
+Time of the call, release, few hands, median of 7 pairs while the test suites ran on the same machine, so only roughly: two players' turn -14 % on one thread and -47 % on four, three players -35 % and -50 %, four players in 16 bits -22 % and -56 %. The general solver's had used
+one thread only.
+
+# A round that broke is said (2027-01-02)
+
+A value that is not a number for one round only, and right again after it, could pass unseen: in f32 it stands as a regret nobody plays by (rules that floor regrets at 0 used to drop it and recover; since they keep it, such solves stayed at about 12 % of the pot without a
+word), in 16 bits it is lost on storing. Every round now looks at the values of the player's hands at the root, which such a number reaches from wherever it arose, and the game remembers it (`theta-runtime/src/gains.rs: BrokeDown`) until the solve is started again. Every check then ends
+with the error a lasting one gives ("the solve broke down"), and no file is written. By every rule, in every storage, two to four players, Monte Carlo, and against a trusted read (`a_round_that_broke_is_never_forgotten`, in both solvers, and `rnr.rs`).
+
+Not seen: a payoff of a line no hand reaches in that round, or one a pruning round leaves out; neither touches a regret. Rounds on a GPU do not look.
+
+**It found one at once.** The two scale-invariant rules (`iro-prm+`, `ireg-prm+`) broke by themselves, in round 4 or 5 of a flop or a turn with few hands: where a hand's regrets were so small beside its prediction that they rounded away, its strategy was 0 / 0, its value no number, and its
+regrets began again from 0. What the formula comes to there is the best action, and that is what is played now (`variants.rs: si_strategy`, `tiny_regrets_beside_a_prediction_play_its_best_action`). Their numbers move from that round on; every other rule's are the same bits (the 448
+solves above).
+
+# One form for plain DCFR too (2027-01-02)
+
+The owner's word of this day: design first, up to 5 % slower in all. DCFR had a way of its own through the loop for its speed: `learn` beside `update`, `iterate_dcfr` beside `iterate_with`, a rule `Dcfr` beside the others, a type of three numbers (`Discount`) beside the table's `Step`, and
+four written-out versions of the regret update. All of it is gone; every rule of both solvers, the trusted read, simultaneous updates and the GPU hosts take `kernel.rs: Step`, and `update` is three parts: regrets, what a predicting rule keeps, sums. Every rule values a fold and a
+showdown in one sweep now, as DCFR did. About 175 lines less.
+
+The 448 solves of above: the same bits, every one. Instructions of a round with few hands (five or so each, where a decision's overhead weighs most) against the special path: river +3.8 %, turn +2.9 %, flop +2.3 %; a check +0.1 to +0.5 %.
+
+# A trusted read walks the one loop (2027-01-02)
+
+`rnr_walk.rs` had three walks: the hero's against the two types of villain, the free villain's, and the one that measures both; and the free villain's numbers lay in a second tree of the game's shape. It is a game of its own for the loop now (`TwoTypes`): with the hero walking, the villain
+has every hand twice, as the read and as the free player, and an end is valued against the sum. His rows are kept by decision number (`by_decision.rs`), so a file, the suit twins and a tree built anew find them without a walk beside the tree. How a deal's cards are walked and measured is written
+once for both (`river.rs: cards_walked, cards_measured_by`).
+
+60 solves, both heroes, trust 0, 0.3 and 1, rivers, turns and flops, suits reduced, rake, bonuses, some hands locked: everything the readout says and the strategies are the same to the bit as before.
+
+# The general solver keeps its predictions by decision too (2027-01-02)
+
+What a predicting rule remembers lay on every decision of the general solver as two lists, empty for the other rules. It is in the same store as two players' now (`by_decision.rs`, `kernel.rs: Remembered`), by the decision's number, and a decision is 48 bytes smaller. The same bits with
+dcfr, cfr+, pcfr+, pdcfr+, sapcfr+, apcfr+ and apdcfr+ for two players, three and four on a turn and three on a river (every hand's values after some rounds). A reader of the current strategy no longer mixes a prediction in; only tests and two examples asked it.
+
+# What it all costs and gains (2027-01-02)
+
+The whole of it against main 7aa2eca5d: release builds, time of a round, mean and its standard error over 5 to 21 pairs, each with its memory placed elsewhere.
+
+| Rule | Spot | Threads | Full ranges | Five or so hands each |
+|---|---|---|---|---|
+| dcfr | 2 players, river | 1 | +2.1 % +- 0.3 | +4.3 % +- 0.4 |
+| dcfr | 2 players, turn | 1 | -0.7 % +- 0.8 | +3.4 % +- 0.5 |
+| dcfr | 2 players, turn | 4 | +1.6 % +- 0.4 | +1.2 % +- 1.7 |
+| dcfr | 2 players, turn, 16-bit | 1 | +0.5 % +- 0.2 | +1.8 % +- 0.4 |
+| dcfr | 2 players, flop | 1 | | +0.7 % +- 0.5 |
+| dcfr | 2 players, flop | 4 | +0.6 % +- 0.3 | +1.2 % +- 1.9 |
+| pcfr+ | 2 players, turn | 1 | -15.8 % +- 0.7 | |
+| dcfr, pruned | 2 players, turn | 1 | -13.0 % +- 0.6 | |
+| dcfr | 3 players, turn | 1 | | +0.4 % +- 0.4 |
+| dcfr | 4 players, turn | 4 | | +4.3 % +- 3.9 (median +0.7 %) |
+
+The price is the one form for plain dcfr; before it (the section above it) plain dcfr cost 0.3 % at most.
+
+Since then (a reader's point): where nobody is locked and the rule neither prunes nor predicts, all regrets of a decision are learned in one call, without the questions the other cases ask of every action. The same bits (the 448 solves);
+a round with few hands takes 1.1 % fewer instructions on the river, 1.0 % on the turn and 0.6 % on the flop. The times above are from before it.
+
+Main's hands solved on from one decision (`cut_out.rs`) learn on this loop as well: the same bits as on main in 72 cut-outs (river and turn, f32 and 16-bit, guarded or not, with another size or without, put back or only read).

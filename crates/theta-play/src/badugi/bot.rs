@@ -15,6 +15,8 @@ pub enum BotKind {
     Quick,
     /// Follows a strategy for the whole hand, and solves the last round.
     Blueprint,
+    /// Follows the trained strategy of its table throughout.
+    Table,
 }
 
 impl BotKind {
@@ -22,6 +24,7 @@ impl BotKind {
         match self {
             BotKind::Quick => "quick",
             BotKind::Blueprint => "blueprint",
+            BotKind::Table => "table",
         }
     }
 }

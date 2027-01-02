@@ -1,0 +1,18 @@
+{
+  "name": "badugi_hand",
+  "description": "Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the Badugi size, name, live cards and a strength key (larger is better).",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "cards": {
+        "type": "string",
+        "description": "Four cards, e.g. \"As2h3d4c\"."
+      }
+    },
+    "required": [
+      "cards"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

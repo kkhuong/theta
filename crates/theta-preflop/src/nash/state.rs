@@ -6,6 +6,7 @@
 //! Left out, as the next iteration or the reader makes them again to the bit: the EVs of a decision's actions (`child_evs`, each iteration's own), the tasks
 //! (none between iterations), the tables of the bunching effect (functions of the ranges beside them), the device.
 
+use theta_runtime::err;
 use super::rnr::{NodeRnr, Rnr};
 use super::*;
 use crate::mc::TreeNode;
@@ -25,7 +26,7 @@ pub struct Apart {
     pub here: f64,
 }
 
-fn count(t: &mut dyn Tape, n: usize) -> Result<(), String> {
+fn count(t: &mut dyn Tape, n: usize) -> Result<(), Error> {
     let mut w = n as u64;
     t.word(&mut w)?;
     ensure!(w == n as u64, "the numbers of the solve are not those of its tree ({w} where {n} belong)");
@@ -33,26 +34,26 @@ fn count(t: &mut dyn Tape, n: usize) -> Result<(), String> {
 }
 
 /// A number the solver has once it is known how many there are; `most`: more is no such list.
-fn length(t: &mut dyn Tape, n: usize, most: usize) -> Result<usize, String> {
+fn length(t: &mut dyn Tape, n: usize, most: usize) -> Result<usize, Error> {
     let mut w = n as u64;
     t.word(&mut w)?;
     ensure!(w <= most as u64, "the numbers of the solve are damaged ({w} of at most {most})");
     Ok(w as usize)
 }
 
-fn flag(t: &mut dyn Tape, b: bool) -> Result<bool, String> {
+fn flag(t: &mut dyn Tape, b: bool) -> Result<bool, Error> {
     Ok(length(t, usize::from(b), 1)? == 1)
 }
 
-fn number(t: &mut dyn Tape, v: &mut f64) -> Result<(), String> {
-    Ok(t.floats(std::slice::from_mut(v))?)
+fn number(t: &mut dyn Tape, v: &mut f64) -> Result<(), Error> {
+    t.floats(std::slice::from_mut(v))
 }
 
-fn rows(t: &mut dyn Tape, v: &mut [Hands]) -> Result<(), String> {
-    v.iter_mut().try_for_each(|r| Ok(t.floats(r)?))
+fn rows(t: &mut dyn Tape, v: &mut [Hands]) -> Result<(), Error> {
+    v.iter_mut().try_for_each(|r| t.floats(r))
 }
 
-fn maybe(t: &mut dyn Tape, v: &mut Option<f64>) -> Result<(), String> {
+fn maybe(t: &mut dyn Tape, v: &mut Option<f64>) -> Result<(), Error> {
     if flag(t, v.is_some())? {
         number(t, v.get_or_insert(0.0))
     } else {
@@ -61,7 +62,7 @@ fn maybe(t: &mut dyn Tape, v: &mut Option<f64>) -> Result<(), String> {
     }
 }
 
-fn maybe_rows(t: &mut dyn Tape, v: &mut Option<Vec<Hands>>, n: usize) -> Result<(), String> {
+fn maybe_rows(t: &mut dyn Tape, v: &mut Option<Vec<Hands>>, n: usize) -> Result<(), Error> {
     if flag(t, v.is_some())? {
         rows(t, v.get_or_insert_with(|| vec![vec![0.0; N]; n]))
     } else {
@@ -71,20 +72,20 @@ fn maybe_rows(t: &mut dyn Tape, v: &mut Option<Vec<Hands>>, n: usize) -> Result<
 }
 
 /// Frequencies as the solver keeps them.
-fn frequencies(v: &[Hands]) -> Result<(), String> {
+fn frequencies(v: &[Hands]) -> Result<(), Error> {
     ensure!(v.iter().flatten().all(|x| (-EPS..=1.0 + EPS).contains(x)), "a frequency of the solve is not one");
     Ok(())
 }
 
-fn small(t: &mut dyn Tape, v: &mut u32) -> Result<(), String> {
+fn small(t: &mut dyn Tape, v: &mut u32) -> Result<(), Error> {
     let mut w = u64::from(*v);
     t.word(&mut w)?;
-    *v = u32::try_from(w).map_err(|_| "the numbers of the solve are damaged")?;
+    *v = u32::try_from(w).map_err(|_| err!("the numbers of the solve are damaged"))?;
     Ok(())
 }
 
 impl Algorithm {
-    fn state(&mut self, t: &mut dyn Tape) -> Result<(), String> {
+    fn state(&mut self, t: &mut dyn Tape) -> Result<(), Error> {
         match self {
             Algorithm::FictitiousPlay { iteration, divisor, step } => {
                 small(t, iteration)?;
@@ -101,7 +102,7 @@ impl Algorithm {
 }
 
 impl Decision {
-    fn state(&mut self, t: &mut dyn Tape) -> Result<(), String> {
+    fn state(&mut self, t: &mut dyn Tape) -> Result<(), Error> {
         let n = self.children.len();
         count(t, n)?;
         rows(t, &mut self.strategy)?;
@@ -129,7 +130,7 @@ impl Decision {
 
 impl End {
     /// What the end is worth here and in the file, where that differs most.
-    fn state(&mut self, t: &mut dyn Tape) -> Result<Option<(f64, f64)>, String> {
+    fn state(&mut self, t: &mut dyn Tape) -> Result<Option<(f64, f64)>, Error> {
         count(t, self.states.len())?;
         let here = self.equity.clone();
         rows(t, &mut self.equity)?;
@@ -166,15 +167,15 @@ pub fn share((a, b): (f64, f64)) -> f64 {
 
 impl Solver {
     /// A hand of the engine on a given tree, `tree[0]` its root and every node before its children: what [`Self::state`] fills. Nothing is in it until then.
-    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, String> {
+    pub fn from_tree(setup: HandSetup, model: EquityModel, tree: &[TreeNode], algorithm: AlgorithmKind, bunching: Bunching) -> Result<Self, Error> {
         let valuation = Self::checked(&setup, model)?;
         crate::interrupt::phase("tree")?;
         ensure!(tree.iter().enumerate().all(|(i, n)| n.children.iter().all(|&c| c > i && c < tree.len())), "a node of the tree comes before the one it follows");
         let defer = EndSet::wanted(&valuation);
         let mut nodes = Vec::new();
-        let root = tree.first().ok_or("the file has no tree")?;
+        let root = tree.first().ok_or_else(|| err!("the file has no tree"))?;
         let pos = follow(&Position::new(&setup), root)?;
-        ensure!(pos.actor.is_some(), "{}", theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
+        ensure!(pos.actor.is_some(), crate::faults::no_decision());
         build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0), defer)?;
         ensure!(nodes.len() == tree.len(), "the tree has {} nodes, {} of them after its first", tree.len(), nodes.len());
         if defer {
@@ -193,7 +194,7 @@ impl Solver {
 
     /// Every number of the solve, onto `t` or from it (`reading`). Read into a solver of [`Self::from_tree`]; the hand must not be used after an error.
     /// What an end is worth here and in the file, where that is apart most; the file's is kept.
-    pub fn state(&mut self, t: &mut dyn Tape, reading: bool) -> Result<Option<Apart>, String> {
+    pub fn state(&mut self, t: &mut dyn Tape, reading: bool) -> Result<Option<Apart>, Error> {
         debug_assert!(self.tasks.is_empty(), "between iterations");
         let push = flag(t, self.tree_kind == crate::nash_gpu::TreeKind::PushFold)?;
         self.tree_kind = if push { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };

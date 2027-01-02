@@ -28,6 +28,9 @@
 //! and a mask of `hands` bits, and last (bit 3, since 2026-12-23) APCFR+ / APDCFR+'s adaptive step: `2 x hands` floats. An
 //! older program reads a record without looking past the lock, and goes on with the step started afresh.
 
+use crate::by_decision::ByDecision;
+use crate::kernel::Remembered;
+use crate::save::Said;
 use theta_runtime::error::{Context, Error};
 use crate::other_game::{same_tree, OtherGame};
 use theta_runtime::err;
@@ -39,7 +42,7 @@ use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
 use theta_runtime::sha256::Sha256;
 use theta_runtime::stored;
-use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, Record, RecordPlace, Tables};
+use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, Record, RecordPlace};
 use crate::save::quantize;
 
 const KIND_F32: u32 = 1;
@@ -48,19 +51,7 @@ const KIND_STRATEGY16: u32 = 3;
 
 pub use theta_runtime::stored::Precision;
 
-#[derive(Debug, Clone, Copy)]
-pub struct Options {
-    pub precision: Precision,
-    /// zstd level.
-    pub level: i32,
-    pub chunk_bytes: usize,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options { precision: Precision::F32, level: 3, chunk_bytes: 1 << 20 }
-    }
-}
+pub use crate::save::Options;
 
 /// The header flag of a `.theta` file (0: preflop, 1: 2-way postflop, 2: multiway), or None when
 /// the file is not one.
@@ -105,20 +96,22 @@ fn hands_of(a: &ActionNode) -> usize {
     len / a.actions.len().max(1)
 }
 
-fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
+/// The record of `a`, with what is `remembered` of it.
+fn record(a: &ActionNode, remembered: Option<&ByDecision<Remembered>>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
         (Some(_), _) => KIND_PACKED,
         (None, _) => KIND_F32,
     };
-    let pred = kind != KIND_STRATEGY16 && !a.pred.is_empty();
+    let remembered = remembered.map(|all| all.get(a.id));
+    let remembered = remembered.as_ref().and_then(|slot| slot.as_deref()).filter(|kept| kind != KIND_STRATEGY16 && !kept.prediction.is_empty());
     put(out, kind);
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    let acc = pred && !a.acc.is_empty();
-    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2 | u32::from(acc) << 3);
+    let acc = remembered.is_some_and(|kept| !kept.misses_and_moves.is_empty());
+    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(remembered.is_some()) << 2 | u32::from(acc) << 3);
     // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: the answer, the current strategy (the regret
     // match, without the lock), stands in for them so that every record keeps its full size.
     let (regrets, sums) = a.state();
@@ -155,20 +148,21 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
             put_u16s(out, quantize(&strategy, actions, hands));
         }
     }
-    if pred {
-        put_f32s(out, &a.pred);
+    if let Some(kept) = remembered {
+        put_f32s(out, &kept.prediction);
     }
     if let Some(lock) = &a.lock {
         put_f32s(out, &lock.strategy);
         put_bits(out, &lock.mask);
     }
-    if acc {
-        put_f32s(out, &a.acc);
+    if let Some(kept) = remembered {
+        put_f32s(out, &kept.misses_and_moves);
     }
 }
 
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), Error> {
+    game.broke_down.check()?;
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
@@ -184,15 +178,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         },
         suit_twins: file_words::Twins::Equal, layout: layout(game, options.precision), fingerprint: crate::save::with_the_list(&fingerprint(game, &list), &caller.inputs),
     };
-    let mut meta = json!(words);
-    meta["game"] = named(game, &caller);
-    meta["settings"] = Caller::taken_out(settings.clone());
-    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
-    let mut tables = Tables::new(stored::header::begin(&mut w, &summary)?);
-    tables.write(&mut w, &groups, options.level, |i, out| record(list[i].1, options.precision, out), |i| Some(&list[i].0))?;
-    let dir = tables.directory(&meta, &[])?;
-    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, tables.offset, &dir, &game.notes.remarks)
+    let said = Said { kind: stored::header::MULTIWAY, words: json!(words), game: named(game, &caller), settings: settings.clone(), summary: caller.summary };
+    said.write(&mut w, &game.notes, (&list, &groups), options, |a, out| record(a, game.remembered.as_ref(), options.precision, out))
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -333,7 +320,7 @@ impl Index {
     }
 
     pub fn read_file(path: &str) -> Result<Index, Error> {
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?;
+        let mut file = std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?;
         Index::read(&mut file).context(path)
     }
 
@@ -426,6 +413,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;
     let hands_at = game.ctx.hands.clone();
+    let (decisions, mut remembered) = (paths.len(), None);
     let mut paths = paths.into_iter();
     let (mut read, mut chunk) = (vec![].into_iter(), 0);
     for_each_decision(&mut game.root, &mut |a| {
@@ -493,11 +481,9 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
                 p.strat = Row::new();
             }
         }
-        if let Some(pred) = d.pred {
-            a.pred = pred;
-        }
-        if let Some(acc) = d.acc {
-            a.acc = acc;
+        if let Some(prediction) = d.pred {
+            let kept = Remembered { prediction, misses_and_moves: d.acc.unwrap_or_default() };
+            *remembered.get_or_insert_with(|| ByDecision::new(decisions)).slot(a.id) = Some(Box::new(kept));
         }
         a.lock = None;
         if let Some(l) = d.lock {
@@ -507,6 +493,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
         a.tie();
         Ok(())
     })?;
+    game.remembered = remembered;
     game.iterations = index.iteration();
     game.drawn = index.words.drawn()?;
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
@@ -516,7 +503,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
 
 /// [`install`] from a file.
 pub fn install_file(game: &mut Game, path: &str) -> Result<Index, Error> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?);
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?);
     install(game, &mut file).context(path)
 }
 

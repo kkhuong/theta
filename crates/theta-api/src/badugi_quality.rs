@@ -98,6 +98,7 @@ mod tests {
             error: 0.0,
             off,
             verdict: theta_play::badugi::Verdict::Good,
+            rough: false,
         };
         let exact = |off| judged(JudgedBy::ExactRound, Some(off));
         let nothing = judged(JudgedBy::Nothing, None);

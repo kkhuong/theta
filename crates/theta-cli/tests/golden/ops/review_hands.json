@@ -1,0 +1,69 @@
+{
+  "name": "review_hands",
+  "description": "Review the hero's push-or-fold decisions in imported tournament hands against Nash ranges, as HRC's Quick Analyze does: per hand the decision (push, call or overcall), the Nash range for it, whether the hero's hand is in it, and eq_diff, what his play gained over the alternative (negative: a mistake). ICM with optional knockout bounty.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "payouts"
+    ],
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Contents of a hand-history file, or hands pasted together (as for import_hands). Give this or path."
+      },
+      "path": {
+        "type": "string",
+        "description": "A hand-history file to read instead of text (as for import_hands)."
+      },
+      "payouts": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "ICM prizes from first place down.",
+        "x-prizes": true,
+        "minItems": 1
+      },
+      "bounty": {
+        "type": "number",
+        "default": 0,
+        "description": "Knockout bounty on every player, in the unit of the prizes; 0 for none. Progressive bounties are not supported (nor are they in HRC's review).",
+        "minimum": 0
+      },
+      "max_effective_bb": {
+        "type": "number",
+        "default": 10,
+        "description": "Skip hands in which the hero's effective stack is deeper than this many big blinds.",
+        "minimum": 0
+      },
+      "strict": {
+        "type": "boolean",
+        "default": true,
+        "description": "HRC's \"Strict all-in filter\": skip hands in which a player acted twice before the flop or there was action after it."
+      },
+      "normalize": {
+        "type": "boolean",
+        "default": true,
+        "description": "Give eq_diff as a fraction of the prizes in play (HRC's \"Table Equity\" display); false gives it in the unit of the prizes."
+      },
+      "warning_percent": {
+        "type": "number",
+        "default": 0.1,
+        "description": "A play with eq_diff below this many percent is marked \"warning\"."
+      },
+      "mistake_percent": {
+        "type": "number",
+        "default": -0.2,
+        "description": "A play with eq_diff below this many percent is marked \"mistake\"."
+      },
+      "full": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return, per hand class (169, in the order of the range operation), the range and the equity difference of playing over folding."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

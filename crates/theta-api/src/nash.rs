@@ -1,7 +1,8 @@
 //! The `nash` operation: request parsing, solving and presentation.
 
+use theta_runtime::err;
 use theta_hrc::HrcSave;
-use theta_runtime::error::Context;
+use theta_runtime::error::{Context, Error};
 use theta_runtime::warnings::Warning;
 use crate::Output;
 use theta_preflop::betting::{format_path, AnteType, HandSetup, Straddle};
@@ -61,9 +62,9 @@ fn strip(path: &str) -> &str {
     path.trim().trim_start_matches('[').trim_end_matches(']').trim()
 }
 
-fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
+fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), Error> {
     if lock.board.is_some() || lock.buckets.is_some() {
-        return Err("board and buckets of a lock are for the monte_carlo engine".into());
+        return Err(err!("board and buckets of a lock are for the monte_carlo engine"));
     }
     let node = selection::decision(solver, &lock.node)?;
     let action = selection::action(solver, node, &lock.action)?;
@@ -133,8 +134,8 @@ pub(crate) struct Watch {
 }
 
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit.
-pub(crate) fn max_exploit(solver: &Solver, factor: f64) -> Result<f64, String> {
-    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+pub(crate) fn max_exploit(solver: &Solver, factor: f64) -> Result<f64, Error> {
+    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, Error>>()?;
     Ok(theta_runtime::gains::worst_gain(&gains)? * factor)
 }
 
@@ -515,8 +516,8 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     let view = a.options();
     let n = solver.setup.players();
     let seats = seats_of(&solver.setup);
-    let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
-    let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, Error>>()?;
+    let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, Error>>()?;
     theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, &solver.setup, &start)?;

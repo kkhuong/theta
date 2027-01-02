@@ -3,7 +3,6 @@
 use std::fmt;
 use theta_preflop::hands::{NUM_CLASSES, NUM_COMBOS};
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Debug)]
 pub enum ChartError {
@@ -100,8 +99,4 @@ impl std::error::Error for ChartError {
     }
 }
 
-impl Case for ChartError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for ChartError {}

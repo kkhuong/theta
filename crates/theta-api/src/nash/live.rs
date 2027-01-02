@@ -655,6 +655,8 @@ pub(crate) fn works() -> Vec<Work> {
         let status = shared.status.lock().unwrap();
         Work {
             kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
+            about: shared.asked.get().and_then(|question| running::about(&question.arguments)),
+            amounts: None,
             state: match status.state {
                 State::Building | State::Running => running::State::Running,
                 State::Idle => running::State::Idle,
@@ -819,9 +821,9 @@ impl Worker {
                 self.note();
                 return Ok((done - 1, true));
             }
-            self.solver.iterate(1).map_err(Broken)?;
+            self.solver.iterate(1).map_err(|why| Broken(why.into()))?;
             if done == count || exploit.is_none() || measured.elapsed().as_millis() >= 300 {
-                exploit = Some(max_exploit(&self.solver, self.factor).map_err(Broken)?);
+                exploit = Some(max_exploit(&self.solver, self.factor).map_err(|why| Broken(why.into()))?);
                 measured = Instant::now();
             }
             {

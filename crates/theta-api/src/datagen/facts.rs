@@ -4,7 +4,7 @@
 use super::arrays;
 use theta_runtime::gains::Rule;
 use super::form::{Spot, View};
-use super::record::Refusal;
+use super::record::{because, Refusal};
 use super::solve::{Decision, Outputs};
 use theta_preflop::hands::{combos, ComboTables};
 
@@ -36,7 +36,7 @@ struct Read {
 
 impl Read {
     fn of(s: &Spot) -> Result<Read, Refusal> {
-        let v = s.view().map_err(Refusal::Schema)?;
+        let v = s.view().map_err(because(Refusal::Schema))?;
         let worth = match &s.run.pot_worth {
             Some(w) => w.lose_win().into_iter().map(|[lose, win]| (lose, win - lose)).collect(),
             None => vec![(0.0, v.pot); v.weights.len()],
@@ -60,7 +60,7 @@ pub fn check_outputs(s: &Spot, o: &Outputs) -> Result<(), Refusal> {
     if o.converged && o.exploitability_pct > i.target * (1.0 + 1e-9) {
         return Err(Refusal::AboveTarget(format!("converged at {} % of the pot, target {} %", o.exploitability_pct, i.target)));
     }
-    let board = arrays::board_cards(&i.v.board).map_err(Refusal::Schema)?;
+    let board = arrays::board_cards(&i.v.board).map_err(because(Refusal::Schema))?;
     let order = arrays::unblocked_combos(&board);
     let n = order.len();
     if o.level != "combo" || o.n != n || o.combo_order != "theta-cards-v1" {
@@ -220,7 +220,7 @@ fn decisions(i: &Read, o: &Outputs, v: &[Values], w: &[Vec<f64>], n: usize) -> R
                 return Err(Refusal::Invariant(format!("{name}: nothing leads there")));
             }
         }
-        let s = arrays::to_u16s(&d.strategy).map_err(Refusal::Schema)?;
+        let s = arrays::to_u16s(&d.strategy).map_err(because(Refusal::Schema))?;
         let ev = arr(&d.action_ev, d.actions.len() * n, "action EVs")?;
         if s.len() != d.actions.len() * n {
             return Err(Refusal::Schema(format!("{name}: {} frequencies for {} actions x {n}", s.len(), d.actions.len())));
@@ -298,19 +298,19 @@ fn twins(i: &Read, o: &Outputs, board: &[u8], order: &[usize]) -> Result<(), Ref
     for map in &swaps {
         let twin: Vec<usize> = order.iter().map(|&c| place[map[c]]).collect();
         for (p, po) in o.players.iter().enumerate() {
-            let read = |a: &str| arrays::to_f32s(a).map_err(Refusal::Schema);
+            let read = |a: &str| arrays::to_f32s(a).map_err(because(Refusal::Schema));
             let (ev, br) = (read(&po.ev)?, read(po.br.as_deref().unwrap_or(&po.ev))?);
             let short = |k: usize| if copied { 0.0 } else { (br[k] as f64 - ev[k] as f64).max(0.0) };
             let tol = |k: usize, x: f64| 1e-3 * i.v.pot + 1e-5 * x.abs() + short(k) + short(twin[k]);
             for (what, a) in [("ev", Some(&po.ev)), ("checkdown", Some(&po.checkdown)), ("br", po.br.as_ref())] {
-                let v = arrays::to_f32s(a.ok_or_else(|| Refusal::Schema(format!("{what} missing")))?).map_err(Refusal::Schema)?;
+                let v = arrays::to_f32s(a.ok_or_else(|| Refusal::Schema(format!("{what} missing")))?).map_err(because(Refusal::Schema))?;
                 if let Some(k) = (0..v.len()).find(|&k| v[k].is_finite() && (v[k] as f64 - v[twin[k]] as f64).abs() > tol(k, v[k] as f64)) {
                     return Err(Refusal::Twins(format!("player {p}: {what} of {} is {}, of its suit twin {} {}", arrays::combo_name(order[k]), v[k], arrays::combo_name(order[twin[k]]), v[twin[k]])));
                 }
             }
         }
         for d in o.decisions.iter().filter(|_| copied) {
-            let s = arrays::to_u16s(&d.strategy).map_err(Refusal::Schema)?;
+            let s = arrays::to_u16s(&d.strategy).map_err(because(Refusal::Schema))?;
             let n = order.len();
             if let Some(k) = (0..s.len()).find(|&k| s[k].abs_diff(s[k / n * n + twin[k % n]]) > 655) {
                 return Err(Refusal::Twins(format!("after {:?}, {} plays {} {:.1} % of the time and its suit twin {:.1} %", d.line, arrays::combo_name(order[k % n]), d.actions[k / n], s[k] as f64 / 655.35, s[k / n * n + twin[k % n]] as f64 / 655.35)));

@@ -129,8 +129,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if spot.fast {
         // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
         for path in spot.engine.locked_paths()? {
-            if spot.engine.has_pios_lock(&path)? && !contents.kept.locked.contains(&path) {
-                contents.kept.locked.push(path);
+            if spot.engine.has_pios_lock(&path)? {
+                contents.kept.nodelocks.put_unknown(&path);
             }
         }
     }

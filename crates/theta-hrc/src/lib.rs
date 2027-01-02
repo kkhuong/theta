@@ -147,8 +147,8 @@ fn solver(
     let tree = save.tree()?;
     let (mut solver, map) =
         theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match theta_save::inputs::listed(&save.settings) {
-            true => Error::from(e).context("the file's tree cannot be played with the stacks, blinds and ante it names"),
-            false => Error::from(e),
+            true => e.context("the file's tree cannot be played with the stacks, blinds and ante it names"),
+            false => e,
         })?;
     let mut ends = compare::Ends::default();
     for (id, saved) in save.nodes.iter().enumerate() {

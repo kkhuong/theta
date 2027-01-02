@@ -23,7 +23,7 @@ import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { cellsOf } from './gridpng.js';
-import { rareNote } from './rarenote.js';
+import { rareNote, saveWaitsLine } from './rarenote.js';
 import { qualityNote } from './qualitynote.js';
 import { goodText } from './qualitymodel.js';
 import { passText } from './rarespots.js';
@@ -51,10 +51,12 @@ import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
 import { createTree } from './pftree.js';
 import { streetBoard, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
-import { staleWatch } from './stale.js';
+import { CHANGED, staleWatch } from './stale.js';
+import { asking, notSolved, PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
+import { SILENT } from './follower.js';
 import { preflopSims } from './simspre.js';
 import { tournamentSetup } from './simstourney.js';
-import { Problem } from './problem.js';
+import { isOffline, Problem } from './problem.js';
 import { seatValueOf } from './payouts.js';
 
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -103,13 +105,13 @@ export function preflopPage() {
   }
   // The result on screen against the form (stale.js): marked when the spot was edited after the solve (2026-12-17
   // audit: the Cash form beside the Final table's grid). Logic only (the page root's data-stale and this line).
-  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, 'The spot in the form has changed since this solve: the ranges shown are for the old spot. Solve again to match the form.');
+  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, CHANGED);
   const stale = staleWatch('nash', (v) => { staleEl.hidden = !v; if (el) el.dataset.stale = v ? 'true' : 'false'; });
   /** A spot's nash arguments as solved: its args (models included) and its engine. */
   const spotKey = (sp) => (sp && !sp.open ? { ...sp.args, engine: sp.engine } : null);
   async function formSpotArgs() {
     try {
-      const sp = await form.spot();
+      const sp = await form.spot({ as_it_stands: true });
       const models = modelsArg(seatModels);
       return spotKey({ ...sp, args: models ? { ...sp.args, models } : sp.args });
     } catch { return null; }
@@ -119,7 +121,8 @@ export function preflopPage() {
   exactBtn.hidden = true;
   const usedBtn = button('Solved with', () => { const x = solver.solvedWith(last?.result); if (x) showUsedRows(usedPreflop(x)); }, { kind: 'ghost sm', title: 'Engine, accuracy, payouts, bunching, device and the changed settings of the hand on screen' });
   usedBtn.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
+  const saveWaits = [saveWaitsLine(), saveWaitsLine()]; // for this page and for the Sims screen
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, saveWaits[0].el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘O)', onclick: () => openSaved() }, 'Open…'),
@@ -156,10 +159,20 @@ export function preflopPage() {
       path = null;
       resetHand();
       toSims = redesign();
+      const form_key = PREFLOP_FORMS[form.kind];
+      const taken = asking(form_key);
+      let is_taken = false;
+      const heard = solver.on(() => {
+        const run = solver.current;
+        if (run?.spot !== spot) { heard(); return; }
+        if (run.state === 'failed') { heard(); if (!isOffline(run.error)) notSolved(form_key); return; }
+        if (!is_taken && run.session && (run.progress || run.state === 'idle')) { is_taken = true; taken(); }
+        if (run.state === 'idle') heard();
+      });
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
-    } catch (e) {
-      showProblem(formErr, e, scope());
+    } catch (error) {
+      showProblem(formErr, error, scope());
     }
   }
 
@@ -316,6 +329,7 @@ export function preflopPage() {
   }
 
   function progressText(run) {
+    if (run.silent) return { f: null, t: SILENT };
     const p = run.progress;
     if (run.state === 'starting' || run.state === 'building') {
       const what = run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : p?.status || 'Building the tree…';
@@ -324,7 +338,7 @@ export function preflopPage() {
     }
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
-    if (p.phase === 'rare_spots') return { f: p.fraction, t: `${p.status}${run.saveWaits ? '. The file is saved once the spots being solved now are done.' : ''}` };
+    if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
@@ -1082,7 +1096,7 @@ export function preflopPage() {
   // ---------- files ----------
   async function saveSolved() {
     const run = solver.current;
-    if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? 'Wait for the solve to finish (or stop it).' : 'Solve or open a hand first.'); return; }
+    if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? WAIT : 'Solve or open a hand first.'); return; }
     const spot = run.spot;
     const exact = spot.engine !== 'monte_carlo';
     await saveTo({ kind: exact ? 'preflop_exact' : 'preflop', name: `hands/${(spot.name || 'hand').replaceAll('/', ' ')}`, title: 'Save the solved hand' }, async (target) => {
@@ -1105,17 +1119,17 @@ export function preflopPage() {
     if (!p) return;
     try { await routeOpen(p, 'preflop', openHand); } catch (e) { toast(e, 'error'); }
   }
-  async function openHand(p) {
-    if (solver.busy()) { toast('Wait for the solve to finish (or stop it).'); return; }
+  async function openHand(file_path) {
+    if (solver.busy()) { toast(WAIT); return; }
     if (!(await keepUnsaved())) return;
     path = null;
     resetHand();
-    await openFile(p, {
-      openSpot: (k, f) => form.openSpot(k, f),
-      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || p.split(/[\\/]/).pop()]); toSims = redesign(); solver.solve(spot); stale.clear(); },
+    await openFile(file_path, {
+      openSpot: (kind, f) => form.openSpot(kind, f),
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${file_path.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || file_path.split(/[\\/]/).pop()]); toSims = redesign(); solver.solve(spot); stale.clear(); },
       entry: null,
     });
-    recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
+    recent.add({ path: file_path, kind: 'preflop', format: file_path.split('.').pop() });
   }
 
   // ---------- the redesign's views: the Sims screen and the tournament setup (the three panes stay the browser) ----------
@@ -1156,7 +1170,7 @@ export function preflopPage() {
       }
       const strip = sims.below;
       sims.below = () => [seatModelsNote(last?.result, takeModelsOff), strip?.()];
-      clear(simHost, sims.el);
+      clear(simHost, saveWaits[1].el, sims.el);
     }
     el.hidden = true;
     setupHost.hidden = true;
@@ -1219,10 +1233,17 @@ export function preflopPage() {
       return;
     }
     toSims = redesign() && want !== 'setup';
-    if (await solver.restore().catch(() => false)) {
-      stale.solved(spotKey(solver.current?.spot), await formSpotArgs());
-      return;
+    // The form and the solve it shows are one question, or the page says that they are two: also while the solve runs.
+    const kept = solver.toRestore();
+    if (kept?.fills_form) {
+      const { kind, args, name } = kept.spot;
+      await form.openSpot(kind, { nash: args, name });
+      solver.formFilled();
+      wasAsked(PREFLOP_FORMS[kind]);
     }
+    if (kept) stale.solved(spotKey(kept.spot), await formSpotArgs());
+    if (await solver.restore().catch((why) => { toast(why, 'error'); return false; })) return;
+    stale.clear();
     toSims = false;
     emptyState();
     if (redesign() && want !== 'setup' && form.kind === 'quick') showSetup();
@@ -1272,7 +1293,7 @@ export function preflopPage() {
     if (e.metaKey || e.ctrlKey || e.key === 'Escape') return onKey(e);
     return false;
   }
-  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { clearTimeout(memTimer); offs.forEach((f) => f()); sims?.dispose(); setup?.dispose(); setStatus(); } };
+  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { clearTimeout(memTimer); offs.forEach((f) => f()); saveWaits.forEach((line) => line.off()); sims?.dispose(); setup?.dispose(); setStatus(); } };
 }
 
 /** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */

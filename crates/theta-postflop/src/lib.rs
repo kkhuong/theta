@@ -12,6 +12,7 @@ pub use arena_fast as arena;
 pub use arena_checked as arena;
 pub(crate) mod betting_rules;
 pub mod bunching;
+pub mod by_decision;
 #[cfg(test)]
 mod bunching_spots;
 /// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).

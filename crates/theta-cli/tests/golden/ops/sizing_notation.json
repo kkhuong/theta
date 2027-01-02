@@ -1,0 +1,25 @@
+{
+  "name": "sizing_notation",
+  "description": "Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them (\"2.5 + 1, ai\" becomes \"2.5bb + 1.0bb, all-in\"); null and valid false for a text that is not a sizing.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "preflop": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Texts in preflop sizing notation (\"2.5bb + 1bb, 3x, 90%, all-in\")."
+      },
+      "postflop": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Texts in postflop sizing notation (\"66%, 50g, 2e, 2.5x, 3bb, all-in\", \"-\")."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

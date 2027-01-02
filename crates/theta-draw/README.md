@@ -265,6 +265,21 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 4. **What could change that should not?** Trainings under way: files with short sums (`THBDTT05`) are read and go on with the same regrets and guesses (`a_training_with_shorter_sums_goes_on`). A real 2-max training of 109,660 passes, gone on with by both programs for 1,600 more, plays alike within 0.002 chips a hand.
 5. **Regrets stay `f32`:** where a choice is close they swing around 0 and stay small beside what a pass adds.
 
+## Think-through, how much early passes count (2027-01-02)
+
+1. **Who else uses this?** `trainer::add` writes the sums of every table training and of the responders of `grade_table`. Strategy files are shares and do not change. The live solver between two players (`duel::fade`) has weights of its own.
+2. **What was tried:** the same training averaged by `t`, `t^2` and `t^4`, so that only the average differs. Beside each other at a table the more forgetful win: `t^4` takes 0.36 chips a hand from `t` at 2-max with 12 big blinds after 20,000 passes, 0.35 to 0.46 at 3-max with 10 after 50,000. But a perfect opponent wins more from them, on the same lines, in % of the pot:
+
+| 3-max, 10bb, 50,000 passes | `t` | `t^2` | `t^4` |
+|---|---|---|---|
+| draw 1 alone | 2.88 | 3.10 | 3.78 |
+| draw 2 alone | 3.81 | 4.46 | 5.93 |
+| draw 3 | 3.70 | 4.01 | 4.49 |
+
+   After millions of passes (3-max, 6bb; 2,365,160 by `t`, 4,117,840 by `t^4` from there on): draw 1 1.09 against 1.40, draw 2 1.20 against 1.44, draw 3 2.01 against 2.12. So passes count `t`. Regrets by `t^1.5` or `t^2` were no better than by `t`.
+3. **A lesson:** who wins a match is not who is harder to beat. Averages are compared by what a perfect opponent wins from them, on the same lines (`grade_spots … LINES_OF`).
+4. **Silent mistakes:** a training gone on with that was averaged otherwise: its sums by `t^4` would outweigh every later pass for good, or by `t` be nothing beside later ones. Files now say how they were averaged; those before (`THBDTT06`) give it away by how much their first decision weighs, and sums are scaled to what so many passes weigh now (`a_training_averaged_otherwise_goes_on`).
+
 ## Think-through, one solver for larger tables, in parts (2027-01-01)
 
 1. **Who else uses this?** `multiway.rs` (three players, by dealing) was used by its own tests alone; `table` plays any number of players, was checked against counting by hand and by two reviews, and is what is trained. It is gone, and with it the exact best response on tiny three-player decks: what a responder wins (`grade_table`) is the measure on the full deck.
@@ -356,6 +371,49 @@ One round alone, the rest played as trained (120 lines each):
 3. **Checked:** random lines at 5, 8, 12, 20 and 60 big blinds, 2,420 decisions, 388 with someone all in, 43 solved on from where they stood: no error, every mix adds up.
 4. **Not yet:** stacks that differ below that limit. Rules, side pots, views and trainer take a stack for each seat; `Table`, the file names and `train_table` take one for all.
 
+## Think-through, Play at a table (2027-01-02)
+
+1. **Who else uses this?** `theta-play/src/badugi/table.rs` is a sitting of its own beside the heads-up one, and `sessions::Game` is either; the operations and the page ask both the same. `PlayView` has lists by seat in place of pairs. `play` here now starts from any point of a hand, not the deal alone.
+2. **Same logic twice?** The bots, the responders' matches and the played-out review take their turns by one pair, `choice_of` and `passive`. A decision is judged in one place (`review::judge`).
+3. **Silent mistakes:** hands dealt to the others that the line rules out (they come from the ranges the walk leaves), or that hold a card of ours, of each other's or one we threw (`Hand::redealt`); cards drawn twice by who has drawn this round already; a human who did what the strategy never does (nobody asks for that seat's range: `walk_with`); luck taken for skill, so each choice is played out with the same cards and the error is of the gap. `played_out_and_counted_to_the_end_agree` holds it to the exact count.
+4. **Seats:** the button keeps its chair and the human moves on, as the strategy is read by seat.
+5. **Limits:** the others are dealt together from their ranges, and a deal in which two hold the same card is dealt anew as a whole, as ranges are only right that way. With six hands out that is 284 deals of 285. Where the strategy has nothing to say, a decision is not judged.
+
+## Think-through, EVs of a typed hand with any number of players (2027-01-02)
+
+1. **Who uses it:** `badugi_study` with `hand`, and the field "Your hand" of Badugi study where the chart has no EVs. It is `TableStrategy::tried`, which Play's review uses already.
+2. **Silent mistakes:** a wrong share of the cards between three hands, or a walk that gives a wrong range, would shift every EV a little and look fine. So whole hands are dealt from a full deck and played, those along the line kept, and what they win is held against what is said of the same hands, with three and four players, deep and short, before and after a draw (`what_is_said_of_many_players_is_what_dealt_hands_win`). Choice by choice, in chips (a large run, 200,000 deals, after 300 passes):
+
+| Table | Decision | Choice | Dealt hands | Said | Off by luck |
+|---|---|---|---|---|---|
+| 3-max, 40bb | first | call, raise | -7.69, -7.46 | -7.64, -7.43 | 0.43, 0.46 |
+| | raise, call, call: draw 1 | pat, draw | 15.40, 28.58 | 15.51, 28.12 | 0.53, 0.45 |
+| | after draw 1 | check, bet | 12.15, 20.92 | 12.24, 21.28 | 0.56, 0.69 |
+| 3-max, 6bb | first | call, raise | -10.19, -6.70 | -10.27, -6.42 | 0.33, 0.38 |
+| | raise, call, call: draw 1 | pat, draw | 17.34, 23.71 | 17.70, 23.98 | 0.43, 0.37 |
+| | after draw 1 | check, bet | 19.56, 22.62 | 20.54, 23.07 | 0.52, 0.59 |
+| 4-max, 40bb | first | call, raise | -11.91, -11.26 | -11.62, -11.06 | 0.43, 0.44 |
+| | raise and three calls: draw 1 | pat, draw | 16.25, 31.05 | 16.40, 30.90 | 0.41, 0.37 |
+| | after draw 1 | check, bet | 19.61, 27.44 | 20.46, 28.34 | 0.86, 1.10 |
+
+   After a draw what is said lies above in all six, by 0.6 chips on average, each within what luck allows. Probably because what the others threw is back in the deck here, so that they draw a little worse than they do (left out, below); not shown yet.
+3. **A lesson on the way:** the first two runs of that test were 2 to 4 errors apart, and the test was at fault. It met every hand with the same 250 deals, so its errors were larger than it said, and it shuffled and played by the same small seeds.
+4. **Cards thrown** before are typed beside the hand (`thrown`): nobody else holds or draws them. The solve between two players does not know them, and the page says so. **Left out:** the cards the others threw, and folded hands are held against each hand by itself.
+
+## Think-through, what every choice wins (2027-01-02)
+
+1. **Who else uses this?** `Row::values` is empty unless asked for, so every reader of a line sees what it saw. `rest.rs` counts them with the walk that grades a strategy (`loss`), `last_round.rs` with the one Play's review asks (`action_values`, now a column of `values_at`).
+2. **Same logic twice?** Two engines on purpose: to the end by buckets, and after draw 3 hand by hand. `choices_are_worth_the_same_by_bucket_and_by_hand` holds them to each other on one strategy.
+3. **Silent mistakes:** values counted from the deal, from the round or from here (all are from here: folding is 0); a number for a draw the hand does not make (None); what follows draw 1 where a net solved draw 1 alone (the strategy holds nothing after it and would be played at random: no values); a stopped walk, whose numbers mean nothing (an error).
+4. **Limits:** two players, after the first draw. Before it the walk to the end takes minutes, with three players longer.
+
+## Think-through, a live solve that can be stopped (2027-01-02)
+
+1. **Who else uses this?** Every solve between two players: `duel::solved`, `DrawOne::solve`, `DrawThree` ask `stop::go_on` between two passes and say how far they are (`stop::so_far`). The trainers and examples run under no control, so nothing changes for them.
+2. **What was wrong:** one lock for all rests, held during a solve: who moved on waited for an answer nobody wanted, and so did every other user of a server. Now each rest has its own (`library::Slot`), and who waits for it can leave. Tables, nets and rests are kept in `theta_runtime::registry`, with limits.
+3. **Silent mistakes:** a half solved rest kept as a finished one (nothing is kept when a solve leaves off); a coarse answer given to who asked for a finer one; the last answer shown for the wrong decision (the page drops what it did not ask for last); a damaged `2max.bin` passed over for the small strategy trained on the spot, or a damaged net for none: both are named now.
+4. **Tests:** `who_waits_for_a_rest_can_leave_and_other_rests_are_not_held_up`, `a_damaged_file_is_named_once_and_read_again_when_it_is_another`, `a_solve_told_to_stop_leaves_off`.
+
 ## Think-through, draw 1 in Study (2027-01-01)
 
 1. **Who else uses this?** `library::exact` is the one door, for `badugi_study`. `rounds.rs` (was `draw_two.rs`) holds what two solvers share: a solved part, how it was reached, and how a line is told through it. Draw 2 and draw 3 take the ranges of whatever was solved before them, and the trained ones where nothing was.
@@ -377,7 +435,8 @@ One round alone, the rest played as trained (120 lines each):
 3. **Silent mistakes:** players swapped between the tree and the net (both put the first to act first, and a start in the middle of the round is refused); a net wrong about what follows, which the solver cannot see, as it reckons its own loss by the net too. So `Grader` solves all 144 spots that follow without the net and counts the loss by those.
 4. **The net:** the first had a number of its own for every bucket and learned 4,600 lessons to 1.17% of the pot for hands held. One small net that answers for every bucket, told how it stands and turned by a second net that sees the spot, came to 0.71% with the same lessons, 0.54% with 9,000 and 0.41% with 35,000 in eight minutes each, still falling.
 5. **Which ranges the net is asked about** decides more than the net. Asked for the play of each pass, which goes all one way and then the other, the solve stopped at 1.2% of the pot in its own eyes however long it ran. Asked for the average play so far it goes on falling (one 3-max line, 25 to 800 passes: 3.8, 0.85, 0.35, 0.30, 0.19, 0.12) and a perfect opponent really wins 0.29% there in place of 1.37%. Keeping an answer for several passes fails at once (3 to 30%), as both then run after values that no longer hold; one answer a pass for both players in place of two is no cheaper for the same result.
-6. **Limits:** two deep players. A perfect opponent's gain after draw 2 is left out of the grade: those spots are themselves some 0.06% from solved.
+6. **Where it is used:** only on lines that come up less than 1 in 100 times (`library::RARE`); training plays the others better than the net's error allows (the grades are in `results/badugi_draw_two_card_2027-01-01`). Draw 2 is solved from the trained ranges there.
+7. **Limits:** two deep players. A perfect opponent's gain after draw 2 is left out of the grade: those spots are themselves some 0.06% from solved.
 
 ## Think-through, the card's solver in this program (2027-01-01)
 
@@ -403,3 +462,21 @@ One round alone, the rest played as trained (120 lines each):
 2. **Same logic twice?** Some 26 places. The sums over rows of buckets are now in `bucket_rows`, threads in `side_by_side`, a trained player's own draw in `BadugiHandBuckets::own_draw` (both trainers), the cards of a dealt pair in `Game::fresh`, a file's sum in `checkpoint`, the card's repeated lines in small `#[cube]` functions. `rest.rs` and `duel.rs` still walk apart, as one checks the other; they share what a decision is worth once its choices are known.
 3. **Silent mistakes:** a sum in another order, a random number more or less, a byte of a file. Held before and after, bit for bit: trainings of 2, 3 and 6 players, responders and the older trainers (the bytes of their files), 12 lessons, three rests graded, draw 2 and draw 3 solved in Study's way, and what the card knows after 4, 8 and 12 passes.
 4. **Speed:** the trainers and the solver take as long as before with one codegen unit, as releases are built. With four, whether the compiler joined the innermost loops was luck, and a showdown took up to five times as long. They now count where they zipped, and sum in an array of their own.
+
+## Plan, once the first version stands (decided by the owner, 2027-01-02)
+
+1. Grade the first version: 3-max, 6-max and heads-up, common and rare lines apart, more than two players too. These grades are what every later model has to beat.
+2. Lessons everywhere: a broad set over all tables, stacks and lines.
+3. Lessons where it is weak: rare lines, the worst graded, and the spots people look up (kept on their computer, with the table's version and the target reached), many of each kind.
+4. Train on both together, neither left out.
+5. A new model takes the old one's place only if it is better on spots neither has seen, on the chosen kinds, and no worse on the ordinary ones. Otherwise the old one stays. Every version is kept.
+6. Later, not now: more stacks trained (8 and 12 first), and one in between tried without training, from the nearest table's ranges and a live solve with the real stack, held against a trained one that was hidden from it.
+
+### Ideas for cards that are gone (asked for by the owner, 2027-01-02; none decided)
+
+Counted today: cards in two hands at once, folded ranges (each against each hand by itself), and cards thrown by the typed hand. Not counted: what the others threw, and what one threw oneself in the strategy.
+1. Measure first: a few thousand spots, how often the thrown cards change the best choice and what that is worth.
+2. Cards thrown in the live solve: draw 3 hand by hand for the two ranges and the cards the typed hand threw.
+3. What the others threw, from their ranges: who draws two rarely throws an ace, so the deck is the poorer or richer for it.
+4. In training, how many low cards one has seen (few, some, many) beside the hand bucket: up to three times the table.
+5. All folded hands at once in place of each by itself, as the bunching of hold'em does.

@@ -1,5 +1,6 @@
 //! HRC's own words of a hand, as far as a call of `nash` is made of them.
 
+use theta_runtime::error::{Context, Error};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -62,7 +63,7 @@ pub(super) struct SubtreePlayer {
 }
 
 impl OfHrc {
-    pub fn read(settings: &Value) -> Result<OfHrc, String> {
-        theta_runtime::words::part(settings).map_err(|e| format!("the hand's settings: {e}"))
+    pub fn read(settings: &Value) -> Result<OfHrc, Error> {
+        theta_runtime::words::part(settings).context("the hand's settings")
     }
 }

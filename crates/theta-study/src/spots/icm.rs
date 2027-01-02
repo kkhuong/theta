@@ -24,6 +24,7 @@
 //! [`Payoffs::outcome_values`] answers the engine's per-terminal question
 //! (`Game::set_terminal_values`): the game becomes general-sum.
 
+use theta_preflop::evunits::UnitsError;
 use super::blinds::Blinds;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -500,7 +501,7 @@ impl Payoffs {
     /// the spot's pot (chips are conserved, so this is the same at every node); and the ladder's prizes
     /// for places 1 to the players left (bounties not included). `None` for models without a plain
     /// ladder (chip EV, milestone satellites).
-    pub fn units_parts(&self, pot: f64) -> Option<Result<(f64, f64), String>> {
+    pub fn units_parts(&self, pot: f64) -> Option<Result<(f64, f64), UnitsError>> {
         let grain = self.setup.grain;
         let at_table = grain.chips(self.behind.iter().sum()) + pot;
         crate::equity::chips_and_prizes(&self.valuation.model, grain, at_table, self.behind.len())

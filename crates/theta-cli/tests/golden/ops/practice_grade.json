@@ -1,0 +1,22 @@
+{
+  "name": "practice_grade",
+  "description": "Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "item",
+      "choice"
+    ],
+    "properties": {
+      "item": {
+        "type": "object",
+        "description": "A hand of practice_round's items, its answer included."
+      },
+      "choice": {
+        "description": "The action picked: its index in the item's choices, or its name (\"Call 1.9bb\")."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

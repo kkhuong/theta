@@ -205,7 +205,7 @@ fn the_human_keeps_the_seat_and_every_hand_starts_alike() {
     let mut g = HuPlay::with_budget(1, QUICK).unwrap();
     g.human_bet(BetAction::Fold).unwrap();
     assert_eq!(g.view().stacks, [195, 205]);
-    assert!(g.view().bot.is_none(), "a folded hand is not shown");
+    assert!(g.view().shown[1].is_none(), "a folded hand is not shown");
     g.deal_next().unwrap();
     let v = g.view();
     assert_eq!((v.human, v.button), (0, 1));

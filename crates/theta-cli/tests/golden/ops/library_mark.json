@@ -1,0 +1,31 @@
+{
+  "name": "library_mark",
+  "description": "Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "library": {
+        "type": "string",
+        "description": "theta's library folder: favourites.json is kept there, downloads are removed from it."
+      },
+      "id": {
+        "type": "string",
+        "description": "The spot's id, as library_spots lists it."
+      },
+      "favourite": {
+        "type": "boolean",
+        "description": "Mark (true) or unmark (false) the spot as a favourite. Any source."
+      },
+      "remove": {
+        "type": "boolean",
+        "description": "true: delete a downloaded Theta spot's file (it stays listed and downloads again). Included and reference spots cannot be removed."
+      }
+    },
+    "required": [
+      "library",
+      "id"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

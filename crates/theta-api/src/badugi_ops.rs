@@ -1,16 +1,26 @@
 //! Badugi ranking, last-round solve, and heads-up Play. Kept out of lib.rs.
 
 use crate::{badugi_quality, Operation, Output};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_cards::cards::Card;
 use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
-use theta_draw::solve::{draw_three, library};
+use theta_draw::solve::table::TableStrategy;
+use theta_draw::solve::tree::Act;
+use theta_draw::solve::{draw_three, library, SolveError};
+use theta_runtime::control;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 
-/// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
+mod play;
+mod tables;
+
+use play::*;
+use tables::*;
+
+/// What an answer says of the cards of players who folded.
 const NO_BUNCHING: &str = "none";
 const FOLDED_APART: &str = "each folded range against each hand by itself";
 
@@ -100,11 +110,13 @@ pub(crate) fn operations() -> Vec<Operation> {
                           seats are the players still in, in the order they act after a draw. \
                           history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
                           choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
-                          true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the \
+                          true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 on a line that comes up less than 1 in 100 times where this computer has the \
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
                           exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 \
-                          alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that \
+                          alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is \
+                          stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins), how sure that is (wins_error, one standard error) and \
+                          how sure its gap to the best choice is (error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
@@ -112,6 +124,9 @@ pub(crate) fn operations() -> Vec<Operation> {
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
                     "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until neither player could win more than this much of the pot by playing otherwise, in percent. Smaller takes longer."},
+                    "values": {"type": "boolean", "default": false, "description": "Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second."},
+                    "hand": {"type": "string", "description": "Four cards of the player to act, e.g. \"As2h3dKd\": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says."},
+                    "thrown": {"type": "string", "default": "", "description": "With hand: the cards this player threw in earlier draws, e.g. \"KdQs\", no more than it drew. Nobody else can hold or draw them. Left out: as if they were still about."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                     "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables."},
                 }),
@@ -119,9 +134,33 @@ pub(crate) fn operations() -> Vec<Operation> {
             ),
         },
         Operation {
+            name: "badugi_tables",
+            description: "The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, \
+                          stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another \
+                          version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off).",
+            input_schema: object(
+                json!({
+                    "online": {"type": "boolean", "default": true, "description": "Ask the web for the list. false: only what this computer has."},
+                }),
+                &[],
+            ),
+        },
+        Operation {
+            name: "badugi_table_get",
+            description: "Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and \
+                          badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.",
+            input_schema: object(
+                json!({
+                    "table": {"type": "string", "description": "The file's name in badugi_tables, e.g. \"3max-10bb.bin\"."},
+                }),
+                &["table"],
+            ),
+        },
+        Operation {
             name: "badugi_play_new",
-            description: "Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. \
-                          Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
+            description: "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. \
+                          At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. \
+                          Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
                           both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier \
                           rounds are approximate: they end in expected showdown value. Draws maximise that value, so \
                           the bot never snows. With bot \"blueprint\" earlier bets and draws come from a sampled \
@@ -129,14 +168,16 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "seed": {"type": "integer", "description": "Deal seed."},
-                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "bot": {"type": "string", "enum": ["quick", "blueprint", "table"], "description": "table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players at the table, you among them. More than two need a trained file, as badugi_study does."},
+                    "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds, as in badugi_study. Left out: 20 heads-up, the table's usual one elsewhere."},
                 }),
                 &["seed"],
             ),
         },
         Operation {
             name: "badugi_play_act",
-            description: "Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
+            description: "Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
             input_schema: object(
                 json!({
                     "session": session_schema(),
@@ -147,7 +188,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_play_draw",
-            description: "Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
+            description: "Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
             input_schema: object(
                 json!({
                     "session": session_schema(),
@@ -158,20 +199,20 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_play_next",
-            description: "Heads-up Badugi Play: deal the next hand once this one is over. The button moves.",
+            description: "Badugi Play: deal the next hand once this one is over. The button moves.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_review",
-            description: "Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's \
+            description: "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
                           strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
-                          source says what judged it: exact (last round), blueprint (sampled, with its error), \
-                          check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
+                          source says what judged it: exact (last round), blueprint and table (played out many times, with the error), \
+                          check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_state",
-            description: "Heads-up Badugi Play: the current table, without acting.",
+            description: "Badugi Play: the current table, without acting.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
     ]
@@ -186,7 +227,7 @@ fn run<T: serde::de::DeserializeOwned>(
 
 type Handler = fn(&Value) -> Result<Output, Error>;
 
-const HANDLERS: [(&str, Handler); 12] = [
+const HANDLERS: [(&str, Handler); 14] = [
     ("badugi_hand", |a| run(a, badugi_hand_op)),
     ("badugi_deal", |a| run(a, badugi_deal_op)),
     ("badugi_draw", |a| run(a, badugi_draw_op)),
@@ -195,6 +236,8 @@ const HANDLERS: [(&str, Handler); 12] = [
         run(a, badugi_solve_last_round_op)
     }),
     ("badugi_study", |a| run(a, badugi_study_op)),
+    ("badugi_tables", |a| run(a, badugi_tables_op)),
+    ("badugi_table_get", |a| run(a, badugi_table_get_op)),
     ("badugi_play_new", |a| run(a, badugi_play_new_op)),
     ("badugi_play_act", |a| run(a, badugi_play_act_op)),
     ("badugi_play_draw", |a| run(a, badugi_play_draw_op)),
@@ -327,56 +370,6 @@ fn session_schema() -> Value {
     json!({"type": "integer", "minimum": 1, "description": "Session id from badugi_play_new."})
 }
 
-fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
-    json!({
-        "session": session,
-        "hand_no": v.hand_no,
-        "street": v.street.word(),
-        "phase": v.phase.word(),
-        "pot": v.pot,
-        "stacks": v.stacks,
-        "button": v.button,
-        "human": v.human,
-        "actor": v.actor,
-        "hero": {"cards": v.hero.cards, "name": v.hero.name, "size": v.hero.size, "live": v.hero.live},
-        "bot": v.bot.as_ref().map(|b| json!({"cards": b.cards, "name": b.name, "size": b.size, "live": b.live})),
-        "legal": v.legal.iter().map(|a| a.word()).collect::<Vec<_>>(),
-        "drawing": v.drawing,
-        "draw_hint": v.draw_hint,
-        "your_turn": v.your_turn,
-        "draw_counts": v.draw_counts,
-        "log": v.log,
-        "last_iterations": v.last_iterations,
-        "last_exploitability": v.last_exploitability,
-        "last_pot": v.last_pot,
-        "draws_done": v.draws_done,
-        "drew": v.drew(),
-        "last_off": v.last_exploitability.filter(|_| v.last_pot > 0.0).map(|x| x / v.last_pot),
-        "bot_training": v.bot_training,
-        "bunching": NO_BUNCHING,
-        "cap": v.cap,
-        "bot_kind": v.bot_kind.word(),
-        "bot_status": v.bot_status,
-    })
-}
-
-fn play_output(session: u64, v: theta_play::badugi::PlayView) -> Output {
-    let text = format!(
-        "hand {} · {} · {} · pot {} · you {} ({}) · {}",
-        v.hand_no,
-        v.street,
-        v.phase,
-        v.pot,
-        v.hero.cards,
-        v.hero.name,
-        if v.your_turn { "your turn" } else { "waiting" }
-    );
-    Output {
-        json: play_view_json(session, &v),
-        text,
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BadugiSolveLastArgs {
@@ -444,6 +437,11 @@ struct BadugiStudyArgs {
     #[serde(default)]
     exact: bool,
     exact_target_pct: Option<f64>,
+    #[serde(default)]
+    values: bool,
+    hand: Option<String>,
+    #[serde(default)]
+    thrown: String,
 }
 
 fn two() -> usize {
@@ -489,13 +487,12 @@ fn shorts(x: &[f64]) -> Vec<f64> {
     x.iter().copied().map(short).collect()
 }
 
-fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
-    let line: Vec<Choice> = a
-        .line
-        .iter()
-        .map(|s| parse_choice(s))
-        .collect::<Result<_, _>>()?;
-    let usual = library::Table::usual(a.players);
+/// The table meant by `players` and `stack_bb`, and what this computer has: for how many players, and which stacks for so many.
+fn table_asked(
+    players: usize,
+    stack_bb: Option<u32>,
+) -> Result<(library::Table, Vec<usize>, Vec<u32>), Error> {
+    let usual = library::Table::usual(players);
     let mut known = library::tables();
     // Of two players there is always one: this computer trains a quick one if it has to.
     let quick = library::Table::usual(two());
@@ -507,34 +504,47 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     tables.dedup();
     let stacks: Vec<u32> = known
         .iter()
-        .filter(|t| t.players == a.players)
+        .filter(|t| t.players == players)
         .map(|t| t.big_blinds)
         .collect();
     // Without a word about it the usual stack, or whatever there is.
-    let asked = match (a.stack_bb, &stacks[..]) {
+    let asked = match (stack_bb, &stacks[..]) {
         (Some(x), _) => x,
         (None, all) if all.contains(&usual.big_blinds) => usual.big_blinds,
         (None, all) => all.first().copied().unwrap_or(usual.big_blinds),
     };
     let asked = library::Table {
-        players: a.players,
+        players,
         big_blinds: asked,
     };
     let Some(table) = library::played_like(asked, &known) else {
         return Err(if stacks.is_empty() {
             err!(
                 "players: this computer has no strategy for {}; it has {tables:?}",
-                a.players
+                players
             )
         } else {
             err!(
                 "stack_bb: this computer has no strategy for {} big blinds at {}-max; it has {stacks:?}",
                 asked.big_blinds,
-                a.players
+                players
             )
         });
     };
-    let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
+    Ok((table, tables, stacks))
+}
+
+fn badugi_study_op(args: BadugiStudyArgs) -> Result<Output, Error> {
+    let line: Vec<Choice> = args
+        .line
+        .iter()
+        .map(|text| parse_choice(text))
+        .collect::<Result<_, _>>()?;
+    let (table, tables, stacks) = table_asked(args.players, args.stack_bb)?;
+    let quick = library::Table::usual(two());
+    let target = args
+        .exact_target_pct
+        .map_or(draw_three::TARGET, |percent| percent / 100.0);
     if !TARGETS.contains(&target) {
         return Err(err!(
             "exact_target_pct: {} to {}",
@@ -544,22 +554,59 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     }
     // Between two players: whether the rest can be solved, and from where and how well it was.
     let (mut exact_possible, mut exact) = (false, None);
-    let (walked, passes, deep) = if let Some(b) = library::strategy(table) {
-        exact_possible = library::can_solve(table, &b, &line);
-        let solved = a.exact.then(|| library::exact(table, &b, &line, target));
+    let (mut stopped, mut problem) = (false, None);
+    let hand = args
+        .hand
+        .as_deref()
+        .map(theta_cards::badugi::parse_hand)
+        .transpose()?;
+    let thrown = theta_cards::cards::parse_cards(&args.thrown)
+        .ok_or_else(|| err!("thrown: could not read {}", args.thrown))?;
+    if thrown != 0 && hand.is_none() {
+        return Err(err!("thrown: goes with hand"));
+    }
+    if hand.is_some_and(|cards| thrown & theta_cards::cards::mask_of(&cards) != 0) {
+        return Err(err!("thrown: a card cannot be in the hand too"));
+    }
+    let built_in = "the strategy built in has none; fetch the table";
+    let mut yours = hand.map(|_| Yours::none(built_in));
+    let mut trained = None;
+    let (walked, passes, deep) = if let Some(strategy) = library::strategy(table)? {
+        let net = library::net(&strategy).unwrap_or_else(|error| {
+            problem = Some(error.to_string());
+            None
+        });
+        exact_possible = library::can_solve(&strategy, net.as_deref(), &line);
+        let solved = args
+            .exact
+            .then(|| library::exact(table, &strategy, net.as_ref(), &line, target, args.values));
         let walked = match solved.flatten() {
-            Some(solved) => solved.map(|x| {
+            // Nobody waits for it any more: what was trained is known without it.
+            Some(Err(SolveError::Stopped)) => {
+                stopped = true;
+                strategy.line(&line)
+            }
+            Some(solved) => solved.map(|solved| {
                 exact = Some((
-                    x.from,
-                    b.until(&line, x.from).map(<[_]>::len),
-                    x.off,
-                    x.by_net,
+                    solved.from,
+                    strategy.until(&line, solved.from).map(<[_]>::len),
+                    solved.off,
+                    solved.by_net,
                 ));
-                x.line
+                solved.line
             }),
-            None => b.line(&line),
+            None if args.values => match strategy.line_with_values(&line) {
+                Err(SolveError::Stopped) => {
+                    stopped = true;
+                    strategy.line(&line)
+                }
+                line => line,
+            },
+            None => strategy.line(&line),
         };
-        (walked, b.passes(), b.spec().never_all_in())
+        let told = (walked, strategy.passes(), strategy.spec().never_all_in());
+        trained = Some(strategy);
+        told
     } else if table == quick {
         let waiting = |status: String| {
             Ok(Output {
@@ -567,26 +614,49 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 text: status,
             })
         };
-        let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK)
-        {
-            Shared::Ready(b) => b,
-            Shared::Training { done, of } => {
-                return waiting(format!(
-                    "The strategy is being trained: {:.0}% done.",
-                    100.0 * done as f64 / of as f64
-                ))
-            }
-            Shared::Missing => return waiting("The strategy is being prepared.".into()),
-            Shared::Failed(e) => return Err(err!("the strategy could not be trained: {e}")),
-        };
-        (b.line(&line), b.passes(), false)
+        let strategy =
+            match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
+                Shared::Ready(strategy) => strategy,
+                Shared::Training { done, of } => {
+                    return waiting(format!(
+                        "The strategy is being trained: {:.0}% done.",
+                        100.0 * done as f64 / of as f64
+                    ))
+                }
+                Shared::Missing => return waiting("The strategy is being prepared.".into()),
+                Shared::Failed(error) => {
+                    return Err(err!("the strategy could not be trained: {error}"))
+                }
+            };
+        (strategy.line(&line), strategy.passes(), false)
     } else {
         return Err(err!(
             "the strategy of {} on this computer cannot be read",
             table.file()
         ));
     };
-    let walked = walked.map_err(|e| err!("line: {e}"))?;
+    let walked = walked.map_err(|error| err!("line: {error}"))?;
+    if let Reached::Decision(spot) = &walked.reached {
+        let drew = walked.steps.iter().filter(|step| step.actor == spot.actor);
+        let drew = drew.map(|step| match step.choices[step.took] {
+            Choice::Draw(drawn) => u32::from(drawn),
+            Choice::Bet(_) => 0,
+        });
+        let drew: u32 = drew.sum();
+        if thrown.count_ones() > drew {
+            return Err(err!("thrown: this player drew {drew} so far"));
+        }
+        // Last of all, when nothing is left to refuse: it takes a second or two.
+        if let (Some(strategy), Some(hole)) = (&trained, hand) {
+            match Yours::of(strategy, &line, hole, thrown) {
+                Err(SolveError::Stopped) => {
+                    stopped = true;
+                    yours = Some(Yours::none("stopped"));
+                }
+                said => yours = Some(said.map_err(|error| err!("hand: {error}"))?),
+            }
+        }
+    }
     // Above this many big blinds every stack is played alike.
     let deep_above = table.spec().most_bet() / BIG_BLIND;
     let each = if deep {
@@ -596,15 +666,16 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     };
     let status = format!(
         "{}-max, {each}, limit 10/20, no ante. {passes} training passes.",
-        a.players
+        args.players
     );
-    let json = json!({
-        "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
-        "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1), "exact_by_net": exact.is_some_and(|x| x.3),
-        "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
-        "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
+    let mut json = json!({
+        "ready": true, "status": status, "line": args.line, "players": args.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
+        "exact_possible": exact_possible, "exact_off": exact.map(|solved| short(solved.2)), "exact_from": exact.map(|solved| solved.0.word()), "exact_after": exact.map(|solved| solved.1), "exact_by_net": exact.is_some_and(|solved| solved.3), "net_problem": problem, "yours": yours,
+        "history": walked.steps.iter().map(|step| step_json(step, deep)).collect::<Vec<_>>(),
+        "bunching": if args.players == two() { NO_BUNCHING } else { FOLDED_APART },
     });
-    let words = |seats: &[Seat]| seats.iter().map(|s| s.word()).collect::<Vec<_>>();
+    control::mark_stopped(&mut json, stopped);
+    let words = |seats: &[Seat]| seats.iter().map(|seat| seat.word()).collect::<Vec<_>>();
     let (rest, text) = match &walked.reached {
         Reached::Over { pot, left } => (
             json!({"over": true, "pot": pot, "seats": words(left)}),
@@ -616,23 +687,23 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 ),
             },
         ),
-        Reached::Decision(s) => {
-            let mix: Vec<f64> = (0..s.choices.len())
-                .map(|i| s.rows.iter().map(|r| r.weight * r.chances[i]).sum())
+        Reached::Decision(spot) => {
+            let mix: Vec<f64> = (0..spot.choices.len())
+                .map(|i| spot.rows.iter().map(|r| r.weight * r.chances[i]).sum())
                 .collect();
-            let hands: Vec<Value> = s
+            let hands: Vec<Value> = spot
                 .rows
                 .iter()
                 .map(|r| {
                     let live: String = r
                         .live
                         .iter()
-                        .map(|&x| theta_cards::badugi::rank_char(x))
+                        .map(|&rank| theta_cards::badugi::rank_char(rank))
                         .collect();
-                    json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances)})
+                    json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances), "values": r.values.iter().map(|v| v.map(short)).collect::<Vec<_>>()})
                 })
                 .collect();
-            let said: Vec<String> = s
+            let said: Vec<String> = spot
                 .choices
                 .iter()
                 .zip(&mix)
@@ -642,26 +713,30 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 joined([
                     json!({"over": false}),
                     at_table(
-                        (s.actor, s.street),
-                        &s.choices,
-                        s.pot,
-                        stack_shown(s.stack, deep),
+                        (spot.actor, spot.street),
+                        &spot.choices,
+                        spot.pot,
+                        stack_shown(spot.stack, deep),
                     ),
                     json!({
-                        "to_call": s.to_call, "choices": choice_words(&s.choices), "mix": shorts(&mix), "hands": hands, "unseen": short(s.unseen),
-                        "seats": words(&s.players),
+                        "to_call": spot.to_call, "choices": choice_words(&spot.choices), "mix": shorts(&mix), "hands": hands, "unseen": short(spot.unseen),
+                        "seats": words(&spot.players),
                     }),
                 ]),
                 format!(
                     "{} acts, {}, pot {}, {} to call: {}",
-                    s.actor.word(),
-                    s.street,
-                    s.pot,
-                    s.to_call,
+                    spot.actor.word(),
+                    spot.street,
+                    spot.pot,
+                    spot.to_call,
                     said.join(", ")
                 ),
             )
         }
+    };
+    let text = match &yours {
+        Some(yours) => format!("{text}\n{}", yours.text()),
+        None => text,
     };
     let mut out = Output {
         json: joined([json, rest]),
@@ -678,6 +753,87 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     };
     quality.put(&mut out.json, &mut out.text);
     Ok(out)
+}
+
+/// Times a hand is played out for its EVs.
+const PLAYED_OUT: usize = 20_000;
+
+/// What the choices of one hand win, by playing them out.
+#[derive(Default, Serialize)]
+struct Yours {
+    known: bool,
+    choices: Vec<ChoiceWins>,
+    /// Why there are none.
+    problem: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct ChoiceWins {
+    choice: String,
+    chance: f64,
+    wins: f64,
+    wins_error: f64,
+    error: f64,
+}
+
+impl Yours {
+    fn none(problem: &'static str) -> Yours {
+        Yours {
+            problem: Some(problem),
+            ..Yours::default()
+        }
+    }
+
+    /// For `hole` after `line`, with the cards it threw before.
+    fn of(
+        strategy: &TableStrategy,
+        line: &[Choice],
+        hole: [Card; 4],
+        thrown: u64,
+    ) -> Result<Yours, SolveError> {
+        let tried = match strategy.tried(line, hole, thrown, None, PLAYED_OUT, 1) {
+            Ok(tried) => tried,
+            Err(SolveError::NotADecision) => return Ok(Yours::none("the hand is over")),
+            Err(SolveError::NeverPlayed | SolveError::RangeEmpty | SolveError::NoSuchLine) => {
+                return Ok(Yours::none(
+                    "the strategy never gets here with these ranges",
+                ))
+            }
+            Err(error) => return Err(error),
+        };
+        let choices = tried.choices.iter().map(|one| {
+            let choice = match one.act {
+                Act::Bet(bet) => Choice::Bet(bet),
+                Act::Draw(thrown) => Choice::Draw(thrown.count_ones() as u8),
+            };
+            ChoiceWins {
+                choice: choice_word(&choice),
+                chance: short(one.chance),
+                wins: short(one.wins),
+                wins_error: short(one.wins_error),
+                error: short(one.error),
+            }
+        });
+        Ok(Yours {
+            known: tried.known,
+            choices: choices.collect(),
+            problem: None,
+        })
+    }
+
+    fn text(&self) -> String {
+        if let Some(problem) = self.problem {
+            return format!("no EV for this hand: {problem}");
+        }
+        let said = self.choices.iter().map(|one| {
+            format!(
+                "{} wins {:.2} (± {:.2})",
+                one.choice, one.wins, one.wins_error
+            )
+        });
+        let said = said.collect::<Vec<_>>().join(", ");
+        format!("this hand, in chips: {said}")
+    }
 }
 
 fn drawing(choices: &[Choice]) -> bool {
@@ -721,141 +877,6 @@ fn step_json(s: &Step, deep: bool) -> Value {
     ])
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadugiPlayNewArgs {
-    seed: u64,
-    #[serde(default)]
-    bot: Option<Bot>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Bot {
-    Quick,
-    Blueprint,
-}
-
-fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, Error> {
-    let game = match a.bot.unwrap_or(Bot::Quick) {
-        Bot::Quick => theta_play::badugi::HuPlay::new(a.seed),
-        Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed),
-    }
-    .map_err(Error::from_cause)?;
-    let view = game.view();
-    let id = theta_play::badugi::sessions::open(game);
-    Ok(play_output(id, view))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadugiPlayActArgs {
-    session: u64,
-    action: String,
-}
-
-fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, Error> {
-    theta_draw::rules::BetAction::parse(s).ok_or_else(|| err!("unknown action {s}"))
-}
-
-fn with_play<T>(
-    session: u64,
-    f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, theta_play::badugi::PlayError>,
-) -> Result<T, Error> {
-    theta_play::badugi::sessions::with(session, f).map_err(Error::from_cause)
-}
-
-fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, Error> {
-    let action = parse_play_bet(&a.action)?;
-    let view = with_play(a.session, |g| {
-        g.human_bet(action)?;
-        Ok(g.view())
-    })?;
-    Ok(play_output(a.session, view))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadugiPlayDrawArgs {
-    session: u64,
-    discard: String,
-}
-
-fn badugi_play_draw_op(a: BadugiPlayDrawArgs) -> Result<Output, Error> {
-    let view = with_play(a.session, |g| {
-        g.human_discard(&a.discard)?;
-        Ok(g.view())
-    })?;
-    Ok(play_output(a.session, view))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BadugiPlaySessionArgs {
-    session: u64,
-}
-
-fn badugi_play_next_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
-    let view = with_play(a.session, |g| {
-        g.deal_next()?;
-        Ok(g.view())
-    })?;
-    Ok(play_output(a.session, view))
-}
-
-fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
-    let view = with_play(a.session, |g| Ok(g.view()))?;
-    Ok(play_output(a.session, view))
-}
-
-/// The chips lost in the decisions that could be judged, how many those are, and how many are left out of the sum.
-fn added_up(r: &[theta_play::badugi::Reviewed]) -> (f64, usize, usize) {
-    let losses: Vec<f64> = r.iter().filter_map(|x| x.loss).collect();
-    (losses.iter().sum(), losses.len(), r.len() - losses.len())
-}
-
-fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
-    let r = with_play(a.session, |g| g.review())?;
-    let (total, judged, unjudged) = added_up(&r);
-    let list: Vec<Value> = r
-        .iter()
-        .map(|x| {
-            json!({
-                "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
-                "loss": x.loss, "error": x.error, "off": x.off, "verdict": x.verdict.word(),
-                "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    let mut text: Vec<String> = r
-        .iter()
-        .map(|x| {
-            let loss = x
-                .loss
-                .map_or(String::new(), |l| format!(", loses {l:.2} chips"));
-            let opts = x
-                .options
-                .iter()
-                .map(|(a, f, v)| format!("{a} {:.0}% of the time ({v:+.2})", f * 100.0))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "{} {} {}: {}{loss} [{}] {opts}",
-                x.street, x.cards, x.action, x.verdict, x.source
-            )
-        })
-        .collect();
-    text.push(format!(
-        "total loss {total:.2} chips in {judged} judged decisions, {unjudged} not judged"
-    ));
-    let mut out = Output {
-        json: json!({"decisions": list, "total_loss": total, "judged": judged, "not_judged": unjudged}),
-        text: text.join("\n"),
-    };
-    badugi_quality::of_a_review(&r).put(&mut out.json, &mut out.text);
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -863,25 +884,5 @@ mod tests {
         let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
         let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
         assert_eq!(names, handled);
-    }
-
-    #[test]
-    fn a_review_says_how_many_decisions_its_sum_leaves_out() {
-        use theta_play::badugi::{JudgedBy, Reviewed, Verdict};
-        let one = |loss: Option<f64>| Reviewed {
-            street: theta_draw::rules::Street::PreDraw,
-            draw: false,
-            cards: String::new(),
-            action: String::new(),
-            source: JudgedBy::Nothing,
-            options: vec![],
-            loss,
-            error: 0.0,
-            off: None,
-            verdict: Verdict::NotJudged,
-        };
-        let all = [one(Some(2.0)), one(None), one(Some(0.0)), one(Some(1.5))];
-        assert_eq!(super::added_up(&all), (3.5, 3, 1));
-        assert_eq!(super::added_up(&[one(None)]), (0.0, 0, 1));
     }
 }

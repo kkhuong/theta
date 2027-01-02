@@ -1,6 +1,7 @@
 //! The round file of the realization only saves exact flop solves: a saved solve counts when it was made from the
 //! same inputs, and what is read back is what was written, bit for bit.
 
+use theta_runtime::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use theta_preflop::betting::HandSetup;
 use theta_preflop::mc::{McSolver, Rng, Sampling};
@@ -16,7 +17,7 @@ fn solver() -> McSolver {
 /// The tables of one round and how many flops were solved for them.
 fn round(solver: &McSolver, settings: &Settings, file: Option<RoundFile>) -> (Tables, usize) {
     let calls = AtomicUsize::new(0);
-    let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+    let stub = |r: &FlopRequest| -> Result<FlopEvs, Error> {
         calls.fetch_add(1, Ordering::Relaxed);
         // Values with every bit in use, that depend on the ranges.
         let sum: f64 = r.ranges[0].iter().zip(&r.ranges[1]).enumerate().map(|(c, (&a, &b))| f64::from(a + b) / (c as f64 + 3.7)).sum();

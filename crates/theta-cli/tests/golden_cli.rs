@@ -12,6 +12,9 @@
 //! in args is a fresh directory per case, `{FIX}` theta's fixtures/. Every subcommand listed by
 //! `theta --help` must have a `help_<command>` case (checked).
 //!
+//! `theta ops --json` is held to `tests/golden/ops/<operation>.json`, a file for each operation, so that two branches that change two operations
+//! do not meet. Their order is in `ops_list.txt`.
+//!
 //! Normalisation: paths become {TMP} / {FIX}; JSON output has timings, memory readings and
 //! machine data masked and numbers rounded to 9 significant digits (as theta-api's goldens); text
 //! lines that carry a time or a machine reading (listed in MASK_LINES) are masked. Settings:
@@ -193,6 +196,44 @@ fn subcommands() -> Vec<String> {
         }
     }
     names
+}
+
+/// What `theta ops --json` says of each operation, as in its file; no operation without a file, no file without an operation.
+#[test]
+fn every_operation_is_as_recorded() {
+    let folder = root().join("tests/golden/ops");
+    let base = theta_runtime::tempdir::TempDir::new("golden-cli-ops");
+    let said = run(&json!({"name": "ops_json", "args": ["ops", "--json"]}), &base);
+    let before = "$ theta ops --json\nexit: 0\n--- stdout\n";
+    let line = said.strip_prefix(before).and_then(|rest| rest.strip_suffix("\n--- stderr\n")).unwrap_or_else(|| panic!("{said:.300}"));
+    let list: Value = serde_json::from_str(line).unwrap();
+    // (So nothing of the output is lost in reading it: its fields stand in the files in their order.)
+    assert_eq!(list.to_string(), line, "the list is one line of JSON");
+    let now: std::collections::BTreeMap<String, String> = list["operations"].as_array().unwrap().iter()
+        .map(|operation| (format!("{}.json", operation["name"].as_str().unwrap()), serde_json::to_string_pretty(operation).unwrap() + "\n"))
+        .collect();
+    if theta_runtime::recordings::updating() {
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        now.iter().for_each(|(file, text)| std::fs::write(folder.join(file), text).unwrap());
+        return;
+    }
+    let recorded: std::collections::BTreeMap<String, String> = std::fs::read_dir(&folder).unwrap()
+        .map(|entry| entry.unwrap().path())
+        .map(|path| (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()))
+        .collect();
+    let differ: Vec<String> = now.keys().chain(recorded.keys().filter(|file| !now.contains_key(*file)))
+        .filter_map(|file| {
+            let (is, was) = (now.get(file), recorded.get(file));
+            let line = is.zip(was).and_then(|(is, was)| is.lines().zip(was.lines()).position(|(a, b)| a != b)).map_or(String::new(), |at| format!(", line {}", at + 1));
+            (is != was).then(|| format!("{file}{}", match (is, was) {
+                (Some(_), None) => ": not recorded".to_string(),
+                (None, _) => ": no such operation".to_string(),
+                _ => line,
+            }))
+        })
+        .collect();
+    assert!(differ.is_empty(), "tests/golden/ops (GOLDEN_UPDATE=1 writes them anew):\n{}", differ.join("\n"));
 }
 
 #[test]

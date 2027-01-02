@@ -8,6 +8,8 @@
 //! ([`super::shard`]), `status/<m>-<b>-<k>.json` (uploaded with every shard and at least every
 //! `status_upload_seconds`), and `control/STOP` / `control/STOP-<b>-<k>` (the owner's remote stop).
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::blocks::{Blocks, Slot};
 use super::form::Spot;
 use super::hub::{Store, StoreError};
@@ -151,7 +153,7 @@ pub fn now() -> f64 {
 
 /// The solver the worker calls (the real one: [`super::solve::solve_spot`] on a device; tests pass their own).
 /// It reads the record's own spot only.
-pub type SolveFn<'a> = &'a dyn Fn(&Spot) -> Result<Solved, String>;
+pub type SolveFn<'a> = &'a dyn Fn(&Spot) -> Result<Solved, Error>;
 
 struct Run<'a> {
     o: &'a Options,
@@ -195,19 +197,19 @@ impl Run<'_> {
         Expect { mix: Some(self.o.mix), block: Some(self.o.block), slot: Some((self.o.slot, self.o.of)), ..Default::default() }
     }
 
-    fn write_status(&mut self) -> Result<(), String> {
+    fn write_status(&mut self) -> Result<(), Error> {
         self.status.heartbeat = now();
         let elapsed = (self.status.heartbeat - self.status.started).max(1.0);
         self.status.rate_per_hour = (self.status.done_run as f64) * 3600.0 / elapsed;
         self.status.cost_usd_run = self.status.usd_per_hour.map(|r| run_cost_usd(r, self.status.started, self.status.heartbeat));
         self.status.pending_shards = ready_shards(&self.ready(), self.o, &self.mix.tags.path()).len() as u64;
         let p = self.status_local();
-        std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
-        theta_runtime::files::write_whole(&p, serde_json::to_string_pretty(&self.status).unwrap()).map_err(|e| e.to_string())
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        theta_runtime::files::write_whole(&p, serde_json::to_string_pretty(&self.status).unwrap()).map_err(Error::from)
     }
 
     /// Closes the partial shard (if it has records) into ready/.
-    fn close_partial(&mut self) -> Result<(), String> {
+    fn close_partial(&mut self) -> Result<(), Error> {
         let p = self.partial();
         let lines = if p.exists() { shard::read_lines(&p)? } else { vec![] };
         if lines.is_empty() {
@@ -218,12 +220,12 @@ impl Run<'_> {
         struct Numbered {
             n: u64,
         }
-        let ns: Vec<u64> = lines.iter().map(|l| serde_json::from_str(l).map(|Numbered { n }| n).map_err(|_| "partial.jsonl: a line without n")).collect::<Result<_, _>>()?;
+        let ns: Vec<u64> = lines.iter().map(|l| serde_json::from_str(l).map(|Numbered { n }| n).map_err(|_| err!("partial.jsonl: a line without n"))).collect::<Result<_, _>>()?;
         let name = ShardName { kind: self.mix.tags.path(), mix: self.o.mix, block: self.o.block, slot: self.o.slot, of: self.o.of, first: ns[0], last: *ns.last().unwrap(), count: ns.len() as u64 };
-        std::fs::create_dir_all(self.ready()).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(self.ready())?;
         let (sum, _) = super::hub::file_sha256(&p)?;
         shard::compress(&p, &self.ready().join(name.file()), &record::shard_header(self.mix, &name, &sum))?;
-        std::fs::remove_file(&p).map_err(|e| e.to_string())
+        std::fs::remove_file(&p).map_err(Error::from)
     }
 
     /// Uploads every ready shard (each with the status file), oldest first; a failure leaves them for later.
@@ -232,7 +234,7 @@ impl Run<'_> {
             let local = self.ready().join(name.file());
             // Validate the header and every record once more before it leaves the machine.
             let expect = self.expect();
-            let refused = |r: record::Refusal| StoreError::Refused(format!("{}: refused before upload: {r}", name.file()));
+            let refused = |r: record::Refusal| StoreError::Refused(err!("{}: refused before upload: {r}", name.file()));
             let (header, lines) = (shard::read_header(&local)?, shard::read_lines(&local)?);
             record::check_shard(header.as_ref(), Some(&name), self.mixes, &expect).and_then(|_| record::check_lines(header.as_ref(), &lines)).map_err(refused)?;
             for line in lines {
@@ -241,7 +243,7 @@ impl Run<'_> {
             self.write_status()?;
             let files = vec![(name.path(), local.clone()), (format!("status/{}", self.status_name()), self.status_local())];
             self.store.commit(&files, &format!("datagen: {}, mix {} block {} slot {} of {}: {} records ({}-{})", self.mix.tags.label(), name.mix, name.block, name.slot, name.of, name.count, name.first, name.last))?;
-            std::fs::remove_file(&local).map_err(|e| e.to_string())?;
+            std::fs::remove_file(&local)?;
             self.status.uploaded_shards_run += 1;
             self.uploaded.push(name.path());
         }
@@ -281,49 +283,49 @@ fn ready_shards(dir: &Path, o: &Options, kind: &str) -> Vec<ShardName> {
 }
 
 /// Runs the worker until the block is done, a STOP, the limit, or an error.
-pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve: SolveFn, device: &str) -> Result<Summary, String> {
-    let mix = super::mixes::find(mixes, o.mix).ok_or_else(|| format!("mix {} is not in mixes.json", o.mix))?;
+pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve: SolveFn, device: &str) -> Result<Summary, Error> {
+    let mix = super::mixes::find(mixes, o.mix).ok_or_else(|| err!("mix {} is not in mixes.json", o.mix))?;
     match mix.entry.status.as_str() {
-        "closed" => return Err(format!("mix {} is closed", o.mix)),
-        "proposed" if !o.allow_proposed => return Err(format!("mix {} is only proposed (--allow-proposed for a trial)", o.mix)),
+        "closed" => return Err(err!("mix {} is closed", o.mix)),
+        "proposed" if !o.allow_proposed => return Err(err!("mix {} is only proposed (--allow-proposed for a trial)", o.mix)),
         _ => {}
     }
     if mix.entry.status == "open" {
         if let Err((_, text)) = super::preflight::run() {
-            return Err(format!("the pre-flight gate does not pass (theta datagen preflight):\n{text}"));
+            return Err(err!("the pre-flight gate does not pass (theta datagen preflight):\n{text}"));
         }
     }
     if device != "cpu" {
-        return Err(format!("--device {device}: {}", super::preflight::GPU_REFUSED));
+        return Err(err!("--device {device}: {}", super::preflight::GPU_REFUSED));
     }
     let policy = mix.tags.device_policy.split_whitespace().next().unwrap_or("");
     if !(policy == device || policy == "mixed") {
-        return Err(format!("--device {device}: mix {} fixes its device policy to {policy:?}", o.mix));
+        return Err(err!("--device {device}: mix {} fixes its device policy to {policy:?}", o.mix));
     }
     if !super::labels::whole_commit(&o.built.git) {
-        return Err(format!("built from {:?}: records name the whole commit of their program's checkout (40 hex digits)", o.built.git));
+        return Err(err!("built from {:?}: records name the whole commit of their program's checkout (40 hex digits)", o.built.git));
     }
     if let Err(why) = super::labels::Labels::builtin().made_by(mix.label_version, &o.built) {
         if !o.allow_proposed || mix.entry.status != "proposed" || !store.keeps_private() {
-            return Err(format!("{why}. It can run a trial: a proposed mix, into a folder (--allow-proposed --dry-run DIR)"));
+            return Err(err!("{why}. It can run a trial: a proposed mix, into a folder (--allow-proposed --dry-run DIR)"));
         }
     }
     if let Some(b) = mix.draw.only_block().filter(|b| *b != o.block) {
-        return Err(format!("mix {} is a list, and its spots are in block {b} only: block {} would be the same spots again", o.mix, o.block));
+        return Err(err!("mix {} is a list, and its spots are in block {b} only: block {} would be the same spots again", o.mix, o.block));
     }
     if let super::mixes::Draw::List(d) = &mix.draw {
         // The whole list is read and checked before anything is solved.
         d.spots()?;
     }
     if mix.tags.visibility == "private" && !store.keeps_private() {
-        return Err(format!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));
+        return Err(err!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));
     }
     if o.machine.is_empty() || o.machine.len() > 64 || !o.machine.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("--machine: a class like runpod-rtx4090 (letters, digits, - and _)".into());
+        return Err(err!("--machine: a class like runpod-rtx4090 (letters, digits, - and _)"));
     }
     let slot = Slot::new(blocks, o.block, o.slot, o.of)?;
     let dir = o.work.join(format!("mix-{}/block-{}/slot-{}-of-{}", o.mix, o.block, o.slot, o.of));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).context(dir.display())?;
     // One process per slot folder (it has one partial file).
     let _lock = Lock::take(&dir.join("worker.lock"))?;
 
@@ -331,7 +333,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     let listed = store.list(&format!("data/{}/mix-{}/block-{}", mix.tags.path(), o.mix, o.block))?;
     let remote: Vec<ShardName> = listed.iter().filter_map(|f| ShardName::parse(&f.path)).collect();
     if let Some(s) = remote.iter().find(|s| s.of != o.of) {
-        return Err(format!("block {} already has shards made {} slots wide ({}); run with --of {} (a different stride would make the same numbers twice)", o.block, s.of, s.path(), s.of));
+        return Err(err!("block {} already has shards made {} slots wide ({}); run with --of {} (a different stride would make the same numbers twice)", o.block, s.of, s.path(), s.of));
     }
     let mine: Vec<&ShardName> = remote.iter().filter(|s| s.slot == o.slot && slot.owns(s.first) && slot.owns(s.last)).collect();
     let done_before: u64 = mine.iter().map(|s| slot.index_of(s.last) - slot.index_of(s.first) + 1).sum();
@@ -385,24 +387,24 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
         } else if slot.owns(s.first) && slot.owns(s.last) {
             covered = covered.max(Some(s.last));
         } else {
-            return Err(format!("{}: a waiting shard that is not this slot's", s.file()));
+            return Err(err!("{}: a waiting shard that is not this slot's", s.file()));
         }
     }
     // The partial shard: drop a half-written line and any records already covered, then continue after it.
     let partial = run.partial();
-    shard::drop_partial_line(&partial).map_err(|e| e.to_string())?;
+    shard::drop_partial_line(&partial)?;
     if partial.exists() {
         let lines = shard::read_lines(&partial)?;
         let mut keep = Vec::new();
         for l in lines {
-            let v = record::validate_line(&l, mixes, blocks, &run.expect()).map_err(|r| format!("{}: {r} (move it away to start clean)", partial.display()))?;
+            let v = record::validate_line(&l, mixes, blocks, &run.expect()).map_err(|refusal| err!("{}: {refusal} (move it away to start clean)", partial.display()))?;
             if covered.is_none_or(|c| v.n > c) {
                 covered = Some(v.n);
                 keep.push(l);
             }
         }
         let text: String = keep.iter().map(|l| format!("{l}\n")).collect();
-        theta_runtime::files::write_whole(&partial, text).map_err(|e| e.to_string())?;
+        theta_runtime::files::write_whole(&partial, text)?;
     }
     let resumed_from = covered;
     let mut i = covered.map(|c| slot.index_of(c) + 1).unwrap_or(0);
@@ -414,14 +416,14 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     let mut made = 0u64;
     let ended = spots(&mut run, &slot, &mut i, &mut made, solve);
     // However it ended, the finished records are closed into a shard and uploaded.
-    let closed = shard::drop_partial_line(&run.partial()).map_err(|e| e.to_string()).and_then(|_| run.close_partial());
+    let closed = shard::drop_partial_line(&run.partial()).map_err(Error::from).and_then(|_| run.close_partial());
     run.status.next_number = slot.nth(i);
     let early = match (ended, closed) {
         (Ok(state), Ok(())) => {
             run.status.state = state.into();
             None
         }
-        (Err((step, e)), closed) => Some((step, closed.err().map_or(e.clone(), |c| format!("{e}; and the open shard could not be closed: {c}").into()))),
+        (Err((step, e)), closed) => Some((step, closed.err().map_or(e.clone(), |c| err!("{e}; and the open shard could not be closed: {c}").into()))),
         (Ok(_), Err(e)) => Some(("write", e.into())),
     };
     if let Some((step, e)) = &early {
@@ -439,7 +441,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     if let Some((_, e)) = early {
         return Err(match upload {
             Ok(()) => e.into(),
-            Err(u) => format!("{e}; and the finished shards wait here, their upload failed: {u}"),
+            Err(u) => err!("{e}; and the finished shards wait here, their upload failed: {u}"),
         });
     }
     let pending = ready_shards(&run.ready(), o, &run.mix.tags.path()).len() as u64;
@@ -482,7 +484,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
                 eprintln!("datagen: spot {n}: the worker made a record its validator refuses: {r}");
                 fault = true;
                 (rec.outputs, rec.error) = (None, Some(format!("own check refused: {r}")));
-                check(&rec).map_err(|r| format!("no record can be made of it: {r}"))?;
+                check(&rec).map_err(|refusal| err!("no record can be made of it: {refusal}"))?;
             }
             Ok((rec, fault))
         });
@@ -495,7 +497,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
             }
         };
         faults = if fault { faults + 1 } else { 0 };
-        let broken = (faults >= FAULTS_IN_A_ROW).then(|| ("solver", format!("{faults} spots in a row failed by the program's own fault, the last one {n}").into()));
+        let broken = (faults >= FAULTS_IN_A_ROW).then(|| ("solver", err!("{faults} spots in a row failed by the program's own fault, the last one {n}").into()));
         let Some(rec) = rec else {
             run.status.skipped_run += 1;
             *run.status.skipped_by_reason.entry("no spot".into()).or_default() += 1;
@@ -515,7 +517,7 @@ fn spots(run: &mut Run, slot: &Slot, i: &mut u64, made: &mut u64, solve: SolveFn
         }
         *run.status.device_by_region.entry(region(&rec)).or_default().entry(rec.device.clone()).or_default() += 1;
         let line = record::to_line(&rec).map_err(|e| ("write", e.into()))?;
-        shard::append_line(&partial, &line).map_err(|e| ("write", format!("{}: {e}", partial.display()).into()))?;
+        shard::append_line(&partial, &line).map_err(|e| ("write", Error::from(e).context(partial.display()).into()))?;
         *made += 1;
         run.status.done_run += 1;
         if let Some(b) = broken {
@@ -560,9 +562,9 @@ pub fn region(rec: &Record) -> String {
 /// Solves spot `n` and makes its record. A failed solve, or outputs that break an invariant, is kept as a record
 /// with `error` (its number counts as done; never biased towards easy spots). So is a solve that panics (the second value): left to
 /// end the program it would come again at every start, and the slot would never get past it.
-fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<(Record, bool), String> {
+fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<(Record, bool), Error> {
     let mix = run.mix;
-    let spot = std::panic::catch_unwind(|| Spot::new(mix, n)).unwrap_or_else(|_| Err("the draw panicked".into()))?;
+    let spot = std::panic::catch_unwind(|| Spot::new(mix, n)).map_err(|_| err!("the draw panicked"))??;
     let started = now();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let out = solve(&spot)?;
@@ -629,7 +631,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<(Record, bool), Stri
 struct Lock(PathBuf);
 
 impl Lock {
-    fn take(p: &Path) -> Result<Lock, String> {
+    fn take(p: &Path) -> Result<Lock, Error> {
         for _ in 0..2 {
             match std::fs::OpenOptions::new().write(true).create_new(true).open(p) {
                 Ok(mut f) => {
@@ -640,14 +642,14 @@ impl Lock {
                 Err(_) => {
                     let pid = std::fs::read_to_string(p).unwrap_or_default();
                     if pid_alive(pid.trim()) {
-                        return Err(format!("{} exists (worker pid {}): another worker runs this slot (or delete the file if it does not)", p.display(), pid.trim()));
+                        return Err(err!("{} exists (worker pid {}): another worker runs this slot (or delete the file if it does not)", p.display(), pid.trim()));
                     }
                     eprintln!("datagen: {} was left by a worker that is gone (pid {}): taking it over", p.display(), pid.trim());
-                    std::fs::remove_file(p).map_err(|e| e.to_string())?;
+                    std::fs::remove_file(p)?;
                 }
             }
         }
-        Err(format!("{}: could not take the lock", p.display()))
+        Err(err!("{}: could not take the lock", p.display()))
     }
 }
 

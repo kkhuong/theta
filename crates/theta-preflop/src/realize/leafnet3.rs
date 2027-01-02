@@ -21,6 +21,8 @@
 //!
 //! Chip EV only (the tournament models keep the kind means at three-way ends); four-way ends stay kind means.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::leafnet::{self, class_share, strength, LeafNet};
 use super::{equity_vs, features, Solved, Spot};
 use crate::hands::NUM_CLASSES;
@@ -118,18 +120,18 @@ pub fn predict3(net: &LeafNet, spot: &Spot) -> Solved {
 }
 
 /// The three-player net: the file named by `THETA_LEAFNET3`, else the one theta ships (`data/leafnet3.tdat`).
-pub fn shipped3() -> Result<&'static LeafNet, String> {
-    static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
+pub fn shipped3() -> Result<&'static LeafNet, Error> {
+    static NET: std::sync::OnceLock<Result<LeafNet, Error>> = std::sync::OnceLock::new();
     NET.get_or_init(|| {
         let net = match theta_runtime::environment::LEAFNET3.get() {
-            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET3: {e}")).and_then(|b| LeafNet::from_bytes(&b))?,
+            Some(path) => std::fs::read(&path).context("THETA_LEAFNET3").and_then(|b| LeafNet::from_bytes(&b))?,
             None => match SHIPPED3 {
                 Some(bytes) => LeafNet::from_bytes(bytes)?,
-                None => return Err("no three-player leaf net: set THETA_LEAFNET3 to a net file (results/leafnet3_2026-12-20)".into()),
+                None => return Err(err!("no three-player leaf net: set THETA_LEAFNET3 to a net file (results/leafnet3_2026-12-20)")),
             },
         };
         if net.inputs() != INPUTS3 {
-            return Err(format!("the three-player leaf net has {} inputs, not {INPUTS3}", net.inputs()));
+            return Err(err!("the three-player leaf net has {} inputs, not {INPUTS3}", net.inputs()));
         }
         Ok(net)
     })

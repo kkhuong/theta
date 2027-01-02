@@ -1,0 +1,1766 @@
+{
+  "name": "postflop_solve_multiway",
+  "description": "Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. Returns each player's EV and best-response gain and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say how far from one it is.",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "board",
+      "pot",
+      "players"
+    ],
+    "description": "A spot of two to four players (docs/reference/multiway.md, \"Input\").",
+    "properties": {
+      "board": {
+        "type": "string",
+        "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""
+      },
+      "pot": {
+        "type": "number",
+        "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says",
+        "exclusiveMinimum": 0
+      },
+      "players": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 4,
+        "description": "players by seat (name a seat as BB or BTN, or seat with table_stacks) in any order: Theta works out who acts first; else in the order they act after the flop",
+        "items": {
+          "type": "object",
+          "required": [
+            "stack",
+            "range"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "stack": {
+              "type": "number",
+              "description": "chips behind",
+              "minimum": 0
+            },
+            "range": {
+              "description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {\"gtow\": {file, line, actor}} as postflop_solve's",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "gtow"
+                  ],
+                  "properties": {
+                    "gtow": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "A GTO Wizard range: text (\"AA,AKs:0.5,AsKd:0.25\"), combos (1326 weights in GTO Wizard's order, which is theta's), or file (a saved kk/1 tree) with line (action codes joined by '-', \"\" the first decision) and actor (the player whose range it is).",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "combos": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "string",
+                          "default": ""
+                        },
+                        "actor": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "invested": {
+              "type": "number",
+              "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts",
+              "minimum": 0
+            },
+            "seat": {
+              "type": "integer",
+              "description": "seat at the table, with table_stacks",
+              "minimum": 0
+            },
+            "sit_out": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "folded_invested": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained)."
+      },
+      "bets": {
+        "type": "object",
+        "properties": {
+          "flop": {
+            "type": [
+              "object",
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "additionalProperties": false,
+            "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+            "properties": {
+              "bet": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              },
+              "raise": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string",
+                    "array"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                "minimum": 0
+              },
+              "donk": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              }
+            },
+            "minimum": 0
+          },
+          "turn": {
+            "type": [
+              "object",
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "additionalProperties": false,
+            "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+            "properties": {
+              "bet": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              },
+              "raise": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string",
+                    "array"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                "minimum": 0
+              },
+              "donk": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              }
+            },
+            "minimum": 0
+          },
+          "river": {
+            "type": [
+              "object",
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "additionalProperties": false,
+            "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+            "properties": {
+              "bet": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              },
+              "raise": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string",
+                    "array"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                "minimum": 0
+              },
+              "donk": {
+                "type": [
+                  "string",
+                  "number",
+                  "array"
+                ],
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "minimum": 0
+                },
+                "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                "minimum": 0
+              }
+            },
+            "minimum": 0
+          },
+          "bet": {
+            "type": [
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+            "minimum": 0
+          },
+          "raise": {
+            "type": [
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string",
+                "array"
+              ],
+              "minimum": 0
+            },
+            "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+            "minimum": 0
+          },
+          "donk": {
+            "type": [
+              "string",
+              "number",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "minimum": 0
+            },
+            "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": {
+          "properties": {
+            "flop": {
+              "type": [
+                "object",
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "minimum": 0
+              },
+              "additionalProperties": false,
+              "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+              "properties": {
+                "bet": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                },
+                "raise": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string",
+                      "array"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                  "minimum": 0
+                },
+                "donk": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                }
+              },
+              "minimum": 0
+            },
+            "turn": {
+              "type": [
+                "object",
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "minimum": 0
+              },
+              "additionalProperties": false,
+              "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+              "properties": {
+                "bet": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                },
+                "raise": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string",
+                      "array"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                  "minimum": 0
+                },
+                "donk": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                }
+              },
+              "minimum": 0
+            },
+            "river": {
+              "type": [
+                "object",
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "minimum": 0
+              },
+              "additionalProperties": false,
+              "description": "The street's sizes by kind; given as sizes alone, they are its bets.",
+              "properties": {
+                "bet": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                },
+                "raise": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string",
+                      "array"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+                  "minimum": 0
+                },
+                "donk": {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "minimum": 0
+                  },
+                  "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+                  "minimum": 0
+                }
+              },
+              "minimum": 0
+            },
+            "bet": {
+              "type": [
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "minimum": 0
+              },
+              "description": "Bets in % of the pot: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+              "minimum": 0
+            },
+            "raise": {
+              "type": [
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string",
+                  "array"
+                ],
+                "minimum": 0
+              },
+              "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too.",
+              "minimum": 0
+            },
+            "donk": {
+              "type": [
+                "string",
+                "number",
+                "array"
+              ],
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "minimum": 0
+              },
+              "description": "Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.",
+              "minimum": 0
+            }
+          },
+          "description": "One player's own sizes, by the player's name: an object like this one. They win over those for everybody."
+        },
+        "description": "Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given (\"BB\", \"BTN\"), else \"oop\" and \"ip\". The more exact place wins. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then the re-raise and later), or an array of lists. \"a\" in any list of a player's street offers that player the all-in there as every bet and every raise, in a donk list too. The last to act has no donk bet: a donk list for everybody counts for the others, \"a\" and all, and one under the last player's name is refused."
+      },
+      "cap": {
+        "type": "integer",
+        "description": "Bets and raises per street, the first bet included (default 4, or one more than caps.max_raises_per_street).",
+        "minimum": 0
+      },
+      "allin_threshold": {
+        "type": "number",
+        "default": 0,
+        "minimum": 0,
+        "description": "A bet that leaves less than this share of the pot behind is all-in."
+      },
+      "allin_commit": {
+        "type": [
+          "number",
+          "object"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "flop": {
+            "type": "number",
+            "description": "A share of the player's chips behind, 0 to 1: 0.65 is 65 %.",
+            "minimum": 0
+          },
+          "turn": {
+            "type": "number",
+            "description": "A share of the player's chips behind, 0 to 1: 0.65 is 65 %.",
+            "minimum": 0
+          },
+          "river": {
+            "type": "number",
+            "description": "A share of the player's chips behind, 0 to 1: 0.65 is 65 %.",
+            "minimum": 0
+          }
+        },
+        "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off.",
+        "minimum": 0
+      },
+      "round_to": {
+        "type": "number",
+        "description": "Bet totals are rounded to this many chips (default: whole chips, or hundredths where whole chips would move a bet by more than 3 %).",
+        "exclusiveMinimum": 0
+      },
+      "caps": {
+        "type": "object",
+        "description": "The betting limits of a cash game.",
+        "properties": {
+          "max_bet": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Chips."
+          },
+          "max_bet_total": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Chips."
+          },
+          "max_raises_per_street": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Raises after the opening bet."
+          },
+          "bet_increment": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Chips."
+          },
+          "min_bet": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. \"none\": no smallest bet.",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "rake": {
+        "type": "object",
+        "description": "{fraction, cap}",
+        "properties": {
+          "fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "A share: 0.05 is 5 %."
+          },
+          "cap": {
+            "type": "number",
+            "minimum": 0,
+            "description": "0 or more."
+          }
+        }
+      },
+      "equity": {
+        "description": "How final stacks are valued. Default is chip EV without rake.",
+        "default": {
+          "model": "chip_ev"
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model"
+            ],
+            "properties": {
+              "model": {
+                "const": "chip_ev"
+              },
+              "rake": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "fraction",
+                  "cap"
+                ],
+                "properties": {
+                  "fraction": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1,
+                    "description": "Share of the pot, e.g. 0.05."
+                  },
+                  "cap": {
+                    "type": "number",
+                    "description": "Largest rake per hand, in chips.",
+                    "minimum": 0
+                  },
+                  "type": {
+                    "enum": [
+                      "no_flop_no_drop",
+                      "gg_network",
+                      "full"
+                    ],
+                    "default": "full",
+                    "description": "Which pots without a showdown are raked."
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "seats",
+              "seat_value"
+            ],
+            "description": "A satellite: the top seats places each win a seat worth seat_value, then extra (bubble cash, best first). ICM with those flat prizes: of this table, or with other_stacks of the whole field (as mtt_icm).",
+            "properties": {
+              "model": {
+                "const": "satellite"
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Places that win a seat."
+              },
+              "seat_value": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "In the unit of the prizes."
+              },
+              "extra": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "default": [],
+                "x-prizes": true
+              },
+              "other_stacks": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "description": "Stacks at the other tables: the whole field (mtt_icm)."
+              },
+              "bounty": {
+                "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "knockout"
+                      },
+                      "amount": {
+                        "type": "number",
+                        "description": "Bounty on every player, paid in full to whoever busts them.",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "bounties"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "progressive"
+                      },
+                      "bounties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "description": "Current bounty on each player, in seat order."
+                      },
+                      "factor": {
+                        "type": "number",
+                        "default": 0.5,
+                        "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty.",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              "other_bounty": {
+                "type": "number",
+                "default": 0,
+                "minimum": 0,
+                "description": "The bounty of each player at the other tables, in the unit of the prizes."
+              },
+              "milestone": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target"
+                ],
+                "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
+                "properties": {
+                  "target": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "% of the pot."
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "payouts",
+              "other_stacks"
+            ],
+            "description": "ICM for one table of a larger tournament.",
+            "properties": {
+              "model": {
+                "const": "mtt_icm"
+              },
+              "payouts": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "description": "All prizes from first place down.",
+                "x-prizes": true,
+                "minItems": 1
+              },
+              "other_stacks": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "description": "Stacks of the players at the other tables, in chips."
+              },
+              "bounty": {
+                "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "knockout"
+                      },
+                      "amount": {
+                        "type": "number",
+                        "description": "Bounty on every player, paid in full to whoever busts them.",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "bounties"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "progressive"
+                      },
+                      "bounties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "description": "Current bounty on each player, in seat order."
+                      },
+                      "factor": {
+                        "type": "number",
+                        "default": 0.5,
+                        "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty.",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              "other_bounty": {
+                "type": "number",
+                "default": 0,
+                "description": "With a progressive bounty: average bounty on the players at the other tables.",
+                "minimum": 0
+              },
+              "method": {
+                "enum": [
+                  "auto",
+                  "hrc",
+                  "de"
+                ],
+                "default": "auto",
+                "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer. \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "payouts"
+            ],
+            "description": "Tournament continuation values (experiment E1, results/experiments_2026-12-14.md): the stacks after the hand are valued by solving the rest of the tournament (push/fold at these blinds and ante, value iteration over a grid of stacks) for the last 2 to 4 players instead of the ICM formula; with more players left, ICM. The table is solved when the hand is (about a minute for 3 players on 11 cores) and kept for this process. Better than ICM and FGS when evaluated in that model.",
+            "properties": {
+              "model": {
+                "const": "continuation"
+              },
+              "payouts": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "description": "Prizes from first place down.",
+                "x-prizes": true,
+                "minItems": 1
+              },
+              "players": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 4,
+                "description": "Most players solved (default: the players at the table, at most 3; 4 takes much longer)."
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": 6,
+                "maximum": 400,
+                "default": 60,
+                "description": "Grid steps of the chips in play with 3 players (heads-up 8/3 as many, 4 players 24); stacks between grid points are interpolated."
+              },
+              "max_active": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 3,
+                "default": 2,
+                "description": "Players in a pot in the solved future hands (2: about 10x faster, a third player folds after a jam and a call)."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "payouts"
+            ],
+            "description": "Future Game Simulation: ICM after playing out the next hands with approximate strategies, so that upcoming blinds are accounted for. Slower with each level of depth.",
+            "properties": {
+              "model": {
+                "const": "fgs"
+              },
+              "payouts": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "description": "Prizes from first place down.",
+                "x-prizes": true,
+                "minItems": 1
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 20,
+                "description": "Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."
+              },
+              "depth_3way": {
+                "type": "integer",
+                "default": 1,
+                "description": "Three-way pots are followed up only while the depth is below this.",
+                "minimum": 0
+              },
+              "depth_rules": {
+                "type": "string",
+                "description": "Your own rules for the automatic depth, used instead of depth. \"auto\" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as \"min players,max players,depth;..\", the first that matches counts (see the fgs_depth operation)."
+              },
+              "next_level": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "at_depth",
+                  "big_blind",
+                  "small_blind",
+                  "ante"
+                ],
+                "description": "Blinds go up for the simulated hands from this depth on.",
+                "properties": {
+                  "at_depth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The future hand (1: the next one) from which these blinds count."
+                  },
+                  "big_blind": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The big blind, in chips."
+                  },
+                  "small_blind": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The small blind, in chips."
+                  },
+                  "ante": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "0: none. Above 0, the call's ante_type says who posts it, also where the ante of this hand is 0."
+                  }
+                }
+              },
+              "bounty": {
+                "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "knockout"
+                      },
+                      "amount": {
+                        "type": "number",
+                        "description": "Bounty on every player, paid in full to whoever busts them.",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "bounties"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "progressive"
+                      },
+                      "bounties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "description": "Current bounty on each player, in seat order."
+                      },
+                      "factor": {
+                        "type": "number",
+                        "default": 0.5,
+                        "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty.",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "payouts"
+            ],
+            "properties": {
+              "model": {
+                "const": "icm"
+              },
+              "payouts": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "description": "Prizes from first place down.",
+                "x-prizes": true,
+                "minItems": 1
+              },
+              "bounty": {
+                "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "amount"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "knockout"
+                      },
+                      "amount": {
+                        "type": "number",
+                        "description": "Bounty on every player, paid in full to whoever busts them.",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "bounties"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "progressive"
+                      },
+                      "bounties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "description": "Current bounty on each player, in seat order."
+                      },
+                      "factor": {
+                        "type": "number",
+                        "default": 0.5,
+                        "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty.",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "cash": {
+        "type": "string",
+        "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."
+      },
+      "bunching": {
+        "type": [
+          "object",
+          "string"
+        ],
+        "additionalProperties": false,
+        "description": "The bunching effect: the cards of the players who folded before the flop are not random. \"none\": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({\"gtow\": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line.",
+        "properties": {
+          "folded": {
+            "type": "array",
+            "description": "Each folded player: {seat (a name, for the report), range}. range: range text (\"22-55,A2o-A8o\", weights as \"AKo:0.5\"), {\"combos\": [1326 weights]}, {\"classes\": [169 weights, grid order AA AKs .. 22]} or {\"gtow\": {..}}. Ranges must be suit-symmetric (the same weight for every combo of a class).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "range"
+              ],
+              "properties": {
+                "seat": {
+                  "type": "string"
+                },
+                "range": {}
+              }
+            }
+          },
+          "default": {
+            "type": "string",
+            "enum": [
+              "8max"
+            ],
+            "description": "theta's default folding ranges (with in_pot and depth_bb): seats before the opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open."
+          },
+          "players": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 9,
+            "description": "With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8."
+          },
+          "raiser": {
+            "type": "string",
+            "description": "With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to (behind a limper: as facing that seat's open)."
+          },
+          "limped": {
+            "type": "boolean",
+            "description": "With default: somebody limped in before any raise. The charts have no limped pots: the seats behind the limper fold as they do to its open."
+          },
+          "three_bettor": {
+            "type": "string",
+            "description": "With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random."
+          },
+          "dead_sb": {
+            "type": "boolean",
+            "description": "With default: nobody sits in the small blind (players counts the others)."
+          },
+          "in_pot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With default: the seats that saw the flop, our names (U9 U8 U7 LJ HJ CO BTN SB BB)."
+          },
+          "depth_bb": {
+            "type": "number",
+            "description": "With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100).",
+            "minimum": 0
+          },
+          "from_gtow": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "line"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "A GTO Wizard tree saved by poker-coach (kk/1)."
+              },
+              "line": {
+                "type": "string",
+                "description": "The preflop line to the flop, GTO Wizard codes (\"F-F-F-F-F-R2-F-C\"): every F is a folded player, with the range it folds there."
+              }
+            }
+          },
+          "from_preflop": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "A solved preflop hand (nash's save, .hrcz, or a viewer save .hrcv), or \"live:<id>\"."
+              },
+              "node": {
+                "description": "The decision (number or line, as the bunching operation's --node)."
+              },
+              "action": {
+                "type": "integer",
+                "description": "One of its actions (the node below it), as the bunching operation's --action.",
+                "minimum": 0
+              }
+            },
+            "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."
+          },
+          "by_default": {
+            "type": "boolean",
+            "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays)."
+          },
+          "read_from": {
+            "type": "object",
+            "description": "In a save's settings: what kind of source the folded ranges were read from, and its line (theta fills it in; the ranges themselves are kept, never a path)."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "marginal",
+              "separable",
+              "exact",
+              "none"
+            ],
+            "description": "marginal (default): each hand's own weight, ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; none: off. Multiway is always marginal."
+          },
+          "counting": {
+            "description": "\"auto\" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), \"exact\" (exact groups of 3, independent of each other), {\"groups\": 1..3} or {\"samples\": n}."
+          }
+        }
+      },
+      "seats": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {\"gtow\"} ranges at one line, name them.",
+        "properties": {
+          "oop": {
+            "type": "string",
+            "enum": [
+              "U9",
+              "U8",
+              "U7",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "description": "The out-of-position player's seat."
+          },
+          "ip": {
+            "type": "string",
+            "enum": [
+              "U9",
+              "U8",
+              "U7",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "description": "The in-position player's seat."
+          },
+          "in_pot": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "U9",
+                "U8",
+                "U7",
+                "LJ",
+                "HJ",
+                "CO",
+                "BTN",
+                "SB",
+                "BB"
+              ]
+            },
+            "description": "In place of oop and ip: every seat that saw the flop (3-way pots)."
+          },
+          "players": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 9,
+            "description": "Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot)."
+          },
+          "depth_bb": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "The effective stack before the flop, in big blinds: it picks the chart. Left out: by the spot's stack, pot and big_blind."
+          },
+          "pot_type": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "limped",
+              "raised",
+              "3bet"
+            ],
+            "default": "auto",
+            "description": "auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise."
+          },
+          "raiser": {
+            "type": "string",
+            "enum": [
+              "U9",
+              "U8",
+              "U7",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "description": "The seat that raised first (default: the first seat in the pot)."
+          },
+          "three_bettor": {
+            "type": "string",
+            "enum": [
+              "U9",
+              "U8",
+              "U7",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "description": "The seat that 3-bet."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "U9",
+                "U8",
+                "U7",
+                "LJ",
+                "HJ",
+                "CO",
+                "BTN",
+                "SB",
+                "BB"
+              ]
+            },
+            "description": "Seats that folded after putting chips in."
+          },
+          "dead_sb": {
+            "type": "boolean",
+            "description": "Nobody sat in the small blind: in table_stacks the place before the big blind is then the button's. Three or more players: without it, and without a player called BTN there, that place is the small blind's."
+          }
+        }
+      },
+      "others": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "stacks of the seats not in the hand"
+      },
+      "table_stacks": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs). The place before the big blind is the small blind's; after a dead small blind (seats.dead_sb, or a player called BTN there) the button's"
+      },
+      "moving_button": {
+        "type": "boolean",
+        "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"
+      },
+      "locks": {
+        "type": "array",
+        "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]",
+        "items": {
+          "type": "object",
+          "required": [
+            "player",
+            "strategy"
+          ],
+          "properties": {
+            "line": {
+              "type": "string"
+            },
+            "player": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "description": "name or index",
+              "minimum": 0
+            },
+            "strategy": {
+              "type": "object",
+              "additionalProperties": {
+                "description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 1326,
+                    "maxItems": 1326
+                  }
+                ]
+              },
+              "description": "action token -> range"
+            },
+            "combos": {
+              "description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 1326,
+                  "maxItems": 1326
+                }
+              ]
+            },
+            "until_iteration": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Iterations."
+            }
+          }
+        }
+      },
+      "iterations": {
+        "type": "integer",
+        "default": 1000,
+        "minimum": 0,
+        "description": "Iterations."
+      },
+      "target_exploitability": {
+        "type": "number",
+        "default": 0.3,
+        "description": "stop when every player's gain is below this % of the pot (chip EV)",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "default": 25,
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "algorithm": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "dcfr",
+              "dcfr-g3",
+              "dcfr-g4",
+              "cfr+",
+              "dcfr+",
+              "vanilla",
+              "mccfr"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "default": "dcfr",
+        "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md"
+      },
+      "device": {
+        "type": "string",
+        "enum": [
+          "cpu",
+          "gpu",
+          "gpu_only",
+          "auto"
+        ],
+        "default": "auto",
+        "description": "where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"
+      },
+      "low_memory": {
+        "type": "boolean",
+        "default": false,
+        "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"
+      },
+      "spike_guard": {
+        "type": "boolean",
+        "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"
+      },
+      "spike_grace": {
+        "type": "number",
+        "default": 0.25,
+        "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)",
+        "minimum": 0
+      },
+      "mccfr_samples": {
+        "type": "integer",
+        "default": 10000,
+        "minimum": 1,
+        "description": "Deals for each player in an iteration."
+      },
+      "evaluator": {
+        "enum": [
+          "fast",
+          "general",
+          "brute"
+        ],
+        "default": "fast"
+      },
+      "memory_limit_mb": {
+        "type": "number",
+        "description": "default: THETA_MEMORY_MB, else the memory available",
+        "minimum": 0
+      },
+      "estimate_only": {
+        "type": "boolean",
+        "default": false
+      },
+      "compress": {
+        "description": "16-bit regrets and strategy sums: true (default), false or \"auto\" (only when f32 does not fit; the default with mccfr)"
+      },
+      "threads": {
+        "type": "integer",
+        "description": "0 or absent: THETA_THREADS, else every core",
+        "minimum": 0
+      },
+      "detail_depth": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 0,
+        "description": "0 or more."
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions (\"x-x\" is the third player after two checks, \"x-b264-c-f-/Ah\" a turn card). A line that is not in the tree is refused before the solve."
+      },
+      "isomorphism": {
+        "type": "boolean",
+        "default": true,
+        "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"
+      },
+      "hand_evs": {
+        "type": "boolean",
+        "default": false
+      },
+      "save": {
+        "type": "string",
+        "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"
+      },
+      "save_precision": {
+        "enum": [
+          "f32",
+          "strategy16"
+        ],
+        "default": "f32",
+        "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"
+      },
+      "save_settings": {
+        "type": "object",
+        "description": "the arguments stored in the save (default: these arguments without the file keys)"
+      },
+      "parts_of_a_chip": {
+        "type": "integer",
+        "enum": [
+          100,
+          10000,
+          1000000
+        ],
+        "description": "How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most 0.001 of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.",
+        "minimum": 1
+      },
+      "small_blind": {
+        "type": "number",
+        "minimum": 0,
+        "description": "The small blind, in the spot's chips (default 0.5; half the big blind where only that is given)."
+      },
+      "big_blind": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it."
+      },
+      "ante": {
+        "type": "number",
+        "minimum": 0,
+        "description": "The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given."
+      },
+      "ante_type": {
+        "type": "string",
+        "enum": [
+          "regular",
+          "bb_ante_first",
+          "bb_blind_first"
+        ],
+        "description": "Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one."
+      },
+      "cache": {
+        "type": "boolean",
+        "default": true,
+        "description": "Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, \"Solve cache\")."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    }
+  }
+}

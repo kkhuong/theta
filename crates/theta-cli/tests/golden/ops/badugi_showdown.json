@@ -1,0 +1,23 @@
+{
+  "name": "badugi_showdown",
+  "description": "Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. The hands must not share a card.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "hero": {
+        "type": "string",
+        "description": "Hero's four cards."
+      },
+      "villain": {
+        "type": "string",
+        "description": "Villain's four cards."
+      }
+    },
+    "required": [
+      "hero",
+      "villain"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

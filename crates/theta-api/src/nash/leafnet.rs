@@ -5,6 +5,8 @@
 //! the chip net, 31 % of the pot's prize money off in satellites, without a word), or prize money is linear in chips (`linear`). The file of a hand names its net, so a hand opened again
 //! gives the same warnings as the solve did.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use serde_json::{json, Value};
 use theta_runtime::warnings::Warning;
 use theta_preflop::nash::EquityModel;
@@ -29,24 +31,24 @@ fn linear(model: &EquityModel, players: usize) -> bool {
 }
 
 /// The net that prices payouts (true) or the chip net (false) for a table of `players`: `asked` is the call's `icm`.
-pub(super) fn for_payouts(asked: Option<bool>, model: &EquityModel, players: usize) -> Result<bool, String> {
+pub(super) fn for_payouts(asked: Option<bool>, model: &EquityModel, players: usize) -> Result<bool, Error> {
     if matches!(model, EquityModel::ChipEv { .. }) {
         return match asked {
-            Some(true) => Err("the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)".into()),
+            Some(true) => Err(err!("the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)")),
             _ => Ok(false),
         };
     }
     // The tournament net serves every tournament model (fed each end's value curve); without one, the ICM net serves plain ICM only.
     let served = leafnet::shipped_tour()?.is_some() || matches!(model, EquityModel::Icm { bounty: None, .. });
     match asked {
-        Some(true) if !served => Err("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm); other tournament models need the tournament net (THETA_LEAFNET_TOUR)".into()),
+        Some(true) if !served => Err(err!("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm); other tournament models need the tournament net (THETA_LEAFNET_TOUR)")),
         Some(asked) => Ok(asked),
         None => Ok(served && !linear(model, players)),
     }
 }
 
 /// What a file says of the nets behind its flop values: the name, and the net itself by its fingerprint. None: no net values them.
-pub(super) fn nets(settings: &Settings) -> Result<Option<Nets>, String> {
+pub(super) fn nets(settings: &Settings) -> Result<Option<Nets>, Error> {
     let nets = Nets {
         of_two: settings.leafnet.then(|| named(settings)).transpose()?,
         // (Only a pot of three on the flop asks for the net: a hand that has none is solved and saved without a net file.)
@@ -55,7 +57,7 @@ pub(super) fn nets(settings: &Settings) -> Result<Option<Nets>, String> {
     Ok(Some(nets).filter(|n| n.of_two.is_some() || n.of_three.is_some()))
 }
 
-fn named(settings: &Settings) -> Result<Net, String> {
+fn named(settings: &Settings) -> Result<Net, Error> {
     let (name, net) = match settings.leafnet_icm {
         false => ("chip", leafnet::shipped()?),
         true => match leafnet::shipped_tour()? {
@@ -91,8 +93,8 @@ struct NetSettings {
 
 impl Valued {
     /// From HRC's words of the hand (`engine.flopvalues`, `realize::saved_model`), where there is no list. None: they say nothing of it.
-    pub fn by_hrcs_words(settings: &Value) -> Result<Option<Valued>, String> {
-        theta_runtime::words::part(&settings["engine"]["flopvalues"]).map_err(|e| format!("engine.flopvalues: {e}"))
+    pub fn by_hrcs_words(settings: &Value) -> Result<Option<Valued>, Error> {
+        theta_runtime::words::part(&settings["engine"]["flopvalues"]).context("engine.flopvalues")
     }
 
     fn of_the_list(v: &FlopValues) -> Valued {
@@ -222,7 +224,7 @@ fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: 
 /// Names the net in an answer (`leaf_net`) and adds its warnings; `settings`: the hand's file's.
 pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, value: &mut Value, text: &mut String) {
     // A .theta file's own list; HRC's words where there is no list.
-    let valued = theta_save::inputs::Inputs::among(settings).map_err(String::from).and_then(|list| match list {
+    let valued = theta_save::inputs::Inputs::among(settings).and_then(|list| match list {
         Some(list) => Ok(list.flop_values().map(Valued::of_the_list)),
         None => Valued::by_hrcs_words(settings),
     });
@@ -299,7 +301,7 @@ mod tests {
             describe(&json!({"engine": {"flopvalues": damaged}}), &icm(&[50.0, 50.0]), 3, &mut value, &mut text);
             assert!(value["warnings"][0]["code"] == "flop_values_unreadable" && text.contains("cannot be read") && value.get("leaf_net").is_none(), "{value}");
         }
-        assert!(said(json!({"typ": "leafnet"})).is_err_and(|e| e.contains("missing field `type`")));
+        assert!(said(json!({"typ": "leafnet"})).is_err_and(|e| e.to_string().contains("missing field `type`")));
     }
 
     /// The figures are the shipped nets': another net in the file has none.

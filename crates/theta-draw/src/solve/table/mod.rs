@@ -30,6 +30,7 @@ mod strategy;
 #[cfg(test)]
 mod tests;
 mod trainer;
+mod tried;
 mod view;
 
 #[cfg(feature = "gpu-cubecl")]
@@ -40,9 +41,10 @@ pub(super) use draw_one::DrawOne;
 pub(super) use duel::{solve, worth, worth_of_many};
 #[cfg(test)]
 pub(super) use rest::gains;
-pub(super) use rest::{loss, Place};
+pub(super) use rest::{choices_worth, loss, Place};
 pub(super) use spec::{after, bets};
 pub use spec::{Crowd, Detail, Pots, TableSpec, DEEP_STACK};
 pub(super) use strategy::At;
-pub use strategy::{play, Player, TableStrategy};
+pub use strategy::{act_on, choice_of, passive, play, Player, TableStrategy};
 pub use trainer::TableTrainer;
+pub use tried::{AllTried, Tried};

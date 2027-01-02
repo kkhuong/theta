@@ -1,6 +1,8 @@
 //! The proof against broken batches, one per kind of index, against a count of every index the searches form, and against the kernel itself:
 //! `fgs.metal` compiled as C++ with the address sanitizer, every buffer exactly as long as [`admit`] asks for.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::super::tests::CppShim;
 use super::*;
 
@@ -45,7 +47,7 @@ fn groups(shape: &Shape, hands: usize) -> Vec<Group> {
 }
 
 fn refusal(t: &Tables, shape: &Shape, groups: &[Group], rounds: &[Round]) -> Option<String> {
-    admit(t, &Batch { shape, groups }, rounds).err()
+    admit(t, &Batch { shape, groups }, rounds).err().map(|why| why.to_string())
 }
 
 /// Every number of players and every number of rounds FGS uses passes.
@@ -66,25 +68,25 @@ fn what_theta_makes_is_admitted() {
 
 /// Walks every index the kernels form from the index table, for every search of `shape`, with checked arithmetic: an index outside, or a
 /// difference below 0, is an error. Written from the kernels' loops, not from [`shape`](super::shape).
-fn walk(s: &Shape) -> Result<(), String> {
+fn walk(s: &Shape) -> Result<(), Error> {
     let (n, ix) = (s.n, &s.ix);
-    let read = |at: usize| ix.get(at).map(|&w| w as usize).ok_or(format!("ix[{at}]"));
-    let less = |a: usize, b: usize| a.checked_sub(b).ok_or(format!("{a} - {b}"));
-    let search = |x: usize| (x < s.searches).then_some(x).ok_or(format!("search {x}"));
-    let end = |e: usize| (e < s.size).then_some(()).ok_or(format!("equity {e}"));
-    let three_way = |player: usize, slot: usize| -> Result<(), String> {
+    let read = |at: usize| ix.get(at).map(|&w| w as usize).ok_or_else(|| err!("ix[{at}]"));
+    let less = |a: usize, b: usize| a.checked_sub(b).ok_or_else(|| err!("{a} - {b}"));
+    let search = |x: usize| (x < s.searches).then_some(x).ok_or_else(|| err!("search {x}"));
+    let end = |e: usize| (e < s.size).then_some(()).ok_or_else(|| err!("equity {e}"));
+    let three_way = |player: usize, slot: usize| -> Result<(), Error> {
         let e = (n + 3 * s.pairs + 13 * less(less(slot, n)?, s.pairs)?) * n + player * 13;
         for perm in 0..6 {
             for m in 0..13 {
                 if read(2 * n * n + perm * 13 + m)? > 13 {
-                    return Err("a triple's row".into());
+                    return Err(err!("a triple's row"));
                 }
                 end(e + m)?;
             }
         }
         Ok(())
     };
-    let after_call = |player: usize, i: usize, jj: usize, skip: usize| -> Result<(), String> {
+    let after_call = |player: usize, i: usize, jj: usize, skip: usize| -> Result<(), Error> {
         let pair = less(read(i * n + jj)?, n)?;
         end((n + 3 * pair) * n + player * 3 + 2)?;
         let j = i + jj + 1;
@@ -94,7 +96,7 @@ fn walk(s: &Shape) -> Result<(), String> {
         }
         Ok(())
     };
-    let after_push = |player: usize, i: usize, skip: usize| -> Result<(), String> {
+    let after_push = |player: usize, i: usize, skip: usize| -> Result<(), Error> {
         end(i * n + player)?;
         for jj in skip..less(n, i + 1)?.max(skip) {
             search(read(i * n + jj)?)?;
@@ -102,7 +104,7 @@ fn walk(s: &Shape) -> Result<(), String> {
         }
         Ok(())
     };
-    let value = |player: usize, seat: usize| -> Result<(), String> {
+    let value = |player: usize, seat: usize| -> Result<(), Error> {
         end((n - 1) * n + player)?;
         (seat..n - 1).try_for_each(|x| after_push(player, x, 0))
     };
@@ -114,7 +116,7 @@ fn walk(s: &Shape) -> Result<(), String> {
         let (kind, i, jj, kk) = (def & 3, def >> 2 & 15, def >> 6 & 15, def >> 10 & 15);
         search(i)?;
         // `moved`.
-        let overs = |r: usize, c: usize, from: usize| -> Result<(), String> {
+        let overs = |r: usize, c: usize, from: usize| -> Result<(), Error> {
             search(read(r * n + c)?)?;
             let first = read(n * n + r * n + c)?;
             (from..less(n, r + c + 2)?).try_for_each(|k| search(first + k).map(|_| ()))
@@ -307,7 +309,7 @@ fn every_buffer_and_product_is_compared() {
         let mut b = need;
         edit(&mut b);
         let why = make().fits(&b).unwrap_err();
-        assert!(why.contains(&format!("`{what}`")), "{why}");
+        assert!(why.to_string().contains(&format!("`{what}`")), "{why}");
     }
     // 2^32 counters: 100 million rounds of 2 players would be 1.2 GB of rounds, so the counters of 9 players' 129 searches are named here only.
     assert!((need.eq as u64) < 1 << 32 && BATCH_BYTES as u64 / 4 < 1 << 32);
@@ -455,5 +457,5 @@ fn a_row_of_overcalls_fits_to_its_end() {
     assert!(walk(&s).is_err());
     assert!(shape(&s)
         .unwrap_err()
-        .contains("the overcalls after (0, 0)"));
+        .to_string().contains("the overcalls after (0, 0)"));
 }

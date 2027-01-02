@@ -21,7 +21,7 @@ import { run, fs, schemaOf } from './api.js';
 import { h, clear, fmt, field, num, select, button, toast, dialog, problemEl } from './ui.js';
 import { fileIn } from './files.js';
 import { popupMenu } from './menu.js';
-import { checked, markUnread } from './refusals.js';
+import { checked, checkedByServer, markUnread } from './refusals.js';
 import { sizesIn, whyNoSizes } from './typed.js';
 
 const SYNTAX = {
@@ -209,24 +209,18 @@ const pick = (o, skip) => Object.fromEntries(Object.entries(o).filter(([k]) => k
 function sizingInput(kind, value, onChange, { label, placeholder = '' }) {
   const input = h('input', { type: 'text', class: 'mono', value: value ?? '', spellcheck: 'false', autocomplete: 'off', placeholder, 'aria-label': label, title: SYNTAX[kind] });
   const note = h('span', { class: 'sz-note', 'aria-live': 'polite' });
-  let seq = 0;
-  let timer = null;
-  const check = () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const t = input.value.trim();
-      const mine = ++seq;
-      if (!t) { note.textContent = ''; note.classList.remove('bad'); return; }
-      try {
-        const [a] = (await run('sizing_notation', { [kind]: [t] }))[kind];
-        if (mine !== seq) return;
-        markUnread(input, a.valid ? null : 'Not a sizing: see "Sizing syntax".');
-        note.classList.toggle('bad', !a.valid);
-        note.textContent = a.valid ? (a.notation !== t ? `= ${a.notation}` : '') : 'not a sizing';
-      } catch { /* the server will say at Solve */ }
-    }, 250);
-  };
-  input.addEventListener('input', () => { markUnread(input, null); onChange(input.value.trim() || null); check(); });
+  input.addEventListener('input', () => { markUnread(input, null); onChange(input.value.trim() || null); });
+  const check = checkedByServer(input, 250, async () => {
+    const typed = input.value.trim();
+    if (!typed) { note.textContent = ''; note.classList.remove('bad'); return; }
+    try {
+      const [read] = (await run('sizing_notation', { [kind]: [typed] }))[kind];
+      if (input.value.trim() !== typed) return;
+      markUnread(input, read.valid ? null : 'Not a sizing: see "Sizing syntax".');
+      note.classList.toggle('bad', !read.valid);
+      note.textContent = read.valid ? (read.notation !== typed ? `= ${read.notation}` : '') : 'not a sizing';
+    } catch { /* the server will say at Solve */ }
+  });
   if (value) check();
   return h('span', { class: 'sz' }, input, note);
 }

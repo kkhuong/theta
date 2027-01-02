@@ -90,6 +90,9 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert_eq!(put(&own), 400, "a downloaded work file put back");
     assert_eq!(put(&open.join("3way-1798272000001-ab12cd.theta")), 400, "an upload is a person's, whatever its name");
     std::fs::remove_file(&own).unwrap();
+    // The name of a table to fetch is no place in the root.
+    let table = json!({"table": "3max-10bb.bin"});
+    assert_eq!(theta_server::files::confine_operation("badugi_table_get", table.clone()).unwrap(), table);
     // PioSOLVER's own command for a save.
     let (status, solved) = post(
         addr,

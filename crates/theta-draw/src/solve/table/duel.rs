@@ -12,6 +12,7 @@ use super::spec::{acts, after, Detail, Pots, TableSpec};
 use super::strategy::TableStrategy;
 use super::view::View;
 use crate::rules::{Hand, Street};
+use crate::solve::stop::{go_on, so_far};
 use std::sync::{Arc, Mutex, MutexGuard};
 use theta_runtime::error::Error;
 use theta_runtime::gains::Rule;
@@ -161,9 +162,11 @@ fn solved(
     let duel = Duel::new(spec, at)?;
     let pot = f64::from(at.hand.pot());
     for pass in 1..=most {
+        go_on()?;
         duel.pass(pass);
         if pass % LOOK == 0 || pass == most {
             let off = rule.of(&duel.gains()) / pot;
+            so_far(at.hand.street(), off);
             if off <= target || pass == most {
                 return Ok((duel, pass, off));
             }

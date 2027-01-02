@@ -83,14 +83,14 @@ impl Handler for Game<'_> {
         if is("game") {
             self.hand.id = a.get("id").map(str::to_string);
             // data="date|name ($buy-in)|tournament id|.."
-            let data = split(a.get("data").ok_or(HandError::No("data"))?, "|");
+            let data = split(a.get("data").ok_or(HandError::Missing("data"))?, "|");
             let mut tournament = Tournament::new(Some(data.get(2).ok_or(HandError::ShortData)?), None);
             let mut m = self.parser.dollars.matcher(data[1]);
             if m.looking_at() {
                 tournament.buy_in =
                     parse_double(m.group(1).map(|s| s.replace(',', "")).as_deref())?;
             }
-            let start = a.get("starttime").ok_or(HandError::No("starttime"))?;
+            let start = a.get("starttime").ok_or(HandError::Missing("starttime"))?;
             let format = if start.contains('/') {
                 &self.parser.slashed
             } else {
@@ -106,7 +106,7 @@ impl Handler for Game<'_> {
         } else if is("players") {
             self.dealer = parse_int(a.get("dealer"))? as i64;
         } else if is("player") {
-            let balance = a.get("balance").ok_or(HandError::No("balance"))?.replace('$', "");
+            let balance = a.get("balance").ok_or(HandError::Missing("balance"))?.replace('$', "");
             // A balance that does not parse skips the player (the exception is caught around both steps).
             if let Ok(stack) = decimal(Some(&balance)) {
                 let number = parse_int(a.get("seat"))?;
@@ -120,7 +120,7 @@ impl Handler for Game<'_> {
         } else if is("round") {
             self.round = a.get("id").map(str::to_string);
         } else if is("cards") && kind_is("HOLE") {
-            let shown = a.get("cards").ok_or(HandError::No("cards"))?.replace(',', "");
+            let shown = a.get("cards").ok_or(HandError::Missing("cards"))?.replace(',', "");
             self.hero_seat = parse_int(a.get("player"))? as i64;
             let seat = usize::try_from(self.hero_seat)
                 .ok()
@@ -128,9 +128,9 @@ impl Handler for Game<'_> {
                 .ok_or(HandError::SeatOutside)?;
             seat.as_mut().ok_or(HandError::CardsForEmptySeat)?.cards = cards(Some(&shown))?;
         } else if is("cards") && kind_is("COMMUNITY") {
-            let shown = a.get("cards").ok_or(HandError::No("cards"))?.replace(',', "");
+            let shown = a.get("cards").ok_or(HandError::Missing("cards"))?.replace(',', "");
             // "POSTFLOP", "POSTTURN", "POSTRIVER": the fifth letter tells the street.
-            let round = self.round.as_deref().ok_or(HandError::No("round"))?;
+            let round = self.round.as_deref().ok_or(HandError::Missing("round"))?;
             let letter = round.chars().nth(4).ok_or(HandError::ShortRoundId)?;
             let last = || {
                 let n = utf16_len(&shown);

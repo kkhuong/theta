@@ -3616,6 +3616,7 @@ dependencies = [
 name = "theta-draw"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "theta-cards",
  "theta-runtime",
 ]
@@ -3660,6 +3661,7 @@ dependencies = [
  "theta-hrc",
  "theta-preflop",
  "theta-runtime",
+ "zstd",
 ]
 
 [[package]]

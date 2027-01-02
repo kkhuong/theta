@@ -605,7 +605,7 @@ fn preflop_cpu_runs() -> Vec<Value> {
     if metal {
         // The enumerated engine's kernel (`nash_gpu`): no Metal device. (Not its note on bunching: no case brings it up since
         // bunching alone is no refusal, so a refusal that comes back shows here.)
-        whys.extend(theta_preflop::nash_gpu::ready().err());
+        whys.extend(theta_preflop::nash_gpu::ready().err().map(|why| why.to_string()));
     }
     if metal || cfg!(feature = "gpu-cubecl") {
         // The Monte Carlo engine's (`mc_gpu`): a run repeated from a saved generator, a hand with realization (the leaf

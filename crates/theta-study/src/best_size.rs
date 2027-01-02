@@ -175,7 +175,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // A flop without one of the sizes (a stop came first) has no best one.
     table.retain(|row| row.2.len() == sizes.len());
     if table.is_empty() && control::cancelled() {
-        return Err(theta_runtime::interrupt::STOPPED.into());
+        return Err(theta_runtime::interrupt::stop_error().into());
     }
     if a.refine {
         for k in (0..table.len()).take_while(|_| !control::cancelled()) {

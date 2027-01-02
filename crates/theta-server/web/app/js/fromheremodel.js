@@ -21,24 +21,24 @@ export function exactText(here) {
 /** The mark of a decision hardly anybody comes to: { kind, title, text }; null: none. @param {Here} here */
 export const markHere = ({ mark, mark_text, reached_text }) => markOf({ mark: mark ?? undefined, mark_text: mark_text ?? undefined, reached_text }, { seats: [], unit: { each: 1, name: '' } }, '');
 
-/** What solving on from here did, in lines. `r`: postflop_solve_on's answer. @param {Pick<SolvedOn, 'path' | 'ending' | 'said' | 'before' | 'after' | 'whole_before' | 'whole_after' | 'reached' | 'ran_out' | 'guarded' | 'ranges_text'>} r @returns {string[]} */
-export function solvedOnLines(r) {
-  const whole = `The whole hand: ${potPct(r.whole_before.exploitability_pct)} before, ${potPct(r.whole_after.exploitability_pct)} now.${r.path === 'r:0' ? '' : ' Everything before this decision is as it was.'}`;
-  switch (r.ending) {
+/** What solving on from here did, in lines. `answer`: postflop_solve_on's answer. @param {Pick<SolvedOn, 'path' | 'ending' | 'said' | 'before' | 'after' | 'whole_before' | 'whole_after' | 'reached' | 'ran_out' | 'guarded' | 'ranges_text'>} answer @returns {string[]} */
+export function solvedOnLines(answer) {
+  const whole = `The whole hand: ${potPct(answer.whole_before.exploitability_pct)} before, ${potPct(answer.whole_after.exploitability_pct)} now.${answer.path === 'r:0' ? '' : ' Everything before this decision is as it was.'}`;
+  switch (answer.ending) {
     case 'put_in': return [
-      `Solved on from here: accurate to ${potPct(r.before.exploitability_pct ?? NaN)} of the pot before, ${potPct(r.after.exploitability_pct ?? NaN)} now.`,
-      r.reached ? null : r.ran_out ? 'It ran out of iterations before it was as exact as it can be.' : r.guarded ? 'The rest stays open on purpose: closing it would let a player win more by coming here with other hands.' : 'That is as exact as the way this hand is stored can keep it.',
-      r.ranges_text,
+      `Solved on from here: accurate to ${potPct(answer.before.exploitability_pct ?? NaN)} of the pot before, ${potPct(answer.after.exploitability_pct ?? NaN)} now.`,
+      answer.reached ? null : answer.ran_out ? 'It ran out of iterations before it was as exact as it can be.' : answer.guarded ? 'The rest stays open on purpose: closing it would let a player win more by coming here with other hands.' : 'That is as exact as the way this hand is stored can keep it.',
+      answer.ranges_text,
       whole,
-    ].filter((t) => t != null);
-    default: return [r.said, r.ranges_text].filter((t) => t != null);
+    ].filter((line) => line != null);
+    default: return [answer.said, answer.ranges_text].filter((line) => line != null);
   }
 }
 
-/** The actions whose frequency moved: [{ label, before, after }], shares from 0 to 1, the most aggressive first (the server's list is the other way round). @param {Pick<SolvedOn, 'compare'>} r */
-export function movedActions(r, least = 0.005) {
-  return (r.compare?.actions || [])
-    .map((a) => ({ label: a.label, before: a.frequency?.before, after: a.frequency?.after }))
-    .filter((a) => Number.isFinite(a.before) && Number.isFinite(a.after) && Math.abs(a.after - a.before) >= least)
+/** The actions whose frequency moved: [{ label, before, after }], shares from 0 to 1, the most aggressive first (the server's list is the other way round). @param {Pick<SolvedOn, 'compare'>} answer */
+export function movedActions(answer, least = 0.005) {
+  return (answer.compare?.actions || [])
+    .map((action) => ({ label: action.label, before: action.frequency?.before, after: action.frequency?.after }))
+    .filter((action) => Number.isFinite(action.before) && Number.isFinite(action.after) && Math.abs(action.after - action.before) >= least)
     .reverse();
 }

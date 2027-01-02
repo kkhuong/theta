@@ -1,0 +1,33 @@
+{
+  "name": "icm",
+  "description": "Malmuth-Harville ICM equity of each stack for the given prizes.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "stacks",
+      "payouts"
+    ],
+    "properties": {
+      "stacks": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "description": "Stacks in chips (at most 20)."
+      },
+      "payouts": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": "Prizes from first place down.",
+        "x-prizes": true,
+        "minItems": 1
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

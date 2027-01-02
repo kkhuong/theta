@@ -35,6 +35,7 @@ pub mod rounds;
 pub mod showdown;
 mod side_by_side;
 pub mod spot;
+mod stop;
 pub mod strategy;
 pub mod table;
 pub mod tree;

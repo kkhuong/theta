@@ -477,7 +477,7 @@ fn a_plain_call_is_listed_and_ends_with_its_caller() {
     write!(caller, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
     wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
     let job = mine().unwrap();
-    assert_eq!((&job["state"], &job["caller_waits"]), (&json!("running"), &json!(true)));
+    assert_eq!((&job["state"], &job["caller_waits"], &job["about"]), (&json!("running"), &json!(true), &json!("KcQd7h4s2c")));
     assert!(job["started"].as_u64().unwrap() > 1_700_000_000_000, "{job}");
     drop(caller);
     let took = wait_for("the solve goes on without its caller", &|| mine().is_none());
