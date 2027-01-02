@@ -10,8 +10,7 @@
 // the averages that include them; a turn or river report carries its solve's verdict.
 //
 // Data: the flop report is postflop_report (run through report_queue with report.js's settings, the settle check on);
-// the turn report is two postflop_turn_cards reads; the river report one postflop_node read per river card and
-// decision. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
+// the turn and river reports are two reads of postflop_turn_cards or postflop_river_cards each. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
 // ({"flop turn": river report}) as simsreportmodel.js docs.
 //
 //   const r = createReports({ screen, host, handle, pos, info, model, solveInfo, spot, pickFlop, settings, onChange, onClose })
@@ -27,7 +26,7 @@ import { about, problemOf } from './problem.js';
 import { qualityNote } from './qualitynote.js';
 import { boardCards } from './boardtext.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
-import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { fromFlopReport, fromStreetCards, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 import { isPaused } from './paused.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
@@ -77,17 +76,21 @@ export function createReports(o) {
     if (!nodes.has(path)) nodes.set(path, run('postflop_node', { handle: handle(), line: path }).then((raw) => postflopNode(raw, ctx)));
     try { return await nodes.get(path); } catch (e) { nodes.delete(path); throw e; }
   }
-  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]. */
+  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]; the flop of a spot that starts on the turn
+   *  has nothing but its cards. */
   async function stepsOf(path) {
     const toks = postflopSteps(path);
     const out = [];
-    let street = { street: 'Flop', cards: boardCards(info.board).slice(0, 3), parts: [], via: {}, end: null };
+    const begin = (name, cards) => ({ street: name, cards, parts: [], via: {}, end: null });
+    const board = boardCards(info.board);
+    let street = begin('Flop', board.slice(0, 3));
+    if (board.length > 3) { out.push(street); street = begin('Turn', board.slice(3, 4)); }
     let p = 'r:0';
     for (const t of toks) {
       if (isCard(t)) {
         street.end = p;
         out.push(street);
-        street = { street: street.street === 'Flop' ? 'Turn' : 'River', cards: [t], parts: [], via: {}, end: null };
+        street = begin(street.street === 'Flop' ? 'Turn' : 'River', [t]);
         p = `${p}:${t}`;
         continue;
       }
@@ -136,6 +139,13 @@ export function createReports(o) {
     show('flop', side, flopDoc());
     watch();
   }
+  /** The report of a street: OOP's first decision after each of its cards, and IP's after a check. */
+  async function readCards(kind, path, about) {
+    const read = (after) => run(kind === 'turn' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle: handle(), line: path, after });
+    const first = await read('');
+    const reply = await read('c').catch(() => null); // OOP cannot check here
+    return fromStreetCards(kind, first, reply, about);
+  }
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
@@ -143,10 +153,7 @@ export function createReports(o) {
       show('turn', side, { kind: 'turn', loading: 'Reading every turn card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const fst = await run('postflop_turn_cards', { handle: handle(), line: path, after: '' });
-        let rep = null;
-        try { rep = await run('postflop_turn_cards', { handle: handle(), line: path, after: 'c' }); } catch { /* OOP cannot check here */ }
-        doc = fromTurnCards(fst, rep, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('turn', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.via = steps[0]?.via || {};
@@ -163,22 +170,7 @@ export function createReports(o) {
       show('river', side, { kind: 'river', loading: 'Reading every river card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const chance = await run('postflop_node', { handle: handle(), line: path });
-        const cards = chance.cards || [];
-        const firstN = {};
-        const replyN = {};
-        const queue = [...cards];
-        let done = 0;
-        await Promise.all(Array.from({ length: 6 }, async () => {
-          while (queue.length) {
-            const c = queue.shift();
-            try { firstN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}` }); } catch { /* a card that cannot come */ }
-            try { replyN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}:c` }); } catch { /* no check here */ }
-            done++;
-            if (cur?.kind === 'river' && cur.doc.loading) { cur.doc.loading = `Reading every river card… ${done}/${cards.length}`; drawLoading(); }
-          }
-        }));
-        doc = fromRiverNodes(chance, firstN, replyN, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('river', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.card = steps[1]?.cards?.[0] || null;
@@ -481,7 +473,8 @@ export function createReports(o) {
       // The flop step opens the flop report; the turn step the turn report of the line (the flop step ends at its card).
       const turnLine = doc.steps[0]?.end;
       const target = s.street === 'Flop' ? () => openFlop(null, null, 'reply') : () => openTurn(turnLine, 'reply');
-      out.push(h('button', { type: 'button', class: 'sr-step', title: `Back to the ${s.street.toLowerCase()} report`, onclick: target },
+      // (No report lies before the street a spot starts on.)
+      out.push(h('button', { type: 'button', class: 'sr-step', disabled: !turnLine, title: turnLine ? `Back to the ${s.street.toLowerCase()} report` : null, onclick: target },
         h('span', { class: 'sr-step-h' }, s.street, h('span', { class: 'sr-step-c' }, s.cards.map((c) => chip(c, 'sr-c sr-c-s')))), h('span', { class: 'sr-step-t' }, s.text)), h('i', { class: 'sr-link', 'aria-hidden': 'true' }));
     }
     out.push(h('span', { class: 'sr-street' }, doc.kind === 'flop' ? 'Flop' : doc.kind === 'turn' ? 'Turn' : 'River'));

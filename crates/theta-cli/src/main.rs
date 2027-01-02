@@ -1255,11 +1255,11 @@ struct NashArgs {
     /// left out on the calculation's street; after it, give the later cards ('..|..|AhKh|7c').
     #[arg(long)]
     lock: Vec<String>,
-    /// With --engine mc: HRC's "frequency lock" on a decision: 'DECISION|TARGETS[|EDGES]', one
+    /// A "frequency lock" on a decision (--engine mc: HRC's, with edges): 'DECISION|TARGETS[|EDGES]', one
     /// number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable.
     #[arg(long)]
     frequency_lock: Vec<String>,
-    /// With --lock: iterations to solve before the locks are applied.
+    /// With --lock or --frequency-lock: iterations to solve before the locks are applied.
     #[arg(long, default_value_t = 0)]
     lock_after: usize,
     /// JSON: include the frequency of every hand class and the end nodes.

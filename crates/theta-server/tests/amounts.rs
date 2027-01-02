@@ -31,6 +31,7 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     ask("postflop_node", json!({"handle": h, "line": format!("r:0:{bet}"), "hands": true}));
     ask("postflop_node", json!({"handle": h, "line": "r:0:c:c"}));
     ask("postflop_turn_cards", json!({"handle": h, "line": "r:0:c:c"}));
+    ask("postflop_exploit", json!({"handle": h, "line": "r:0"}));
     ask("postflop_why", json!({"handle": h, "line": "r:0", "base": "c", "target": bet}));
     ask("postflop_accuracy_at", json!({"handle": h, "line": "r:0:c:c:4h"}));
     ask("postflop_other_sizes", json!({"handle": h, "line": "r:0:c:c:4h", "sizes": [150]}));

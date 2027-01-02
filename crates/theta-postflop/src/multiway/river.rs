@@ -186,9 +186,9 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         true
     }
     fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-        match self.d.filter(|d| d.pred) {
-            Some(d) => {
-                strat.copy_from_slice(&a.played_strategy(n, d.hat, d.pred_step, d.adaptive));
+        match self.d.map(|d| d.step).filter(|step| step.predictive) {
+            Some(step) => {
+                strat.copy_from_slice(&a.played_strategy(n, step.hat, step.pred, step.adaptive));
                 street::come_after(base, strat, reach);
             }
             None => street::play(a, n, base, unpacked, strat, reach),
@@ -252,12 +252,12 @@ impl<const N: usize> street::Game<N> for Round<'_> {
     fn update(&self, a: &mut ActionNode, reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
         let d = self.d.expect("a walk that learns");
         if d.is_plain() {
-            street::learn(a, Discount { pos: d.pos, neg: d.neg, strat: d.strat }, down, cfv, out);
+            street::learn(a, Discount { pos: d.step.pos, neg: d.step.neg, strat: d.step.strat }, down, cfv, out);
             a.tie();
         } else {
             // (A rule that predicts has decoded nothing: `plays`.)
             let (strat, decoded, _) = down;
-            learn(a, strat, decoded.filter(|_| !d.pred), cfv, reach[self.walk.trav], out, d);
+            learn(a, strat, decoded.filter(|_| !d.step.predictive), cfv, reach[self.walk.trav], out, d);
         }
     }
 }
@@ -709,18 +709,8 @@ mod tests {
                 for trav in 0..3 {
                     // Both widths on every target, whatever its default.
                     v::WIDEST_NOW.set([4, 8][(t as usize + trav) % 2]);
-                    let d = Disc {
-                        pos: 0.9,
-                        neg: 0.5,
-                        strat: t as f32 / (t as f32 + 1.0),
-                        plus: false,
-                        pred: false,
-                        hat: 1.0,
-                        pred_step: 1.0,
-                        adaptive: None,
-                        inst: 1.0,
-                        sums: true,
-                    };
+                    let step = crate::kernel::Step { pos: 0.9, strat: t as f32 / (t as f32 + 1.0), ..crate::method::CfrVariant::Dcfr.step(2) };
+                    let d = Disc { step, sums: true };
                     let n = a.ctx.hands[trav].len();
                     let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
                     let run = |g: &mut Game, out: &mut [f32], phases: bool| {
