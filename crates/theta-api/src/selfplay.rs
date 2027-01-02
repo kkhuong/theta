@@ -7,6 +7,7 @@
 use theta_hrc::HrcSave;
 use crate::Output;
 use theta_history::writer::{header_date, Format, InHundredths, PlayedHand, Writer};
+use theta_preflop::abstraction::OpenedWhenAsked;
 use theta_preflop::mc::playout::SelfPlay;
 use theta_preflop::mc::{Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -150,27 +151,14 @@ pub fn run(a: Args) -> Result<Output, String> {
     }
     let board = match &a.board {
         Some(text) => {
-            let board = theta_preflop::cards::Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
-            Some(board.streets)
+            Some(theta_preflop::cards::Board::given(text)?.streets)
         }
         None => None,
     };
     // The buckets of every combo on the board, for the ranges that reach a decision after the flop.
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
-    let class = &theta_preflop::hands::combos().class;
-    let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
-        if source.is_none() {
-            source = Some(crate::nash::bucket_source(&save.settings)?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = given.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    };
+    let mut groups = OpenedWhenAsked::new(|| crate::nash::bucket_source(&save.settings));
+    let mut buckets = |street: usize, player: usize| groups.buckets_on(&given, street, player);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     let coarse = InHundredths::of(&solver.setup);
     let mut writer = Writer {
