@@ -14,9 +14,13 @@
 //! Everything is little-endian. Numbers that the solver keeps as doubles are
 //! saved as floats, so a saved hand is not exactly the hand that was solved.
 
+mod error;
+
+pub use error::FormatError;
 use serde_json::Value;
 use std::io::{Read, Seek, Write};
 use theta_preflop::mc::average_of;
+use theta_runtime::error::{Context, Error};
 use theta_save::{
     decode_action, encode_action, node_data_len, Body, DecisionData, EndData, Save, SavedNode,
 };
@@ -27,10 +31,6 @@ const END: u8 = 2;
 const END_DATA: u32 = 1024;
 const HEADER: usize = 32;
 
-fn err<T>(message: impl Into<String>) -> Result<T, String> {
-    Err(message.into())
-}
-
 /// Reads little-endian values off the front of a slice.
 struct Cursor<'a> {
     bytes: &'a [u8],
@@ -38,32 +38,32 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        theta_runtime::stored::take(&mut self.bytes, n).ok_or_else(|| format!("{} ends early", self.what))
+    fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
+        theta_runtime::stored::take(&mut self.bytes, n).ok_or_else(|| FormatError::EndsEarly { what: self.what }.into())
     }
 
-    fn u8(&mut self) -> Result<u8, String> {
+    fn u8(&mut self) -> Result<u8, Error> {
         Ok(self.take(1)?[0])
     }
 
-    fn u16(&mut self) -> Result<u16, String> {
+    fn u16(&mut self) -> Result<u16, Error> {
         Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
     }
 
-    fn i32(&mut self) -> Result<i32, String> {
+    fn i32(&mut self) -> Result<i32, Error> {
         Ok(i32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
 
-    fn u64(&mut self) -> Result<u64, String> {
+    fn u64(&mut self) -> Result<u64, Error> {
         Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
     }
 
-    fn count(&mut self) -> Result<usize, String> {
-        usize::try_from(self.i32()?).map_err(|_| format!("{} has a negative count", self.what))
+    fn count(&mut self) -> Result<usize, Error> {
+        usize::try_from(self.i32()?).map_err(|_| FormatError::NegativeCount { what: self.what }.into())
     }
 
-    fn floats(&mut self, n: usize) -> Result<Vec<f32>, String> {
-        let bytes = self.take(n.checked_mul(4).ok_or("size overflow")?)?;
+    fn floats(&mut self, n: usize) -> Result<Vec<f32>, Error> {
+        let bytes = self.take(n.checked_mul(4).ok_or(FormatError::SizeOverflow)?)?;
         Ok(bytes
             .chunks_exact(4)
             .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
@@ -76,7 +76,7 @@ fn id_of(value: i32) -> Option<usize> {
 }
 
 /// One node's record of `gametree.dat` (`pZ.a(InputStream, byte[], Function)`): its id and the node, without data.
-fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), String> {
+fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), Error> {
     let id = c.count()?;
     let parent = id_of(c.i32()?);
     let kind = c.u8()?;
@@ -100,7 +100,7 @@ fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), String> {
             data: None,
         },
         (END, _) => Body::End { data: None, street: None },
-        _ => return err(format!("node {id} has the unknown type {kind}")),
+        _ => return Err(FormatError::UnknownNodeType { node: id, kind }.into()),
     };
     Ok((
         id,
@@ -115,7 +115,7 @@ fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), String> {
 /// One node's records, as a viewer reads them through `idx.dat`: `tree` is
 /// its record of `gametree.dat` and `data` that of `nodedata.dat`, empty if
 /// the file has none for this node.
-pub(crate) fn node_from_records(tree: &[u8], data: &[u8]) -> Result<(usize, SavedNode), String> {
+pub(crate) fn node_from_records(tree: &[u8], data: &[u8]) -> Result<(usize, SavedNode), Error> {
     let (id, mut node) = tree_record(&mut Cursor {
         bytes: tree,
         what: "a node's record",
@@ -127,9 +127,7 @@ pub(crate) fn node_from_records(tree: &[u8], data: &[u8]) -> Result<(usize, Save
         };
         let found = data_record(&mut c, |_| Some(&mut node))?;
         if found != id {
-            return err(format!(
-                "the index points node {id} to the data of node {found}"
-            ));
+            return Err(FormatError::DataOfAnother { node: id, found }.into());
         }
     }
     Ok((id, node))
@@ -139,7 +137,7 @@ pub(crate) fn node_from_records(tree: &[u8], data: &[u8]) -> Result<(usize, Save
 fn data_record<'n>(
     c: &mut Cursor,
     find: impl FnOnce(usize) -> Option<&'n mut SavedNode>,
-) -> Result<usize, String> {
+) -> Result<usize, Error> {
     let id = c.count()?;
     let length = c.count()?;
     c.i32()?;
@@ -152,15 +150,13 @@ fn data_record<'n>(
         what: "a node's data",
     };
     let Some(node) = find(id) else {
-        return err(format!(
-            "nodedata.dat has a record for node {id}, which the tree lacks"
-        ));
+        return Err(FormatError::DataWithoutNode(id).into());
     };
     match &mut node.body {
         Body::Decision { data, .. } => {
             let locked = (0..locked)
                 .map(|_| Ok((payload.count()?, payload.floats(size)?)))
-                .collect::<Result<Vec<_>, String>>()?;
+                .collect::<Result<Vec<_>, Error>>()?;
             let values = payload.floats(payload.bytes.len() / 4)?;
             *data = Some(DecisionData {
                 kind,
@@ -171,7 +167,7 @@ fn data_record<'n>(
         }
         Body::End { data, .. } => {
             if kind != END_DATA {
-                return err(format!("end node {id} has data of type {kind}"));
+                return Err(FormatError::EndDataType { node: id, kind }.into());
             }
             *data = Some(EndData {
                 rows: size,
@@ -182,14 +178,14 @@ fn data_record<'n>(
     Ok(id)
 }
 
-fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
+fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, Error> {
     let mut c = Cursor {
         bytes,
         what: "gametree.dat",
     };
     let count = c.count()?;
     if count > c.bytes.len() {
-        return err("gametree.dat ends early");
+        return Err(FormatError::EndsEarly { what: c.what }.into());
     }
     let mut nodes: Vec<Option<SavedNode>> = Vec::new();
     nodes.resize_with(count, || None);
@@ -200,20 +196,20 @@ fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
         let (id, node) = tree_record(&mut c)?;
         match nodes.get_mut(id) {
             Some(slot @ None) => *slot = Some(node),
-            Some(Some(_)) => return err(format!("node {id} appears twice")),
-            None => return err(format!("node id {id} is outside the tree of {count} nodes")),
+            Some(Some(_)) => return Err(FormatError::NodeTwice(id).into()),
+            None => return Err(FormatError::NodeOutside { node: id, nodes: count }.into()),
         }
     }
     if !c.bytes.is_empty() {
-        return err("gametree.dat has data after its last node");
+        return Err(FormatError::DataAfterLastNode.into());
     }
     nodes
         .into_iter()
-        .map(|n| n.ok_or_else(|| "gametree.dat does not have every node".to_string()))
+        .map(|n| n.ok_or_else(|| FormatError::NodesMissing.into()))
         .collect()
 }
 
-fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
+fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), Error> {
     let mut c = Cursor {
         bytes,
         what: "nodedata.dat",
@@ -241,12 +237,12 @@ pub(crate) fn not_a_save(e: &zip::result::ZipError) -> String {
 }
 
 /// Reads a `.hrcz` (or `.hrcv`) file; [`crate::files::read`] reads either format.
-pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
-    let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(not_a_save(&e)))?;
+pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, Error> {
+    let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(not_a_save(&e)).caused_by(e))?;
     // A small archive can unpack to anything.
     let most = theta_runtime::resources::file_memory_limit();
-    let mut entry = |name: &str| -> Result<Vec<u8>, String> {
-        let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
+    let mut entry = |name: &str| -> Result<Vec<u8>, Error> {
+        let mut file = zip.by_name(name).map_err(|e| Error::from_cause(e).context(name))?;
         let mut bytes = Vec::with_capacity(file.size().min(file.compressed_size().saturating_mul(16)).min(1 << 30) as usize);
         // In pieces, so that the reading of a large file can be stopped (`theta_preflop::interrupt`).
         loop {
@@ -254,21 +250,21 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
             let read = (&mut file)
                 .take(4 << 20)
                 .read_to_end(&mut bytes)
-                .map_err(|e| format!("{name}: {e}"))?;
+                .context(name)?;
             if read == 0 {
                 break;
             }
             if most.is_some_and(|most| bytes.len() as u64 > most) {
                 let mb = bytes.len() as f64 / 1e6;
-                return Err(theta_runtime::fault::said::memory_file(mb, mb).text(format!("{name} of the file unpacks to more than the memory limit, {mb:.0} MB (THETA_MEMORY_MB, or half of this computer's memory)")));
+                return Err(theta_runtime::fault::said::memory_file(mb, mb).error(format!("{name} of the file unpacks to more than the memory limit, {mb:.0} MB (THETA_MEMORY_MB, or half of this computer's memory)")));
             }
         }
         Ok(bytes)
     };
-    let json = |name: &str, bytes: Vec<u8>| -> Result<Value, String> {
+    let json = |name: &str, bytes: Vec<u8>| -> Result<Value, Error> {
         // Gson writes NaN bare, which is not JSON.
-        let text = String::from_utf8(bytes).map_err(|e| format!("{name}: {e}"))?;
-        serde_json::from_str(&bare_nan_to_null(&text)).map_err(|e| format!("{name}: {e}"))
+        let text = String::from_utf8(bytes).map_err(|e| Error::from_cause(e).context(name))?;
+        serde_json::from_str(&bare_nan_to_null(&text)).context(name)
     };
     let settings = json("settings.json", entry("settings.json")?)?;
     // The same for `state.json`; see also `crate::viewer`.
@@ -283,8 +279,8 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
 type Entries = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// The three binary entries: tree, data and index.
-fn encode(save: &Save) -> Result<Entries, String> {
-    let count = i32::try_from(save.nodes.len()).map_err(|_| "too many nodes")?;
+fn encode(save: &Save) -> Result<Entries, Error> {
+    let count = i32::try_from(save.nodes.len()).map_err(|_| FormatError::TooManyNodes)?;
     let id = |value: Option<usize>| value.map_or(-1, |v| v as i32);
     let mut tree = count.to_le_bytes().to_vec();
     let mut data = count.to_le_bytes().to_vec();
@@ -294,7 +290,7 @@ fn encode(save: &Save) -> Result<Entries, String> {
         tree.extend((i as i32).to_le_bytes());
         tree.extend(id(node.parent).to_le_bytes());
         let actions = u8::try_from(node.actions.len())
-            .map_err(|_| "more than 255 actions between two nodes")?;
+            .map_err(|_| FormatError::TooManyActionsBetween)?;
         let mut header = |kind: u32, size: usize, locked: usize, length: usize| {
             data.extend((i as i32).to_le_bytes());
             data.extend((length as i32).to_le_bytes());
@@ -312,7 +308,7 @@ fn encode(save: &Save) -> Result<Entries, String> {
                 data: record,
             } => {
                 let kids =
-                    u16::try_from(children.len()).map_err(|_| "too many actions at a node")?;
+                    u16::try_from(children.len()).map_err(|_| FormatError::TooManyActionsAt)?;
                 tree.extend([DECISION, actions]);
                 tree.extend(kids.to_le_bytes());
                 tree.extend([*street, *player]);
@@ -365,15 +361,15 @@ fn encode(save: &Save) -> Result<Entries, String> {
         .iter()
         .any(|n| node_data_len(n) + HEADER > 1 << 28)
     {
-        return err("a node's data is larger than HRC accepts");
+        return Err(FormatError::TooMuchData.into());
     }
     Ok((tree, data, index))
 }
 
 /// Writes the file as HRC does: uncompressed, with 64-bit sizes.
-pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), String> {
+pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), Error> {
     let (tree, data, index) = encode(save)?;
-    let pretty = |value: &Value| serde_json::to_vec_pretty(value).map_err(|e| e.to_string());
+    let pretty = |value: &Value| serde_json::to_vec_pretty(value);
     let mut zip = zip::ZipWriter::new(writer);
     // "Made by Unix" on every OS (the zip crate's default is DOS on Windows), so a file is the same bytes wherever it
     // was written (2026-12-18: golden_formats' .hrcz round trip differed on Windows in that header byte).
@@ -388,18 +384,17 @@ pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), Strin
         ("nodedata.dat", data),
         ("idx.dat", index),
     ] {
-        let failed = |e: std::io::Error| format!("{name}: {e}");
         zip.start_file(name, options)
-            .map_err(|e| format!("{name}: {e}"))?;
+            .map_err(|e| Error::from_cause(e).context(name))?;
         if name == "state.json" {
             // Gson's spelling of a value that is not a number.
             let text = String::from_utf8(bytes).unwrap().replace("\"NaN\"", "NaN");
-            zip.write_all(text.as_bytes()).map_err(failed)?;
+            zip.write_all(text.as_bytes()).context(name)?;
         } else {
-            zip.write_all(&bytes).map_err(failed)?;
+            zip.write_all(&bytes).context(name)?;
         }
     }
-    zip.finish().map_err(|e| e.to_string())?;
+    zip.finish().map_err(Error::from_cause)?;
     Ok(())
 }
 
@@ -456,7 +451,7 @@ mod tests {
     fn a_file_that_is_no_save_is_named_in_plain_words() {
         for bytes in [&b""[..], b"XHETASAV\x01\x00\x00\x00", b"PK\x03\x04 cut off"] {
             let e = read(std::io::Cursor::new(bytes)).err().unwrap();
-            assert!(e.contains("damaged") && !e.contains("EOCD") && !e.contains("Zip"), "{e}");
+            assert!(e.to_string().contains("damaged") && !e.to_string().contains("EOCD") && !e.to_string().contains("Zip"), "{e}");
         }
     }
 

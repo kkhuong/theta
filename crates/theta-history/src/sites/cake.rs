@@ -7,6 +7,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -74,7 +75,7 @@ impl Parser for Cake {
         let mut hand = Hand::new(Site::Cake, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(10))?;
         hand.id = m.group(2).map(str::to_string);
@@ -84,7 +85,7 @@ impl Parser for Cake {
         let date = self
             .date
             .parse_plain(&stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(m.group(3), Some(date)));
 

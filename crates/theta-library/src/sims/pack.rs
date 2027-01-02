@@ -23,6 +23,10 @@ use theta_preflop::positions::Position;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use theta_runtime::error::{Context, Error};
+
+mod error;
+pub use error::PackError;
 
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -53,9 +57,9 @@ pub struct Pack {
     index: HashMap<String, usize>,
 }
 
-fn decode(enc: &str) -> Result<Vec<f32>, String> {
+fn decode(enc: &str) -> Result<Vec<f32>, PackError> {
     if enc.len() != 169 {
-        return Err(format!("an encoded row of {} hands, not 169", enc.len()));
+        return Err(PackError::RowLength(enc.len()));
     }
     enc.bytes()
         .map(|b| {
@@ -63,7 +67,7 @@ fn decode(enc: &str) -> Result<Vec<f32>, String> {
                 .iter()
                 .position(|&a| a == b)
                 .map(|i| (i as f32 * 2.0 / 100.0).min(1.0))
-                .ok_or(format!("bad character {:?}", b as char))
+                .ok_or(PackError::Character(b as char))
         })
         .collect()
 }
@@ -89,7 +93,7 @@ fn depth_from_name(path: &Path) -> Option<f64> {
     digits.parse::<f64>().ok().filter(|d| *d > 0.0)
 }
 
-fn check_order(meta: &Value, path: &Path) -> Result<(), String> {
+fn check_order(meta: &Value) -> Result<(), PackError> {
     if let Some(order) = meta["order"].as_array() {
         let ours = grid_classes();
         if order.len() != 169
@@ -98,10 +102,7 @@ fn check_order(meta: &Value, path: &Path) -> Result<(), String> {
                 .zip(&ours)
                 .any(|(a, b)| a.as_str() != Some(b.as_str()))
         {
-            return Err(format!(
-                "{}: the hands are not in chart order",
-                path.display()
-            ));
+            return Err(PackError::OtherOrder);
         }
     }
     Ok(())
@@ -115,25 +116,21 @@ fn is_cash(model: &str) -> bool {
 impl Pack {
     /// Reads a pack. `Ok(None)`: the file is JSON of another kind (a folder of packs holds other
     /// files too).
-    pub fn read(path: &Path) -> Result<Option<Pack>, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let v: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    pub fn read(path: &Path) -> Result<Option<Pack>, Error> {
+        let text = std::fs::read_to_string(path).context(path.display())?;
+        let v: Value = serde_json::from_str(&text).context(path.display())?;
         Pack::from_json(&v, path)
     }
 
-    pub fn from_json(v: &Value, path: &Path) -> Result<Option<Pack>, String> {
+    pub fn from_json(v: &Value, path: &Path) -> Result<Option<Pack>, Error> {
         let pack = if v["nodes"].is_array() && v["src"].is_string() {
-            Pack::range_library(v, path)?
+            Pack::range_library(v, path).map(Some)
         } else if v["nodes"].is_object() && v["meta"].is_object() {
-            match Pack::kk1(v, path)? {
-                Some(p) => p,
-                None => return Ok(None),
-            }
+            Pack::kk1(v, path)
         } else {
-            return Ok(None);
+            Ok(None)
         };
-        Ok(Some(pack))
+        pack.context(path.display())
     }
 
     fn finish(mut self) -> Pack {
@@ -153,13 +150,12 @@ impl Pack {
         self
     }
 
-    fn range_library(v: &Value, path: &Path) -> Result<Pack, String> {
-        let err = |what: &str| format!("{}: {what}", path.display());
+    fn range_library(v: &Value, path: &Path) -> Result<Pack, Error> {
         let origin = v["src"].as_str().unwrap_or("").to_string();
         let depth = v["depth"]
             .as_f64()
             .filter(|d| *d > 0.0)
-            .ok_or_else(|| err("no depth"))?;
+            .ok_or(PackError::NoDepth)?;
         let players = v["seats"].as_array().map_or(8, |s| s.len());
         let model = v["model"].as_str().unwrap_or("").to_ascii_lowercase();
         let (format, stage) = if model.contains("icm") {
@@ -174,20 +170,20 @@ impl Pack {
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for (i, n) in v["nodes"].as_array().into_iter().flatten().enumerate() {
-            let bad = |what: &str| err(&format!("node {i}: {what}"));
-            let line = n[0].as_str().ok_or_else(|| bad("no line"))?.to_string();
-            let seat = n[1].as_u64().ok_or_else(|| bad("no seat"))? as usize;
+            let bad = |what: PackError| Error::from(what).context(format_args!("node {i}"));
+            let line = n[0].as_str().ok_or_else(|| bad(PackError::NoLine))?.to_string();
+            let seat = n[1].as_u64().ok_or_else(|| bad(PackError::NoSeat))? as usize;
             if seat >= players || !seen.insert(line.clone()) {
                 continue;
             }
-            let acts = n[2].as_array().ok_or_else(|| bad("no actions"))?;
-            let encs = n[3].as_array().ok_or_else(|| bad("no hands"))?;
+            let acts = n[2].as_array().ok_or_else(|| bad(PackError::NoActions))?;
+            let encs = n[3].as_array().ok_or_else(|| bad(PackError::NoHands))?;
             let mut actions = Vec::new();
             let mut rows: Vec<Option<Vec<f32>>> = Vec::new();
             for (q, a) in acts.iter().enumerate() {
                 let code = a[0]
                     .as_str()
-                    .ok_or_else(|| bad("an action without a code"))?
+                    .ok_or_else(|| bad(PackError::ActionWithoutCode))?
                     .to_string();
                 let fold = code == "F";
                 actions.push(GridAction {
@@ -200,7 +196,7 @@ impl Pack {
                 rows.push(if fold || enc.is_empty() {
                     None
                 } else {
-                    Some(decode(enc).map_err(|e| bad(&e))?)
+                    Some(decode(enc).map_err(bad)?)
                 });
             }
             let fold = residual(&rows);
@@ -213,7 +209,7 @@ impl Pack {
                 .filter(|s| s.len() == 169)
                 .map(decode)
                 .transpose()
-                .map_err(|e| bad(&e))?;
+                .map_err(bad)?;
             nodes.push(PackNode {
                 line,
                 seat,
@@ -237,10 +233,9 @@ impl Pack {
         .finish())
     }
 
-    fn kk1(v: &Value, path: &Path) -> Result<Option<Pack>, String> {
+    fn kk1(v: &Value, path: &Path) -> Result<Option<Pack>, Error> {
         let m = &v["meta"];
-        let err = |what: &str| format!("{}: {what}", path.display());
-        check_order(m, path)?;
+        check_order(m)?;
         let origin_text = m["source"]
             .as_str()
             .or(m["solver"].as_str())
@@ -266,7 +261,7 @@ impl Pack {
             .collect();
         let depth = depth_from_name(path)
             .or_else(|| stacks.iter().cloned().reduce(f64::max))
-            .ok_or_else(|| err("no depth"))?;
+            .ok_or(PackError::NoDepth)?;
         let model = m["model"]
             .as_str()
             .or(m["type"].as_str())
@@ -305,7 +300,7 @@ impl Pack {
             {
                 continue;
             }
-            let bad = |what: &str| err(&format!("node {name:?}: {what}"));
+            let bad = |what: PackError| Error::from(what).context(format_args!("node {name:?}"));
             let line = g["line"].as_str().unwrap_or("").to_string();
             let Some(seat) = g["actor"].as_str().and_then(|a| Position::at_table(a, players)).map(|p| p as usize + players - 9) else {
                 continue;
@@ -318,7 +313,7 @@ impl Pack {
             for (q, a) in g["actions"].as_array().into_iter().flatten().enumerate() {
                 let code = a["code"]
                     .as_str()
-                    .ok_or_else(|| bad("an action without a code"))?
+                    .ok_or_else(|| bad(PackError::ActionWithoutCode))?
                     .to_string();
                 actions.push(GridAction {
                     code,
@@ -631,7 +626,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Pack>, Vec<(PathBuf, String)>) {
         match Pack::read(&f) {
             Ok(Some(p)) => packs.push(p),
             Ok(None) => {}
-            Err(e) => problems.push((f, e)),
+            Err(e) => problems.push((f, e.to_string())),
         }
     }
     (packs, problems)

@@ -15,6 +15,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{
     amount, buy_in, cards, cards_suit_first, lines, parse_int, round, split, utf16_len,
     utf16_prefix, Thrown,
@@ -48,7 +49,7 @@ impl IPokerXml {
         self.dashed
             .parse_plain(text)
             .or_else(|| self.dotted.parse_plain(text))
-            .ok_or_else(|| format!("date \"{text}\""))
+            .ok_or_else(|| HandError::Date(text.to_string()))
     }
 
     /// `C_nl.m1893_b`: one hand from the session's `<general>` block followed by one `<game>`.
@@ -125,7 +126,7 @@ fn convert_cards(text: &str) -> Thrown<Option<String>> {
     let mut out = String::new();
     for piece in split(text, " ") {
         let mut chars = piece.chars();
-        let suit = chars.next().ok_or("empty card")?;
+        let suit = chars.next().ok_or(HandError::EmptyCard)?;
         let rank = chars.as_str();
         out.push_str(if utf16_len(rank) == 2 { "T" } else { rank });
         out.extend(suit.to_lowercase());
@@ -146,12 +147,12 @@ struct Session<'a> {
 }
 
 impl Handler for Session<'_> {
-    fn start(&mut self, name: &str, _: &Attributes) -> Result<(), String> {
+    fn start(&mut self, name: &str, _: &Attributes) -> Thrown<()> {
         self.element = Some(name.to_string());
         Ok(())
     }
 
-    fn text(&mut self, text: &str) -> Result<(), String> {
+    fn text(&mut self, text: &str) -> Thrown<()> {
         let Some(element) = self.element.as_deref() else {
             return Ok(());
         };
@@ -188,7 +189,7 @@ impl Handler for Session<'_> {
         Ok(())
     }
 
-    fn end(&mut self, _: &str) -> Result<(), String> {
+    fn end(&mut self, _: &str) -> Thrown<()> {
         self.element = None;
         Ok(())
     }
@@ -217,19 +218,19 @@ struct Game<'a> {
 }
 
 impl Game<'_> {
-    fn seat_of(&self, attributes: &Attributes) -> Result<usize, String> {
+    fn seat_of(&self, attributes: &Attributes) -> Thrown<usize> {
         let name = attributes.get("player");
         self.names
             .iter()
             .rev()
             .find(|n| Some(n.0.as_str()) == name)
             .map(|n| n.1)
-            .ok_or_else(|| format!("unknown player {name:?}"))
+            .ok_or_else(|| HandError::UnknownPlayer(name.map(str::to_string)))
     }
 }
 
 impl Handler for Game<'_> {
-    fn start(&mut self, name: &str, attributes: &Attributes) -> Result<(), String> {
+    fn start(&mut self, name: &str, attributes: &Attributes) -> Thrown<()> {
         self.kind = attributes.get("type").map(str::to_string);
         let is = |n: &str| name.eq_ignore_ascii_case(n);
         if is("game") {
@@ -239,7 +240,7 @@ impl Handler for Game<'_> {
         } else if is("player") {
             let index = parse_int(attributes.get("seat"))? as i64 - 1;
             let stack = amount(attributes.get("chips"))?;
-            let player = attributes.get("name").ok_or("player without a name")?;
+            let player = attributes.get("name").ok_or(HandError::PlayerWithoutName)?;
             put(
                 &mut self.seats,
                 index,
@@ -297,7 +298,7 @@ impl Handler for Game<'_> {
         Ok(())
     }
 
-    fn text(&mut self, text: &str) -> Result<(), String> {
+    fn text(&mut self, text: &str) -> Thrown<()> {
         if self.in_date {
             self.hand.date = Some(self.parser.date(text)?);
             return Ok(());
@@ -314,7 +315,7 @@ impl Handler for Game<'_> {
             let player = self
                 .cards_player
                 .as_deref()
-                .ok_or("cards without a player")?;
+                .ok_or(HandError::CardsWithoutPlayer)?;
             Some(player) == self.nickname.as_deref()
         };
         if own && text != "X X" {
@@ -336,7 +337,7 @@ impl Handler for Game<'_> {
         Ok(())
     }
 
-    fn end(&mut self, name: &str) -> Result<(), String> {
+    fn end(&mut self, name: &str) -> Thrown<()> {
         if name.eq_ignore_ascii_case("startdate") || name.eq_ignore_ascii_case("cards") {
             self.in_date = false;
         }
@@ -352,7 +353,7 @@ impl Parser for IPokerXml {
     fn parse(&self, text: &str, _: &mut State) -> Thrown<Hand> {
         // `C_mS_.m1890_a` on this parser: every exception is a rejected hand.
         self.hand(text)?
-            .ok_or_else(|| "not a tournament hand with a known hero".to_string())
+            .ok_or(HandError::NoKnownHero)
     }
 
     /// `C_nl.m1889_a` with the iterator `C_no`: every `<game>` gets the
@@ -388,10 +389,10 @@ impl Parser for IPokerXml {
             match self.hand(&format!("{general}{piece}")) {
                 Ok(Some(hand)) => items.push(crate::antes::settled(Ok(hand))),
                 Ok(None) => items.push(Err(
-                    "not a tournament hand with a known hero, or malformed XML".into(),
+                    HandError::NoKnownHeroOrMalformed,
                 )),
                 // The reason goes to the import's log of rejected hands, and the rest is read.
-                Err(e) => items.push(Err(format!("unexpected hand, skipped: {e}"))),
+                Err(e) => items.push(Err(HandError::Skipped(Box::new(e)))),
             }
         }
         Ok(items)
@@ -455,7 +456,7 @@ impl Parser for IPokerText {
         };
         let mut m = self.head.matcher(text);
         if !m.find() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         hand.id = m.group(3).map(str::to_string);
         let cost = buy_in(m.group(8))?;
@@ -467,7 +468,7 @@ impl Parser for IPokerText {
         };
         let date = format
             .parse_plain(stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(7), Some(date));
         tournament.buy_in = cost[0];

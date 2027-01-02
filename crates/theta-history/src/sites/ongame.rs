@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -62,7 +63,7 @@ impl Parser for Ongame {
         let mut hand = Hand::new(Site::Ongame, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(10))?;
         let tournament_id = m.group(2);
@@ -80,7 +81,7 @@ impl Parser for Ongame {
         let date = self
             .date
             .parse(&stamp, &mut state.ongame_zone)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(tournament_id, Some(date)));
 

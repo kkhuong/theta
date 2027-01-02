@@ -14,7 +14,7 @@ fn run(case: &Value) -> Value {
     let text = case["text"].as_str().unwrap_or("");
     match case["op"].as_str() {
         Some("comborange") => match parse_combo_range_checked(text) {
-            Err(error) => json!({ "error": error }),
+            Err(error) => json!({ "error": error.to_string() }),
             Ok(None) => json!({ "range": null }),
             Ok(Some(range)) => {
                 let listed: Vec<Value> = range

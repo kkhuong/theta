@@ -22,7 +22,7 @@
 //! - Bounty lines follow any elimination.
 //! - Hands with a straddle or a seat that never acts are refused.
 
-use std::fmt::Write;
+use std::fmt::{self, Write};
 use theta_preflop::betting::{
     Action, ActionKind, AnteType, BettingState, HandSetup, Position, Rake, Straddle,
 };
@@ -31,6 +31,8 @@ use theta_preflop::eval::evaluate;
 use theta_preflop::grain::Grain;
 use theta_preflop::hands::combos;
 use theta_preflop::nash::Bounty;
+use theta_runtime::error::Case;
+use theta_runtime::fault::Fault;
 
 /// Which of HRC's two formats to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +105,7 @@ impl InHundredths {
     }
 
     /// The hand's actions in hundredths: a call pays what the written bet asks.
-    pub fn actions(&self, actions: &[Action]) -> Result<Vec<Action>, String> {
+    pub fn actions(&self, actions: &[Action]) -> Result<Vec<Action>, WriteError> {
         let mut pos = Position::new(&self.0);
         let mut out = Vec::with_capacity(actions.len());
         for given in actions {
@@ -136,9 +138,9 @@ pub fn player_names(
     skip_sb: bool,
     prefix: Option<&str>,
     postfix: Option<&str>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, WriteError> {
     if !(1..=10).contains(&players) {
-        return Err("position names exist for 1 to 10 players".into());
+        return Err(WriteError::Players);
     }
     Ok(theta_preflop::named::shown_names(players, skip_sb)
         .iter()
@@ -357,7 +359,7 @@ impl Writer {
     }
 
     /// The actions as they are written (`nX.a(mk)`).
-    fn normalize(hand: &PlayedHand) -> Result<Vec<Action>, String> {
+    fn normalize(hand: &PlayedHand) -> Result<Vec<Action>, WriteError> {
         if !hand.actions.iter().any(|a| a.all_in) {
             return Ok(hand.actions.to_vec());
         }
@@ -392,7 +394,7 @@ impl Writer {
         out: &mut String,
         hand: &PlayedHand,
         file: i64,
-    ) -> Result<(), String> {
+    ) -> Result<(), WriteError> {
         let setup = hand.setup;
         let n = setup.players();
         let actions = Self::normalize(hand)?;
@@ -472,7 +474,7 @@ impl Writer {
 
         // Antes and blinds (`nX.b(StringBuffer, mk, String[])`).
         if setup.straddle != Straddle::Off {
-            return Err("Straddle HHs not supported yet".into());
+            return Err(WriteError::Straddle);
         }
         let mut stacks = setup.stacks.clone();
         match setup.ante_type {
@@ -605,7 +607,7 @@ impl Writer {
                     who = Some(p);
                 }
             }
-            let who = who.ok_or("nobody is left in the hand")?;
+            let who = who.ok_or(WriteError::NobodyLeft)?;
             settled.committed[who] -= back;
             settled.stacks[who] += back;
         }
@@ -722,7 +724,7 @@ impl Writer {
         }
         let last_action = actions
             .last()
-            .ok_or("HRC fails on a hand without actions (NoSuchElementException)")?;
+            .ok_or(WriteError::NoActions)?;
         let board_street = if showdown {
             3
         } else {
@@ -737,9 +739,7 @@ impl Writer {
         }
         for (p, name) in names.iter().enumerate().take(n) {
             let own: Vec<&Action> = actions.iter().filter(|a| a.player as usize == p).collect();
-            let last = own.last().ok_or_else(|| {
-                format!("seat {} never acts in this hand; HRC fails on it (NoSuchElementException) and writes no archive", p + 1)
-            })?;
+            let last = own.last().ok_or(WriteError::NeverActs { seat: p })?;
             let marks = format!(
                 "{}{}{}",
                 if Some(p) == button { "(button) " } else { "" },
@@ -787,13 +787,44 @@ impl Writer {
     }
 }
 
+/// Why a hand is not written.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WriteError {
+    Players,
+    Straddle,
+    NobodyLeft,
+    NoActions,
+    /// `seat`: from 0.
+    NeverActs { seat: usize },
+    OutOfTurn(Action),
+}
+
+impl fmt::Display for WriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use WriteError::*;
+        match self {
+            Players => f.write_str("position names exist for 1 to 10 players"),
+            Straddle => f.write_str("Straddle HHs not supported yet"),
+            NobodyLeft => f.write_str("nobody is left in the hand"),
+            NoActions => f.write_str("HRC fails on a hand without actions (NoSuchElementException)"),
+            NeverActs { seat } => write!(f, "seat {} never acts in this hand; HRC fails on it (NoSuchElementException) and writes no archive", seat + 1),
+            OutOfTurn(action) => write!(f, "{action} by seat {} is out of turn", action.player + 1),
+        }
+    }
+}
+
+impl std::error::Error for WriteError {}
+
+impl Case for WriteError {
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
+}
+
 /// `lB.a(ly)`: the action as given, without checking that the tree would offer it.
-fn apply<'a>(pos: &Position<'a>, action: Action) -> Result<Position<'a>, String> {
+fn apply<'a>(pos: &Position<'a>, action: Action) -> Result<Position<'a>, WriteError> {
     if pos.actor != Some(action.player as usize) {
-        return Err(format!(
-            "{action} by seat {} is out of turn",
-            action.player + 1
-        ));
+        return Err(WriteError::OutOfTurn(action));
     }
     Ok(pos.apply(action))
 }

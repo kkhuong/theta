@@ -479,7 +479,7 @@ fn check_range(range: &Value) -> Result<(), String> {
         // (Either notation.)
         Value::String(t) => theta_postflop::range::Range::parse(t).map(drop).or_else(|e| {
             let read = theta_preflop::range::parse_range(t).filter(|_| theta_preflop::range_warn::unread(t).is_none());
-            if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e) }
+            if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e.into()) }
         }),
         _ => match the_one(range) {
             Some(("gtow", v)) => theta_runtime::words::part::<crate::gtow::Source>(v).map(drop).map_err(String::from),

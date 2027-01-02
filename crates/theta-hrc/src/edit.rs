@@ -7,6 +7,9 @@
 //! and saving.
 
 use serde_json::{json, Value};
+use std::fmt;
+use theta_runtime::error::{Case, Error};
+use theta_runtime::fault::Fault;
 use theta_save::inputs::Inputs;
 use theta_save::{Body, DecisionData, Save};
 
@@ -83,7 +86,7 @@ pub(crate) fn postflop_data(save: &Save) -> PostflopData {
 /// positive regrets normalised. A node with locked actions is left as it
 /// is, as in HRC (its store is a wrapper there, which the job skips).
 /// Returns the number of nodes converted.
-pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
+pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, Error> {
     let mut converted = 0;
     for (id, node) in save.nodes.iter_mut().enumerate() {
         let Body::Decision {
@@ -99,13 +102,10 @@ pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
         }
         let (n, buckets) = (children.len(), data.buckets);
         if n < 2 {
-            return Err(format!("node {id} has a single action"));
+            return Err(EditError::SingleAction(id).into());
         }
         if store_len(NODE_SUMS, n, buckets) != Some(data.values.len()) {
-            return Err(format!(
-                "node {id}: {} values for {buckets} buckets and {n} actions",
-                data.values.len()
-            ));
+            return Err(EditError::OtherSize { node: id, values: data.values.len(), buckets, actions: n }.into());
         }
         let mut values =
             Vec::with_capacity(store_len(NODE_AND_BUCKET_SUMS, n, buckets).unwrap_or(0));
@@ -136,6 +136,38 @@ pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
     Ok(converted)
 }
 
+/// Why a saved hand is not changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditError {
+    SingleAction(usize),
+    /// A node with another number of values than its buckets and actions need.
+    OtherSize { node: usize, values: usize, buckets: usize, actions: usize },
+    LaterStreet,
+    NoPostflop,
+    CannotReset { node: usize, kind: u32 },
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use EditError::*;
+        match self {
+            SingleAction(node) => write!(f, "node {node} has a single action"),
+            OtherSize { node, values, buckets, actions } => write!(f, "node {node}: {values} values for {buckets} buckets and {actions} actions"),
+            LaterStreet => f.write_str("Changing abstractions is not yet possiblle for postflop calculations, coming soon."),
+            NoPostflop => f.write_str("This hand has been calculated with the postflop mode disabled, this operation is not available."),
+            CannotReset { node, kind } => write!(f, "node {node} has data of type {kind}, which cannot be reset to another abstraction"),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}
+
+impl Case for EditError {
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
+}
+
 /// The abstraction entries of the settings for flop, turn and river: `(buckets, id)`.
 pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {
     if let Ok(Some(list)) = Inputs::among(&save.settings) {
@@ -163,15 +195,12 @@ pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {
 pub(crate) fn change_abstraction(
     save: &mut Save,
     new: &[(usize, String); 3],
-) -> Result<[usize; 4], String> {
+) -> Result<[usize; 4], Error> {
     if crate::settings::starts_later(&save.settings)? {
-        return Err(
-            "Changing abstractions is not yet possiblle for postflop calculations, coming soon."
-                .into(),
-        );
+        return Err(EditError::LaterStreet.into());
     }
     let old = abstractions(save)
-        .ok_or("This hand has been calculated with the postflop mode disabled, this operation is not available.")?;
+        .ok_or(EditError::NoPostflop)?;
     let mut reset = [0usize; 4];
     for (id, node) in save.nodes.iter_mut().enumerate() {
         let Body::Decision {
@@ -192,12 +221,7 @@ pub(crate) fn change_abstraction(
         }
         let Some(data) = data else { continue };
         let buckets = new[street - 1].0;
-        let len = store_len(data.kind, children.len(), buckets).ok_or_else(|| {
-            format!(
-                "node {id} has data of type {}, which cannot be reset to another abstraction",
-                data.kind
-            )
-        })?;
+        let len = store_len(data.kind, children.len(), buckets).ok_or(EditError::CannotReset { node: id, kind: data.kind })?;
         *data = DecisionData {
             kind: data.kind,
             buckets,

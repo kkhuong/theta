@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -69,7 +70,7 @@ impl Parser for FullTilt {
         };
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let plain = |g: Option<&str>| parse_double(g.map(|s| s.replace(',', "")).as_deref());
         hand.blind_chips[0] = plain(m.group(5))?;
@@ -82,7 +83,7 @@ impl Parser for FullTilt {
         let date = self
             .date
             .parse_plain(&stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.id = m.group(2).map(str::to_string);
         let tournament_id = m.group(3);
         let mut b = self.button.matcher(text);

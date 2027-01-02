@@ -7,6 +7,7 @@ use theta_library::organize::{self, Address, Folder, Position};
 use theta_library::own_file;
 use theta_library::ranges::{RangeFolder, SavedRange};
 use theta_library::structure::{self, BountyType, StructureFolder, TournamentStructure};
+use theta_runtime::error::Error;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -163,7 +164,7 @@ fn read(path: &str) -> Result<String, String> {
 const LOOKING: [&str; 3] = ["list", "copy", "export"];
 
 /// Does an action on the library of `a`: on what its file holds, which is written again where the action changes it.
-fn on_library<F: Folder>(a: &LibraryArgs, action: impl FnOnce(&mut F) -> Result<Done, String>) -> Result<(F, Done), String> {
+fn on_library<F: Folder>(a: &LibraryArgs, action: impl FnOnce(&mut F) -> Result<Done, Error>) -> Result<(F, Done), Error> {
     let path = Path::new(&a.file);
     if LOOKING.contains(&a.action.as_str()) {
         let mut root = own_file::read(path)?;
@@ -311,7 +312,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                             s.set_name("New Structure");
                         }
                         // The editor files a copy (`StructureManagerEditor.b(StructureFolder, int, TournamentStructure)`).
-                        s.filed()
+                        Ok(s.filed()?)
                     })?,
                 };
                 Ok(done)

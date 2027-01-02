@@ -8,6 +8,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{
     cards, decimal, lines, parse_double, parse_int, trim, utf16_len, utf16_prefix, Thrown,
 };
@@ -63,7 +64,7 @@ impl Parser for GameHand {
         let mut hand = Hand::new(Site::Winning, text);
         let mut m = self.head.matcher(text);
         if !m.find() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         hand.id = m.group(2).map(str::to_string);
         hand.blind_chips[0] = decimal(m.group(5))?;
@@ -72,7 +73,7 @@ impl Parser for GameHand {
         let date = self
             .date
             .parse_plain(stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(m.group(3), Some(date)));
         let mut b = self.button.matcher(text);
@@ -232,7 +233,7 @@ impl Parser for Network {
         let mut hand = Hand::new(Site::WinningNetwork, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         hand.id = m.group(2).map(str::to_string);
         let mut m = self.levels.matcher(text);
@@ -246,7 +247,7 @@ impl Parser for Network {
             date = Some(
                 self.date
                     .parse_plain(m.group(1).unwrap_or(""))
-                    .ok_or("date")?,
+                    .ok_or(HandError::DateWithoutTime)?,
             );
         }
         let mut tournament_id = None;
@@ -258,7 +259,7 @@ impl Parser for Network {
         if m.find() {
             parse_int(m.group(1))?;
         }
-        let date = date.ok_or("no date")?;
+        let date = date.ok_or(HandError::No("date"))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(tournament_id, Some(date)));
 
@@ -435,7 +436,7 @@ impl Parser for Legacy {
         let mut hand = Hand::new(Site::WinningLegacy, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         parse_int(m.group(7))?;
         hand.id = m.group(3).map(str::to_string);
@@ -448,7 +449,7 @@ impl Parser for Legacy {
         let date = self
             .date
             .parse_plain(&stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(Some(tournament_id), Some(date)));
 
@@ -552,7 +553,7 @@ impl Parser for Legacy {
                 let player = find(&hand.seats, m.group(1).unwrap_or(""))?;
                 hand.hero = Some(player);
                 let first = m.group(2).unwrap_or("");
-                let next = *all.get(i).ok_or("hole card at the end of the hand")?;
+                let next = *all.get(i).ok_or(HandError::HoleCardAtTheEnd)?;
                 i += 1;
                 let mut m = self.dealt.matcher(next);
                 if m.matches() {
