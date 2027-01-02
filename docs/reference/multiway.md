@@ -123,7 +123,8 @@ may be either game.
 there is called BTN: then it is the button's, who acts last. A list of players without names that only a dead small blind would put in that order is solved with the small blind there, and
 `warnings` says so (`small_blind_taken_as_seated`).
 
-Refused too: how many were dealt in said as two numbers (`seats.players` 8 with 6 `table_stacks`), more players in the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than
+Refused too: a known seat where it cannot be (BTN listed before anybody, as it acts last; Ann, Bob, BB, as one seat acts before BB), `seats.in_pot` or `bunching.in_pot` with others than the
+players, how many were dealt in said as two numbers (`seats.players` 8 with 6 `table_stacks`), more players in the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than
 the place in `table_stacks`. `postflop_solve` is told who is out of position (`oop_range`, `seats.oop`), and refuses `seats` that say otherwise. The files of both are held to the same.
 
 ## Alike suits

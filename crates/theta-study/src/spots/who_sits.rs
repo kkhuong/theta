@@ -1,6 +1,6 @@
 //! Who sat where in a spot of two players: `seats`, the table and the folds say it, each a part, and have to agree.
 
-use super::bunching::{nobody_folded, wrong_seats, Seats};
+use super::bunching::{check_pot_of_folds, nobody_folded, wrong_seats, Seats};
 use super::icm::TableArgs;
 use serde::Deserialize;
 use serde_json::Value;
@@ -32,6 +32,15 @@ impl WhoSits {
         super::icm::dealt_in(self.table.as_ref(), self.equity.as_ref(), self.bunching.as_ref())
     }
 
+    /// How the small blind was read where the places alone say that it was dead, for the answer: whoever is in position right before the big blind is the button.
+    fn taken_as_dead(&self) -> Option<String> {
+        let table = self.table.as_ref()?;
+        let (n, [_, ip]) = (table.table_stacks.as_ref()?.len(), table.seats?);
+        let (said, named) = self.seats.as_ref().map_or((None, [None; 2]), |seats| (seats.dead_sb, seats.two()));
+        let only_by_place = said.is_none() && named[1].is_none() && Table::of_two_places(None, n, ip).dead_sb;
+        only_by_place.then(|| format!("table.seats: IP is in seat {ip}, right before the big blind, and acts last, so nobody is taken to have sat in the small blind (seats.dead_sb: true says it)"))
+    }
+
     /// Refuses seats no table has, OOP and IP the wrong way round, and parts that say different tables.
     pub fn check(&self) -> Result<(), Error> {
         let Some(seats) = &self.seats else { return Ok(()) };
@@ -43,6 +52,7 @@ impl WhoSits {
             seats.table().check_size(n).map_err(|e| wrong_seats("players", e))?;
         }
         seats.check(self.at_the_table())?;
+        check_pot_of_folds(self.bunching.as_ref(), seats.table(), &seats.two())?;
         let Some((n, places)) = at_the_table else { return Ok(()) };
         let table = Table::of_two_places(seats.dead_sb, n, places[1]);
         check_places(&places, n, table.dead_sb).map_err(|e| theta_runtime::err!("table: {e}"))?;
@@ -54,4 +64,10 @@ impl WhoSits {
 /// Refuses a spot of two players whose seats its solve would refuse; nothing else of it is looked at.
 pub fn check(spot: &Value) -> Result<(), Error> {
     WhoSits::deserialize(spot)?.check().map_err(|e| e.context("seats"))
+}
+
+/// What there is to say of how the seats of a call of two players were read (`WhoSits::taken_as_dead`). Said at the entrance: the solve cache has one answer
+/// for every way to say who sits where.
+pub fn how_read(call: &Value) -> Option<String> {
+    WhoSits::deserialize(call).ok()?.taken_as_dead()
 }

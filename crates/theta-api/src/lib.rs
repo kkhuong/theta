@@ -427,10 +427,15 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     let args = &*door::enter(name, args)?;
-    if name.starts_with("postflop_") {
-        return postflop::multiway::in_any_order(args, |args| entered(name, args));
+    if !name.starts_with("postflop_") {
+        return entered(name, args);
     }
-    entered(name, args)
+    let mut out = postflop::multiway::in_any_order(args, |args| entered(name, args))?;
+    if let (Some(read), Some(answer)) = (theta_study::spots::who_sits::how_read(args), out.json.as_object_mut()) {
+        out.text.push_str(&format!("\nwarning: {read}"));
+        theta_runtime::warnings::add(answer, vec![read.into()]);
+    }
+    Ok(out)
 }
 
 /// [`call`] of arguments the schema allows.

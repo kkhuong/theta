@@ -424,15 +424,15 @@ fn names_and_places_give_one_order() {
             dealt_in: Some(dealt_in),
             dead_sb,
         };
-        let by_name: Vec<Position> = by_place.iter().map(name).collect();
-        table.check_order(&by_name, dealt_in).unwrap();
+        let by_name: Vec<Option<Position>> = by_place.iter().map(|seat| Some(name(seat))).collect();
+        table.check_order(&by_name).unwrap();
         check_places(&by_place, dealt_in, dead_sb).unwrap();
         for i in 1..dealt_in {
             let (mut names, mut places) = (by_name.clone(), by_place.clone());
             names.swap(i - 1, i);
             places.swap(i - 1, i);
             assert!(
-                table.check_order(&names, dealt_in).is_err(),
+                table.check_order(&names).is_err(),
                 "{dealt_in} dealt in, dead small blind {dead_sb}: {names:?}"
             );
             assert!(

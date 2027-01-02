@@ -522,16 +522,31 @@ impl Seats {
         let mut table = self.table();
         // (A table of more players may be one short of its seats: a list of the others can leave some out.)
         table.dealt_in = table.dealt_in.or(at_the_table.filter(|&n| n == 2));
-        if let [Some(oop), Some(ip)] = [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
-            table.check_order(&[oop, ip], 2).map_err(|e| wrong_seats("oop, ip", e))?;
-        }
-        self.check_pot(table)
+        let two = self.two();
+        table.check_order(&two).map_err(|e| wrong_seats("oop, ip", e))?;
+        self.check_pot(table, &two)
     }
 
-    /// Refuses an `in_pot` with more players than were dealt in at `table`, or a seat it does not have.
-    pub fn check_pot(&self, table: positions::Table) -> Result<(), Error> {
-        let in_pot: Vec<Position> = self.in_pot.iter().flatten().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
-        table.check_seats(&in_pot).map_err(|e| wrong_seats("in_pot", e))
+    /// The seats of `oop` and `ip`.
+    pub(super) fn two(&self) -> [Option<Position>; 2] {
+        [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?))
+    }
+
+    /// Refuses an `in_pot` with more players than were dealt in at `table`, a seat it does not have, or others than the `players` (`None`: whose seats nobody
+    /// knows).
+    pub fn check_pot(&self, table: positions::Table, players: &[Option<Position>]) -> Result<(), Error> {
+        let Some(names) = &self.in_pot else { return Ok(()) };
+        let in_pot: Vec<Position> = names.iter().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| Error::new(e).context("in_pot"))?;
+        table.check_seats(&in_pot).and_then(|()| table.check_in_pot(&in_pot, players)).map_err(|e| wrong_seats("in_pot", e))
+    }
+}
+
+/// Refuses folds (`bunching`) that name others in the pot than the `players` of `table`, as [`Seats::check_pot`]. (Names no table has are `bunching`'s to refuse.)
+pub fn check_pot_of_folds(bunching: Option<&Value>, table: positions::Table, players: &[Option<Position>]) -> Result<(), Error> {
+    let in_pot = bunching.filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot).unwrap_or_default();
+    match in_pot.iter().map(|s| Position::of(s)).collect::<Option<Vec<_>>>() {
+        Some(in_pot) if !in_pot.is_empty() => table.check_in_pot(&in_pot, players).map_err(|e| wrong_seats("bunching.in_pot", e)),
+        _ => Ok(()),
     }
 }
 
@@ -540,7 +555,7 @@ pub fn wrong_seats(place: &str, e: positions::WrongSeats) -> Error {
     use positions::WrongSeats::*;
     let fault = match e {
         OutOfOrder { first: Position::SB, later: Position::BB, dealt_in: None } => said::seats_order_of_the_blinds(),
-        OutOfOrder { .. } => said::seats_order(),
+        OutOfOrder { .. } | NoRoom { .. } => said::seats_order(),
         _ => said::seats_of_the_table(),
     };
     fault.error(format!("{place}: {e}")).caused_by(e)

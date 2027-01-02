@@ -113,6 +113,12 @@ pub enum WrongSeats {
     /// A player at one place of a table, named after the seat at another.
     /// `after_dead_sb`: every name would be right at a table without a small blind.
     NamedOtherwise { name: Position, place: usize, seat: Position, after_dead_sb: bool },
+    /// Players listed `listed` of them before (or after) `seat`, where only `seats` seats act before (after) it.
+    NoRoom { seat: Position, listed: usize, seats: usize, before: bool },
+    /// A call that says twice who is in the pot, and a player's seat once.
+    NotInThePot(Position),
+    /// The same, and another number of players.
+    TwoPots { said: usize, listed: usize },
     /// A table of two sizes: `seats.players` and the seats a call lists.
     TwoSizes { said: usize, listed: usize },
     /// Nobody folded, and more were dealt in than are in the pot.
@@ -144,6 +150,13 @@ impl fmt::Display for WrongSeats {
                 let other = if after_dead_sb { ": right where nobody sat in the small blind, which has to be said (seats.dead_sb)" } else { "" };
                 write!(f, "a player called {} is in seat {place}, which is the {}{other}", name.name(), seat.name())
             }
+            WrongSeats::NoRoom { seat, listed, seats, before } => {
+                let (side, end) = if before { ("before", "first") } else { ("after", "last") };
+                let why = if seats == 0 { format!("acts {end}") } else { format!("has {seats} seats {side} it") };
+                write!(f, "{} {why} after the flop, and {listed} of the players are listed {side} it: list them in the order they act", seat.name())
+            }
+            WrongSeats::NotInThePot(seat) => write!(f, "a player is in the {}, which is not among them: who is in the pot is said twice, and has to be the same", seat.name()),
+            WrongSeats::TwoPots { said, listed } => write!(f, "{said} seats, and the call has {listed} players: who is in the pot is said twice, and has to be the same"),
             WrongSeats::TwoSizes { said, listed } => write!(f, "{said}, and table_stacks has {listed} seats: how many were dealt in is one number"),
             WrongSeats::SomebodyFolded { in_the_pot, dealt_in } => write!(f, "nobody folded and {in_the_pot} are in the pot, and {dealt_in} were dealt in"),
             WrongSeats::DeadSmallBlindOfTwo => write!(f, "dead_sb: with two dealt in the button posts the small blind"),
@@ -212,13 +225,43 @@ impl Table {
         shared.map_or(Ok(()), |two| Err(WrongSeats::OneSeat(two[0], two[1])))
     }
 
-    /// [`Table::check_seats`], and refuses players listed in another order than they act in after the flop. `in_the_pot`: with those whose seats nobody knows.
-    pub fn check_order(self, listed: &[Position], in_the_pot: usize) -> Result<(), WrongSeats> {
+    /// Refuses players (`None`: whose seats nobody knows) who are others than those of `in_pot`, which the call gives beside them.
+    pub fn check_in_pot(self, in_pot: &[Position], players: &[Option<Position>]) -> Result<(), WrongSeats> {
+        if in_pot.len() != players.len() {
+            return Err(WrongSeats::TwoPots { said: in_pot.len(), listed: players.len() });
+        }
+        // (Heads-up BTN and SB are one seat.)
+        let place = |seat: Position| seat.after_flop(self.dealt_in);
+        let other = players.iter().flatten().find(|&&seat| !in_pot.iter().any(|&p| place(p) == place(seat)));
+        other.map_or(Ok(()), |&seat| Err(WrongSeats::NotInThePot(seat)))
+    }
+
+    /// [`Table::check_seats`], and refuses players listed in another order than they act in after the flop (`None`: whose seats nobody knows), or with more of
+    /// them before or after a known seat than there are seats.
+    pub fn check_order(self, players: &[Option<Position>]) -> Result<(), WrongSeats> {
+        let (listed, in_the_pot) = (players.iter().copied().flatten().collect::<Vec<_>>(), players.len());
+        let listed = &listed[..];
         self.check_seats(listed)?;
         let wrong = listed.windows(2).find(|two| two[0].after_flop(self.dealt_in) > two[1].after_flop(self.dealt_in));
         // (With more than two in the pot more than two were dealt in.)
         let dealt_in = self.dealt_in.or((in_the_pot > 2).then_some(in_the_pot));
-        wrong.map_or(Ok(()), |two| Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], dealt_in }))
+        if let Some(two) = wrong {
+            return Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], dealt_in });
+        }
+        let place = |seat: Position| seat.after_flop(self.dealt_in);
+        let mut places: Vec<usize> = Position::ALL.into_iter().filter(|&seat| self.has(seat)).map(place).collect();
+        places.sort_unstable();
+        places.dedup();
+        for (at, seat) in players.iter().enumerate().filter_map(|(at, seat)| Some((at, (*seat)?))) {
+            let before = places.iter().filter(|&&p| p < place(seat)).count();
+            let after = places.iter().filter(|&&p| p > place(seat)).count();
+            for (listed, seats, before) in [(at, before, true), (in_the_pot - 1 - at, after, false)] {
+                if listed > seats {
+                    return Err(WrongSeats::NoRoom { seat, listed, seats, before });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Refuses a player named after another seat than the one at their place (`places`: preflop order, the big blind last, listed as they act after the flop;

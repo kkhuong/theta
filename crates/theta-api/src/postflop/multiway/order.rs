@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use theta_preflop::positions::{check_places, postflop_place, Position, Table, WrongSeats};
 use theta_runtime::error::Error;
-use theta_study::spots::bunching::{nobody_folded, wrong_seats, Seats};
+use theta_study::spots::bunching::{check_pot_of_folds, nobody_folded, wrong_seats, Seats};
 
 /// What of a call goes by the order of its players, and who sits where; `rest`: every other word, as it is. (What cannot be read so is refused by whoever
 /// reads the call.)
@@ -251,15 +251,23 @@ impl WhoSits {
         let seats = with_nobody_folded(self.seats.clone(), self.bunching.as_ref(), in_the_pot);
         let table = seats.as_ref().map_or(Table::default(), Seats::table);
         table.check_count(in_the_pot).map_err(|e| wrong_seats("seats.players", e))?;
-        seats.map_or(Ok(()), |seats| seats.check_pot(table).map_err(|e| e.context("seats")))?;
-        let named = |table: Table| self.players.iter().map(move |p| table.named(p.name.as_deref()?));
-        let Some(stacks) = self.table_stacks.as_ref().filter(|stacks| !stacks.is_empty()) else {
-            let known: Vec<Position> = named(table).flatten().collect();
-            return table.check_order(&known, in_the_pot).map_err(|e| wrong_seats("players", e));
+        let named = |table: Table| self.players.iter().map(|p| table.named(p.name.as_deref()?)).collect::<Vec<_>>();
+        let pot = |table: Table, players: &[Option<Position>]| {
+            seats.as_ref().map_or(Ok(()), |seats| seats.check_pot(table, players).map_err(|e| e.context("seats")))?;
+            check_pot_of_folds(self.bunching.as_ref(), table, players)
         };
-        table.check_size(stacks.len()).map_err(|e| wrong_seats("seats.players", e))?;
-        let Some(places) = self.players.iter().map(|p| p.seat).collect::<Option<Vec<usize>>>() else { return Ok(()) };
-        let table = self.of_places(stacks.len(), &places);
-        table.check_names(&places, &named(table).collect::<Vec<_>>()).map_err(|e| wrong_seats("players", e))
+        let places = self.players.iter().map(|p| p.seat).collect::<Option<Vec<usize>>>();
+        let listed = self.table_stacks.as_ref().map_or(0, Vec::len);
+        if listed == 0 {
+            let players = named(table);
+            pot(table, &players)?;
+            return table.check_order(&players).map_err(|e| wrong_seats("players", e));
+        }
+        table.check_size(listed).map_err(|e| wrong_seats("seats.players", e))?;
+        // (A place that is missing, or none of the table's, is refused where the table is built.)
+        let Some(places) = places.filter(|places| places.iter().all(|&place| place < listed)) else { return Ok(()) };
+        let table = self.of_places(listed, &places);
+        table.check_names(&places, &named(table)).map_err(|e| wrong_seats("players", e))?;
+        pot(table, &places.iter().map(|&place| Position::at(place, listed, table.dead_sb)).collect::<Vec<_>>())
     }
 }

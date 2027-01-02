@@ -340,3 +340,138 @@ fn two_players_say_a_dead_small_blind_by_who_acts_last() {
     .unwrap_err();
     assert!(e.contains("seat 3"), "{e}");
 }
+
+/// The names of the players and `in_pot` are one pot: a player counted among the folded too would take cards from everybody twice.
+#[test]
+fn two_pots_in_one_call_are_refused() {
+    let named = |names: [&str; 3], more: Value| {
+        let players: Value = names
+            .iter()
+            .map(|n| json!({"name": n, "stack": 20, "range": "QQ,JJ,A5s"}))
+            .collect();
+        call(SOLVE, &river(players, more))
+    };
+    let blinds_and_button = ["SB", "BB", "BTN"];
+    let others = json!(["SB", "BB", "CO"]);
+    for more in [
+        json!({"seats": {"in_pot": others, "players": 6}}),
+        json!({"bunching": "none", "seats": {"in_pot": others, "players": 6}}),
+        json!({"bunching": {"default": "8max", "in_pot": others, "depth_bb": 20, "players": 6}}),
+    ] {
+        let e = named(blinds_and_button, more.clone()).expect_err("two pots");
+        assert!(e.contains("in_pot") && e.contains("BTN"), "{more}: {e}");
+    }
+    let e = named(
+        blinds_and_button,
+        json!({"bunching": "none", "seats": {"in_pot": ["SB", "BB"], "players": 6}}),
+    )
+    .unwrap_err();
+    assert!(e.contains("in_pot"), "{e}");
+    named(
+        blinds_and_button,
+        json!({"seats": {"in_pot": ["BTN", "SB", "BB"], "players": 6}}),
+    )
+    .unwrap();
+    named(
+        ["Ann", "BB", "BTN"],
+        json!({"bunching": "none", "seats": {"in_pot": ["BTN", "SB", "BB"], "players": 6}}),
+    )
+    .unwrap();
+    let two = json!({
+        "board": "Kh7d2c5s9h", "pot": 5, "stack": 20, "small_blind": 0.5, "big_blind": 1, "ante": 0, "oop_range": "QQ", "ip_range": "AA",
+        "bets": {"bet": "75", "raise": ""}, "max_iterations": 2, "seats": {"oop": "BB", "ip": "BTN", "in_pot": ["BB", "CO"], "players": 6},
+    });
+    let e = call("postflop_solve", &two).unwrap_err();
+    assert!(e.contains("in_pot") && e.contains("BTN"), "{e}");
+}
+
+/// A seat that is known leaves no more room before and after it than the table has, whoever the others are.
+#[test]
+fn a_known_seat_has_its_place_among_players_nobody_knows() {
+    let named = |names: [Option<&str>; 3], seats: Value| {
+        let player = |name: &Option<&str>| {
+            let mut p = json!({"stack": 20, "range": "QQ,JJ,A5s"});
+            if let Some(name) = name {
+                p["name"] = json!(name);
+            }
+            p
+        };
+        let players: Value = names.iter().map(player).collect();
+        call(
+            SOLVE,
+            &river(players, json!({"bunching": "none", "seats": seats})),
+        )
+    };
+    let (ann, bob) = (Some("Ann"), Some("Bob"));
+    let six = json!({"players": 6});
+    for (names, seats, why) in [
+        ([Some("BTN"), ann, bob], six.clone(), "BTN acts last"),
+        ([Some("BTN"), None, None], six.clone(), "BTN acts last"),
+        ([ann, Some("BTN"), bob], json!({}), "BTN acts last"),
+        ([ann, Some("SB"), bob], six.clone(), "SB acts first"),
+        (
+            [ann, bob, Some("BB")],
+            six.clone(),
+            "BB has 1 seats before it",
+        ),
+        (
+            [ann, Some("BB"), bob],
+            json!({"players": 6, "dead_sb": true}),
+            "BB acts first",
+        ),
+    ] {
+        let e = named(names, seats).expect_err(why);
+        assert!(e.contains(why), "{names:?}: {e}");
+    }
+    for names in [
+        [ann, bob, Some("BTN")],
+        [Some("SB"), ann, bob],
+        [ann, Some("BB"), bob],
+        [ann, Some("HJ"), bob],
+    ] {
+        named(names, six.clone()).unwrap_or_else(|e| panic!("{names:?}: {e}"));
+    }
+}
+
+/// Where the places alone say that nobody sat in the small blind the answer says so; and a heads-up game has a small blind, its button.
+#[test]
+fn how_the_small_blind_was_read_is_in_the_answer() {
+    let solved = |stacks: usize, seats: [usize; 2], more: Value| {
+        let mut two = json!({
+            "board": "Kh7d2c5s9h", "pot": 5, "stack": 20, "small_blind": 0.5, "big_blind": 1, "ante": 0, "bunching": "none", "oop_range": "QQ", "ip_range": "AA",
+            "bets": {"bet": "75", "raise": ""}, "max_iterations": 2, "equity": {"model": "icm", "payouts": [50, 30]},
+            "table": {"table_stacks": vec![20; stacks], "seats": seats},
+        });
+        let more = more.as_object().unwrap().clone();
+        two.as_object_mut().unwrap().extend(more);
+        let out = call("postflop_solve", &two).unwrap_or_else(|e| panic!("{two}: {e}"));
+        out.json["warnings"].to_string().contains("seats.dead_sb")
+    };
+    // (One question for the solve cache, whose answer has neither's words.)
+    for cache in [true, false] {
+        assert!(solved(5, [4, 3], json!({"cache": cache})));
+        assert!(!solved(
+            5,
+            [4, 3],
+            json!({"cache": cache, "seats": {"dead_sb": true}})
+        ));
+    }
+    assert!(!solved(
+        5,
+        [4, 3],
+        json!({"seats": {"oop": "BB", "ip": "BTN", "dead_sb": true}})
+    ));
+    assert!(!solved(5, [4, 2], json!({})));
+    for more in [
+        json!({}),
+        json!({"seats": {"oop": "BB", "ip": "BTN", "players": 2}}),
+    ] {
+        assert!(!solved(2, [1, 0], more));
+    }
+    use theta_preflop::positions::{Position, Table};
+    for said in [None, Some(true), Some(false)] {
+        assert!(!Table::of_two_places(said, 2, 0).dead_sb);
+        let names = [Some(Position::BB), Some(Position::BTN)];
+        assert!(!Table::of_places(said, 2, &[1, 0], &names).dead_sb);
+    }
+}
