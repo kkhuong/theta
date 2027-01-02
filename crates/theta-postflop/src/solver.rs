@@ -695,7 +695,7 @@ impl Game {
         let n = self.t.hands[player].len();
         let mut out = vec![0f32; n];
         let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
-        fast::br_install::install(&self.t, &mut root, player, &self.t.weights[1 - player], self.pay(), &mut out);
+        fast::river::walk_to_answer(&self.t, &mut root, player, self.pay(), &mut out);
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).

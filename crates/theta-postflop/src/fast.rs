@@ -36,7 +36,7 @@ pub(super) mod variants;
 pub(super) mod rnr_walk;
 /// The exact best response written into a player's strategy (`Game::install_best_response`).
 #[path = "br_install.rs"]
-pub(super) mod br_install;
+mod br_install;
 /// The values of every hand against many groups of the other player's hands in one walk.
 #[path = "group_walk.rs"]
 pub(super) mod group_walk;
@@ -49,7 +49,7 @@ mod sweep;
 mod lanes;
 /// `walk` over a river subtree in phases, its terminals in lanes.
 #[path = "river.rs"]
-mod river;
+pub(super) mod river;
 #[cfg(test)]
 #[path = "walk_before_tests.rs"]
 mod walk_before_tests;

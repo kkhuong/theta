@@ -137,7 +137,7 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 |---|---|---|
 | `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | gone | the loop (the last section) |
 | `variants.rs: update_k`, `multiway/solver.rs: learn` | gone | `street/learn.rs: update` (the last section) |
-| `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
+| `br_install.rs: install`, `multiway/solver.rs: install_br` | gone | a rule of the learning walk (the last section); they write different rows, which stays |
 | `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
 | `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
 | `group_walk.rs` | stays for now | many groups of opponents at once, by column: a `Measured` with the groups as rows. A day; its ends are its own kernels |
@@ -256,3 +256,16 @@ thread: 40) pairs, each with its memory placed elsewhere:
 
 Plain dcfr runs 0.1 to 0.2 % more instructions. A first version, with the other rules' branches inside the walk's own functions, cost it about 1 %; they are functions of their own (`river.rs`). One build varies by 5 % with where its memory lies, so single pairs of runs do not show such a
 difference.
+
+# A best answer is written by the one loop (2027-01-02)
+
+`install_best_response` writes a player's best answer to what the others play on average into his strategy. Each of the two solvers had a walk for it. It is a rule of the learning walk now (`Answer`): the others come as they play on average, he comes to every decision of his
+with every hand, and after its children a decision gets, hand by hand, the first of its best actions (`street/measure.rs: best_actions`, by the worth the measuring walk gives it). What is written stays apart: two players' sums and regrets, the general solver's sums, its
+suit twins alike.
+
+The same values and the same stored numbers, bit for bit, as the walks before (`a_best_answer_is_written_as_the_walk_before_wrote_it`, in both solvers: every storage, locks, prizes, two to four players, twins played apart; the last of the best actions instead of the first
+fails both). One difference can come where two players' f32 rows hold a lock whose frequencies do not add up to exactly 1: the opponent then plays those rows made to add up to 1, as the check that says what the answer is worth has it, not the lock's own numbers; the last bit of a
+frequency.
+
+Time of the call, release, few hands, median of 7 pairs while the test suites ran on the same machine, so only roughly: two players' turn -14 % on one thread and -47 % on four, three players -35 % and -50 %, four players in 16 bits -22 % and -56 %. The general solver's had used
+one thread only.

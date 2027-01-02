@@ -1041,6 +1041,156 @@ pub(super) fn walk_k_nodes(
     }
 }
 
+/// The best response of `trav` against `reach_o` below `node`, written into `trav`'s decisions; `out`
+/// gets its value per hand (as `br_walk(.., avg = false, ..)`).
+pub(super) fn install_before(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_o: &[f32],
+    pay: Pay<'_>,
+    out: &mut [f32],
+) {
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => br_walk(
+            g,
+            node,
+            trav,
+            reach_o,
+            pay,
+            Measure {
+                avg: false,
+                apart: &Default::default(),
+            },
+            out,
+        ),
+        Node::Chance(ch) => {
+            let ch = &mut **ch;
+            let n = out.len();
+            let mut cfv = Buf::new(ch.cards.len() * n);
+            let cards = ch.cards.clone();
+            // Every built child is walked (no shared rivers: the caller unshared them).
+            cfv.par_chunks_mut(n)
+                .zip(ch.children_mut().par_iter_mut().zip(cards.par_iter()))
+                .for_each(|(row, (child, &c))| {
+                    let mut ro = Buf::copy_of(reach_o);
+                    for &h in &g.card_hands[1 - trav][c as usize] {
+                        ro[h as usize] = 0.0;
+                    }
+                    install_before(g, child, trav, &ro, pay.deal(c), row);
+                    for &h in &g.card_hands[trav][c as usize] {
+                        row[h as usize] = 0.0;
+                    }
+                });
+            let sum = chance_sum(g, trav, &cfv, n, None, &ch.mirrors, &Own::NONE);
+            for (o, s) in out.iter_mut().zip(&sum) {
+                *o = (s * ch.weight) as f32;
+            }
+        }
+        Node::Action(a) => {
+            let a = &mut **a;
+            let p = a.player;
+            let n = g.hands[p].len();
+            let nt = out.len();
+            let k = a.children.len();
+            let mut cfv = Buf::new(k * nt);
+            if p == trav {
+                cfv.par_chunks_mut(nt)
+                    .zip(a.children.par_iter_mut())
+                    .for_each(|(row, child)| install_before(g, child, trav, reach_o, pay, row));
+                write_best_before(a, n, &cfv, out);
+            } else {
+                let mut reach = Buf::new(a.actions.len() * n);
+                average_of(a, n, &mut reach);
+                // The locked rows themselves (16-bit and 8-bit rows hold no copy of a lock).
+                if let Some(l) = a.strategy_lock() {
+                    for h in (0..n).filter(|&h| l.mask[h]) {
+                        for i in 0..a.actions.len() {
+                            reach[i * n + h] = l.strategy[i * n + h];
+                        }
+                    }
+                }
+                for row in reach.chunks_exact_mut(n) {
+                    for (r, &b) in row.iter_mut().zip(reach_o) {
+                        *r *= b;
+                    }
+                }
+                cfv.par_chunks_mut(nt)
+                    .zip(a.children.par_iter_mut().zip(reach.par_chunks(n)))
+                    .for_each(|(row, (child, r))| install_before(g, child, trav, r, pay, row));
+                out.copy_from_slice(&cfv[..nt]);
+                for row in cfv[nt..].chunks_exact(nt) {
+                    for (o, &c) in out.iter_mut().zip(row) {
+                        *o += c;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// At a decision of the player: per hand the action of highest value (`cfv`, rows of `n`), written as a
+/// pure row where no lock holds the hand; `out` its value (a locked hand: its locked mix, as `br_walk`).
+fn write_best_before(a: &mut crate::tree::ActionNode, n: usize, cfv: &[f32], out: &mut [f32]) {
+    let k = a.children.len();
+    let mut choice = vec![0usize; n];
+    for h in 0..n {
+        let mut best = cfv[h];
+        for i in 1..k {
+            // Strictly greater: a tie keeps the lowest action index.
+            if cfv[i * n + h] > best {
+                best = cfv[i * n + h];
+                choice[h] = i;
+            }
+        }
+        out[h] = best;
+    }
+    let lock = a.strategy_lock().cloned();
+    let held = |h: usize| lock.as_ref().is_some_and(|l| l.mask[h]);
+    if let Some(l) = &lock {
+        for h in (0..n).filter(|&h| l.mask[h]) {
+            out[h] = (0..k).map(|i| cfv[i * n + h] * l.strategy[i * n + h]).sum();
+        }
+    }
+    // The chosen action's entry: 1 in the sums; in the regrets the row's largest magnitude (at least 1), so a
+    // 16-bit or 8-bit row (scaled to its largest entry) cannot round it to 0 beside a held hand's large regrets.
+    let put = |row: &mut [f32]| {
+        let top = row.iter().fold(1.0f32, |m, x| m.max(x.abs()));
+        for h in (0..n).filter(|&h| !held(h)) {
+            for i in 0..k {
+                row[i * n + h] = if i == choice[h] { top } else { 0.0 };
+            }
+        }
+    };
+    let put_sums = |row: &mut [f32]| {
+        for h in (0..n).filter(|&h| !held(h)) {
+            for i in 0..k {
+                row[i * n + h] = if i == choice[h] { 1.0 } else { 0.0 };
+            }
+        }
+    };
+    match a.packed.as_deref_mut() {
+        Some(pk) => {
+            let (mut r, mut s) = (vec![0f32; k * n], vec![0f32; k * n]);
+            pk.load_regrets(&mut r);
+            put(&mut r);
+            pk.store_regrets(&r, n);
+            // Sums where the body holds them (`store_strat` stores nothing otherwise; the regrets then stand for them).
+            pk.load_strat(&mut s);
+            put_sums(&mut s);
+            pk.store_strat(&s);
+        }
+        None => {
+            if a.regrets.len() == k * n {
+                put(&mut a.regrets);
+            }
+            if a.strat_sum.len() == k * n {
+                put_sums(&mut a.strat_sum);
+            }
+        }
+    }
+}
+
 mod tests {
     use super::super::river::node_by_node;
     use super::super::variants;
@@ -1052,7 +1202,7 @@ mod tests {
     use crate::solver::{BuildOptions, Game};
     use crate::street::learn::update;
     use crate::tree::{
-        build_compact, build_without_sums, NodeExtra, NodeLock, StreetSizes, TreeConfig,
+        build_compact, build_without_sums, ActionNode, NodeExtra, NodeLock, StreetSizes, TreeConfig,
     };
 
     const OOP: &str = "99-22,A9s-A7s,KTs+,QTs+,JTs,T9s,98s,AJo,KQo";
@@ -1507,6 +1657,120 @@ mod tests {
             }
         }
         assert!(compared > 1_000_000, "{compared}");
+    }
+
+    /// The best answer written by the one loop against the walk it had: what it is worth to each hand and every number the tree keeps. Every storage, hands
+    /// of both players locked, chips and prizes, a turn with suits reduced and a flop.
+    #[test]
+    fn a_best_answer_is_written_as_the_walk_before_wrote_it() {
+        fn lock_some(node: &mut Node, hands: [usize; 2], count: &mut usize) {
+            match node {
+                Node::Action(a) => {
+                    let (n, n_act) = (hands[a.player], a.actions.len());
+                    if *count % 3 == 0 {
+                        let strategy: Vec<f32> = (0..n * n_act)
+                            .map(|i| if i / n == *count % n_act { 1.0 } else { 0.0 })
+                            .collect();
+                        let mask: Vec<bool> = (0..n).map(|h| (h + *count) % 4 == 0).collect();
+                        // (f32 rows hold a locked hand's strategy, as `lock_strategy` writes it.)
+                        let ActionNode {
+                            regrets, strat_sum, ..
+                        } = &mut **a;
+                        for rows in [&mut regrets[..], &mut strat_sum[..]] {
+                            rows.iter_mut()
+                                .zip(&strategy)
+                                .enumerate()
+                                .filter(|(i, _)| mask[i % n])
+                                .for_each(|(_, (x, &played))| *x = played);
+                        }
+                        a.extra = Some(Box::new(NodeExtra {
+                            lock: Some(NodeLock { strategy, mask }),
+                            ..Default::default()
+                        }));
+                    }
+                    *count += 1;
+                    a.children
+                        .iter_mut()
+                        .for_each(|c| lock_some(c, hands, count));
+                }
+                Node::Chance(c) => c
+                    .built_children_mut()
+                    .iter_mut()
+                    .for_each(|c| lock_some(c, hands, count)),
+                _ => {}
+            }
+        }
+        for (storage, flop) in [
+            ("f32", false),
+            ("16bit", false),
+            ("last iterate", false),
+            ("compact", false),
+            ("f32", true),
+        ] {
+            for (locked, prizes) in [(false, false), (true, true)] {
+                let new = || {
+                    let mut g = game(storage, flop);
+                    if storage == "last iterate" || storage == "compact" {
+                        g.set_kernel_options(KernelOptions {
+                            last_iterate: true,
+                            ..Default::default()
+                        });
+                    }
+                    (0..4).for_each(|_| g.iterate());
+                    g.unshare_rivers();
+                    g.t.fast_iso = false;
+                    if locked {
+                        let hands = [0, 1].map(|p| g.t.hands[p].len());
+                        lock_some(&mut g.root, hands, &mut 0);
+                    }
+                    if prizes {
+                        g.set_icm([4000.0, 3000.0], &[2000.0], &[50.0, 30.0, 20.0])
+                            .unwrap();
+                    }
+                    g
+                };
+                let (mut loops, mut before) = (new(), new());
+                for trav in 0..2 {
+                    let run = |g: &mut Game, old: bool| {
+                        let mut out = vec![1.0f32; g.t.hands[trav].len()];
+                        let mut root = std::mem::replace(
+                            &mut g.root,
+                            Node::Fold {
+                                folder: 0,
+                                pot: 0.0,
+                                invested: [0.0; 2],
+                            },
+                        );
+                        if old {
+                            install_before(
+                                &g.t,
+                                &mut root,
+                                trav,
+                                &g.t.weights[1 - trav],
+                                g.pay(),
+                                &mut out,
+                            );
+                        } else {
+                            river::walk_to_answer(&g.t, &mut root, trav, g.pay(), &mut out);
+                        }
+                        g.root = root;
+                        let mut kept: Vec<u32> = out.iter().map(|x| (x + 0.0).to_bits()).collect();
+                        rows(&g.root, &mut kept);
+                        kept
+                    };
+                    let (a, b) = (run(&mut loops, false), run(&mut before, true));
+                    let hands = loops.t.hands[trav].len();
+                    assert!(
+                        a[..hands] == b[..hands],
+                        "values: {storage}, flop {flop}, locked {locked}, player {trav}"
+                    );
+                    assert!(
+                        a == b,
+                        "what is written: {storage}, flop {flop}, locked {locked}, player {trav}"
+                    );
+                }
+            }
+        }
     }
 
     /// Every rule of a two-player solve in the one loop against the walk it had before, round by round: the same stored rows and the same memory of the

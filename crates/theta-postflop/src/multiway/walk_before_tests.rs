@@ -7,7 +7,7 @@ use super::river::{price_all_in, Purpose};
 use super::runouts;
 use super::scratch::Buf;
 use super::solver::{
-    chance_factor, chance_sum, deal, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
+    chance_factor, chance_sum, deal, terminal_refs, values, Ctx, Disc, Mode, PAR_WORK,
 };
 use super::tree::{ActionNode, Node, MAX_PLAYERS};
 use crate::cards::Card;
@@ -496,6 +496,141 @@ pub(super) fn opponents_empty(reach: &[impl AsRef<[f32]>], trav: usize) -> bool 
         .any(|(p, r)| p != trav && r.as_ref().iter().all(|&x| x == 0.0))
 }
 
+/// What a measuring walk for `trav` does not walk below: an end (`Ctx::end_for`), or an all-in before the river, with suit twins an opponent
+/// plays apart valued apart. Its value into `out`; whether `node` is one.
+fn measured_end(
+    ctx: &Ctx,
+    node: &Node,
+    trav: usize,
+    reach: &[Vec<f32>],
+    out: &mut [f32],
+    board: u64,
+) -> bool {
+    let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
+    if let Some(t) = ctx.end_for(node, trav) {
+        terminal_refs(ctx, &t, trav, &refs, out, board);
+        return true;
+    }
+    price_all_in(ctx, node, trav, &refs, out, board, Purpose::Measure)
+}
+
+/// A best response written into a player's average strategy, before the one loop.
+pub(super) fn install_before(
+    ctx: &Ctx,
+    node: &mut Node,
+    trav: usize,
+    reach: &[Vec<f32>],
+    out: &mut [f32],
+    board: u64,
+) {
+    if measured_end(ctx, node, trav, reach, out, board) {
+        return;
+    }
+    match node {
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
+        Node::Chance(c) => {
+            let c: &mut crate::multiway::tree::ChanceNode = c;
+            let f = chance_factor(ctx, board);
+            let mut results = vec![];
+            for (child, &card) in c.children.iter_mut().zip(&c.cards) {
+                let r = deal(ctx, reach, card);
+                let mut v = vec![0f32; out.len()];
+                install_before(ctx, child, trav, &r, &mut v, board | 1 << card);
+                ctx.take_out(trav, card, &mut v);
+                results.push(v);
+            }
+            // (A left-out card plays the response just written for its twin.)
+            let nt = out.len();
+            let own = ctx.left_out(c, trav, reach, |child, card, reach| {
+                let mut v = vec![0f32; nt];
+                values(
+                    ctx,
+                    child,
+                    trav,
+                    &deal(ctx, reach, card),
+                    &mut v,
+                    Mode::Avg,
+                    board | 1 << card,
+                );
+                ctx.take_out(trav, card, &mut v);
+                v
+            });
+            chance_sum(
+                ctx,
+                c,
+                trav,
+                |i| &results[i],
+                |i| own.row(i).map(|r| &r[..]),
+                out,
+            );
+            for o in out.iter_mut() {
+                *o *= f;
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let nh = ctx.hands[p].len();
+            let na = a.actions.len();
+            let strat = a.average_strategy(nh);
+            let mut results = vec![];
+            for (i, child) in a.children.iter_mut().enumerate() {
+                let mut v = vec![0f32; out.len()];
+                let mut r = reach.to_vec();
+                if p != trav {
+                    for h in 0..nh {
+                        r[p][h] *= strat[i * nh + h];
+                    }
+                }
+                install_before(ctx, child, trav, &r, &mut v, board);
+                results.push(v);
+            }
+            if p == trav {
+                let locked: Vec<bool> = (0..nh).map(|h| a.locked(h)).collect();
+                let mut best = vec![0usize; nh];
+                for h in 0..nh {
+                    if locked[h] {
+                        out[h] = (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum();
+                        continue;
+                    }
+                    best[h] =
+                        (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
+                }
+                // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
+                // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
+                let mut lead: Vec<usize> = (0..nh).collect();
+                for &(h, first) in a.twins.iter().flat_map(|t| &t.pairs) {
+                    let (h, first) = (h as usize, first as usize);
+                    if locked[h] {
+                        continue;
+                    }
+                    if locked[first] && lead[first] == first {
+                        lead[first] = h;
+                        best[first] = best[h];
+                    }
+                    best[h] = best[first];
+                }
+                for h in (0..nh).filter(|&h| !locked[h]) {
+                    out[h] = results[best[h]][h];
+                }
+                a.update(|_, strat_sum| {
+                    for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
+                        for i in 0..na {
+                            strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
+                        }
+                    }
+                });
+            } else {
+                out.fill(0.0);
+                for v in results {
+                    for (o, x) in out.iter_mut().zip(v) {
+                        *o += x;
+                    }
+                }
+            }
+        }
+    }
+}
+
 mod tests {
     use super::*;
     use crate::bunching::{Bunching, BunchingMethod};
@@ -840,6 +975,90 @@ mod tests {
             }
         }
         assert!(unreached > 0, "the lock leaves no decision unreached");
+    }
+
+    /// The best answer written by the one loop against the walk it had: what it is worth to each hand and every number the tree keeps. Two to four players,
+    /// side pots, prizes, both storages, locks; the others play suit twins apart (their sums are made up), so that left-out cards are valued on their own.
+    #[test]
+    fn a_best_answer_is_written_as_the_walk_before_wrote_it() {
+        fn make_up(node: &mut Node, next: &mut u32) {
+            if let Node::Action(a) = node {
+                a.update(|_, sums| {
+                    for x in sums {
+                        *next = next.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        *x = (*next >> 20) as f32;
+                    }
+                });
+            }
+            match node {
+                Node::Action(a) => a.children.iter_mut().for_each(|c| make_up(c, next)),
+                Node::Chance(c) => c.children.iter_mut().for_each(|c| make_up(c, next)),
+                Node::Terminal(_) => {}
+            }
+        }
+        let mut cases = vec![];
+        for players in 2..=4 {
+            for lock in [Locked::Nobody, Locked::NeverBets, Locked::SomeHands] {
+                for sixteen in [false, true] {
+                    cases.push(Case {
+                        players,
+                        lock,
+                        sixteen,
+                        prizes: sixteen,
+                        ..PLAIN
+                    });
+                }
+            }
+        }
+        cases.push(Case {
+            players: 2,
+            board: FLOP,
+            ..PLAIN
+        });
+        for (case, apart) in cases
+            .into_iter()
+            .flat_map(|case| [(case, false), (case, true)])
+        {
+            let (mut new, mut old) = (game(case), game(case));
+            for g in [&mut new, &mut old] {
+                (0..3).for_each(|_| g.iterate());
+                if apart {
+                    make_up(&mut g.root, &mut 7);
+                }
+            }
+            for trav in 0..case.players {
+                let (mut worth, mut before) = (
+                    vec![1.0f32; new.ctx.hands[trav].len()],
+                    vec![1.0f32; new.ctx.hands[trav].len()],
+                );
+                crate::multiway::river::walk_to_answer(
+                    &new.ctx,
+                    &mut new.root,
+                    trav,
+                    &new.ctx.init,
+                    &mut worth,
+                    new.ctx.board_mask,
+                );
+                install_before(
+                    &old.ctx,
+                    &mut old.root,
+                    trav,
+                    &old.ctx.init,
+                    &mut before,
+                    old.ctx.board_mask,
+                );
+                let bits = |x: &[f32]| x.iter().map(|x| (x + 0.0).to_bits()).collect::<Vec<_>>();
+                let what = format!(
+                    "{} players, {}, {:?}, 16-bit {}, twins apart {apart}, player {trav}",
+                    case.players, case.board, case.lock, case.sixteen
+                );
+                assert!(bits(&worth) == bits(&before), "values: {what}");
+                let (mut a, mut b) = (vec![], vec![]);
+                rows(&new.root, &mut a);
+                rows(&old.root, &mut b);
+                assert!(a == b, "what is written: {what}");
+            }
+        }
     }
 
     /// A rule that keeps no negative regrets drops those it finds at once, whoever left them there: a solve begun with DCFR and gone on with it (a file may be)

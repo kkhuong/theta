@@ -17,7 +17,6 @@ use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, TerminalNode, TreeConfig};
 use crate::twins::TwinTable;
 use super::kept;
-use super::river::{price_all_in, Purpose};
 use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
@@ -1021,8 +1020,7 @@ impl Game {
     /// or less on a reduced tree where the others play suit twins apart (p's own twins are kept alike).
     pub fn install_best_response(&mut self, p: usize) -> f64 {
         let mut out = vec![0f32; self.ctx.hands[p].len()];
-        let reach = self.ctx.init.clone();
-        install_br(&self.ctx, &mut self.root, p, &reach, &mut out, self.ctx.board_mask);
+        super::river::walk_to_answer(&self.ctx, &mut self.root, p, &self.ctx.init, &mut out, self.ctx.board_mask);
         self.per_deal(p, &out) + self.ctx.add_back[p]
     }
 
@@ -1264,7 +1262,8 @@ fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f6
     (scaled.collect(), factor)
 }
 
-/// Deal one card: zero every hand holding it.
+/// Deal one card: zero every hand holding it. (The walks deal by themselves: `river.rs: Round::behind`.)
+#[cfg(test)]
 pub(super) fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     let mut r = reach.to_vec();
     for p in 0..ctx.n {
@@ -1280,17 +1279,6 @@ pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 /// How many cards can come after `board` when every player holds two.
 pub(super) fn unseen_cards(board: u64, players: usize) -> usize {
     52 - board.count_ones() as usize - 2 * players
-}
-
-/// What a measuring walk for `trav` does not walk below: an end (`Ctx::end_for`), or an all-in before the river, with suit twins an opponent
-/// plays apart valued apart. Its value into `out`; whether `node` is one.
-pub(super) fn measured_end(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
-    let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
-    if let Some(t) = ctx.end_for(node, trav) {
-        terminal_refs(ctx, &t, trav, &refs, out, board);
-        return true;
-    }
-    price_all_in(ctx, node, trav, &refs, out, board, Purpose::Measure)
 }
 
 /// What `node` is worth to `trav` under the average strategies: as he plays (`Mode::Avg`) or with his best response.
@@ -1309,99 +1297,6 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
     let (played, answered) = out.split_at(avg.len());
     avg.copy_from_slice(played);
     best.copy_from_slice(answered);
-}
-
-fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
-    if measured_end(ctx, node, trav, reach, out, board) {
-        return;
-    }
-    match node {
-        Node::Terminal(_) => unreachable!("`measured_end` has it"),
-        Node::Chance(c) => {
-            let c: &mut crate::multiway::tree::ChanceNode = c;
-            let f = chance_factor(ctx, board);
-            let mut results = vec![];
-            for (child, &card) in c.children.iter_mut().zip(&c.cards) {
-                let r = deal(ctx, reach, card);
-                let mut v = vec![0f32; out.len()];
-                install_br(ctx, child, trav, &r, &mut v, board | 1 << card);
-                ctx.take_out(trav, card, &mut v);
-                results.push(v);
-            }
-            // (A left-out card plays the response just written for its twin.)
-            let nt = out.len();
-            let own = ctx.left_out(c, trav, reach, |child, card, reach| {
-                let mut v = vec![0f32; nt];
-                values(ctx, child, trav, &deal(ctx, reach, card), &mut v, Mode::Avg, board | 1 << card);
-                ctx.take_out(trav, card, &mut v);
-                v
-            });
-            chance_sum(ctx, c, trav, |i| &results[i], |i| own.row(i).map(|r| &r[..]), out);
-            for o in out.iter_mut() {
-                *o *= f;
-            }
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let nh = ctx.hands[p].len();
-            let na = a.actions.len();
-            let strat = a.average_strategy(nh);
-            let mut results = vec![];
-            for (i, child) in a.children.iter_mut().enumerate() {
-                let mut v = vec![0f32; out.len()];
-                let mut r = reach.to_vec();
-                if p != trav {
-                    for h in 0..nh {
-                        r[p][h] *= strat[i * nh + h];
-                    }
-                }
-                install_br(ctx, child, trav, &r, &mut v, board);
-                results.push(v);
-            }
-            if p == trav {
-                let locked: Vec<bool> = (0..nh).map(|h| a.locked(h)).collect();
-                let mut best = vec![0usize; nh];
-                for h in 0..nh {
-                    if locked[h] {
-                        out[h] = (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum();
-                        continue;
-                    }
-                    best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
-                }
-                // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
-                // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
-                let mut lead: Vec<usize> = (0..nh).collect();
-                for &(h, first) in a.twins.iter().flat_map(|t| &t.pairs) {
-                    let (h, first) = (h as usize, first as usize);
-                    if locked[h] {
-                        continue;
-                    }
-                    if locked[first] && lead[first] == first {
-                        lead[first] = h;
-                        best[first] = best[h];
-                    }
-                    best[h] = best[first];
-                }
-                for h in (0..nh).filter(|&h| !locked[h]) {
-                    out[h] = results[best[h]][h];
-                }
-                a.update(|_, strat_sum| {
-                    for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
-                        for i in 0..na {
-                            strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
-                        }
-                    }
-                });
-            } else {
-                out.fill(0.0);
-                for v in results {
-                    for (o, x) in out.iter_mut().zip(v) {
-                        *o += x;
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// One external-sampling walk for `trav`. `reach` is each player's probability of the actions sampled for it so far

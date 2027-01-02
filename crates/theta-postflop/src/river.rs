@@ -15,6 +15,7 @@ use std::cell::Cell;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, RwLockWriteGuard};
 
+use super::br_install::write_best;
 use super::variants;
 use super::{
     add_incentives, fold_call, opponent_swap, sum_of_cards, take_out, Measure, fold_into, lanes, no_reach,
@@ -25,7 +26,7 @@ use crate::cards::Card;
 use crate::by_decision::Slot;
 use crate::kernel::{Pruning, Remembered};
 use crate::street::learn::{match_expected, unknown_values, update, Memory, Pruned, Skipped};
-use crate::street::measure::{Measured, Worth};
+use crate::street::measure::{come_to_answer, Measured, Worth};
 use crate::street::{self, learn, DownRows, Pair, Reaches};
 use crate::tree::{ActionNode, Node, Showdown};
 use crate::twins::left_out;
@@ -117,6 +118,8 @@ enum Rule<'a> {
     Dcfr(Discount),
     /// Any other rule, or a pruning one.
     Step(variants::Ctx<'a>),
+    /// His best answer is written into his strategy (`br_install.rs`).
+    Answer,
     /// None: a measuring walk. Counts the left-out cards it walks on their own.
     None(&'a std::sync::atomic::AtomicU64),
 }
@@ -164,15 +167,21 @@ pub(super) fn walk_by_rule(
     street::enter(&Ctx { g, trav, rule: Rule::Step(ctx), pay }, node, seats(trav, reach_t, reach_o), out)
 }
 
+/// The best answer of `trav` to what the opponent plays on average, written into his decisions; what it is worth to each of his hands into `out`.
+pub(in crate::solver) fn walk_to_answer(g: &Tables, node: &mut Node, trav: usize, pay: Pay<'_>, out: &mut [f32]) {
+    let every_hand = vec![1.0; out.len()];
+    street::enter(&Ctx { g, trav, rule: Rule::Answer, pay }, node, seats(trav, &every_hand, &g.weights[1 - trav]), out)
+}
+
 /// The two reaches by seat.
 fn seats<'r>(trav: usize, reach_t: &'r [f32], reach_o: &'r [f32]) -> [&'r [f32]; 2] {
     if trav == 0 { [reach_t, reach_o] } else { [reach_o, reach_t] }
 }
 
 impl Ctx<'_> {
-    /// `fold_call`; the other rules value a fold and a showdown apart (other last bits).
+    /// `fold_call` for DCFR and what measures; the others value a fold and a showdown apart (other last bits).
     fn pair(&self, children: &[Node]) -> Pair {
-        (!matches!(self.rule, Rule::Step(_))).then(|| fold_call(self.g, children, self.trav)).flatten()
+        matches!(self.rule, Rule::Dcfr(_) | Rule::None(_)).then(|| fold_call(self.g, children, self.trav)).flatten()
     }
 
     /// The pruning rule, if this iteration prunes.
@@ -292,6 +301,7 @@ impl street::Game<2> for Ctx<'_> {
     fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
         match &self.rule {
             Rule::Step(on) if on.step.predictive => play_expected(on, a, n, base, unpacked, strat, reach),
+            Rule::Answer => come_to_answer(a, a.player == self.trav, n, base, reach),
             _ => street::play(a, n, base, unpacked, strat, reach),
         }
     }
@@ -312,11 +322,14 @@ impl street::Game<2> for Ctx<'_> {
         hand_values: &mut [f32],
     ) {
         let &Ctx { g, trav, rule, pay } = self;
+        if let Rule::Answer = rule {
+            return write_best(decision, action_values, hand_values);
+        }
         add_incentives(g, decision, trav, reach[1 - trav], pay.board, action_values);
         match rule {
             Rule::Dcfr(discount) => learn(decision, discount, down, action_values, hand_values),
             Rule::Step(on) => update_by_rule(&on, decision, down, skipped, action_values, hand_values),
-            Rule::None(_) => unreachable!("a measuring walk learns nothing"),
+            Rule::Answer | Rule::None(_) => unreachable!("neither learns"),
         }
     }
 }
