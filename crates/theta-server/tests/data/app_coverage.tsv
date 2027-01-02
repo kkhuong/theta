@@ -1000,8 +1000,14 @@ postflop_study.line	app	simspost.js
 postflop_study.buckets	app	nodelock.js
 postflop_study.nut_equity	app	study.js
 postflop_study.curve	out	100 points are enough for the screen
-postflop_quiz	out	the quiz deals and grades from the node on screen (quiz.js words: study.js)
-postflop_quiz.*	out	the quiz deals and grades from the node on screen (quiz.js words: study.js)
+postflop_quiz	out	the quiz deals from the node on screen, with the study filter, and asks quiz_grade
+postflop_quiz.*	out	the quiz deals from the node on screen, with the study filter, and asks quiz_grade
+quiz_grade	app	trainer.js#quiz_grade
+quiz_grade.strategy	app	trainer.js
+quiz_grade.evs	app	trainer.js
+quiz_grade.action	app	trainer.js
+quiz_grade.pot_value	app	trainer.js
+quiz_grade.fixed	app	trainer.js
 postflop_report	app	report.js#postflop_report
 postflop_report.spot	app	report.js
 postflop_report.flops	app	report.js

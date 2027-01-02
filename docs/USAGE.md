@@ -1108,6 +1108,8 @@ one call:
   action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
   (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
+- `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_value`, what
+  the pot is worth in the EVs' unit (`table.pot_value` of a decision of `nash` or `load` with detail `table`). Chips, dollars or % of the prizes: one verdict.
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
   `accuracy` 1.5, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop stops at the accuracy
   only once its first decisions (OOP's first action and IP's after a check) have settled (the settled-root check, §9):

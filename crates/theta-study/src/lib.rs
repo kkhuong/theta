@@ -49,6 +49,8 @@ pub mod postflop;
 pub mod practice;
 pub mod progress;
 pub mod rangeev;
+/// The quiz's verdict on a choice (`quiz_grade`).
+pub mod quiz;
 /// All-in equity of two or three ranges, and a range filled to a share of hands.
 pub mod rangetools;
 pub mod rarespots;

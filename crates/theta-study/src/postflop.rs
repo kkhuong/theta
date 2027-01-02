@@ -665,30 +665,14 @@ pub fn quiz_schema() -> Value {
     })
 }
 
-/// Grades a choice: the frequency the solver gives it, the EV loss against the best action,
-/// and a verdict ("best": an action with the top EV played 5%+, or any action played 50%+;
-/// "good" (played 25%+), "ok" (5-25%), "close" (rare but costs < 1% of the pot), "mistake").
-/// `fixed`: the decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV
-/// alone judges ("best", "close", "mistake"). The same rules as the app's trainer.js.
+/// The verdict of `theta_grade::quiz` as this answer writes it, with the EV of the whole mix.
 fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Grade {
-    let best = (0..evs.len()).filter(|&k| evs[k].is_finite()).max_by(|&x, &y| evs[x].partial_cmp(&evs[y]).unwrap()).unwrap_or(0);
-    let mix_ev: f64 = strategy.iter().zip(evs).filter(|(_, e)| e.is_finite()).map(|(s, e)| s * e).sum();
-    let loss = if evs[chosen].is_finite() && evs[best].is_finite() { (evs[best] - evs[chosen]).max(0.0) } else { 0.0 };
-    let f = strategy[chosen];
-    let top = loss <= 1e-9;
-    let verdict = if fixed && top || !fixed && (top && f >= 0.05 || f >= 0.5) {
-        "best"
-    } else if !fixed && f >= 0.25 {
-        "good"
-    } else if !fixed && f >= 0.05 {
-        "ok"
-    } else if pot > 0.0 && loss < 0.01 * pot {
-        "close"
-    } else {
-        "mistake"
-    };
+    let known: Vec<Option<f64>> = evs.iter().map(|ev| ev.is_finite().then_some(*ev)).collect();
+    let judged = theta_grade::quiz::judge(&theta_grade::quiz::Choice { strategy, evs: &known, chosen, pot: Some(pot), fixed });
+    let mix_ev: f64 = strategy.iter().zip(&known).filter_map(|(s, e)| Some(s * (*e)?)).sum();
     Grade {
-        chosen, frequency: round(f, 4), best, ev_loss: round(loss, 3), ev_loss_pct_pot: round(loss / pot * 100.0, 2).filter(|_| pot > 0.0), mix_ev: round(mix_ev, 3), verdict,
+        chosen, frequency: round(judged.frequency, 4), best: judged.best, ev_loss: judged.ev_loss.and_then(|loss| round(loss, 3)), ev_loss_pct_pot: judged.ev_loss_pct_pot.and_then(|pct| round(pct, 2)),
+        mix_ev: round(mix_ev, 3), verdict: judged.verdict,
     }
 }
 
@@ -696,11 +680,11 @@ fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) ->
 struct Grade {
     chosen: usize,
     frequency: Option<f64>,
-    best: usize,
+    best: Option<usize>,
     ev_loss: Option<f64>,
     ev_loss_pct_pot: Option<f64>,
     mix_ev: Option<f64>,
-    verdict: &'static str,
+    verdict: theta_grade::quiz::Verdict,
 }
 
 fn action_index(actions: &[Action], v: &Value) -> Result<usize, String> {
@@ -779,7 +763,7 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
             "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
             text,
             labels[k],
-            g.verdict,
+            g.verdict.name(),
             strategy[k] * 100.0,
             g.ev_loss.unwrap_or(0.0),
             labels.iter().enumerate().map(|(j, x)| format!("{x} {:.0}% (EV {:.2})", strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")

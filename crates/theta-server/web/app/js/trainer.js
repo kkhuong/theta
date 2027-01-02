@@ -5,28 +5,15 @@
 //
 //   openTrainer({ title, deal: () => hand | null, unit, board, fixed })   fixed: the decision is nodelocked, or its player plays as a model
 //   hand: { label, cards?: "AhKh" | null, note, actions: decorated actions, strategy: [per action index],
-//           aev: [per action index], closeLoss: EV under which a rare action counts as "close" }
+//           aev: [per action index], pot: what the pot is worth in the unit of the EVs (the server's pot_value) }
 //
-// Verdicts (the same rules as the postflop_quiz operation): best (an action with the top EV played
-// 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, but loses less than
-// closeLoss: 1% of the pot postflop), mistake. An action without an EV is no free one: rarely played, it is a mistake. After the flop
-// the actions are compared by what the server says they are worth (`worthOf`). At a `fixed` decision the mix is what was typed
-// in, not an answer: the EV alone judges (best, close, mistake).
+// The server judges (quiz_grade), before and after the flop by the same rule: how often the solve makes the choice, and what it costs as a share of
+// the pot. After the flop the actions are compared by what the server says they are worth (`worthOf`).
 
-import { h, clear, fmt, icon, ICONS, store } from './ui.js';
+import { run } from './api.js';
+import { h, clear, fmt, icon, ICONS, store, toast } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { dealtOf } from './simsmodel.js';
-
-export function grade(strategy, aev, chosen, closeLoss, fixed = false) {
-  let best = 0;
-  for (let i = 1; i < aev.length; i++) if ((aev[i] ?? -Infinity) > (aev[best] ?? -Infinity)) best = i;
-  const known = aev[chosen] != null && aev[best] != null;
-  const loss = known ? Math.max(0, aev[best] - aev[chosen]) : 0;
-  const f = strategy[chosen] ?? 0;
-  if (fixed) return { best, loss, known, frequency: f, verdict: !known ? 'mistake' : loss <= 1e-9 ? 'best' : loss < closeLoss ? 'close' : 'mistake' };
-  const verdict = (known && loss <= 1e-9 && f >= 0.05) || f >= 0.5 ? 'best' : f >= 0.25 ? 'good' : f >= 0.05 ? 'ok' : known && loss < closeLoss ? 'close' : 'mistake';
-  return { best, loss, known, frequency: f, verdict };
-}
 
 const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: it costs little', mistake: 'Mistake' };
 
@@ -48,6 +35,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
 
   let hand = null;
   let answered = null;
+  let asking = false;
   function drawScore() {
     const good = score.best + score.good + score.ok;
     scoreEl.textContent = score.hands ? `${score.hands} hand${score.hands === 1 ? '' : 's'}, ${fmt.pct(good / score.hands)} in the solver's mix, ${score.mistake} mistakes, EV lost ${fmt.num(score.loss, 2)} ${unit}` : 'No hands yet';
@@ -57,13 +45,17 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     answered = null;
     draw();
   }
-  function choose(i) {
-    if (answered || !hand) return;
-    const g = grade(hand.strategy, hand.aev, i, hand.closeLoss ?? 0, fixed);
+  async function choose(i) {
+    if (answered || asking || !hand) return;
+    asking = true;
+    let g;
+    try {
+      g = await run('quiz_grade', { strategy: hand.strategy, evs: hand.aev, action: i, pot_value: hand.pot, fixed });
+    } catch (e) { toast(e, 'error'); return; } finally { asking = false; }
     answered = { chosen: i, ...g };
     score.hands += 1;
     score[g.verdict] += 1;
-    score.loss += g.loss;
+    score.loss += g.ev_loss ?? 0;
     store.set('trainer.score', score);
     draw();
   }
@@ -85,7 +77,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     if (answered) {
       const v = answered.verdict;
       parts.push(h('div', { class: `tr-verdict tr-${v}` }, h('b', null, VERDICT[v]),
-        answered.loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.loss, 2)} ${unit}`) : h('span', null, answered.known ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
+        answered.ev_loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.ev_loss, 2)} ${unit}`) : h('span', null, answered.ev_loss != null ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
       parts.push(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Solver'), h('th', null, ''), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, `EV (${unit})`))),
         h('tbody', null, hand.actions.map((a) => h('tr', { class: a.index === answered.chosen ? 'tr-row-chosen' : '' },
@@ -124,13 +116,13 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: x.hand, label: x.hand,
     note: x.equity != null ? `equity ${fmt.pct(x.equity)} against the range` : '',
     actions: deco, strategy: x.strategy.map((v) => v ?? 0), aev: x.action_ev.map((v) => v ?? null),
-    closeLoss: 0.01 * (node.pot_value ?? node.pot ?? 0), // in the unit of the EVs: prize money under a payout model
+    pot: node.pot_value ?? null,
   };
 }
 
 /** Deals a hand class at a preflop decision from 169 cells ({ w, s, aev }), by weight x combos x `dealt`: how often the class is dealt against
- *  the others' ranges (handdata.js dealtAt; null: not known, after the flop). */
-export function preflopDeal(cells, deco, combosIn, names, dealt = null) {
+ *  the others' ranges (handdata.js dealtAt; null: not known, after the flop). `pot`: the decision's pot_value. */
+export function preflopDeal(cells, deco, combosIn, names, dealt = null, pot = null) {
   const live = [];
   let total = 0;
   cells.forEach((c, k) => { if (c && c.w > 0 && c.aev?.some((v) => v != null)) { const w = c.w * combosIn(k) * (dealt ? dealt[k] : 1); live.push([k, w]); total += w; } });
@@ -139,5 +131,5 @@ export function preflopDeal(cells, deco, combosIn, names, dealt = null) {
   let k = live[live.length - 1][0];
   for (const [kk, w] of live) { t -= w; if (t <= 0) { k = kk; break; } }
   const c = cells[k];
-  return { label: names[k], cards: null, note: 'every combo of a class plays alike preflop', actions: deco, strategy: c.s.map((v) => v ?? 0), aev: c.aev.map((v) => v ?? null), closeLoss: 0.05 };
+  return { label: names[k], cards: null, note: 'every combo of a class plays alike preflop', actions: deco, strategy: c.s.map((v) => v ?? 0), aev: c.aev.map((v) => v ?? null), pot };
 }

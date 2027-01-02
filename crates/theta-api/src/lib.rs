@@ -546,6 +546,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "hand_categories" => theta_study::postflop::hand_categories(args).map(Output::from),
         "postflop_study" => theta_study::postflop::study(args).map(Output::from),
         "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
+        "quiz_grade" => theta_study::quiz::grade(args).map(Output::from).map_err(Into::into),
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
         "practice_round" => theta_study::practice::round(args).map(Output::from),
         "practice_grade" => theta_study::practice::grade(args).map(Output::from),

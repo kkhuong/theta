@@ -395,7 +395,7 @@ fn nash_pot_value(args: &Value, start_equity: Option<&[Option<f64>]>) -> Option<
     let chips = sb + bb + antes + straddle + t.splash.unwrap_or(0.0);
     let start: f64 = start_equity?.iter().flatten().sum();
     let total: f64 = t.stacks.iter().sum();
-    (chips > 0.0 && total > 0.0 && start > 0.0).then(|| chips * start / total)
+    crate::equity::worth_of_the_pot(chips, total, start)
 }
 
 /// What is read of a preflop solve's answer. (JSON writes a NaN as null.)

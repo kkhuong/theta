@@ -410,6 +410,12 @@ impl From<BountyArgs> for Bounty {
 /// The largest amount of chips taken ([`theta_preflop::grain`]).
 pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 
+/// What `pot` chips are worth before the flop where chips are not the unit: their share of the table's `chips`, of the players' equities before the
+/// hand. An approximation that says what share of the pot something is.
+pub fn worth_of_the_pot(pot: f64, chips: f64, start_equity: f64) -> Option<f64> {
+    (pot > 0.0 && chips > 0.0 && start_equity > 0.0).then(|| pot / chips * start_equity)
+}
+
 /// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still
 /// in, without the bounties. `at_table`: the chips of the table's `players`, in the stacks and in the pot. `None`: a model without a plain
 /// ladder (chip EV, a satellite with a target stack).
