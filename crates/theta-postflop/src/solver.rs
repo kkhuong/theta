@@ -27,7 +27,7 @@ pub(crate) mod rnr;
 #[path = "node_values.rs"]
 mod node_values;
 pub use rnr::TrustReadout;
-pub use theta_runtime::gains::{Gains, Rule, Target};
+pub use theta_runtime::gains::{BrokeDown, Gains, Rule, Target};
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
@@ -105,6 +105,8 @@ pub struct Game {
     restarts: u32,
     /// The averaging weight's exponent the strategy sums were built with (`averaging.rs`).
     averaging: u8,
+    /// Whether a round gave a hand a value that is not a number.
+    pub(crate) broke_down: BrokeDown,
     /// Left-out cards the measuring walks valued on their own so far (`left_out_walks`).
     apart: AtomicU64,
     /// Tests: `tie_suit_twins` does nothing, as if a writer of strategies had forgotten it.
@@ -343,6 +345,7 @@ impl Game {
             restart_pending: false,
             restarts: 0,
             averaging: averaging::DEFAULT,
+            broke_down: BrokeDown::default(),
             apart: AtomicU64::new(0),
             #[cfg(test)]
             untied: false,
@@ -521,6 +524,7 @@ impl Game {
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
         self.kernel.remembered = None;
+        self.broke_down = BrokeDown::default();
         self.strategies_of = None;
         self.iteration = 0;
         self.notes.from_the_start();
@@ -553,6 +557,7 @@ impl Game {
                 pay,
                 &mut out,
             );
+            self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }
         self.tie_suit_twins();
     }
@@ -706,7 +711,7 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
-        if self.only_fast() {
+        if self.only_fast() || self.broke_down.check().is_err() {
             return self.exploitability_fast();
         }
         let br = self.f64_per_pair(Mode::BestResponse);
@@ -850,7 +855,7 @@ impl Game {
             (br[0] + br[1] - if sums_to_pot { self.cfg.pot } else { ev[0] + ev[1] }) / 2.0
         };
         let units = |v: &[f64]| v.iter().enumerate().map(|(p, &x)| self.in_payoff_units(p, x)).collect();
-        Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before }
+        self.broke_down.of(Gains { rule, ev: units(&ev), best: units(&br), gain, average, root, apart: self.left_out_walks() - before })
     }
 
     /// The average gain ([`Self::gains`]) and each player's best-response value. Chip EV: `exploitability` to about 1e-6 of the pot.

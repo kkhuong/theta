@@ -995,6 +995,48 @@ mod tests {
         }
     }
 
+    /// Payoffs that are not numbers for one round and right again after it: the solve says so at every later check and writes no file, by every rule and in
+    /// every storage, as for one that stays. (Its regrets may not show it: a NaN stands as a regret nobody plays by, 16 bits make a 0 of it.) Started again it
+    /// is as good as new. (Pruned: it breaks in the 11th round, one that leaves nothing out. What a round leaves out, as no hand plays it, teaches no regret.)
+    #[test]
+    fn a_round_that_broke_is_never_forgotten() {
+        /// Every fold's pot, in the tree's order.
+        fn pots(node: &mut Node, each: &mut impl FnMut(&mut f64)) {
+            match node {
+                Node::Fold { pot, .. } => each(pot),
+                Node::Action(decision) => decision.children.iter_mut().for_each(|child| pots(child, each)),
+                Node::Chance(deal) => deal.children_mut().iter_mut().for_each(|child| pots(child, each)),
+                Node::Showdown { .. } => {}
+            }
+        }
+        for variant in crate::support::variants(crate::support::Solver::Cpu) {
+            for (compressed, last_iterate, prune) in [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true)] {
+                let what = format!("{}, 16-bit {compressed}, last iterate {last_iterate}, pruned {prune}", variant.name());
+                let mut g = turn_game();
+                g.set_compression(compressed);
+                let prune = prune.then(|| crate::kernel::Pruning { warmup: 1, revisit: 11, ..Default::default() });
+                g.set_kernel_options(crate::kernel::KernelOptions { variant, last_iterate, prune });
+                let held = |g: &Game| [crate::solver::Rule::Worst, crate::solver::Rule::Average].map(|rule| g.gains(rule, false).held());
+                (0..10).for_each(|_| g.iterate());
+                assert!(held(&g).iter().all(Result::is_ok), "{what}: broken before it breaks");
+                let mut right = std::collections::VecDeque::new();
+                pots(&mut g.root, &mut |pot| right.push_back(std::mem::replace(pot, f64::NAN)));
+                g.iterate();
+                pots(&mut g.root, &mut |pot| *pot = right.pop_front().expect("as many folds"));
+                for _ in 0..12 {
+                    g.iterate();
+                }
+                let broke = |error: theta_runtime::error::Error| error.is(theta_runtime::fault::Code::BrokeDown);
+                assert!(held(&g).into_iter().all(|held| held.is_err_and(broke)), "{what}: nobody says so");
+                assert!(crate::two_way::solve(&mut g, Default::default(), 1.0, 20).is_err(), "{what}: a loop goes on");
+                assert!(crate::save::save(&g, "{}", std::io::Cursor::new(vec![]), Default::default()).is_err_and(broke), "{what}: a file of it");
+                g.restart_solve().unwrap();
+                (0..10).for_each(|_| g.iterate());
+                assert!(held(&g).iter().all(Result::is_ok), "{what}: broken when started again");
+            }
+        }
+    }
+
     #[test]
     fn a_nan_payoff_reaches_the_exploitability() {
         for compressed in [false, true] {

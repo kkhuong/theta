@@ -16,6 +16,36 @@ pub fn all_finite(what: &str, values: &[f64]) -> Result<(), Error> {
     Err(crate::fault::said::broke_down().error(format!("the solve broke down: {what}{which} is {}, not a finite number. No result is given: its strategies cannot be trusted", values[i])))
 }
 
+/// Whether a solve ever broke down: the first round in which a hand of a player's was worth something that is not a finite number. Such a value reaches
+/// the root from wherever it arose (it stays one in every sum, and times a frequency of 0), so a look at the root's values after every round finds
+/// it. It is remembered, as the regrets may not show it later: a NaN stands as a regret nobody plays by, and 16-bit storage makes a 0 of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BrokeDown(Option<u32>);
+
+impl BrokeDown {
+    /// Looks at the values of a player's hands at the root after his part of `round`; `weights`: his range (a hand outside it may have no value).
+    pub fn look(&mut self, round: u32, values: &[f32], weights: &[f32]) {
+        if self.0.is_none() && values.iter().zip(weights).any(|(value, &weight)| weight > 0.0 && !value.is_finite()) {
+            self.0 = Some(round);
+        }
+    }
+
+    /// The error of a solve that broke down.
+    pub fn check(self) -> Result<(), Error> {
+        let Some(round) = self.0 else { return Ok(()) };
+        Err(crate::fault::said::broke_down().error(format!("the solve broke down: in round {round} the value of a hand was not a finite number. No result is given: its strategies cannot be trusted")))
+    }
+
+    /// `gains`, or none that is a number if the solve broke down: whoever holds them against a target gets an error.
+    pub fn of(self, mut gains: Gains) -> Gains {
+        if self.0.is_some() {
+            gains.average = f64::NAN;
+            gains.gain.fill(f64::NAN);
+        }
+        gains
+    }
+}
+
 /// The largest best-response gain of a player, 0 where none is above 0 (rounding can put a gain just below 0).
 /// An error when any gain is not a finite number.
 pub fn worst_gain(gains: &[f64]) -> Result<f64, Error> {

@@ -280,6 +280,12 @@ pub(crate) fn update<D: Decision>(
     }
 }
 
+/// What a round keeps of a regret.
+#[inline(always)]
+fn discounted(regret: f32, positive: f32, negative: f32) -> f32 {
+    regret * if regret > 0.0 { positive } else { negative }
+}
+
 /// DCFR's update of a decision's regrets from its actions' values and its own; the hands `held` learn nothing.
 pub(crate) fn learn_regrets(
     regrets: &mut [f32],
@@ -299,7 +305,7 @@ pub(crate) fn learn_regrets(
             held,
             values,
             hand_values,
-            |regret, after, value| regret * if regret > 0.0 { pos } else { neg } + (after - value),
+            |regret, after, value| discounted(regret, pos, neg) + (after - value),
         );
     }
 }
@@ -319,7 +325,7 @@ fn learn_row(
         inst,
         ..
     } = step;
-    let kept = |regret: f32| regret * if regret > 0.0 { pos } else { neg };
+    let kept = |regret: f32| discounted(regret, pos, neg);
     // (Not `max`: it would make a 0 of a NaN, and a broken payoff would hide.)
     let floor = |regret: f32| if regret < 0.0 { 0.0 } else { regret };
     match (clip, inst == 1.0) {

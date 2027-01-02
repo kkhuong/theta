@@ -82,6 +82,7 @@ impl Game {
                 }
                 None => river::walk_by_rule(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
             }
+            self.broke_down.look(t, &out, &self.t.weights[trav]);
         }
         self.tie_suit_twins();
     }

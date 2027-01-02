@@ -75,6 +75,7 @@ impl Game {
             }
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
             fast::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], d, pay, &mut out);
+            self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }
         // OOP's updated regrets back.
         swap(&mut self.root, &mut start);

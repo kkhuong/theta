@@ -133,6 +133,9 @@ impl TrustReadout {
     /// The trust game's gains in the check `now` of the same strategies. The villain's is his read's and his free play's, weighed by
     /// the trust, so that the average is `exploitability`.
     pub fn gains(&self, now: Gains) -> Gains {
+        if now.average.is_nan() {
+            return now;
+        }
         let mut gain = vec![self.gap_hero; 2];
         gain[1 - self.hero] = 2.0 * self.exploitability - self.gap_hero;
         Gains { gain, average: self.exploitability, apart: now.apart + self.apart, ..now }
@@ -250,8 +253,10 @@ impl Game {
                 rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, d, pay, &mut out);
             } else {
                 fast::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+                self.broke_down.look(self.iteration, &out, &self.t.weights[villain]);
                 rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
             }
+            self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }
         self.trust = Some(trust);
         self.tie_suit_twins();

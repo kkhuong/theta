@@ -18,7 +18,7 @@ use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, Term
 use crate::twins::TwinTable;
 use super::kept;
 use super::runouts::{self, Runouts, Suits};
-use theta_runtime::gains::{Gains, Rule};
+use theta_runtime::gains::{BrokeDown, Gains, Rule};
 use rayon::prelude::*;
 
 pub struct River {
@@ -505,6 +505,8 @@ pub struct Game {
     pub ctx: Ctx,
     pub root: Node,
     pub iterations: u32,
+    /// Whether a round gave a hand a value that is not a number.
+    pub(crate) broke_down: BrokeDown,
     /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
     pub drawn: u64,
     pub algorithm: CfrVariant,
@@ -749,6 +751,7 @@ impl Game {
             },
             root,
             iterations: 0,
+            broke_down: BrokeDown::default(),
             drawn: 0,
             algorithm: CfrVariant::Dcfr,
             action_nodes: built.action_nodes,
@@ -863,7 +866,8 @@ impl Game {
                         break (d, used);
                     }
                 };
-                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
+                let value = es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
+                self.broke_down.look(self.iterations, &[value], &[1.0]);
             }
         }
         Ok(())
@@ -915,6 +919,7 @@ impl Game {
         for trav in 0..self.ctx.n {
             let mut out = vec![0f32; self.ctx.hands[trav].len()];
             super::river::learn_round(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
+            self.broke_down.look(self.iterations, &out, &self.ctx.init[trav]);
         }
     }
 
@@ -999,7 +1004,7 @@ impl Game {
         }
         let gain: Vec<f64> = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
         let average = gain.iter().sum::<f64>() / gain.len() as f64;
-        Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before }
+        self.broke_down.of(Gains { rule: Rule::Worst, ev: self.reported(ev), best: self.reported(br), gain, average, root, apart: self.left_out_walks() - before })
     }
 
     /// (EV, best-response gain) per player ([`Self::gains`]).
@@ -1431,14 +1436,10 @@ mod nan_tests {
         }
     }
 
-    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
-    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
-    #[test]
-    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
-        let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
+    fn three_on_a_river(value: Arc<dyn EndValue>, sixteen: bool) -> Game {
         let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: false, ..Default::default() };
         let cfg = TreeConfig {
-            board,
+            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
             pot: 1000,
             stacks: vec![5000; 3],
             menus: vec![[menu.clone(), menu.clone(), menu]; 3],
@@ -1452,8 +1453,52 @@ mod nan_tests {
             iso_swaps: [false; 6],
         };
         let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
-        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, before: Default::default(), rake: None::<RakeRule>, baseline: vec![0.0; 3] };
-        let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
+        let pay = PayoffModel { value, seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, before: Default::default(), rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(sixteen)).unwrap()
+    }
+
+    /// Payoffs that are not numbers for one round and right again after it: the solve says so at every later check and writes no file, by every rule and in
+    /// both storages, as for payoffs that stay so. (`a_round_that_broke_is_never_forgotten` is the two-player solver's.)
+    #[test]
+    fn a_round_that_broke_is_never_forgotten() {
+        struct Chips;
+        impl EndValue for Chips {
+            fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
+                Ok(end.stacks.iter().map(|&stack| stack as f64).collect())
+            }
+            fn chip_ev(&self) -> bool {
+                true
+            }
+        }
+        for rule in crate::support::variants(crate::support::Solver::ManyCpu) {
+            for sixteen in [false, true].into_iter().filter(|&sixteen| !(sixteen && rule == CfrVariant::Mccfr)) {
+                let mut g = three_on_a_river(Arc::new(Chips), sixteen);
+                g.algorithm = rule;
+                let mut drawn = 1;
+                let mut rounds = |g: &mut Game, count: usize| {
+                    if rule == CfrVariant::Mccfr { g.mccfr(100 * count, &mut drawn).unwrap() } else { (0..count).for_each(|_| g.iterate()) }
+                };
+                let what = format!("{}, 16-bit {sixteen}", rule.name());
+                rounds(&mut g, 5);
+                assert!(g.gains().held().is_ok(), "{what}: broken before it breaks");
+                let right = g.ctx.payoffs.clone();
+                g.ctx.payoffs.iter_mut().flatten().for_each(|payoff| *payoff = f32::NAN);
+                rounds(&mut g, 1);
+                g.ctx.payoffs = right;
+                rounds(&mut g, 12);
+                let broke = |error: Error| error.is(theta_runtime::fault::Code::BrokeDown);
+                assert!(g.gains().held().is_err_and(broke), "{what}: nobody says so");
+                let file = crate::multiway::save::save(&g, &serde_json::json!({}), std::io::Cursor::new(vec![]), Default::default());
+                assert!(file.is_err_and(broke), "{what}: a file of it");
+            }
+        }
+    }
+
+    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
+    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
+    #[test]
+    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
+        let mut g = three_on_a_river(Arc::new(BrokenFolds), false);
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");

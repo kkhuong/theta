@@ -169,6 +169,7 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
 
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), Error> {
+    game.broke_down.check()?;
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let groups = numbers::groups(list.iter().map(|(_, a)| 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len()))), options.chunk_bytes);
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in

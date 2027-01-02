@@ -331,6 +331,7 @@ fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Fr
 
 /// Writes `game` with `settings` (JSON text the caller rebuilds the game from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Options) -> Result<(), Error> {
+    game.broke_down.check()?;
     let settings: serde_json::Value = serde_json::from_str(settings).context("settings")?;
     let inst = instances(game);
     let list = decisions(game, &inst);

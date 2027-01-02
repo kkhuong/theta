@@ -269,3 +269,11 @@ frequency.
 
 Time of the call, release, few hands, median of 7 pairs while the test suites ran on the same machine, so only roughly: two players' turn -14 % on one thread and -47 % on four, three players -35 % and -50 %, four players in 16 bits -22 % and -56 %. The general solver's had used
 one thread only.
+
+# A round that broke is said (2027-01-02)
+
+A value that is not a number for one round only, and right again after it, could pass unseen: in f32 it stands as a regret nobody plays by (rules that floor regrets at 0 used to drop it and recover; since they keep it, such solves stayed at about 12 % of the pot without a
+word), in 16 bits it is lost on storing. Every round now looks at the values of the player's hands at the root, which such a number reaches from wherever it arose, and the game remembers it (`theta-runtime/src/gains.rs: BrokeDown`) until the solve is started again. Every check then ends
+with the error a lasting one gives ("the solve broke down"), and no file is written. By every rule, in every storage, two to four players, Monte Carlo, and against a trusted read (`a_round_that_broke_is_never_forgotten`, in both solvers; not in a test: the trusted read).
+
+Not seen: a payoff of a line no hand reaches in that round, or one a pruning round leaves out; neither touches a regret. Rounds on a GPU do not look.
