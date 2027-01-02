@@ -2,12 +2,12 @@
 //! get what is left of each hand as every nodelock gives it out (`lock::share_rest`, `lock::keep_from_folding`).
 
 use super::action::Action;
-use super::exploit::Fit;
+use super::exploit::{Fit, Share};
 use super::lock::{
     action_index, action_values, fold_of, hands_named, is_dealt, keep_from_folding, share_rest,
     ONE_HAND,
 };
-use super::{read_node, row, Spot, NUM_COMBOS};
+use super::{read_node, Spot};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use theta_postflop::settle::range_frequencies_by_row;
@@ -105,8 +105,7 @@ impl Painted {
         let Some(fold) = fold_of(on.actions).filter(|&fold| fold != painted) else {
             return Ok(missed);
         };
-        let range =
-            row(&spot.range(on.player, on.path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
+        let range = spot.range_at(on.path, on.player)?;
         // (Empty: no hand gets there, and nothing can be missed.)
         let asked = range_frequencies_by_row(on.strategy, &range);
         let asked = asked.get(painted).copied().unwrap_or(0.0);
@@ -119,16 +118,14 @@ impl Painted {
             fold,
             &[painted],
         )?;
-        missed.fit = Fit::short_of(
-            spot,
-            on.path,
-            on.player,
-            on.strategy,
-            painted,
+        let share = Share {
+            path: on.path,
+            player: on.player,
+            actions: on.actions,
+            action: painted,
             asked,
-            on.actions,
-        )?
-        .map(Fit::nearest_there_is);
+        };
+        missed.fit = Fit::short_of(spot, &share, on.strategy)?.map(Fit::nearest_there_is);
         Ok(missed)
     }
 }

@@ -266,6 +266,12 @@ impl Spot {
         }
     }
 
+    /// The weights with which `who`'s hands (1326) get to `path`. One that cannot be read is an error, not a range without a hand.
+    fn range_at(&mut self, path: &str, who: usize) -> Result<Vec<f64>, theta_runtime::error::Error> {
+        let range = self.range(who, path)?.into_iter().next().filter(|range| range.len() == NUM_COMBOS);
+        range.ok_or_else(|| theta_runtime::err!("{path}: the range cannot be read"))
+    }
+
     /// `calc_ev`: chip EV per hand and its matchup weight.
     fn chip_ev(&mut self, who: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         if self.fast {
