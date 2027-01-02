@@ -102,6 +102,7 @@ fn the_table_of_every_decision_is_the_trees() {
     let mut four = uneven.clone();
     let players = four["players"].as_array_mut().unwrap();
     players.insert(1, json!({"name": "HJ", "stack": 9, "range": "88,AJs,T9s"}));
+    four["seats"]["in_pot"].as_array_mut().unwrap().push(json!("HJ"));
     let mut seen = 0;
     for (args, lines) in [(river, vec!["x-x-x"]), (&uneven, vec!["x-x-x", "b6"]), (&four, vec!["x-x-x-x"]), (&turn, vec!["x-x-x", "x-x-x-/Ah", "x-x-x-/Ah-x", "x-x-x-/Ah-x-x-x", "x-x-x-/Tc-x-b5.94"])] {
         let mut a = args.clone();

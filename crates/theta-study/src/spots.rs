@@ -701,7 +701,7 @@ impl SolveArgs {
 
     /// The bet sizes of `bets`: who acts first after the flop, then the other, by street.
     fn menus(&self) -> Result<[[theta_postflop::tree::StreetSizes; 3]; 2], String> {
-        let all = bets::menus(self.bets.as_ref(), &bets::two_players(self.seats.as_ref()), self.first_street())?;
+        let all = bets::menus(self.bets.as_ref(), &bets::two_players(self.seats.as_ref(), self.at_the_table()), self.first_street())?;
         Ok(all.try_into().unwrap_or_else(|_| unreachable!("two players have two menus")))
     }
 
@@ -1385,7 +1385,7 @@ impl SolveArgs {
                 return Err(format!("{k}: {} is below 0", x.unwrap_or_default()));
             }
         }
-        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &bets::two_players(self.seats.as_ref()), &Default::default()).map(drop)))?;
+        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &bets::two_players(self.seats.as_ref(), self.at_the_table()), &Default::default()).map(drop)))?;
         in_words("bets", self.menus().map(drop))?;
         in_words("allin_commit", allin_commit(self.allin_commit.as_ref()).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
@@ -1396,6 +1396,11 @@ impl SolveArgs {
 
     fn who_sits(&self) -> who_sits::WhoSits {
         who_sits::WhoSits { seats: self.seats.clone(), table: self.table.clone(), equity: self.equity.clone(), bunching: self.bunching.clone() }
+    }
+
+    /// How many were dealt in, as far as the folds or the table say it.
+    fn at_the_table(&self) -> Option<usize> {
+        icm::dealt_in(self.table.as_ref(), self.equity.as_ref(), self.bunching.as_ref())
     }
 }
 
@@ -1478,7 +1483,7 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
         return Ok((a.clone(), None));
     }
     let streets = &bets::STREETS[a.first_street()..];
-    let players = bets::two_players(a.seats.as_ref());
+    let players = bets::two_players(a.seats.as_ref(), a.at_the_table());
     let mut last = None;
     for (i, level) in crate::mode::SIMPLIFY_LEVELS.iter().enumerate() {
         let mut b = a.clone();
