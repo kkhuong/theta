@@ -3,7 +3,7 @@
 // of them (badugi_study; the model is badugimodel.js).
 
 import { run } from './api.js';
-import { h, clear, field, text, segmented, showProblem, clearProblem, toast } from './ui.js';
+import { h, clear, field, text, button, segmented, showProblem, clearProblem, toast, runJob } from './ui.js';
 import { bb, groupFolds } from './simsmodel.js';
 import { keepInView, stripCard } from './strip.js';
 import { cardEl } from './spotparts.js';
@@ -63,6 +63,8 @@ export function badugiStudy() {
   /** @type {{ table: string, before: string[] } | null} */
   let solved = null;
   let target = remembered();
+  /** The solve under way, which nobody waits for once another decision is asked for. @type {{ cancel: () => Promise<void> } | null} */
+  let solving = null;
 
   /** What is drawn is drawn of a decision. */
   const here = () => { if (!spot) throw new Error('no decision is shown'); return spot; };
@@ -80,11 +82,19 @@ export function badugiStudy() {
 
   /** From draw 2 on the trained answer is shown at once and makes room for the exact one. @param {string[]} next @param {number} mine */
   async function solveRest(next, mine) {
-    exactEl.textContent = 'The trained answer. Solving the rest of the hand for these two ranges…';
+    const say = h('span', {}, 'Solving the rest of the hand for these two ranges…');
+    const args = { line: next, players, stack_bb: stack ?? undefined, exact: true, exact_target_pct: Number(target) };
+    const job = runJob('badugi_study', args, (p) => {
+      if (!el.isConnected) job.cancel();
+      if (p.status) say.textContent = `${p.status}…`;
+    });
+    solving = job;
+    clear(exactEl, ['The trained answer. ', say, ' ', button('Stop', () => job.cancel(), { kind: 'ghost' })]);
     try {
-      const r = await study({ line: next, players, stack_bb: stack ?? undefined, exact: true, exact_target_pct: Number(target) });
+      const r = /** @type {import('./badugimodel.js').Study} */ (await job.promise);
       if (mine !== asked || !r.ready) return;
       show(r);
+      if (r.exact_off == null) exactEl.textContent = 'The trained answer. The solve of the rest was stopped.';
     } catch (e) {
       if (mine === asked) exactEl.textContent = `The trained answer. The rest could not be solved: ${e instanceof Error ? e.message : e}`;
     }
@@ -95,13 +105,15 @@ export function badugiStudy() {
     clearTimeout(poll);
     clearProblem(errEl);
     const mine = ++asked;
+    solving?.cancel();
+    solving = null;
     try {
       const r = await study({ line: next, players: table, stack_bb: each ?? undefined, exact: isSolved(next, table, each), exact_target_pct: Number(target) });
       if (mine !== asked) return;
       if (table !== players || each !== stack) { walked = null; openFolds = new Set(); }
       players = table;
       stack = r.ready ? r.stack_bb : each;
-      status.textContent = r.status;
+      status.textContent = r.ready && r.net_problem ? `${r.status} Draw 1 cannot be solved: ${r.net_problem}.` : r.status;
       if (!r.ready) {
         poll = setTimeout(() => { if (el.isConnected) load(next, table, each); }, WAIT_MS);
         return;

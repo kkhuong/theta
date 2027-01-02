@@ -16,7 +16,7 @@ use theta_cards::badugi::{ace_low, evaluate};
 const DRAW_SAMPLES: usize = 12;
 
 /// An action as the table sees it: of a draw, only the number of cards.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
     Bet(BetAction),
     Draw(u8),

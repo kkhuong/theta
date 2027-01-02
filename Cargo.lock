@@ -4411,6 +4411,7 @@ name = "theta-draw"
 version = "0.1.0"
 dependencies = [
  "cubecl",
+ "serde_json",
  "theta-cards",
  "theta-runtime",
 ]

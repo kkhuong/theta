@@ -8,6 +8,7 @@ use super::error::SolveError;
 use super::hand_buckets::buckets_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
 use super::spot::{apply, live, Choice, Line, Row, Step, Walk};
+use super::stop::{go_on, so_far};
 use super::table::{TableSpec, TableStrategy};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Street};
@@ -58,8 +59,10 @@ impl DrawThree {
     ) -> Result<DrawThree, SolveError> {
         let mut round = Self::unsolved(spec, before, walk)?;
         while round.off > target && round.solved.iterations() < most {
+            go_on()?;
             round.solved.iterate(ITERATIONS.0);
             round.measure();
+            so_far(Street::Draw3, round.off);
         }
         Ok(round)
     }

@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
-use theta_draw::solve::{draw_three, library};
+use theta_draw::solve::{draw_three, library, SolveError};
+use theta_runtime::control;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 
@@ -104,7 +105,8 @@ pub(crate) fn operations() -> Vec<Operation> {
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
                           exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \
-                          alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that \
+                          alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is \
+                          stopped answers with the trained line and cancelled: true. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
@@ -537,10 +539,24 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     }
     // Between two players: whether the rest can be solved, and from where and how well it was.
     let (mut exact_possible, mut exact) = (false, None);
-    let (walked, passes, deep) = if let Some(b) = library::strategy(table) {
-        exact_possible = library::can_solve(table, &b, &line);
-        let solved = a.exact.then(|| library::exact(table, &b, &line, target));
+    let (mut stopped, mut problem) = (false, None);
+    let (walked, passes, deep) = if let Some(b) =
+        library::strategy(table).map_err(|e| err!("{e}"))?
+    {
+        let net = library::net(&b).unwrap_or_else(|e| {
+            problem = Some(e);
+            None
+        });
+        exact_possible = library::can_solve(&b, net.as_deref(), &line);
+        let solved = a
+            .exact
+            .then(|| library::exact(table, &b, net.as_deref(), &line, target));
         let walked = match solved.flatten() {
+            // Nobody waits for it any more: what was trained is known without it.
+            Some(Err(SolveError::Stopped)) => {
+                stopped = true;
+                b.line(&line)
+            }
             Some(solved) => solved.map(|x| {
                 exact = Some((
                     x.from,
@@ -591,12 +607,13 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         "{}-max, {each}, limit 10/20, no ante. {passes} training passes.",
         a.players
     );
-    let json = json!({
+    let mut json = json!({
         "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
-        "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1), "exact_by_net": exact.is_some_and(|x| x.3),
+        "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1), "exact_by_net": exact.is_some_and(|x| x.3), "net_problem": problem,
         "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
         "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
     });
+    control::mark_stopped(&mut json, stopped);
     let words = |seats: &[Seat]| seats.iter().map(|s| s.word()).collect::<Vec<_>>();
     let (rest, text) = match &walked.reached {
         Reached::Over { pot, left } => (

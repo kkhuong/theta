@@ -356,6 +356,13 @@ One round alone, the rest played as trained (120 lines each):
 3. **Checked:** random lines at 5, 8, 12, 20 and 60 big blinds, 2,420 decisions, 388 with someone all in, 43 solved on from where they stood: no error, every mix adds up.
 4. **Not yet:** stacks that differ below that limit. Rules, side pots, views and trainer take a stack for each seat; `Table`, the file names and `train_table` take one for all.
 
+## Think-through, a live solve that can be stopped (2027-01-02)
+
+1. **Who else uses this?** Every solve between two players: `duel::solved`, `DrawOne::solve`, `DrawThree` ask `stop::go_on` between two passes and say how far they are (`stop::so_far`). The trainers and examples run under no control, so nothing changes for them.
+2. **What was wrong:** one lock for all rests, held during a solve: who moved on waited for an answer nobody wanted, and so did every other user of a server. Now each rest has its own (`library::Slot`), and who waits for it can leave. Tables, nets and rests are kept in `theta_runtime::registry`, with limits.
+3. **Silent mistakes:** a half solved rest kept as a finished one (nothing is kept when a solve leaves off); a coarse answer given to who asked for a finer one; the last answer shown for the wrong decision (the page drops what it did not ask for last); a damaged `2max.bin` passed over for the small strategy trained on the spot, or a damaged net for none: both are named now.
+4. **Tests:** `who_waits_for_a_rest_can_leave_and_other_rests_are_not_held_up`, `a_damaged_file_is_named_once_and_read_again_when_it_is_another`, `a_solve_told_to_stop_leaves_off`.
+
 ## Think-through, draw 1 in Study (2027-01-01)
 
 1. **Who else uses this?** `library::exact` is the one door, for `badugi_study`. `rounds.rs` (was `draw_two.rs`) holds what two solvers share: a solved part, how it was reached, and how a line is told through it. Draw 2 and draw 3 take the ranges of whatever was solved before them, and the trained ones where nothing was.

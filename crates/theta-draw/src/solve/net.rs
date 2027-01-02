@@ -68,7 +68,7 @@ struct Layer {
     together: Linear,
 }
 
-pub(super) struct Net {
+pub struct Net {
     buckets: Arc<BadugiHandBuckets>,
     /// Buckets side by side that are counted as one where the spot is summed up.
     parts: usize,
@@ -242,13 +242,18 @@ impl Norm {
 impl Net {
     /// The net of the file for the game of `strategy`, which must be the one the lessons are of.
     pub fn open_for(strategy: &TableStrategy, path: &Path) -> Result<Net, Error> {
-        let spec = strategy.spec();
-        if !spec.never_all_in() || spec.max_bets != BETS {
+        if !Self::knows(strategy) {
             return Err(err!(
                 "the net knows only games of {BETS} bets a round in which nobody is ever all in"
             ));
         }
         Self::open(path, buckets_with(&strategy.labels))
+    }
+
+    /// Whether the lessons are of the game of `strategy`.
+    pub fn knows(strategy: &TableStrategy) -> bool {
+        let spec = strategy.spec();
+        spec.never_all_in() && spec.max_bets == BETS
     }
 
     /// The net of the file, for hands grouped as in `buckets`.
@@ -366,7 +371,7 @@ impl Net {
     }
 
     /// The answers to many questions, side by side. What a card fails to answer, the processor does.
-    pub fn answers(&self, all: &[Question]) -> Vec<Answer> {
+    pub(super) fn answers(&self, all: &[Question]) -> Vec<Answer> {
         #[cfg(feature = "gpu-cubecl")]
         if let Some(card) = &self.card {
             match card.answers(self, all) {
