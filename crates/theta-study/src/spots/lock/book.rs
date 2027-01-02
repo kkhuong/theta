@@ -149,53 +149,49 @@ pub(super) fn set_listed(list: &mut Vec<String>, path: &str, on: bool) {
     }
 }
 
+/// Takes edits back: every one (`all`), the newest at the decision `at` there alone (Pio's undo_edit <node>), or the newest. The decisions that changed.
+/// Where one cannot be put back the edits stay, to be undone again.
+fn undo(spot: &mut Spot, all: bool, at: Option<&str>) -> Result<Vec<String>, Error> {
+    let mut edits = std::mem::take(&mut spot.nodelocks.edits);
+    let here = |prior: &Prior| at.is_none_or(|at| prior.path == at);
+    let first = if all { Some(0) } else { edits.iter().rposition(|edit| edit.nodes.iter().any(here)) };
+    let mut changed: Vec<String> = Vec::new();
+    // Newest first, each edit's decisions in reverse, so a decision changed twice ends as it was first.
+    let undone = first.ok_or_else(|| Error::new(at.map_or("no nodelock edit to undo".into(), |at| format!("{at}: no nodelock edit to undo")))).and_then(|first| {
+        for prior in edits[first..].iter().rev().flat_map(|edit| edit.nodes.iter().rev()).filter(|prior| here(prior)) {
+            door::restore(spot, prior)?;
+            if !changed.contains(&prior.path) {
+                changed.push(prior.path.clone());
+            }
+        }
+        Ok(first)
+    });
+    if let Ok(first) = undone {
+        edits[first..].iter_mut().for_each(|edit| edit.nodes.retain(|prior| !here(prior)));
+        edits.retain(|edit| !edit.nodes.is_empty());
+    }
+    spot.nodelocks.edits = edits;
+    undone.map(|_| changed)
+}
+
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
 pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     if [a.unlock_all, a.undo, a.undo_all].iter().filter(|x| **x).count() > 1 {
         return Err("give one of unlock_all, undo, undo_all".into());
     }
     let before = results_json(spot);
-    let mut changed: Vec<String> = Vec::new();
-    let mut then = Vec::new();
-    if a.unlock_all {
+    let (changed, then) = if a.unlock_all {
         let mut edit = Edit::new();
-        (changed, then) = door::take_all_off(spot, &mut edit)?;
+        let taken_off = door::take_all_off(spot, &mut edit)?;
         edit.commit(spot);
+        taken_off
     } else {
         if !spot.fast {
             return Err("undo: nodelock edits are kept for theta's kernel (algorithm \"theta\") only".into());
         }
-        let edits = if a.undo_all {
-            std::mem::take(&mut spot.nodelocks.edits)
-        } else if let Some(line) = a.line.as_deref() {
-            // Pio's undo_edit <node>: the newest edit that changed that decision, at that decision only.
-            let (path, _) = resolve(spot, line)?;
-            let Some(i) = spot.nodelocks.edits.iter().rposition(|e| e.nodes.iter().any(|p| p.path == path)) else {
-                return Err(format!("{path}: no nodelock edit to undo"));
-            };
-            let e = &mut spot.nodelocks.edits[i];
-            let k = e.nodes.iter().position(|p| p.path == path).expect("found above");
-            let prior = e.nodes.remove(k);
-            if e.nodes.is_empty() {
-                spot.nodelocks.edits.remove(i);
-            }
-            vec![Edit { nodes: vec![prior] }]
-        } else {
-            match spot.nodelocks.edits.pop() {
-                Some(e) => vec![e],
-                None => return Err("no nodelock edit to undo".into()),
-            }
-        };
-        // Newest first, each edit's decisions in reverse, so a decision changed twice ends as it was first.
-        for e in edits.iter().rev() {
-            for prior in e.nodes.iter().rev() {
-                door::restore(spot, prior)?;
-                if !changed.contains(&prior.path) {
-                    changed.push(prior.path.clone());
-                }
-            }
-        }
-    }
+        let at = a.line.as_deref().filter(|_| !a.undo_all).map(|line| resolve(spot, line)).transpose()?.map(|(path, _)| path);
+        (undo(spot, a.undo_all, at.as_deref())?, Vec::new())
+    };
     let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
     let run = if changed.is_empty() { None } else { Some(spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?) };
     if !changed.is_empty() && a.max_iterations == Some(0) {

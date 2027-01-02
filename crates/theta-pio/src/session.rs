@@ -296,6 +296,8 @@ pub struct Session {
     cfg: TreeConfig,
     ranges: [Range; 2],
     game: Arc<Mutex<Option<PioGame>>>,
+    /// How often another tree, or none, came in the place of `game` ([`Self::put_game`]).
+    trees: u64,
     gate: Arc<Gate>,
     worker: Option<JoinHandle<()>>,
     accuracy: f32,
@@ -459,6 +461,7 @@ impl Session {
             cfg: TreeConfig { pio_rounding: true, ..TreeConfig::default() },
             ranges: Default::default(),
             game: Arc::new(Mutex::new(None)),
+            trees: 0,
             gate: Gate::new(),
             worker: None,
             accuracy: 0.0,
@@ -1057,7 +1060,7 @@ impl Session {
                         v4_install_build_payload(&mut g.root, pio, &g.t.hands);
                     }
                 }
-                *self.game_lock() = Some(g);
+                self.put_game(Some(g));
                 self.street0 = None;
                 Ok(format!("build_tree ok! nodes {nodes} memory {mb:.1} MB"))
             }
@@ -1065,7 +1068,7 @@ impl Session {
                 if self.gate.state() == 1 {
                     return Err(RUNNING.into());
                 }
-                *self.game_lock() = None;
+                self.put_game(None);
                 self.street0 = None;
                 self.built_algorithm = None;
                 self.built_small_strats = false;
@@ -5634,7 +5637,7 @@ impl Session {
         crate::cfr::install_strategy(&saved, &mut game);
         self.cfg.board = game.cfg.board.clone();
         self.built_ranges = Some(ranges);
-        *self.game_lock() = Some(PioGame::new(game));
+        self.put_game(Some(PioGame::new(game)));
         Ok("load_tree ok!".into())
     }
 
@@ -6837,7 +6840,7 @@ impl Session {
         street0::finish_street0(&mut built, self.small_strats);
         let oop = self.ranges[0].0.clone();
         let ip = self.ranges[1].0.clone();
-        *self.game_lock() = None;
+        self.put_game(None);
         self.built_algorithm = None;
         self.built_small_strats = false;
         self.built_ranges = None;
@@ -6993,6 +6996,17 @@ impl Session {
                 g
             }
         }
+    }
+
+    /// Another tree in the place of the one there, or none.
+    fn put_game(&mut self, game: Option<PioGame>) {
+        *self.game_lock() = game;
+        self.trees += 1;
+    }
+
+    /// Which tree is there: another number, another tree (or none).
+    pub fn tree_number(&self) -> u64 {
+        self.trees
     }
 
     /// Commands whose numbers weigh hands or runouts, and those that solve on: Pio's walks know no bunching weights, so on a

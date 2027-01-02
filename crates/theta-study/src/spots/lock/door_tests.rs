@@ -130,11 +130,11 @@ fn nodelock_call(random: &mut SplitMix64, handle: &str) -> Value {
                 .as_array()
                 .unwrap()
                 .len();
-            let mut shares = |_| (0..count).map(|_| random.unit()).collect::<Vec<_>>();
+            let mut shares = || (0..count).map(|_| random.unit()).collect::<Vec<_>>();
             let classes = [
                 "KK", "77", "A7", "QJs", "JT", "AK", "QQ", "JJ", "T9s", "86s",
             ];
-            json!({"strategy": classes.iter().map(|class| (class.to_string(), json!(shares(())))).collect::<Map<_, _>>()})
+            json!({"strategy": classes.iter().map(|class| (class.to_string(), json!(shares()))).collect::<Map<_, _>>()})
         }
         2 => {
             let mut some = one_action(handle, line, true);
@@ -185,6 +185,7 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
         let mut random = SplitMix64::new(seed);
         let nothing = seen(&handle);
         assert!(nothing.tree.is_empty());
+        let mut bonus_by_upi = false;
         for step in 0..30 {
             let before = seen(&handle);
             let edits = with(&handle).lock().unwrap().nodelocks.edits.len();
@@ -242,9 +243,13 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
                         &[
                             "unlock_all",
                             "unlock_node r:0:c",
+                            "set_incentives_node r:0:c 0.5 1",
+                            "clear_incentives",
+                            "rebuild_tree",
                             "lock_node r:0:c\nunlock_node r:0:c",
                         ],
                     );
+                    bonus_by_upi |= commands.contains("set_incentives");
                     let call = json!({"handle": handle, "commands": commands});
                     (format!("upi {commands}"), crate::spots::upi::upi(&call))
                 }
@@ -294,6 +299,12 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
             "unlock_all"
         };
         let _ = lock(&json!({"handle": handle, all_off: true, "max_iterations": 0}));
+        if bonus_by_upi {
+            // (No edit of ours: undo leaves it.)
+            let _ = incentives(&json!({"handle": handle, "clear": true}));
+            let _ =
+                crate::spots::upi::upi(&json!({"handle": handle, "commands": "clear_incentives"}));
+        }
         in_step(&handle, "all undone");
         assert_eq!(seen(&handle), nothing, "seed {seed} {way}: all undone");
         spots().remove(&handle);
@@ -350,7 +361,7 @@ fn undo_gives_the_play_back_to_the_bit() {
         .0;
     let handle = register(None, solved);
     let mut random = SplitMix64::new(1);
-    let mut nodelock = |strategy: Value| {
+    let nodelock = |strategy: Value| {
         lock(&json!({"handle": handle, "line": "check, bet 50", "strategy": strategy, "max_iterations": 0})).unwrap()
     };
     let ranks = "AKQJT98765432";
@@ -368,5 +379,82 @@ fn undo_gives_the_play_back_to_the_bit() {
         seen(&handle) == before,
         "undone, and the play is not the one before to the bit"
     );
+    spots().remove(&handle);
+}
+
+/// A river with a raise, solved a little; its handle.
+fn river(more: Value) -> String {
+    let mut args = json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KK,77,A7,QJs,JT", "ip_range": "AK,QQ,JJ,T9s,86s",
+                      "bets": {"river": {"bet": "50", "raise": "60"}}, "threads": 1, "device": "cpu", "accuracy": 1.0, "max_iterations": 60});
+    args.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    register(
+        None,
+        build_and_solve(&crate::parse(&args).unwrap(), None)
+            .unwrap()
+            .0,
+    )
+}
+
+/// A command that leaves the tree alone takes nothing away, whatever its name; one that takes the tree leaves nothing, the iterations too.
+#[test]
+fn what_goes_with_the_tree_goes_when_the_tree_does() {
+    let handle = river(json!({}));
+    lock(&json!({"handle": handle, "line": "check", "strategy": one_action(&handle, "check", true), "max_iterations": 0})).unwrap();
+    lock(&json!({"handle": handle, "undo": true, "max_iterations": 0})).unwrap();
+    incentives(&json!({"handle": handle, "line": "check", "incentives": [0.0, 1.0]})).unwrap();
+    let upi = |command: &str| {
+        crate::spots::upi::upi(&json!({"handle": handle, "commands": command})).unwrap()
+    };
+    upi("rebuild_tree");
+    assert_eq!(seen(&handle).bonuses.len(), 1);
+    lock(&json!({"handle": handle, "undo": true, "max_iterations": 0}))
+        .expect("the edit is there still");
+    crate::spots::ladder::call("postflop_ladder", &json!({"handle": handle, "line": "check, bet 50", "leak": "overfold", "steps": [10], "keep_trees": false, "max_iterations": 20})).unwrap().unwrap();
+    assert_eq!(with(&handle).lock().unwrap().kept.ladders.len(), 1);
+    upi("free_tree");
+    let spot = with(&handle);
+    let spot = spot.lock().unwrap();
+    assert_eq!((spot.kept.iterations, spot.kept.ladders.len()), (0, 0));
+    drop(spot);
+    spots().remove(&handle);
+}
+
+/// Stop ends the fit "exploit" within a round, and nothing is nodelocked.
+#[test]
+fn stop_ends_a_fit_and_nodelocks_nothing() {
+    use theta_runtime::control::{under, Control};
+    let handle = river(json!({}));
+    let control = Control::default();
+    control
+        .cancel
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let before = with(&handle).lock().unwrap().engine.iteration().unwrap();
+    let call = json!({"handle": handle, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": 0.9}, "fit": "exploit", "max_iterations": 5000});
+    let error = under(control, || lock(&call))
+        .map(|answer| answer.text)
+        .unwrap_err();
+    assert!(error.contains("cancelled"), "{error}");
+    assert_eq!(seen(&handle).tree.len(), 0);
+    let now = with(&handle).lock().unwrap().engine.iteration().unwrap();
+    assert!(now <= before + 10, "{before} iterations, {now} after Stop");
+    spots().remove(&handle);
+}
+
+/// Where the storage could not take it back, a model's play is not taken off.
+#[test]
+fn a_models_play_that_could_not_come_back_stays() {
+    let handle = river(json!({"storage": "compact_avg"}));
+    crate::spots::as_model::run(&model(&handle, "ip")).unwrap();
+    let before = seen(&handle);
+    assert!(!before.tree.is_empty());
+    let off =
+        lock(&json!({"handle": handle, "line": "check", "unlock": true, "max_iterations": 0}));
+    assert!(off.is_err());
+    assert_eq!(seen(&handle), before);
+    crate::spots::as_model::run(&json!({"handle": handle, "off": true, "max_iterations": 0}))
+        .unwrap();
+    assert!(seen(&handle).tree.is_empty(), "off as a whole it goes");
     spots().remove(&handle);
 }

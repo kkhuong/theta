@@ -76,5 +76,5 @@ the tree name the same decisions and hands, and undoing all of it leaves no node
 
 ## Decided (the coordinator, 2 January)
 - Nodelocked hands that learn on (3+) or stand still (two): step 2, with numbers. By the code both play the nodelock alike; what differs is where a hand learns on from once it is free.
-- Undo is not kept in a file.
+- Undo is not kept in a file. A `.cfr` (Pio's format) has one kind of lock: a player model's decisions come back from it as the user's nodelocks.
 - "Fold 50 %" means the same in all four solvers. Step 2 measures Monte Carlo's `set_targets` against a fit like ours on a few spots (the others' EV, which hands fold, time).

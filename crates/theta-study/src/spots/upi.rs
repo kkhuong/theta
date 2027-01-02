@@ -96,6 +96,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let mut spot = spot.lock().unwrap();
             spot.upi_touched = true;
             let thetas = spot.fast;
+            let tree = spot.engine.tree_number();
             let r = run(&mut spot.engine, thetas);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok(now) = as_built(&mut spot) {
@@ -104,7 +105,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 spot.scale = paid.as_ref().map_or(Ok(spot.pot), |p| p.pot_value(spot.pot))?;
                 (spot.general, spot.payoffs) = (paid.is_some(), paid);
             }
-            super::lock::door::after_upi(&mut spot, h, r.iter().filter(|reply| !reply.reply.starts_with("ERROR")).map(|reply| reply.command.as_str()));
+            super::lock::door::after_upi(&mut spot, h, tree)?;
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
             if let Ok(r) = spot_results(&mut spot) {
                 spot.results = r;

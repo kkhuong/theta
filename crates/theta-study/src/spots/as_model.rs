@@ -230,20 +230,22 @@ fn put_on(a: Args) -> Result<Done, String> {
         }
     }
     let first_street = spot.board.len() / 2;
-    let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, a.streets.as_deref(), first_street, &keep, how));
+    let info = door::put_model_on(&mut spot, |g, keep| {
+        let info = lock_model(g, p, &profile, aggressor, a.streets.as_deref(), first_street, keep, how)?;
+        let played = (info.decisions > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&json!(profile.name)) });
+        Ok((info, played))
+    });
     // No solve follows that would let the threads go: an open spot keeps none between calls.
-    if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
+    if max_iterations == 0 || info.is_err() {
         spot.engine.release_pool();
     }
-    let mut info = info??;
+    let mut info = info?;
     if info.decisions == 0 {
         info.warning = Some("the model has no number for any decision of its player here: nothing is nodelocked".into());
     }
     let (locked, free) = (info.decisions, info.free);
     let on = On { player: p, chip: json!(info), size_warning: info.size_warning.clone() };
     models().insert(handle.clone(), on.clone(), 0);
-    spot.kept.model = (locked > 0).then(|| super::contents::PlayedAs { player: super::ladder_record::Side::of(p), fit: how, name: crate::models::name_in_a_file(&json!(profile.name)) });
     let run = if max_iterations > 0 { Some(spot.solve_again(again, |s, to| solve_against(s, p, to.accuracy, to.max, check_every, &handle))?) } else { None };
     let results = results_json(&spot);
     spot.nodelocks.put = Some(Put { asked, run: run.clone(), results });

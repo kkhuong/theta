@@ -41,6 +41,10 @@ pub(in crate::spots) fn nodelock_unasked(
 
 /// Takes the nodelock at `path` off, in the tree and off the list; the player model that was there before it plays again.
 pub(in crate::spots) fn take_off(spot: &mut Spot, path: &str) -> Result<Then, Error> {
+    if spot.fast && !spot.kept.nodelocks.has(path) && spot.engine.lock_at(path)?.is_some() {
+        // (A model's play. Where the storage takes no nodelock neither undo nor the model could put it back.)
+        spot.engine.with_game(|g| g.can_lock(path).map(|_| ()))??;
+    }
     let model = spot
         .kept
         .nodelocks
@@ -238,33 +242,29 @@ fn no_room(path: &str, error: String) -> String {
         .text(format!("{path} is locked by a PioSolver command in the file, and a spot solved again in the file's storage cannot hold that lock: with plain: true it is solved without the file's locks"))
 }
 
-/// UPI commands that put another tree in the place of the one there, or none.
-const NEW_TREE: [&str; 7] = [
-    "build_tree",
-    "build_preflop_tree",
-    "rebuild_tree",
-    "load_tree",
-    "free_tree",
-    "load_script",
-    "load_script_silent",
-];
-
-/// After UPI commands, which may have done anything to the tree: what the spot knows is what the tree still has. Of a tree that is another one now, nothing:
-/// no nodelock, no model, no bonus, and no edit to undo. `done`: the commands that were carried out.
-pub(in crate::spots) fn after_upi<'a>(
-    spot: &mut Spot,
-    handle: &str,
-    mut done: impl Iterator<Item = &'a str>,
-) {
-    let new_tree = done.any(|line| {
-        line.split_whitespace()
-            .next()
-            .is_some_and(|command| NEW_TREE.contains(&command))
-    });
+/// After UPI commands, which may have done anything to the tree: what the spot knows is what the tree still has. Of a tree that is another one now than
+/// the one numbered `tree` (`Engine::tree_number`), nothing: no nodelock, model, bonus or ladder, and no edit to undo.
+pub(in crate::spots) fn after_upi(spot: &mut Spot, handle: &str, tree: u64) -> Result<(), Error> {
+    if spot.engine.tree_number() != tree {
+        // (No `..`: of a new field it is decided here whether it goes with the tree.)
+        let Kept {
+            nodelocks,
+            model,
+            ladders,
+            stale,
+            iterations,
+            typed: _,
+            inputs: _,
+            target: _,
+        } = &mut spot.kept;
+        (*nodelocks, *model, *ladders, *stale, *iterations) = Default::default();
+        spot.nodelocks = Book::default();
+        crate::spots::as_model::forget(handle);
+        return Ok(());
+    }
+    // (A command that solves in the background has the tree: then it is not read, and nothing was nodelocked either.)
     let had = !spot.kept.nodelocks.is_empty();
-    if new_tree {
-        spot.kept.nodelocks.keep(|_| false);
-    } else if had && spot.fast {
+    if had && spot.fast {
         if !spot
             .engine
             .game(|g| tp::locks::has_nodelocks(g))
@@ -279,10 +279,13 @@ pub(in crate::spots) fn after_upi<'a>(
             .nodelocks
             .keep(|path| there.iter().any(|locked| locked == path));
     }
-    if new_tree || had && spot.kept.nodelocks.is_empty() {
+    if had && spot.kept.nodelocks.is_empty() {
         (spot.kept.stale, spot.kept.model, spot.nodelocks) = Default::default();
-        crate::spots::as_model::forget(handle);
     }
+    if spot.engine.with_game(|_| ()).is_ok() {
+        the_trees_bonuses(spot)?;
+    }
+    Ok(())
 }
 
 /// Takes the player model of `player` off; the user's nodelocks stay, and neither they nor undo bring the model back. How many decisions it played.
@@ -295,4 +298,26 @@ pub(in crate::spots) fn take_model_off(spot: &mut Spot, player: usize) -> Result
     (spot.kept.model, spot.nodelocks.put) = (None, None);
     forget_the_model(spot);
     Ok(removed)
+}
+
+/// The player model of `player` comes on: `lock` nodelocks every decision of that player but the user's, which it is asked about, and says how many
+/// that were and what the spot keeps of the model.
+pub(in crate::spots) fn put_model_on<T>(
+    spot: &mut Spot,
+    lock: impl FnOnce(
+            &mut tp::Game,
+            &(dyn Fn(&str) -> bool + Sync),
+        ) -> Result<(T, Option<crate::spots::contents::PlayedAs>), String>
+        + Send,
+) -> Result<T, String>
+where
+    T: Send,
+{
+    let users = spot.kept.nodelocks.locked();
+    let keep = |path: &str| users.iter().any(|user| user == path);
+    let (fitted, model) = spot
+        .engine
+        .with_game_on(spot.threads, |g| lock(g, &keep))??;
+    spot.kept.model = model;
+    Ok(fitted)
 }

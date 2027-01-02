@@ -240,6 +240,11 @@ impl Engine {
         self.game(|g| pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| f(g)))))
     }
 
+    /// Which tree is there: another number, another tree, or none (`Session::tree_number`).
+    pub fn tree_number(&self) -> u64 {
+        self.session.tree_number()
+    }
+
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
     pub fn state(&self) -> Result<u64, String> {
         self.game(|g| g.state_fingerprint())
