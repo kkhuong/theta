@@ -188,10 +188,7 @@ impl<const N: usize> street::Game<N> for Round<'_> {
     }
     fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
         match self.d.map(|d| d.step).filter(|step| step.predictive) {
-            Some(step) => {
-                strat.copy_from_slice(&a.played_strategy(n, step.hat, step.pred, step.adaptive));
-                street::come_after(base, strat, reach);
-            }
+            Some(step) => street::play_by(a, base, unpacked, |regrets, strat| a.match_expected(regrets, n, &step, strat), strat, reach),
             None => street::play(a, n, base, unpacked, strat, reach),
         }
     }
@@ -280,8 +277,6 @@ impl<const N: usize> street::Game<N> for Round<'_> {
                 prediction: &mut prediction,
                 misses_and_moves: step.adaptive.is_some().then_some(&mut misses_and_moves[..]),
             });
-            // (A rule that predicts has decoded nothing: `plays`.)
-            let unpacked = unpacked.filter(|_| !step.predictive);
             update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
             (decision.pred, decision.acc) = (prediction, misses_and_moves);
             decision.tie();

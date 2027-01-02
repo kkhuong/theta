@@ -320,7 +320,7 @@ pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32,
     walk_k(g, node, trav, rt, ro, ctx, pay, out)
 }
 
-/// `fast::walk` with a variant's step: the one loop's (`street.rs`) unless the variant predicts, adapts or prunes.
+/// `fast::walk` with a variant's step: the one loop's (`street.rs`) unless the variant prunes.
 #[allow(clippy::too_many_arguments)]
 fn walk_k(
     g: &Tables,
@@ -332,7 +332,7 @@ fn walk_k(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    let plain = ctx.k.opts.prune.is_none() && !ctx.step.predictive;
+    let plain = ctx.k.opts.prune.is_none();
     // (The tests' reference keeps to the walk below.)
     #[cfg(test)]
     let plain = plain && !river::is_node_by_node();

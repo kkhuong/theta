@@ -1134,7 +1134,12 @@ mod tests {
                             step.predictive.then_some(&mut aux),
                         );
                     }
-                    kept.extend(aux.prediction.iter().chain(&aux.misses_and_moves).map(|x| (x + 0.0).to_bits()));
+                    kept.extend(
+                        aux.prediction
+                            .iter()
+                            .chain(&aux.misses_and_moves)
+                            .map(|x| (x + 0.0).to_bits()),
+                    );
                     a.children
                         .iter_mut()
                         .for_each(|c| decisions(c, made, new, kept));
@@ -1186,5 +1191,129 @@ mod tests {
             }
         }
         assert!(compared > 1_000_000, "{compared}");
+    }
+
+    /// Every rule of a two-player solve in the one loop against the walk it had before, round by round: the same stored rows and the same memory of the
+    /// last round. f32 and 16-bit rows, rivers shared, with and without sums, a locked hand.
+    #[test]
+    fn every_rule_in_the_loop_is_the_walk_it_was() {
+        fn rows(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend(
+                        a.regrets
+                            .iter()
+                            .chain(a.strat_sum.iter())
+                            .map(|x| x.to_bits()),
+                    );
+                    if let Some((r, s, x, y)) = a.packed_words() {
+                        out.extend(r.iter().map(|&x| x as u16 as u32));
+                        out.extend(s.iter().map(|&x| u32::from(x)));
+                        out.extend([x.to_bits(), y.to_bits()]);
+                    }
+                    a.children.iter().for_each(|c| rows(c, out));
+                }
+                Node::Chance(c) => c
+                    .children_iter()
+                    .for_each(|(_, c)| c.with(|c| rows(c, out))),
+                _ => {}
+            }
+        }
+        let one_thread = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        for variant in CfrVariant::ALL
+            .into_iter()
+            .filter(|v| v.si().is_none() && *v != CfrVariant::Mccfr)
+        {
+            for (storage, last_iterate, locked) in [
+                ("f32", false, true),
+                ("16bit", false, false),
+                ("f32", true, false),
+                ("shared", true, false),
+            ] {
+                let new = || {
+                    let mut cfg = TreeConfig {
+                        board: parse_board("Kh 7d 2c 5s").unwrap(),
+                        pot: 100.0,
+                        eff_stack: 250.0,
+                        cap: 2,
+                        ..Default::default()
+                    };
+                    for p in 0..2 {
+                        cfg.sizes[p][1] = StreetSizes {
+                            bet: vec![60.0],
+                            allin: true,
+                            ..Default::default()
+                        };
+                        cfg.sizes[p][2] = StreetSizes {
+                            bet: vec![80.0],
+                            allin: true,
+                            ..Default::default()
+                        };
+                    }
+                    let ranges = [Range::parse(OOP).unwrap(), Range::parse(IP).unwrap()];
+                    let build = || {
+                        Game::with_options(
+                            cfg,
+                            [&ranges[0], &ranges[1]],
+                            BuildOptions {
+                                compressed: storage == "16bit",
+                                isomorphic: false,
+                            },
+                        )
+                        .unwrap()
+                    };
+                    let mut g = if storage == "shared" {
+                        build_compact(build)
+                    } else {
+                        build()
+                    };
+                    g.set_kernel_options(KernelOptions {
+                        variant,
+                        prune: None,
+                        last_iterate,
+                    });
+                    if locked {
+                        let (_, mut play) = g.strategy_at("r:0").unwrap();
+                        let hands = g.t.hands[0].len();
+                        play.iter_mut()
+                            .enumerate()
+                            .for_each(|(i, x)| *x = if i < hands { 1.0 } else { 0.0 });
+                        let some: Vec<bool> = (0..hands).map(|h| h % 3 == 0).collect();
+                        g.lock_strategy("r:0", &play, Some(&some)).unwrap();
+                    }
+                    g
+                };
+                let (mut loops, mut before) = (new(), new());
+                for t in 1..=9 {
+                    loops.iterate();
+                    one_thread.install(|| node_by_node(|| before.iterate()));
+                    let (mut x, mut y) = (vec![], vec![]);
+                    rows(&loops.root, &mut x);
+                    rows(&before.root, &mut y);
+                    assert!(
+                        x == y && x.iter().any(|&x| x != 0),
+                        "{} {storage}, sums {}, round {t}: other rows",
+                        variant.name(),
+                        !last_iterate
+                    );
+                    let kept = |g: &Game| {
+                        g.kernel.remembered.as_ref().map(|all| {
+                            (0..all.len())
+                                .map(|id| (*all.get(id as u32)).clone())
+                                .collect::<Vec<_>>()
+                        })
+                    };
+                    assert!(
+                        kept(&loops) == kept(&before),
+                        "{} {storage}, round {t}: another memory",
+                        variant.name()
+                    );
+                    assert_eq!(kept(&loops).is_some(), variant.step(2).predictive);
+                }
+            }
+        }
     }
 }

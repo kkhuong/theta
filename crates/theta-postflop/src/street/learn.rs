@@ -3,6 +3,7 @@
 
 use super::{played_value, Buf, Decision, DownRows, PackedRows};
 use crate::kernel::Step;
+use crate::solver::fast::regret_match_into;
 use crate::solver::Discount;
 
 /// What a rule that predicts remembers of a decision between rounds.
@@ -12,6 +13,58 @@ pub(crate) struct Memory<'a> {
     /// For the rules that weigh the prediction (APCFR+), by hand: the sum of the squares of how far a round was from its prediction, then that of how far the
     /// regrets moved. The first round counts, against a prediction of 0.
     pub misses_and_moves: Option<&'a mut [f32]>,
+}
+
+/// The strategy of a rule that predicts: the match of the regrets it expects after this round, its regrets (times `step.hat`) and, on top, the
+/// prediction, as it weighs it. `misses_and_moves`: as in `Memory`, for the rules that weigh it by hand (none yet: as little as they ever do).
+pub(crate) fn match_expected(
+    regrets: &[f32],
+    (prediction, misses_and_moves): (&[f32], Option<&[f32]>),
+    step: &Step,
+    hands: usize,
+    strategy: &mut [f32],
+) {
+    let mut expected = Buf::new(regrets.len());
+    match step.adaptive {
+        None => {
+            for ((expected, &regret), &predicted) in
+                expected.iter_mut().zip(regrets).zip(prediction)
+            {
+                *expected = regret * step.hat + predicted * step.pred;
+            }
+        }
+        Some(most) => {
+            let mut weights = Buf::new(hands);
+            match misses_and_moves.map(|sums| sums.split_at(hands)) {
+                Some((misses, moves)) => {
+                    for ((weight, &missed), &moved) in weights.iter_mut().zip(misses).zip(moves) {
+                        let distrust = if moved > 0.0 {
+                            (missed / moved).sqrt().min(most)
+                        } else {
+                            most
+                        };
+                        *weight = 1.0 / (1.0 + distrust);
+                    }
+                }
+                None => weights.fill(1.0 / (1.0 + most)),
+            }
+            for ((expected, regrets), prediction) in expected
+                .chunks_exact_mut(hands)
+                .zip(regrets.chunks_exact(hands))
+                .zip(prediction.chunks_exact(hands))
+            {
+                for (((expected, &regret), &predicted), &weight) in expected
+                    .iter_mut()
+                    .zip(regrets)
+                    .zip(prediction)
+                    .zip(&weights[..])
+                {
+                    *expected = regret * step.hat + predicted * weight;
+                }
+            }
+        }
+    }
+    regret_match_into(&expected, hands, strategy);
 }
 
 /// What a pruning iteration does not learn from at a decision.

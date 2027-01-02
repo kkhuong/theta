@@ -207,7 +207,7 @@ fn predictive_variants_play_suit_twins_alike() {
             Node::Action(a) => {
                 if let (Some(t), false) = (&a.twins, a.pred.is_empty()) {
                     let nh = g.ctx.hands[a.player].len();
-                    for s in [a.current_strategy(nh), a.played_strategy(nh, 1.0, 1.0 / 3.0, None), a.played_strategy(nh, 1.0, 1.0, Some(5.0))] {
+                    for s in [a.current_strategy(nh), a.played_strategy(nh, &CfrVariant::SapcfrPlus.step(2)), a.played_strategy(nh, &CfrVariant::ApcfrPlus.step(2))] {
                         for (row, &(h, from)) in s.chunks_exact(nh).flat_map(|row| t.pairs.iter().map(move |x| (row, x))) {
                             seen.0 += 1;
                             seen.1 += (row[h as usize].to_bits() != row[from as usize].to_bits()) as usize;

@@ -264,11 +264,52 @@ fn play_locked_before(a: &ActionNode, strategy: &mut [f32]) {
     }
 }
 
+/// What a rule that predicts played, before `street::match_expected`: the match of `hat x R + w x m`, `w` fixed or by hand.
+fn played_strategy_before(
+    a: &ActionNode,
+    nh: usize,
+    hat: f32,
+    fixed: f32,
+    adaptive: Option<f32>,
+) -> Buf {
+    let r = a.packed.as_ref().map(|p| p.regrets_buf());
+    let r = r.as_deref().unwrap_or(&a.regrets[..]);
+    let mut s = Buf::zeroed(r.len());
+    if a.pred.is_empty() {
+        crate::solver::fast::regret_match_into(r, nh, &mut s);
+        return s;
+    }
+    let w = |h: usize| match adaptive {
+        Some(amax) if a.acc.len() == 2 * nh => {
+            let (num, den) = (a.acc[h], a.acc[nh + h]);
+            1.0 / (1.0
+                + if den > 0.0 {
+                    (num / den).sqrt().min(amax)
+                } else {
+                    amax
+                })
+        }
+        Some(amax) => 1.0 / (1.0 + amax),
+        None => fixed,
+    };
+    let expected: Vec<f32> = r
+        .iter()
+        .zip(&a.pred)
+        .enumerate()
+        .map(|(i, (r, m))| r * hat + m * w(i % nh))
+        .collect();
+    crate::solver::fast::regret_match_into(&expected, nh, &mut s);
+    if let Some(t) = &a.twins {
+        t.tie(&mut s);
+    }
+    s
+}
+
 /// The current strategy of a decision in an iteration (and the regrets it decoded, for `learn`).
 pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
     let step = d.step;
     if step.predictive {
-        let mut strategy = a.played_strategy(nh, step.hat, step.pred, step.adaptive);
+        let mut strategy = played_strategy_before(a, nh, step.hat, step.pred, step.adaptive);
         play_locked_before(a, &mut strategy);
         return (strategy, None);
     }

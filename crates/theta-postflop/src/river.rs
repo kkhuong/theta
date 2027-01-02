@@ -12,7 +12,7 @@
 //! Safe code only.
 
 use std::cell::Cell;
-use std::sync::Arc;
+use std::sync::{Arc, RwLockWriteGuard};
 
 use super::variants;
 use super::{
@@ -21,7 +21,9 @@ use super::{
 };
 use crate::simd::v;
 use crate::cards::Card;
-use crate::street::learn::update;
+use crate::by_decision::Slot;
+use crate::kernel::{Remembered, Step};
+use crate::street::learn::{match_expected, update, Memory};
 use crate::street::measure::{Measured, Worth};
 use crate::street::{self, learn, DownRows, Pair, Reaches};
 use crate::tree::{ActionNode, Node, Showdown};
@@ -112,7 +114,7 @@ fn cleared() -> Box<Scratch> {
 enum Rule<'a> {
     /// `fast::walk`'s DCFR.
     Dcfr(Discount),
-    /// `variants::walk_k`'s step (without predictions or pruning).
+    /// Any other rule (without pruning).
     Step(variants::Ctx<'a>),
     /// None: a measuring walk. Counts the left-out cards it walks on their own.
     None(&'a std::sync::atomic::AtomicU64),
@@ -141,7 +143,7 @@ pub(super) fn walk(
     street::enter(&Ctx { g, trav, rule: Rule::Dcfr(d), pay }, node, seats(trav, reach_t, reach_o), out)
 }
 
-/// `variants::walk_k` for a step without predictions or pruning.
+/// `variants::walk_k` without pruning.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_k(
     g: &Tables,
@@ -165,6 +167,14 @@ impl Ctx<'_> {
     /// `fold_call`; `walk_k` values a fold and a showdown apart (other last bits).
     fn pair(&self, children: &[Node]) -> Pair {
         (!matches!(self.rule, Rule::Step(_))).then(|| fold_call(self.g, children, self.trav)).flatten()
+    }
+
+    /// For a rule that predicts: the rule, and where it keeps what it remembers of `a`.
+    #[inline]
+    fn remembered(&self, a: &ActionNode) -> Option<(&Step, RwLockWriteGuard<'_, Slot<Remembered>>)> {
+        let Rule::Step(on) = &self.rule else { return None };
+        let kept = on.step.predictive.then(|| on.k.remembered.as_ref().expect("`iterate_with` made the places"))?;
+        Some((&on.step, kept.slot(a.id)))
     }
 }
 
@@ -258,6 +268,14 @@ impl street::Game<2> for Ctx<'_> {
     fn value(&self, jobs: &mut Jobs, rows: &[f32], vals: &mut [f32], _split: bool) {
         terminals(self.g, self.trav, jobs, rows, vals);
     }
+    fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
+        let Some((step, mut kept)) = self.remembered(a) else { return street::play(a, n, base, unpacked, strat, reach) };
+        let kept = kept.get_or_insert_default();
+        kept.fit(step, a.children.len(), n);
+        let Memory { prediction, misses_and_moves } = kept.memory();
+        let matched = |regrets: &[f32], strat: &mut [f32]| match_expected(regrets, (prediction, misses_and_moves.as_deref()), step, n, strat);
+        street::play_by(a, base, unpacked, matched, strat, reach)
+    }
     fn update(
         &self,
         decision: &mut ActionNode,
@@ -275,7 +293,9 @@ impl street::Game<2> for Ctx<'_> {
                 played_value(action_values, strategy, hand_values);
                 if !decision.locked {
                     let rule = (&kernel.step, kernel.keeps_sums());
-                    update(decision, rule, (unpacked, reach), action_values, hand_values, None, None);
+                    let mut kept = self.remembered(decision).map(|(_, kept)| kept);
+                    let memory = kept.as_mut().and_then(|kept| kept.as_deref_mut()).map(Remembered::memory);
+                    update(decision, rule, (unpacked, reach), action_values, hand_values, memory, None);
                 }
             }
             Rule::None(_) => unreachable!("a measuring walk learns nothing"),

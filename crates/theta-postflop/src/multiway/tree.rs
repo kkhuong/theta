@@ -27,6 +27,7 @@ use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
 use crate::street_sizes::StreetSizes;
+use crate::kernel::{CfrVariant, Step};
 use crate::solver::fast::{average_into, regret_match_into};
 
 pub const UNIT: i64 = 100;
@@ -549,20 +550,8 @@ impl ActionNode {
         // Only the regrets (decoded when packed).
         let r = self.regrets_f32();
         let mut s = Buf::zeroed(r.len());
-        if self.pred.is_empty() {
-            regret_match_into(&r, nh, &mut s);
-        } else {
-            // Predictive CFR+: regret-match the regrets plus the last instantaneous regrets.
-            let mut rp = Buf::uninit(r.len());
-            for ((o, a), b) in rp.iter_mut().zip(r.iter()).zip(&self.pred) {
-                *o = a + b;
-            }
-            regret_match_into(&rp, nh, &mut s);
-            // The prediction is not in the stored rows.
-            if let Some(t) = &self.twins {
-                t.tie(&mut s);
-            }
-        }
+        // (A prediction, if there is one, counts whole: as PCFR+ plays.)
+        self.match_expected(&r, nh, &CfrVariant::PcfrPlus.step(1), &mut s);
         self.apply_lock(&mut s);
         (s, match r {
             Decoded::Buf(b) => Some(b),
@@ -570,34 +559,25 @@ impl ActionNode {
         })
     }
 
-    /// The strategy an iteration plays: regret matching of `hat x R + w x m` with the
-    /// prediction's step `w` fixed (`pred_step`) or adaptive per hand (`adaptive = Some(alpha_max)`:
-    /// `w = 1 / (1 + min(sqrt(acc_r / acc_R), alpha_max))`, APCFR+). No prediction stored: the
-    /// regret match of `R`.
-    pub fn played_strategy(&self, nh: usize, hat: f32, pred_step: f32, adaptive: Option<f32>) -> Buf {
-        if self.pred.is_empty() || (hat == 1.0 && pred_step == 1.0 && adaptive.is_none()) {
-            return self.current_strategy(nh);
-        }
+    /// The strategy an iteration of a rule that predicts plays. (The prediction is not in the stored rows, so suit twins are tied here.)
+    pub fn played_strategy(&self, nh: usize, step: &Step) -> Buf {
         let r = self.regrets_f32();
-        let w: Vec<f32> = (0..nh)
-            .map(|h| match adaptive {
-                Some(amax) if self.acc.len() == 2 * nh => {
-                    let (num, den) = (self.acc[h], self.acc[nh + h]);
-                    1.0 / (1.0 + if den > 0.0 { (num / den).sqrt().min(amax) } else { amax })
-                }
-                Some(amax) => 1.0 / (1.0 + amax),
-                None => pred_step,
-            })
-            .collect();
-        let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
         let mut s = Buf::zeroed(r.len());
-        regret_match_into(&rp, nh, &mut s);
-        // The prediction and its step are not in the stored rows.
-        if let Some(t) = &self.twins {
-            t.tie(&mut s);
-        }
+        self.match_expected(&r, nh, step, &mut s);
         self.apply_lock(&mut s);
         s
+    }
+
+    /// The match of what `step` expects its `regrets` to be; no prediction stored: of the regrets.
+    pub(crate) fn match_expected(&self, regrets: &[f32], nh: usize, step: &Step, strategy: &mut [f32]) {
+        if self.pred.is_empty() {
+            return regret_match_into(regrets, nh, strategy);
+        }
+        let sums = Some(&self.acc[..]).filter(|sums| sums.len() == 2 * nh);
+        crate::street::match_expected(regrets, (&self.pred, sums), step, nh, strategy);
+        if let Some(t) = &self.twins {
+            t.tie(strategy);
+        }
     }
 
     /// Average strategy with the lock applied.

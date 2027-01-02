@@ -17,7 +17,7 @@ pub(crate) use crate::solver::fast::Buf;
 
 pub(crate) mod learn;
 pub(crate) mod measure;
-pub(crate) use learn::{learn, learn_regrets, learn_sums};
+pub(crate) use learn::{learn, learn_regrets, learn_sums, match_expected};
 
 /// A decision's 16-bit (or 8-bit) rows.
 pub(crate) trait PackedRows {
@@ -613,7 +613,27 @@ pub(crate) fn play<D: Decision>(
     a: &D,
     n: usize,
     base: &[f32],
+    unpacked: Option<&mut [f32]>,
+    strat: &mut [f32],
+    reach: &mut [f32],
+) {
+    play_by(
+        a,
+        base,
+        unpacked,
+        |regrets, strat| regret_match_into(regrets, n, strat),
+        strat,
+        reach,
+    )
+}
+
+/// `play` with the strategy that `matched` makes of the regrets (where nothing is locked).
+#[inline(always)]
+pub(crate) fn play_by<D: Decision>(
+    a: &D,
+    base: &[f32],
     mut unpacked: Option<&mut [f32]>,
+    matched: impl FnOnce(&[f32], &mut [f32]),
     strat: &mut [f32],
     reach: &mut [f32],
 ) {
@@ -624,7 +644,7 @@ pub(crate) fn play<D: Decision>(
                 .expect("a row for the decoded regrets"),
         );
     }
-    regret_match_into(unpacked.as_deref().unwrap_or(a.regrets()), n, strat);
+    matched(unpacked.as_deref().unwrap_or(a.regrets()), strat);
     play_locked(a, strat);
     come_after(base, strat, reach);
 }
