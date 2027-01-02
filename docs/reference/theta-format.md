@@ -14,7 +14,7 @@ to write a line, and another (`b30.0`, `x--b30`) is refused.
 |---|---|
 | 0 | "THETASAV" |
 | 8 | version (u16): 3 |
-| 10 | kind (u16): 0 before the flop, 1 two players, 2 three and more, 3 report |
+| 10 | kind (u16): 0 before the flop, 1 after it (two players or more), 3 report (2: until 2027-01-02 of three players and more, refused) |
 | 12 | length of the summary (u32) |
 | 16, 24 | the directory: place, length (u64) |
 | 32, 40 | the user's notes: place (u64), length (u32); 0: none |
@@ -30,7 +30,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 
 | Field | What |
 |---|---|
-| `kind`, `players` | "postflop", "multiway", "preflop", "report"; how many |
+| `kind`, `players` | "postflop", "preflop", "report"; how many |
 | `poker_game`, `betting` | "holdem", "no_limit": as in the list |
 | `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
 | `table_stacks` | by seat, chips |
@@ -85,10 +85,9 @@ The same list, built by `theta-api/src/postflop/multiway/inputs.rs`. What is not
 |---|---|
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
-| `fingerprint` | the poker game, the board, hands and weights, rake, every decision's line, player, pot and actions, and what the list says beside: what the ends pay, who folded |
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
-| `compressed`, `sums` | 16-bit rows; whether averages are kept |
+| `storage` | "f32", "low_memory" (f32 without averages) or "16bit". `dead_rivers` is false, `trusted_read` "none", `incentives` empty, `method.pruning` false: no solve of three and more has them, and a file that says otherwise is refused |
 | `settings.spot` | what was typed, every setting of a call (null: not typed), a choice by its own name (files of before 2026-12-30 may have another word a call takes for it, "dcfr_plus" for "dcfr+": it is read as that); the players' names and how it runs are read from it, nothing of the game |
 | `settings.locks` | the nodelocks as given: `line`, `player` (place by player), `strategy` (by action: a range, or 1326 weights), `combos` (null: the hands the strategy names), `until_iteration` (null: to the end). As they hold, they are in the records; a file whose records have other nodelocks than these is refused. An answer gives `player` by name, as a call does |
 
@@ -111,9 +110,10 @@ and opening it says that this Theta does not solve so many, not that it is damag
 
 | Field | What |
 |---|---|
-| `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Then the list: everything in `inputs` that changes an answer and is not in the game as built (saves.md, "The fingerprint") |
+| `fingerprint` | SHA-256 of the game as built, its board too (saves.md): one recipe for any number of players, and one spot has one, whichever of Theta's solvers built it (`theta-postflop/tests/betting_rules.rs`). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Then the list: everything in `inputs` that changes an answer and is not in the game as built (saves.md, "The fingerprint") |
 | `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
-| `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
+| `players` | how many are in the pot |
+| `isomorphic`, `suit_twins`, `dead_rivers`, `compressed` | suit twins left out; "equal": twins were kept alike while it solved; rivers no hand can tell apart merged; 16-bit rows |
 | `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. `random_state` ("mccfr", three and more; else null): where its generator stands, 16 hex digits: xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve |
 | `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
@@ -130,7 +130,25 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `may_be_passed_over` | names of settings an older program may leave out: they change no answer |
 | `needs` | names of what a reader must have to read the file rightly (none yet) |
 
-**Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked; the scales of 16-bit rows are not the same in the files of two and of more players, each says its own), `writer`, `settings.spot` (what was typed, to fill the form).
+**Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked), `writer`, `settings.spot` (what was typed, to fill the form).
+
+## A decision's numbers
+
+One record for any number of players (`theta-postflop/src/decision_numbers.rs`), in 32-bit little-endian words: kind, player, actions, hands, flags; then by kind
+1: regrets and sums (f32); 2: the scale of the regrets and of the sums (f32), then the regrets (i16) and the sums (u16), two a word, a regret's value `code x scale / 32767`, a sum's `code x scale / 65535`;
+3: the average strategy alone (u16, parts of 65535). Each is `actions x hands`, action by action. Of a last iterate, which keeps no sums, kind 1 has the regrets floored at 0 in their place.
+Then what the flags say, in this order:
+
+| Flag | What | Players |
+|---|---|---|
+| 1 | the whole node is locked (nothing follows) | two |
+| 2 | a nodelock: its strategy (f32), a bit per hand | any |
+| 4 | the predictive variants' predictions (f32) | any |
+| 8 | the adaptive step's sums (f32, 2 x hands) | any |
+| 16 | the free player of a trusted read: his regrets and sums (f32; in kind 3 his strategy, u16) | two |
+| 32 | hands that do not learn, a bit per hand | two |
+
+A flag that is not here is a newer Theta's, and the file is refused.
 
 ## A hand before the flop: `settings.inputs`
 

@@ -219,7 +219,7 @@ impl Twins {
     }
 }
 
-/// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
+/// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does): the largest of the row, as the 2-way rows' ([`Packed::steps`]).
 #[derive(Clone, Debug, Default)]
 pub struct Packed {
     pub regrets: Row<i16>,
@@ -239,28 +239,37 @@ impl Packed {
         Packed { regrets: Row::zeros(m), rscale: 0.0, strat: Row::zeros(m), sscale: 0.0 }
     }
 
+    /// What one code of the regrets and one of the sums is worth.
+    fn steps(&self) -> [f32; 2] {
+        [self.rscale / 32767.0, self.sscale / 65535.0]
+    }
+
     pub fn regrets(&self) -> Vec<f32> {
-        self.regrets.iter().map(|&x| x as f32 * self.rscale).collect()
+        let [step, _] = self.steps();
+        self.regrets.iter().map(|&x| x as f32 * step).collect()
     }
 
     pub fn strat(&self) -> Vec<f32> {
-        self.strat.iter().map(|&x| x as f32 * self.sscale).collect()
+        let [_, step] = self.steps();
+        self.strat.iter().map(|&x| x as f32 * step).collect()
     }
 
     /// The regrets decoded into a scratch buffer.
     pub fn regrets_buf(&self) -> Buf {
+        let [step, _] = self.steps();
         let mut b = Buf::uninit(self.regrets.len());
         for (o, &x) in b.iter_mut().zip(self.regrets.iter()) {
-            *o = x as f32 * self.rscale;
+            *o = x as f32 * step;
         }
         b
     }
 
     /// The strategy sums decoded into a scratch buffer.
     pub fn strat_buf(&self) -> Buf {
+        let [_, step] = self.steps();
         let mut b = Buf::uninit(self.strat.len());
         for (o, &x) in b.iter_mut().zip(self.strat.iter()) {
-            *o = x as f32 * self.sscale;
+            *o = x as f32 * step;
         }
         b
     }
@@ -283,7 +292,7 @@ impl Packed {
 
     fn store_regrets_with(&mut self, regrets: &[f32], mode: u8, exact: bool) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
-        self.rscale = rmax / 32767.0;
+        self.rscale = rmax;
         let inv = if rmax > 0.0 { 32767.0 / rmax } else { 0.0 };
         if mode == 1 {
             crate::tree::sr_fill_i16(&mut self.regrets[..], regrets, inv, crate::tree::dither_seed(rmax, regrets), exact);
@@ -294,7 +303,7 @@ impl Packed {
 
     fn store_sums_with(&mut self, strat: &[f32], mode: u8, exact: bool) {
         let smax = strat.iter().fold(0f32, |m, &x| m.max(x));
-        self.sscale = smax / 65535.0;
+        self.sscale = smax;
         let inv = if smax > 0.0 { 65535.0 / smax } else { 0.0 };
         if mode != 0 {
             crate::tree::sr_fill_u16(&mut self.strat[..], strat, inv, crate::tree::dither_seed(smax, strat), exact);
@@ -522,7 +531,7 @@ impl ActionNode {
     /// Puts a nodelock here (`line`), in place of an earlier one. Refused, nothing changed, where it plays suit twins apart on a
     /// reduced tree (`twins`): the tie would teach one of the two what the other learned, and the rest of the tree
     /// would be solved as if both were held.
-    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), LockError> {
+    pub(crate) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), LockError> {
         if let Some((h, twin)) = self.twins.as_ref().and_then(|t| t.parted_by(&lock)) {
             let name = |h: u32| {
                 let (a, b) = crate::multiway::showdown::combo_cards_table()[hands[h as usize] as usize];

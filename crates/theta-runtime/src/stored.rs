@@ -162,7 +162,7 @@ pub fn summary(meta: &Value, more: &SpotSummary) -> Value {
     let report = meta["kind"] == "report";
     // (A table's stacks are everybody's: the players' own are at their seats.)
     let own = table["seats"].as_array().map(|l| l.iter().map(|s| s.as_u64().map_or(Value::Null, |i| table["stacks"][i as usize].clone())).collect::<Value>());
-    let stacks = first(&[&json!(more.stacks), &game["stacks"], own.as_ref().unwrap_or(&table["stacks"])]);
+    let stacks = first(&[&json!(more.stacks), own.as_ref().unwrap_or(&table["stacks"]), &game["stacks"]]);
     // Of any number of players: what the second largest stack can win or lose.
     let second = stacks.as_array().and_then(|l| {
         let mut l: Vec<f64> = l.iter().filter_map(Value::as_f64).collect();

@@ -97,7 +97,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 /// numbers, optionally solve on, and report as `postflop_solve_multiway`.
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
-    let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
+    let index = theta_postflop::save::Index::read_file(&a.file).and_then(|index| Ok(index.of_many()?))?;
     let (said, passed_over) = multiway::Contents::read(&index, &a.file)?;
     let mut call = said.typed();
     let read = &said.inputs;
@@ -117,7 +117,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
             call.bunching.take().filter(same).map_or_else(|| f.argument(), Ok)?
         }
     };
-    let (algorithm, last_iterate) = index.method();
+    let (algorithm, last_iterate) = (index.words.variant()?, index.words.last_iterate());
     let call = multiway::Call {
         // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
         compress: None,

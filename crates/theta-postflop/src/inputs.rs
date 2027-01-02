@@ -115,10 +115,6 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
         return Err(theta_runtime::fault::said::file_version(Some(newer)).error(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
     theta_runtime::poker::solved(v)?;
-    // (One of the two words missing: a damaged file, named as that.)
-    if v.as_object().is_some_and(|list| list.contains_key("tree") && !["dealt_in", "seats"].iter().any(|word| list.contains_key(*word))) {
-        return Err(theta_runtime::fault::said::earlier_theta("one list of inputs for two players and more", "solve the spot again"));
-    }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(format!("what the spot is built from: {e}")).caused_by(e))
 }
 

@@ -247,11 +247,11 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
     // The game, its timed unlocks and the save it was loaded from.
-    type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>);
+    type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::save::Index>);
     let make = || -> Result<Built, String> {
         // A save is opened in the storage it was solved in where that fits (docs/reference/saves.md), else as the arguments say.
         let saved = match file {
-            Some(path) if !matches!(call.compress, Some(Compress::Said(_))) => theta_postflop::multiway::save::Index::read_file(path).map(|i| Some(i.words.compressed))?,
+            Some(path) if !matches!(call.compress, Some(Compress::Said(_))) => theta_postflop::save::Index::read_file(path).map(|i| Some(i.words.compressed))?,
             _ => None,
         };
         let new = |compress| parsed.new_game(&Build { compress, ..how });
@@ -369,7 +369,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         let solves = g.iterations < plan.iterations;
         let device = if solves || named.is_some() { device } else { route::Device::Cpu };
         // What the file says it is worth, before anything is solved on.
-        let compared = said.filter(|_| as_paid && loaded.as_ref().is_some_and(|i| i.same_numbers(&g)));
+        let compared = said.filter(|_| as_paid && loaded.as_ref().is_some_and(|i| theta_postflop::multiway::save::same_numbers(i, &g)));
         if let Some(i) = compared.filter(|_| solves) {
             let (ev, gain) = g.exploitability();
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
@@ -402,7 +402,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         let mut save_error = None;
         let saved = match call.save.as_deref() {
             Some(path) => {
-                let precision = call.save_precision.unwrap_or(theta_postflop::multiway::save::Precision::F32);
+                let precision = call.save_precision.unwrap_or(theta_postflop::save::Precision::F32);
                 let (typed, mut notes) = saving::settings_of(&call)?;
                 notes.extend(g.notes.not_carried_over());
                 // (Nothing solved in this call: how many iterations it was given stays.)
@@ -412,7 +412,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
                     results: saving::Results::of(&ev, &gain), pot_worth: inputs::pot_worth(&parsed)?,
                 };
                 let settings = contents.for_the_writer(&parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
-                let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
+                let options = theta_postflop::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {

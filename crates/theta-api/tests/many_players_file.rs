@@ -147,7 +147,7 @@ fn a_file_of_more_players_than_this_theta_solves_is_whole() {
         });
         let meta = Index::read_file(&many).unwrap().meta;
         assert_eq!((meta["players"].as_u64(), meta["layout"]["hands"].as_array().map(Vec::len)), (Some(n as u64), Some(n)));
-        assert_eq!(call("file_kind", &json!({"path": many})).unwrap()["kind"], "multiway");
+        assert_eq!(call("file_kind", &json!({"path": many})).unwrap()["kind"], "postflop");
         let e = open(&many, 0).unwrap_err();
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
         assert!(e.contains(&format!("this Theta does not solve {n} players")) && !e.contains("damaged") && plain.contains("newer"), "{e} / {plain}");
@@ -198,7 +198,7 @@ fn what_a_file_is_worth_is_compared() {
     }
     // Another note does not take its place.
     let file = d.solved("x.theta", &with(&river(3), json!({"iterations": 30})));
-    let newer = d.changed(&file, |m| (m["writer"], m["settings"]["results"]["ev"][0]) = (json!("theta multiway 99.1.0"), json!(1)));
+    let newer = d.changed(&file, |m| (m["writer"], m["settings"]["results"]["ev"][0]) = (json!("theta-postflop 99.1.0"), json!(1)));
     assert!(["newer Theta", "other values"].iter().all(|w| note(&newer, 0).contains(w)), "{}", note(&newer, 0));
     // Every spot, and each storage, reads what it wrote.
     for (n, spot) in all {

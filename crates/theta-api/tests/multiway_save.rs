@@ -4,7 +4,7 @@
 
 use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
-use theta_postflop::multiway::save::{file_kind, Index};
+use theta_postflop::multiway::save::Index;
 use theta_api::postflop::multiway::solve;
 
 const R1: &str = "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s";
@@ -49,8 +49,8 @@ fn round_trip(extra: Value, name: &str) {
     let mut args = river(extra);
     args["save"] = json!(path);
     let solved = solve(args).unwrap();
-    assert_eq!(solved["saved"]["kind"], "multiway");
-    assert_eq!(file_kind(&path), Some(2));
+    assert_eq!(solved["saved"]["kind"], "postflop");
+    assert_eq!(theta_postflop::save::players_of_file(&path), Some(3));
     let loaded = reload(&path);
     assert_eq!(loaded["loaded"]["iteration"], 60);
     assert_eq!(summary(&solved), summary(&loaded), "{name}: reload differs");

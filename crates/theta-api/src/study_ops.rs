@@ -134,8 +134,8 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "file_kind",
             description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
-                          .hrcv), postflop (a 2-way tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads \
-                          only the file's first bytes.",
+                          .hrcv), postflop (.theta; with players, how many are in the pot), setup (a hand config .json), or null for a file theta does not open. Reads \
+                          only the file's beginning.",
             input_schema: theta_study::report_file::kind_schema(),
         },
         Operation {

@@ -2513,7 +2513,7 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
 fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
+    if theta_postflop::save::players_of_file(path).is_some_and(|players| players > 2) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {

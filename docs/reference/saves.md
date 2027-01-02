@@ -24,8 +24,9 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 
 | File | It says | Written by | Opened by |
 |---|---|---|---|
-| `.theta`, two players | reduced or full (`isomorphic`), `dead_rivers`, `storage` (since 2026-12-25), `averaging`, iterations, precision; the settings with the bunching method | `theta-postflop/src/save.rs` (`Index::built` reads it back) | `theta-study/src/spots/opening.rs`, for `postflop_load`, spots set aside, ladders, the solve cache |
-| `.theta`, three or more | `players`, `isomorphic`, `compressed`, `algorithm`, iterations, `suit_twins`; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
+| `.theta` after the flop: its words, its index, a decision's numbers | `players` and what follows, by one struct (`Words`) for any number of them | `theta-postflop/src/file_words.rs`, `save.rs`, `decision_numbers.rs` | `save::Index`; which operation: `players` |
+| the same, two players | reduced or full (`isomorphic`), `dead_rivers`, `storage` (since 2026-12-25), `averaging`, iterations, precision; the settings with the bunching method | `theta-postflop/src/save.rs` (`Index::built` reads it back) | `theta-study/src/spots/opening.rs`, for `postflop_load`, spots set aside, ladders, the solve cache |
+| the same, three or more | `isomorphic`, `storage`, `averaging`, iterations, precision; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
 | `.theta`, before the flop | what the hand is built from (`inputs`), its tree and every number | `theta-save` | `theta-save/src/native.rs`, `theta-hrc/src/lib.rs` (`solver`) |
 | `.hrcz` | HRC's settings, tree and every number, a hand typed in big blinds in chips a hundred times larger (`handdata.chipScale`, which HRC does not know: it shows big blind 100 for 1); what they leave out is the program's of the day (its rules, the way tournament ICM is computed) | `theta-hrc` | `theta-hrc` |
 | `.cfr` | **parked: neither opened nor saved by any operation** ([cfr-parked.md](cfr-parked.md)); what this page says of it holds for the code behind. The layout of Pio's files: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
@@ -62,7 +63,7 @@ Theta does not know is refused by its name.
 What was typed (`spot`) stays beside it, to fill the app's form: it alone has the words of the call (`oop_range`, `ip_range`).
 
 **Any number of players.** What a file says of players is a list in the order they act, never a field named for one of two: hands, sizes, stacks, seats, EVs, gains, the two values of a ladder; a trusted read's `hero` is a place in that order
-(`no_field_is_named_for_one_of_two_players`). So a two-player file is the case of two of the form that three and more get. What it has of its own is the kind (1) and its numbers' flags: another engine wrote the numbers, and its reader is chosen by the kind.
+(`no_field_is_named_for_one_of_two_players`). So a two-player file is the case of two of the form that three and more get. One kind of file, one struct of words, one record of a decision, one fingerprint: what only two players can have (dead rivers, a trusted read, bonuses, hands that do not learn) has its place, and is refused in a file of more.
 
 
 **A tournament model computed otherwise, or folded hands counted otherwise, by a later Theta** changes values without changing the game: the note on opening then says that this Theta reads other values than the one that solved the file. The strategies are the ones that fitted the
@@ -345,7 +346,6 @@ Not covered: a file set aside by one program version and read by another of the 
 - **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
 - **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new
-  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`; 2027-01-01: every file that names its rules, one of each kind in `before-2027-01-01`; the same day every file of 3 and more players, whose bet sizes took the two-player form, one in `before-2027-01-01-menus`; and every file after the flop, when two players and more got one list, one of each kind in `before-2027-01-01-one-list`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
+  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`; 2027-01-01: every file that names its rules, one of each kind in `before-2027-01-01`; the same day every file of 3 and more players, whose bet sizes took the two-player form, one in `before-2027-01-01-menus`; and every file after the flop, when two players and more got one list, one of each kind in `before-2027-01-01-one-list`; 2027-01-02: every file after the flop, when two players and more got one kind of file, one of each in `before-2027-01-02-one-record`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
   needs a new `VERSION`.
-- **One solver for any number of players:** the two postflop writers and the two openers become one. What each file says is the table above; the 3-way file still leaves
-  `low_memory` and the bunching to its settings, which should be said in the file then.
+- **One solver for any number of players:** the two postflop writers and the two openers become one; what they write is one already.

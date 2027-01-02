@@ -350,7 +350,8 @@ impl SolvedBy {
 
     pub fn read(word: &str) -> Result<SolvedBy, Error> {
         let pios = Pio::ALL.map(SolvedBy::Pio).into_iter().find(|p| p.name() == word);
-        let variant = || crate::support::named(crate::support::Solver::Cpu, CfrVariant::parse(word).ok()?).ok();
+        // (Which of them a number of players has is `file_words::Words::read`'s.)
+        let variant = || CfrVariant::parse(word).ok();
         pios.or_else(|| variant().map(SolvedBy::Variant)).ok_or_else(|| {
             said::file_version(Some(true)).error(format!("the file was solved with an algorithm this Theta does not know ({word}): update Theta"))
         })

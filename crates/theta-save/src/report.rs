@@ -17,7 +17,7 @@
 //! 1970), "request" (the postflop_report arguments, or null), "flop" (the flop report), "turn"
 //! ({flop: turn report}), "river" ({flop + turn: river report})}`.
 //!
-//! [`file_kind`] names any `.theta` file by its header flag (preflop, postflop, multiway, report),
+//! [`file_kind`] names any `.theta` file by its header flag (preflop, postflop, report),
 //! for the GUI's Open and the desktop app's recent files.
 
 use theta_runtime::error::{Context, Error};
@@ -37,7 +37,7 @@ pub const DOCUMENT_VERSION: u64 = 1;
 /// A report document is a few MB at most (1755 flops with WHY splits); more is not one of ours.
 const MAX_BODY: u64 = 1 << 30;
 
-/// The kind of a `.theta` file by its header flag: "preflop", "postflop", "multiway", "report",
+/// The kind of a `.theta` file by its header flag: "preflop", "postflop", "report",
 /// or None when the file is not a `.theta` file (or a kind this version does not know).
 pub fn file_kind(path: impl AsRef<Path>) -> Option<&'static str> {
     let mut head = [0u8; 12];
@@ -50,7 +50,6 @@ pub fn file_kind(path: impl AsRef<Path>) -> Option<&'static str> {
     match u16::from_le_bytes([head[10], head[11]]) {
         0 => Some("preflop"),
         1 => Some("postflop"),
-        2 => Some("multiway"),
         FLAG_REPORT => Some("report"),
         _ => None,
     }
@@ -243,7 +242,7 @@ mod tests {
         // A postflop tree's header: named, and refused as a report.
         let mut head = std::io::Cursor::new(vec![]);
         let at = stored::header::begin(&mut head, b"{}").unwrap();
-        stored::header::end(&mut head, stored::header::TWO_PLAYERS, b"{}", at, b"", &Default::default()).unwrap();
+        stored::header::end(&mut head, stored::header::POSTFLOP, b"{}", at, b"", &Default::default()).unwrap();
         let head = head.into_inner();
         let tree = dir.join("t.theta");
         std::fs::write(&tree, &head).unwrap();

@@ -1168,7 +1168,7 @@ one call:
 - Reports are not saved to files for now, by no operation, command or page ([reference/reports-parked.md](reference/reports-parked.md)):
   `postflop_report_save` and `postflop_report_load` refuse. Export the numbers as CSV.
 - `file_kind`: what a file is before opening it (`path` -> `exists`, `bytes`, `format` (the extension) and `kind`:
-  preflop, postflop, multiway, setup, or null). Reads only the file's first bytes; the app routes a file to
+  preflop, postflop, setup, or null; of a postflop file `players`, how many are in the pot). Reads only the file's beginning; the app routes a file to
   its page with it.
 
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
@@ -1869,7 +1869,7 @@ for all three (a few tenths of a percent of the pot) mean nobody can profit much
 equilibrium. A gain that stays high while iterating means the solution is not a Nash equilibrium for that player;
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
-**Save and open** (`.theta`, theta's own format, kind multiway): `"save": "spot.theta"` on `postflop_solve_multiway`
+**Save and open** (`.theta`, theta's own format): `"save": "spot.theta"` on `postflop_solve_multiway`
 writes the arguments (cash preset and bunching included) and every regret and strategy sum and lock of the solved
 game, compressed (`"save_precision": "strategy16"`: only the average strategies in 16 bits, smaller, for viewing).
 `postflop_load_multiway` rebuilds the game from the file's arguments, puts the numbers back (exact: the same
