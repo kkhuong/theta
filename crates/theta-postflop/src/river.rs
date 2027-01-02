@@ -14,13 +14,14 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use super::variants::{self, update_k};
+use super::variants;
 use super::{
     add_incentives, fold_call, opponent_swap, sum_of_cards, take_out, Measure, fold_into, lanes, no_reach,
     played_value, showdown_into, Buf, chance_sum, dealt, fold_call_rows, fold_terminal, iso_reps, from_twins, walked_cards, showdown_terminal, Own, Discount, Pay, Tables,
 };
 use crate::simd::v;
 use crate::cards::Card;
+use crate::street::learn::update;
 use crate::street::measure::{Measured, Worth};
 use crate::street::{self, learn, DownRows, Pair, Reaches};
 use crate::tree::{ActionNode, Node, Showdown};
@@ -266,7 +267,7 @@ impl street::Game<2> for Ctx<'_> {
                 let (strat, unpacked, reach) = down;
                 played_value(cfv, strat, out);
                 if !a.locked {
-                    update_k(a, out.len(), k, (unpacked, reach), cfv, out, None, None);
+                    update(a, (&k.step, k.keeps_sums()), (unpacked, reach), cfv, out, None, None);
                 }
             }
             Rule::None(_) => unreachable!("a measuring walk learns nothing"),

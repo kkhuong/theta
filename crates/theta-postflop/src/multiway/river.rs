@@ -15,10 +15,11 @@ use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::{is_one_number, Route, Terminal};
-use super::solver::{chance_factor, chance_sum, learn, terminal_refs, Ctx, Disc, PAR_WORK};
+use super::solver::{chance_factor, chance_sum, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
 use crate::solver::Discount;
+use crate::street::learn::{update, Memory};
 use crate::street::measure::{deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
@@ -249,15 +250,29 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         self.walk.runouts(&ends, rows, vals, split);
         street::deal_apart(self, open, rows, vals, split);
     }
-    fn update(&self, a: &mut ActionNode, reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
+    fn update(&self, a: &mut ActionNode, _reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
         let d = self.d.expect("a walk that learns");
         if d.is_plain() {
             street::learn(a, Discount { pos: d.step.pos, neg: d.step.neg, strat: d.step.strat }, down, cfv, out);
             a.tie();
         } else {
+            let (strat, unpacked, after) = down;
+            street::played_value(cfv, strat, out);
+            let (step, hands) = (d.step, out.len());
+            let (mut prediction, mut moved) = (std::mem::take(&mut a.pred), std::mem::take(&mut a.acc));
+            if step.predictive && prediction.len() != cfv.len() {
+                prediction = vec![0.0; cfv.len()];
+            }
+            if step.adaptive.is_some() && moved.len() != 2 * hands {
+                moved = vec![0.0; 2 * hands];
+            }
+            // The first round counts, against a prediction of 0, as with two players and in the
+            // paper (arXiv 2503.12770, eq. 10: the sums start at round 1, with r^0 = 0).
+            let memory = step.predictive.then(|| Memory { prediction: &mut prediction, moved: step.adaptive.is_some().then_some(&mut moved[..]) });
             // (A rule that predicts has decoded nothing: `plays`.)
-            let (strat, decoded, _) = down;
-            learn(a, strat, decoded.filter(|_| !d.step.predictive), cfv, reach[self.walk.trav], out, d);
+            update(a, (&step, d.sums), (unpacked.filter(|_| !step.predictive), after), cfv, out, memory, None);
+            (a.pred, a.acc) = (prediction, moved);
+            a.tie();
         }
     }
 }

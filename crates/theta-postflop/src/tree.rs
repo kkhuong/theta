@@ -1205,6 +1205,7 @@ impl crate::street::Decision for ActionNode {
             sums: &mut self.strat_sum,
             packed: self.packed.as_deref_mut(),
             held: learn_mask(&self.extra),
+            still: self.extra.as_deref().filter(|e| e.lock.is_none()).and_then(|e| e.frozen.as_deref()),
         }
     }
 }

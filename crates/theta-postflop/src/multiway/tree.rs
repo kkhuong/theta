@@ -372,9 +372,10 @@ impl crate::street::Decision for ActionNode {
     fn fixed(&self, hand: usize) -> bool {
         self.locked(hand)
     }
-    /// (Locked hands go on learning here; what they learn is not played.)
+    /// `held: None`: a locked hand goes on learning behind its lock, unlike with two players, and what it learns is not played. A timed unlock
+    /// (`run.rs: Plan::unlock_at`) needs those regrets: the hand plays on from them once the lock is lifted.
     fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
-        crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), held: None }
+        crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), held: None, still: None }
     }
 }
 

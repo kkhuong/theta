@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::solver::Discount;
+use crate::street::learn::Pruned;
 use crate::street::DownRows;
 use crate::twins::left_out;
 
@@ -570,6 +571,157 @@ fn br_own(a: &crate::tree::ActionNode, avg: bool, cfv: &[f32], out: &mut [f32]) 
     }
 }
 
+/// The update of every rule as it was for two players before `street/learn.rs`: `walk_k`'s regret and strategy-sum updates at a traverser's decision that is not locked: `down` its decoded regrets
+/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `pruned` what a pruning iteration leaves out.
+#[allow(clippy::too_many_arguments)]
+fn update_before(
+    a: &mut crate::tree::ActionNode,
+    n: usize,
+    ctx: super::variants::Ctx<'_>,
+    down: (Option<&mut [f32]>, &[f32]),
+    cfv: &[f32],
+    out: &[f32],
+    pruned: Option<Pruned<'_>>,
+    aux: Option<&mut crate::kernel::Aux>,
+) {
+    let (mut unpacked, reach) = down;
+    let step = ctx.step;
+    let n_act = a.actions.len();
+    let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
+    let (skip, held) = (pruned.map(|p| p.skip), pruned.map_or(&[][..], |p| p.held));
+    // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
+    let both: Vec<bool>;
+    let mask = match (
+        crate::tree::learn_mask(&a.extra),
+        pruned.and_then(|p| p.unknown),
+    ) {
+        (Some(x), Some(y)) => {
+            both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
+            Some(&both[..])
+        }
+        (x, y) => x.or(y),
+    };
+    // A hand under a lock of Pio's plays its regrets as they are: no prediction beside them.
+    let still: Option<Vec<bool>> = a
+        .frozen()
+        .filter(|_| a.strategy_lock().is_none())
+        .map(<[bool]>::to_vec);
+    let regrets: &mut [f32] = match unpacked.as_deref_mut() {
+        Some(b) => b,
+        None => &mut a.regrets,
+    };
+    let kept: Vec<f32> = held.iter().map(|&i| regrets[i]).collect();
+    // A row's entries that a pruning iteration knows nothing about: their predictions stay too.
+    let known =
+        |act: usize, h: usize| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err();
+    let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
+        Some(x) => (
+            Some(&mut x.pred[..]),
+            Some(&mut x.acc[..]).filter(|a| !a.is_empty()),
+        ),
+        None => (None, None),
+    };
+    for (act, (rrow, crow)) in regrets
+        .chunks_exact_mut(n)
+        .zip(cfv.chunks_exact(n))
+        .enumerate()
+    {
+        if skip.is_some_and(|s| s[act]) {
+            continue;
+        }
+        // APCFR+: |r_t - r_t-1|^2 and |R_t+1 - R_t|^2 per hand (old R kept for the second).
+        let old = acc.is_some().then(|| Buf::copy_of(rrow));
+        match mask {
+            None if clip && inst == 1.0 => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    *x = (*x * coef + (c - v)).max(0.0);
+                }
+            }
+            None if inst == 1.0 => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    *x = *x * coef + (c - v);
+                }
+            }
+            None => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    let y = *x * coef + inst * (c - v);
+                    *x = if clip { y.max(0.0) } else { y };
+                }
+            }
+            Some(mask) => {
+                for (((x, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
+                    if !m {
+                        let coef = if *x > 0.0 { pos } else { neg };
+                        let y = *x * coef + inst * (c - v);
+                        *x = if clip { y.max(0.0) } else { y };
+                    }
+                }
+            }
+        }
+        if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref())
+        {
+            let m_old = &p[act * n..(act + 1) * n];
+            for h in (0..n).filter(|&h| pruned.is_none() || known(act, h)) {
+                let dr = (crow[h] - out[h]) - m_old[h];
+                let dq = rrow[h] - old[h];
+                a[h] += dr * dr;
+                a[n + h] += dq * dq;
+            }
+        }
+        if let Some(p) = pred.as_deref_mut() {
+            for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n]
+                .iter_mut()
+                .zip(crow)
+                .zip(out.iter())
+                .enumerate()
+            {
+                if pruned.is_none() || known(act, h) {
+                    *m = c - v;
+                }
+            }
+            for h in still.iter().flat_map(|f| (0..n).filter(|&h| f[h])) {
+                p[act * n + h] = 0.0;
+            }
+        }
+    }
+    for (&i, &r) in held.iter().zip(&kept) {
+        regrets[i] = r;
+    }
+    let gamma = step.strat;
+    // A hand of unknown value does not reach the node: it adds nothing to its sums, which are discounted as every hand's are.
+    let update = |s: &mut [f32]| match crate::tree::learn_mask(&a.extra) {
+        None => {
+            for (x, &r) in s.iter_mut().zip(reach.iter()) {
+                *x = *x * gamma + r;
+            }
+        }
+        Some(mask) => {
+            for (srow, rrow) in s.chunks_exact_mut(n).zip(reach.chunks_exact(n)) {
+                for ((x, &r), &m) in srow.iter_mut().zip(rrow).zip(mask) {
+                    if !m {
+                        *x = *x * gamma + r;
+                    }
+                }
+            }
+        }
+    };
+    let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
+    if let Some(pk) = a.packed.as_deref_mut() {
+        pk.store_regrets(unpacked.as_deref().unwrap(), n);
+        if sums {
+            let mut ss = Buf::new(n_act * n);
+            pk.load_strat(&mut ss);
+            update(&mut ss);
+            pk.store_strat(&ss);
+        }
+    } else if sums && !a.strat_sum.is_empty() {
+        update(&mut a.strat_sum);
+    }
+}
+
 mod tests {
     use super::super::river::node_by_node;
     use super::super::variants::{self, walk_k_nodes};
@@ -579,6 +731,7 @@ mod tests {
     use crate::kernel::{CfrVariant, Kernel, KernelOptions};
     use crate::range::Range;
     use crate::solver::{BuildOptions, Game};
+    use crate::street::learn::{update, Memory};
     use crate::tree::{
         build_compact, build_without_sums, NodeExtra, NodeLock, StreetSizes, TreeConfig,
     };
@@ -831,8 +984,11 @@ mod tests {
                             None => PayKind::Chips(rake, g.rake_folds),
                         };
                         let pay = Pay::new(kind, &g.cfg.board);
-                        let (ours, theirs, d) =
-                            (&g.t.weights[trav], &g.t.weights[1 - trav], Discount::weighted(t, crate::solver::averaging::DEFAULT));
+                        let (ours, theirs, d) = (
+                            &g.t.weights[trav],
+                            &g.t.weights[1 - trav],
+                            Discount::weighted(t, crate::solver::averaging::DEFAULT),
+                        );
                         let mut out = vec![1.0f32; ours.len()];
                         let step = variants::Ctx::unpruned(&kernel, t);
                         match (step_walk, new) {
@@ -895,5 +1051,141 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The one update against the one of before, on every decision of a turn after a few rounds: each rule that does not change scale, in each storage, with
+    /// locked, frozen and free hands, and with what a pruning round leaves out. Action values are made up, so that every branch is met.
+    #[test]
+    #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
+    fn the_one_update_gives_the_bits_of_the_update_before_it() {
+        type Numbers = Vec<u32>;
+        struct Made<'a> {
+            ctx: variants::Ctx<'a>,
+            hands: [usize; 2],
+            prunes: bool,
+            count: u32,
+        }
+        fn decisions(node: &mut Node, made: &mut Made<'_>, new: bool, kept: &mut Numbers) {
+            match node {
+                Node::Action(a) => {
+                    made.count += 1;
+                    let (n, n_act) = (made.hands[a.player], a.actions.len());
+                    let of = |i: usize, salt: u32| {
+                        (i as u32 ^ made.count.wrapping_mul(salt)).wrapping_mul(2_654_435_761) >> 8
+                    };
+                    let real = |i: usize, salt: u32| of(i, salt) as f32 / (1 << 24) as f32;
+                    let mut cfv: Vec<f32> =
+                        (0..n * n_act).map(|i| 40.0 * real(i, 77) - 15.0).collect();
+                    let reach: Vec<f32> = (0..n * n_act).map(|i| real(i, 99)).collect();
+                    let mut out: Vec<f32> = (0..n).map(|h| 30.0 * real(h, 55) - 10.0).collect();
+                    let skip: Vec<bool> = (0..n_act)
+                        .map(|act| act > 0 && of(act, 33) % 2 == 0)
+                        .collect();
+                    let unknown: Vec<bool> = (0..n).map(|h| of(h, 11) % 5 == 0).collect();
+                    let held: Vec<usize> = (0..n * n_act)
+                        .filter(|&i| !skip[i / n] && !unknown[i % n] && of(i, 22) % 7 == 0)
+                        .collect();
+                    if made.prunes {
+                        held.iter().for_each(|&i| cfv[i] = 0.0);
+                        (0..n)
+                            .filter(|&h| unknown[h])
+                            .for_each(|h| out[h] = f32::NAN);
+                    }
+                    let pruned = made.prunes.then_some(Pruned {
+                        skip: &skip,
+                        unknown: Some(&unknown),
+                        held: &held,
+                    });
+                    let step = made.ctx.step;
+                    let mut aux = crate::kernel::Aux::default();
+                    if step.predictive {
+                        aux.pred = (0..n * n_act).map(|i| 8.0 * real(i, 44) - 4.0).collect();
+                    }
+                    if step.adaptive.is_some() {
+                        aux.acc = (0..2 * n).map(|i| real(i, 66)).collect();
+                    }
+                    let mut decoded = a.packed.as_ref().map(|packed| {
+                        let mut row = Buf::new(n * n_act);
+                        packed.load_regrets(&mut row);
+                        row
+                    });
+                    if !a.locked && new {
+                        let memory = step.predictive.then(|| Memory {
+                            prediction: &mut aux.pred,
+                            moved: Some(&mut aux.acc[..]).filter(|moved| !moved.is_empty()),
+                        });
+                        update(
+                            &mut **a,
+                            (&step, made.ctx.keeps_sums()),
+                            (decoded.as_deref_mut(), &reach),
+                            &cfv,
+                            &out,
+                            memory,
+                            pruned,
+                        );
+                    } else if !a.locked {
+                        update_before(
+                            a,
+                            n,
+                            made.ctx,
+                            (decoded.as_deref_mut(), &reach),
+                            &cfv,
+                            &out,
+                            pruned,
+                            step.predictive.then_some(&mut aux),
+                        );
+                    }
+                    kept.extend(aux.pred.iter().chain(&aux.acc).map(|x| (x + 0.0).to_bits()));
+                    a.children
+                        .iter_mut()
+                        .for_each(|c| decisions(c, made, new, kept));
+                }
+                Node::Chance(c) => c
+                    .built_children_mut()
+                    .iter_mut()
+                    .for_each(|c| decisions(c, made, new, kept)),
+                _ => {}
+            }
+        }
+        let rules = CfrVariant::ALL
+            .into_iter()
+            .filter(|v| v.si().is_none() && *v != CfrVariant::Mccfr);
+        let mut compared = 0;
+        for rule in rules {
+            for storage in ["f32", "16bit"] {
+                for prunes in [false, true] {
+                    for last in [false, true] {
+                        let kernel = Kernel::new(KernelOptions {
+                            variant: rule,
+                            last_iterate: last,
+                            prune: None,
+                        });
+                        let run = |new: bool| {
+                            let mut g = game(storage, false);
+                            (0..3).for_each(|_| g.iterate());
+                            let hands = [0, 1].map(|p| g.t.hands[p].len());
+                            with_settings(&mut g.root, hands, &mut 0);
+                            let mut kept = vec![];
+                            let mut made = Made {
+                                ctx: variants::Ctx::unpruned(&kernel, 7),
+                                hands,
+                                prunes,
+                                count: 0,
+                            };
+                            decisions(&mut g.root, &mut made, new, &mut kept);
+                            rows(&g.root, &mut kept);
+                            kept
+                        };
+                        let (a, b) = (run(true), run(false));
+                        assert!(
+                            a == b,
+                            "{rule:?}, {storage}, pruned {prunes}, last iterate {last}"
+                        );
+                        compared += a.len();
+                    }
+                }
+            }
+        }
+        assert!(compared > 1_000_000, "{compared}");
     }
 }

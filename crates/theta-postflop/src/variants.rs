@@ -11,21 +11,27 @@ use super::super::averaging::DEFAULT;
 use super::super::{Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, Step};
+use crate::street::learn::{update, Memory, Pruned};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
 #[derive(Clone, Copy)]
 pub(super) struct Ctx<'k> {
-    step: Step,
+    pub(super) step: Step,
     /// `Some`: prune this iteration.
-    prune: Option<crate::kernel::Pruning>,
-    k: &'k Kernel,
+    pub(super) prune: Option<crate::kernel::Pruning>,
+    pub(super) k: &'k Kernel,
 }
 
 impl<'k> Ctx<'k> {
     /// `k`'s step of iteration `t`, nothing pruned.
     pub(super) fn unpruned(k: &'k Kernel, t: u32) -> Ctx<'k> {
         Ctx { step: k.opts.variant.step(t), prune: None, k }
+    }
+
+    /// Whether the solve keeps strategy sums (else the answer is the last iterate).
+    pub(super) fn keeps_sums(&self) -> bool {
+        !self.k.opts.last_iterate && !self.k.opts.variant.last_iterate_only()
     }
 }
 
@@ -628,139 +634,10 @@ pub(super) fn walk_k_nodes(
             if a.locked {
                 return;
             }
-            update_k(a, n, ctx, (unpacked.as_deref_mut(), &reach), &cfv, out, ctx.prune.is_some().then_some(Pruned { skip: &skip, unknown: unknown.as_deref(), held: &held }), aux);
+            let memory = aux.filter(|_| step.predictive).map(|x| Memory { prediction: &mut x.pred, moved: Some(&mut x.acc[..]).filter(|moved| !moved.is_empty()) });
+            let pruned = ctx.prune.is_some().then_some(Pruned { skip: &skip, unknown: unknown.as_deref(), held: &held });
+            update(a, (&step, ctx.keeps_sums()), (unpacked.as_deref_mut(), &reach), &cfv, out, memory, pruned);
         }
-    }
-}
-
-/// What a pruning iteration does not learn from at a decision: the skipped actions, the hands of unknown value (NaN in the
-/// node's values), and the entries (action x hands + hand, ascending) whose value from below is unknown.
-#[derive(Clone, Copy)]
-pub(super) struct Pruned<'a> {
-    pub skip: &'a [bool],
-    pub unknown: Option<&'a [bool]>,
-    pub held: &'a [usize],
-}
-
-/// `walk_k`'s regret and strategy-sum updates at a traverser's decision that is not locked: `down` its decoded regrets
-/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `pruned` what a pruning iteration leaves out.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, down: (Option<&mut [f32]>, &[f32]), cfv: &[f32], out: &[f32], pruned: Option<Pruned<'_>>, aux: Option<&mut Aux>) {
-    let (mut unpacked, reach) = down;
-    let step = ctx.step;
-    let n_act = a.actions.len();
-    let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-    let (skip, held) = (pruned.map(|p| p.skip), pruned.map_or(&[][..], |p| p.held));
-    // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
-    let both: Vec<bool>;
-    let mask = match (crate::tree::learn_mask(&a.extra), pruned.and_then(|p| p.unknown)) {
-        (Some(x), Some(y)) => {
-            both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
-            Some(&both[..])
-        }
-        (x, y) => x.or(y),
-    };
-    // A hand under a lock of Pio's plays its regrets as they are: no prediction beside them.
-    let still: Option<Vec<bool>> = a.frozen().filter(|_| a.strategy_lock().is_none()).map(<[bool]>::to_vec);
-    let regrets: &mut [f32] = match unpacked.as_deref_mut() {
-        Some(b) => b,
-        None => &mut a.regrets,
-    };
-    let kept: Vec<f32> = held.iter().map(|&i| regrets[i]).collect();
-    // A row's entries that a pruning iteration knows nothing about: their predictions stay too.
-    let known = |act: usize, h: usize| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err();
-    let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
-        Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
-        None => (None, None),
-    };
-    for (act, (rrow, crow)) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)).enumerate() {
-        if skip.is_some_and(|s| s[act]) {
-            continue;
-        }
-        // APCFR+: |r_t - r_t-1|^2 and |R_t+1 - R_t|^2 per hand (old R kept for the second).
-        let old = acc.is_some().then(|| Buf::copy_of(rrow));
-        match mask {
-            None if clip && inst == 1.0 => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    *x = (*x * coef + (c - v)).max(0.0);
-                }
-            }
-            None if inst == 1.0 => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    *x = *x * coef + (c - v);
-                }
-            }
-            None => {
-                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                    let coef = if *x > 0.0 { pos } else { neg };
-                    let y = *x * coef + inst * (c - v);
-                    *x = if clip { y.max(0.0) } else { y };
-                }
-            }
-            Some(mask) => {
-                for (((x, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
-                    if !m {
-                        let coef = if *x > 0.0 { pos } else { neg };
-                        let y = *x * coef + inst * (c - v);
-                        *x = if clip { y.max(0.0) } else { y };
-                    }
-                }
-            }
-        }
-        if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
-            let m_old = &p[act * n..(act + 1) * n];
-            for h in (0..n).filter(|&h| pruned.is_none() || known(act, h)) {
-                let dr = (crow[h] - out[h]) - m_old[h];
-                let dq = rrow[h] - old[h];
-                a[h] += dr * dr;
-                a[n + h] += dq * dq;
-            }
-        }
-        if let Some(p) = pred.as_deref_mut() {
-            for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()).enumerate() {
-                if pruned.is_none() || known(act, h) {
-                    *m = c - v;
-                }
-            }
-            for h in still.iter().flat_map(|f| (0..n).filter(|&h| f[h])) {
-                p[act * n + h] = 0.0;
-            }
-        }
-    }
-    for (&i, &r) in held.iter().zip(&kept) {
-        regrets[i] = r;
-    }
-    let gamma = step.strat;
-    // A hand of unknown value does not reach the node: it adds nothing to its sums, which are discounted as every hand's are.
-    let update = |s: &mut [f32]| match crate::tree::learn_mask(&a.extra) {
-        None => {
-            for (x, &r) in s.iter_mut().zip(reach.iter()) {
-                *x = *x * gamma + r;
-            }
-        }
-        Some(mask) => {
-            for (srow, rrow) in s.chunks_exact_mut(n).zip(reach.chunks_exact(n)) {
-                for ((x, &r), &m) in srow.iter_mut().zip(rrow).zip(mask) {
-                    if !m {
-                        *x = *x * gamma + r;
-                    }
-                }
-            }
-        }
-    };
-    let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
-    if let Some(pk) = a.packed.as_deref_mut() {
-        pk.store_regrets(unpacked.as_deref().unwrap(), n);
-        if sums {
-            let mut ss = Buf::new(n_act * n);
-            pk.load_strat(&mut ss);
-            update(&mut ss);
-            pk.store_strat(&ss);
-        }
-    } else if sums && !a.strat_sum.is_empty() {
-        update(&mut a.strat_sum);
     }
 }
 
@@ -1129,7 +1006,7 @@ fn walk_si(
             }
             if let Some(x) = aux.as_deref_mut() {
                 x.pred.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
-                // (As in `update_k`: no prediction beside a held row.)
+                // (As in `street::learn::update`: no prediction beside a held row.)
                 if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
                     for row in x.pred.chunks_exact_mut(n) {
                         row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);

@@ -7,7 +7,7 @@ use super::river::{price_all_in, Purpose};
 use super::runouts;
 use super::scratch::Buf;
 use super::solver::{
-    chance_factor, chance_sum, deal, learn, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
+    chance_factor, chance_sum, deal, measured_end, terminal_refs, Ctx, Disc, PAR_WORK,
 };
 use super::tree::{ActionNode, Node, MAX_PLAYERS};
 use crate::cards::Card;
@@ -155,17 +155,129 @@ pub(super) fn cfr_node(
     }
 }
 
+/// The traverser's decision after its children, as it was before `street/learn.rs`: the node's value from the action rows `rows` and the strategy it
+/// played (`play`), then the regret and strategy-sum updates (`own`: its reach).
+fn learn(
+    a: &mut ActionNode,
+    strat: &[f32],
+    decoded: Option<&mut [f32]>,
+    rows: &[f32],
+    own: &[f32],
+    out: &mut [f32],
+    d: Disc,
+) {
+    let step = d.step;
+    let nt = out.len();
+    let nh = nt;
+    let na = a.actions.len();
+    out.fill(0.0);
+    for (v, srow) in rows.chunks_exact(nt).zip(strat.chunks_exact(nh)) {
+        for ((o, &x), &s) in out.iter_mut().zip(v).zip(srow) {
+            *o += s * x;
+        }
+    }
+    let outv: &[f32] = out;
+    // APCFR+: the old prediction for |r_t - r_t-1|^2; 0 in the first round, which counts (arXiv 2503.12770, eq. 10), as with two players.
+    let mut acc = std::mem::take(&mut a.acc);
+    let old_pred = step.adaptive.map(|_| {
+        if a.pred.len() == na * nh {
+            a.pred.clone()
+        } else {
+            vec![0.0; na * nh]
+        }
+    });
+    if step.adaptive.is_some() && acc.len() != 2 * nh {
+        acc = vec![0.0; 2 * nh];
+    }
+    if step.predictive {
+        if a.pred.len() != na * nh {
+            a.pred = vec![0.0; na * nh];
+        }
+        for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
+            for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
+                *q = x - o;
+            }
+        }
+    }
+    let plain = step.inst == 1.0 && step.adaptive.is_none() && d.sums;
+    a.update_decoded(decoded, |regrets, strat_sum| {
+        if plain {
+            for (((rrow, srow), v), st) in regrets
+                .chunks_exact_mut(nh)
+                .zip(strat_sum.chunks_exact_mut(nh))
+                .zip(rows.chunks_exact(nt))
+                .zip(strat.chunks_exact(nh))
+            {
+                for h in 0..nh {
+                    let r = &mut rrow[h];
+                    let disc = if *r > 0.0 { step.pos } else { step.neg };
+                    *r = *r * disc + (v[h] - outv[h]);
+                    if step.clip && *r < 0.0 {
+                        *r = 0.0;
+                    }
+                    srow[h] = srow[h] * step.strat + own[h] * st[h];
+                }
+            }
+            return;
+        }
+        for (i, (rrow, v)) in regrets
+            .chunks_exact_mut(nh)
+            .zip(rows.chunks_exact(nt))
+            .enumerate()
+        {
+            for h in 0..nh {
+                let r = &mut rrow[h];
+                let old = *r;
+                let disc = if *r > 0.0 { step.pos } else { step.neg };
+                let inst = v[h] - outv[h];
+                *r = *r * disc + step.inst * inst;
+                if step.clip && *r < 0.0 {
+                    *r = 0.0;
+                }
+                if let Some(op) = old_pred.as_deref() {
+                    let dr = inst - op[i * nh + h];
+                    let dq = *r - old;
+                    acc[h] += dr * dr;
+                    acc[nh + h] += dq * dq;
+                }
+            }
+        }
+        if d.sums && !strat_sum.is_empty() {
+            for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
+                for h in 0..nh {
+                    srow[h] = srow[h] * step.strat + own[h] * st[h];
+                }
+            }
+        }
+    });
+    a.acc = acc;
+}
+
+/// The locked hands' rows, written out here: the walk under test has `street::play_locked`.
+fn play_locked_before(a: &ActionNode, strategy: &mut [f32]) {
+    let Some(lock) = &a.lock else { return };
+    let hands = lock.mask.len();
+    for h in (0..hands).filter(|&h| lock.mask[h]) {
+        for act in 0..a.actions.len() {
+            strategy[act * hands + h] = lock.strategy[act * hands + h];
+        }
+    }
+}
+
 /// The current strategy of a decision in an iteration (and the regrets it decoded, for `learn`).
 pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
     let step = d.step;
     if step.predictive {
-        (
-            a.played_strategy(nh, step.hat, step.pred, step.adaptive),
-            None,
-        )
-    } else {
-        a.current_strategy_decoded(nh)
+        let mut strategy = a.played_strategy(nh, step.hat, step.pred, step.adaptive);
+        play_locked_before(a, &mut strategy);
+        return (strategy, None);
     }
+    let decoded = a.packed.as_ref().map(|p| p.regrets_buf());
+    let regrets = decoded.as_deref().unwrap_or(&a.regrets[..]);
+    let mut strategy = Buf::zeroed(regrets.len());
+    crate::solver::fast::regret_match_into(regrets, nh, &mut strategy);
+    play_locked_before(a, &mut strategy);
+    (strategy, decoded)
 }
 
 /// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
