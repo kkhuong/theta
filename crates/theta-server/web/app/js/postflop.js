@@ -754,6 +754,7 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
+        quiz: (raw, at) => openQuiz(raw, at, () => sims?.node?.path === at),
         noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: solvedFromHere,
         save: saveTree,
@@ -1703,16 +1704,21 @@ export function postflopPage() {
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
-  /** Trainer at this decision: hands dealt from the range of the player to act. */
-  async function quiz() {
+  /** Trainer at this decision, with the hands the study filter leaves. */
+  function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
+    openQuiz(at, path, () => node === at, (hand) => study.matches(hand));
+  }
+  /** Trainer at the decision `at`, postflop_node's answer for `line`: hands dealt from the range of the player to act. `still`: it is the one on screen. */
+  async function openQuiz(at, line, still, keep = () => true) {
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
-    if (node !== at) return;
-    const deco = decoOf(node);
-    const where = `${nameOf(node.player)} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
+    if (!still()) return;
+    const deco = decoOf(at);
+    const steps = line.split(':').slice(2); // (After "r:0".)
+    const where = `${nameOf(at.player)} on ${at.board}${steps.length ? ` after ${steps.join(' ')}` : ''}`;
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, keep), unit: at.ev_units === 'payout' ? '$' : amountUnit(), board: at.board, fixed: !!at.locked || (!!model && model.player === at.player) });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */

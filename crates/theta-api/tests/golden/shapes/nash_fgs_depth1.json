@@ -50,6 +50,9 @@
         "type": "string"
       }
     },
+    "pot_swings": {
+      "[]": "number"
+    },
     "seats": {
       "[]": "string"
     },

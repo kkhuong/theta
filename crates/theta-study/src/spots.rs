@@ -120,6 +120,7 @@ pub(crate) use engine::NodeKind;
 use engine::{Engine, Results, NUM_COMBOS};
 use theta_preflop::evunits;
 use theta_preflop::grain::Grain;
+use theta_preflop::pot::PotScale;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1622,12 +1623,19 @@ fn spot_results(spot: &mut Spot) -> Result<Results, String> {
 
 impl Spot {
     /// The exploitability of the solve in % of the pot (of what it is worth, under a payout model).
+    /// Not a number where the pot is worth nothing and somebody gains.
     fn exploitability_pct(&self) -> f64 {
-        self.results.exploitability / self.scale * 100.0
+        self.worth().pct(self.results.exploitability).unwrap_or(f64::NAN)
+    }
+
+    /// What the pot of the spot is worth: what its gains are shares of.
+    fn worth(&self) -> PotScale {
+        let held = self.payoffs.as_ref().and_then(|payoffs| payoffs.held_if_the_pot_is_nothing(self.pot));
+        held.map_or(PotScale { pot: Some(self.scale), held: self.scale }, |held| PotScale { pot: None, held })
     }
 
     fn sides(&self) -> Sides {
-        Sides::of(self.results.gain, self.scale, &bunching::two_seats(self.kept.typed.as_deref()))
+        Sides::of(self.results.gain, self.worth(), &bunching::two_seats(self.kept.typed.as_deref()))
     }
 }
 
@@ -1640,7 +1648,7 @@ fn results_json(spot: &Spot) -> Value {
         "exploitability_pct": spot.exploitability_pct(),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
-        "pot_value": spot.scale,
+        "pot_value": spot.worth().said(spot.scale),
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.kept.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
@@ -1826,7 +1834,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability,
         if spot.general { "$" } else { "chips" },
-        r.exploitability / spot.scale * 100.0,
+        spot.exploitability_pct(),
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
         spot.sides().words(spot.exploitability_pct(), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.kept.iterations
@@ -2221,7 +2229,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
             node.pot_value = spot.worth_of(pot + invested[0] + invested[1]);
-            out["pot_value"] = json!(node.pot_value);
+            out["pot_value"] = json!(spot.worth().said(node.pot_value));
             if spot.payoffs.is_some() {
                 node.pot_swing = spot.pot_swing(p, *invested, pot + invested[0] + invested[1])?;
                 out["pot_swing"] = json!(node.pot_swing);

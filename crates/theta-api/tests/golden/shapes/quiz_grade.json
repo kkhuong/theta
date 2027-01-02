@@ -1,6 +1,9 @@
 {
   "quiz_grade": {
-    "best": "number",
+    "best": [
+      "null",
+      "number"
+    ],
     "ev_loss": [
       "null",
       "number"
@@ -10,6 +13,11 @@
       "number"
     ],
     "frequency": "number",
-    "verdict": "string"
+    "verdict": "string",
+    "without_ev": [
+      "null",
+      "number"
+    ],
+    "words": "string"
   }
 }

@@ -120,7 +120,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     let view = ReportArgs { full: a.full, detail: std::mem::take(&mut a.detail), display: a.display.take(), nodes, plots: vec![], export: a.export.take(), pio_export: None, json_export: None };
     let steps = std::mem::take(&mut a.steps);
     let count = usize::try_from(a.iterations).map_err(|_| "iterations: too many")?;
-    let (mut cancelled, mut said) = (false, vec![]);
+    let (mut cancelled, mut heard) = (false, session::Heard::default());
     if count > 0 || !steps.is_empty() {
         choose_device(&mut solver, None)?;
         let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
@@ -128,7 +128,7 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
         let (before, started) = (solver.iterations, std::time::Instant::now());
         cancelled = iterate_watched(&mut solver, count, count, &Watch { factor, step: None })?;
         if !cancelled {
-            cancelled = session::run_nash(&steps, &mut solver, a.seed.unwrap_or(own_seed), factor, &mut said)?;
+            cancelled = session::run_nash(&steps, &mut solver, a.seed.unwrap_or(own_seed), factor, &mut heard)?;
         }
         note(&mut solver, before, started.elapsed().as_secs_f64());
     }
@@ -141,8 +141,8 @@ pub(super) fn load(mut a: load::LoadArgs) -> Result<Output, String> {
     if let (Some(path), Some(nodes)) = (only, out.json["nodes"].as_array_mut()) {
         nodes.retain(|n| n["path"] == path.as_str());
     }
-    said.extend(rounded(&settings));
-    say_warnings(&said, &mut out.json, &mut out.text);
+    heard.warnings.extend(rounded(&settings));
+    say_warnings(&heard.warnings, &mut out.json, &mut out.text);
     out.json["settings"] = without_ours(&settings);
     out.json["file_info"] = info;
     Ok(out)

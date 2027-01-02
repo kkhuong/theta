@@ -3,7 +3,8 @@
 // your EV loss and a verdict; Space or Enter deals the next. The session score (hands, verdicts,
 // total EV lost) is kept in this browser.
 //
-//   openTrainer({ title, deal: () => hand | null, unit, board, fixed })   fixed: the decision is nodelocked, or its player plays as a model
+//   openTrainer({ title, deal: () => hand | null, unit, board, fixed, sampled })   fixed: the decision is nodelocked, or its player plays as a model;
+//                                                                                  sampled: the EVs are a Monte Carlo solve's
 //   hand: { label, cards?: "AhKh" | null, note, actions: decorated actions, strategy: [per action index],
 //           aev: [per action index], pot: what the pot is worth in the unit of the EVs (the server's pot_swing) }
 //
@@ -16,19 +17,26 @@ import { signOf } from './gridnumber.js';
 import { cardsText } from './rangeviewer.js';
 import { dealtOf } from './simsmodel.js';
 
-const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: it costs little', mistake: 'Mistake' };
+/** An EV loss with two decimals, or as many as its first digit needs: 0.0042, never 0.00 for what is lost. @param {number} loss */
+export const small = (loss) => fmt.num(loss, loss >= 0.01 || loss < 1e-9 ? 2 : Math.ceil(-Math.log10(loss)));
 
-export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false }) {
-  const score = store.get('trainer.score', { hands: 0, best: 0, good: 0, ok: 0, close: 0, mistake: 0, loss: 0 });
+const NO_SCORE = { hands: 0, best: 0, good: 0, ok: 0, close: 0, costly: 0, mistake: 0, loss: 0 };
+
+/** The score with one more hand. What is not judged is no part of it. @param {typeof NO_SCORE} score @param {{ verdict: string, ev_loss: number | null }} graded */
+export const scored = (score, graded) => (graded.verdict === 'not_judged' ? score
+  : { ...score, hands: score.hands + 1, [graded.verdict]: (score[graded.verdict] ?? 0) + 1, loss: score.loss + (graded.ev_loss ?? 0) });
+
+export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false, sampled = false }) {
+  let score = store.get('trainer.score', NO_SCORE);
   const d = h('dialog', { class: 'dlg', style: { width: 'min(620px, calc(100vw - 32px))' } });
-  const bodyEl = h('div', { class: 'dlg-body tr' });
+  const bodyEl = h('div', { class: 'dlg-body tr', tabindex: '-1', style: { outline: 'none' } });
   const scoreEl = h('span', { class: 'small muted num' });
   const close = () => { d.close(); d.remove(); };
   d.append(
     h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))),
     bodyEl,
     h('footer', null, scoreEl, h('span', { style: { flex: '1' } }),
-      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { Object.assign(score, { hands: 0, best: 0, good: 0, ok: 0, close: 0, mistake: 0, loss: 0 }); store.set('trainer.score', score); drawScore(); } }, 'Reset score'),
+      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { score = NO_SCORE; store.set('trainer.score', score); drawScore(); } }, 'Reset score'),
       h('button', { type: 'button', class: 'btn', onclick: close }, 'Close')));
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   document.body.append(d);
@@ -54,9 +62,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
       graded = await run('quiz_grade', { strategy: hand.strategy, evs: hand.aev, action, pot_swing: hand.pot, fixed });
     } catch (error) { toast(error, 'error'); return; } finally { asking = false; }
     answered = { chosen: action, ...graded };
-    score.hands += 1;
-    score[graded.verdict] += 1;
-    score.loss += graded.ev_loss ?? 0;
+    score = scored(score, graded);
     store.set('trainer.score', score);
     draw();
   }
@@ -74,11 +80,12 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
       if (answered && answered.chosen === action.index) key.classList.add('tr-chosen');
       return key;
     }));
-    const parts = [head, h('p', { class: 'small muted' }, answered ? (fixed ? 'This decision is nodelocked or played as a model: your choice is graded by EV, not by the mix.' : '') : 'What do you do? Click an action or press 1–9.'), acts];
+    const parts = [head, h('p', { class: 'small muted' }, answered ? [fixed ? 'This decision is nodelocked or played as a model: your choice is graded by EV, not by the mix.' : '', sampled ? 'These EVs are sampled (Monte Carlo): a small loss can be chance.' : ''].filter(Boolean).join(' ') : 'What do you do? Click an action or press 1–9.'), acts];
     if (answered) {
-      const { verdict } = answered;
-      parts.push(h('div', { class: `tr-verdict tr-${verdict}` }, h('b', null, VERDICT[verdict]),
-        answered.ev_loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.ev_loss, 2)} ${unit}`) : h('span', null, answered.ev_loss != null ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
+      const unknown = hand.actions.find((action) => action.index === answered.without_ev);
+      parts.push(h('div', { class: `tr-verdict tr-${answered.verdict}` }, h('b', null, answered.words),
+        answered.ev_loss >= 1e-9 ? h('span', { class: 'num' }, `, EV loss ${small(answered.ev_loss)} ${unit}`)
+          : h('span', null, answered.ev_loss != null ? ', no EV lost' : `: ${unknown?.label ?? 'it'} has no EV in this solve. The hand does not count in the score`)));
       parts.push(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Solver'), h('th', null, ''), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, `EV (${unit})`))),
         h('tbody', null, hand.actions.map((action) => h('tr', { class: action.index === answered.chosen ? 'tr-row-chosen' : '' },
@@ -89,7 +96,8 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
       parts.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: next }, 'Next hand', h('kbd', null, 'Space'))));
     }
     clear(bodyEl, parts);
-    if (answered) bodyEl.querySelector('.btn.primary')?.focus({ preventScroll: true });
+    // (What had the focus is gone with the last drawing: without one in the dialog it hears no key.)
+    (answered ? bodyEl.querySelector('.btn.primary') : bodyEl)?.focus({ preventScroll: true });
   }
   d.addEventListener('keydown', (e) => {
     if (/^[1-9]$/.test(e.key) && hand && !answered) { const a = hand.actions[Number(e.key) - 1]; if (a) { choose(a.index); e.preventDefault(); } }
@@ -117,7 +125,7 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: dealt.hand, label: dealt.hand,
     note: dealt.equity != null ? `equity ${fmt.pct(dealt.equity)} against the range` : '',
     actions: deco, strategy: dealt.strategy.map((number) => number ?? 0), aev: dealt.action_ev.map((number) => number ?? null),
-    pot: node.pot_swing ?? node.pot_value ?? null,
+    pot: ('pot_swing' in node ? node.pot_swing : node.pot_value) ?? null, // (Null: a pot worth nothing to him.)
   };
 }
 

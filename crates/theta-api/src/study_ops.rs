@@ -29,7 +29,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop \
                           spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency \
                           for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, \
-                          close, mistake).",
+                          close, costly, mistake, not_judged).",
             theta_study::postflop::quiz_schema(),
             |args| answered(theta_study::postflop::quiz(args)),
         ),
@@ -37,7 +37,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             "quiz_grade",
             "The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: \
                           best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, \
-                          under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.",
+                          under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; not_judged without the EV of the choice, or of another action played 5%+ (fixed: of any action; without_ev names it); with the EV loss, also in % of the pot, and the verdict in words for a player. postflop_quiz judges by the same rule.",
             theta_study::quiz::grade_schema(),
             |args| answered(theta_study::quiz::grade(args)),
         ),

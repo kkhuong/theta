@@ -1,10 +1,10 @@
-//! What the pot of a decision before the flop is worth to the player to act: what the quiz and the nodelocks hold a loss against. (After the flop:
-//! `spots::icm::Payoffs::pot_swing`; both by [`pot_swing`].)
+//! What the pot of a decision before the flop is worth to the player to act: what the quiz, the nodelocks and a solve's accuracy hold a loss against.
+//! (After the flop: theta-study's `spots::icm::Payoffs::pot_swing`; both by [`pot_swing`].)
 
-use crate::equity::pot_swing;
-use theta_preflop::betting::{BettingState, EndState, HandSetup};
-use theta_preflop::grain::Grain;
-use theta_preflop::nash::{EquityModel, Valuation};
+use crate::betting::{BettingState, EndState, HandSetup};
+use crate::grain::Grain;
+use crate::nash::{EquityModel, Valuation};
+pub use theta_payout::pot::{pot_swing, PotScale};
 use theta_runtime::error::Error;
 
 /// How a hand's pots are valued.
@@ -35,8 +35,8 @@ impl Pots {
         Ok(Pots::Payoffs(Box::new(Valuation::new(model, setup)?)))
     }
 
-    /// What the pot of each of these decisions (who acts, and the table there) is worth to him, in the engine's unit. None: nobody else is in, or the
-    /// end cannot be valued.
+    /// What the pot of each of these decisions (who acts, and the table there) is worth to him, in the engine's unit. None: nothing
+    /// ([`pot_swing`]), or an end that cannot be valued.
     pub fn swings(
         &self,
         setup: &HandSetup,

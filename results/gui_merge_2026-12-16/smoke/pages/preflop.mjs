@@ -57,6 +57,11 @@ export default async function (t) {
     const said = await until(() => $$('.toast, [role=alert], [role=status]').some((x) => /between 0|0% and 100%|adding up|frequency/i.test(x.textContent) && !/lock set/.test(x.textContent)), 60000);
     check('a refused lock is said', said && inputs.length === 2, $$('.toast').map((x) => x.textContent).join(' | '));
     check('and not listed as set', listed() === before, `${before} before, ${listed()} after`);
+    // Every box empty takes the nodelock away, and its line in the list.
+    click('Frequency lock…');
+    await sleep(300);
+    click(/^Lock$/, dialog()?.querySelector('footer'));
+    check('a removed lock leaves the list', before > 0 && await until(() => $$('.pane-r ul li').filter((row) => /Frequency lock/.test(row.textContent)).length === 0, 120000), text('.pane-r').slice(0, 300));
   }
   key('Backspace', {}, document.body);
   await sleep(1200);

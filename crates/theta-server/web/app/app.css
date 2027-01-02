@@ -585,7 +585,7 @@ dialog > .toasts { position: absolute; }
 .tr-verdict { padding: 6px 10px; border-radius: var(--r); background: var(--surface-2); border-left: 3px solid var(--text-3); }
 .tr-verdict.tr-best, .tr-verdict.tr-good { border-left-color: var(--ok); }
 .tr-verdict.tr-ok, .tr-verdict.tr-close { border-left-color: var(--warn); }
-.tr-verdict.tr-mistake { border-left-color: var(--danger); }
+.tr-verdict.tr-costly, .tr-verdict.tr-mistake { border-left-color: var(--danger); }
 .tr-row-chosen td { background: var(--accent-weak); }
 .tr-bar { display: block; height: 8px; border-radius: 2px; background: var(--rv-empty); overflow: hidden; }
 .tr-bar span { display: block; height: 100%; }

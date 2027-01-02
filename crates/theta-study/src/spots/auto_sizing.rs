@@ -1088,7 +1088,7 @@ fn solve(
     let r = &spot.results;
     let fig = Figures {
         ev: r.ev,
-        exploitability_pct: r.exploitability / spot.scale * 100.0,
+        exploitability_pct: spot.exploitability_pct(),
         sides: spot.sides(),
         iterations: spot.kept.iterations,
         cfr_variant: run.cfr_variant,

@@ -463,12 +463,19 @@ impl Payoffs {
         Ok(super::resolved::PotWorth { won_by: rows(self.pot_won(pot)?), all_in_won_by: rows([all_in(0)?, all_in(1)?]) })
     }
 
-    /// What a pot of `pot` chips is worth to `player` (OOP 0, IP 1) with `behind` in front of the two: [`crate::equity::pot_swing`].
+    /// What a pot of `pot` chips is worth to `player` (OOP 0, IP 1) with `behind` in front of the two: [`theta_preflop::pot::pot_swing`].
     pub fn pot_swing(&self, player: usize, behind: [f64; 2], pot: f64) -> Result<Option<f64>, theta_runtime::error::Error> {
         let [oop, ip] = behind;
         let won_by = [(0, [oop + pot, ip]), (1, [oop, ip + pot])];
         let won_by: Result<Vec<_>, theta_runtime::error::Error> = won_by.into_iter().map(|(winner, stacks)| Ok((winner, self.final_stacks(stacks, false, false)?.to_vec()))).collect();
-        Ok(crate::equity::pot_swing(player, &won_by?))
+        Ok(theta_preflop::pot::pot_swing(player, &won_by?))
+    }
+
+    /// Where the pot is worth nothing to both, the most that one of them holds ([`Self::pot_value`] is then only something to divide by, and is not said).
+    pub fn held_if_the_pot_is_nothing(&self, pot: f64) -> Option<f64> {
+        let worth_something = |player: usize| self.pot_swing(player, self.start(), pot).map_or(true, |swing| swing.is_some());
+        let ends = self.pot_won(pot).ok()?;
+        (!worth_something(0) && !worth_something(1)).then(|| ends.iter().flatten().fold(0.0f64, |most, value| most.max(value.abs())))
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over
@@ -758,7 +765,6 @@ mod tests {
         }
     }
 
-    /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
     /// What the pot is worth of the whole spot is the mean of what it is worth to each of the two.
     #[test]
     fn the_pots_worth_is_the_mean_of_the_two_swings() {
@@ -767,6 +773,7 @@ mod tests {
         assert!(swing(0) > 0.0 && ((swing(0) + swing(1)) / 2.0 - payoffs.pot_value(60.0).unwrap()).abs() < 1e-9);
     }
 
+    /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
     #[test]
     fn the_pot_is_worth_what_its_ends_pay() {
         let p = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), vec![1500.0, 500.0]);
@@ -777,5 +784,7 @@ mod tests {
         assert_eq!(p.icm_method(), None);
         let nothing = payoffs(json!({"model": "icm", "payouts": [10, 10]}), vec![]).pot_value(100.0).unwrap();
         assert!((nothing / 1e-11 - 1.0).abs() < 1e-3, "{nothing:e}");
+        let said = |payouts: serde_json::Value| payoffs(json!({"model": "icm", "payouts": payouts}), vec![]).held_if_the_pot_is_nothing(100.0);
+        assert_eq!([said(json!([10, 10])), said(json!([10, 5]))], [Some(10.0), None]);
     }
 }
