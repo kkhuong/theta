@@ -41,6 +41,9 @@ mod simultaneous;
 
 #[path = "problem.rs"]
 mod problem;
+// The part of a hand from one decision on, as a game of its own.
+#[path = "cut_out.rs"]
+pub mod cut_out;
 #[path = "averaging.rs"]
 pub(crate) mod averaging;
 
@@ -221,6 +224,19 @@ fn permute_in(x: &[f32], q: &[u32]) -> Vec<f32> {
     out
 }
 
+/// Builds the shared river subtrees from `n` on for good; whether there was one.
+fn build_shared(n: &mut Node) -> bool {
+    match n {
+        Node::Action(a) => a.children.iter_mut().fold(false, |any, c| build_shared(c) | any),
+        Node::Chance(c) if c.is_shared() => {
+            c.unshare();
+            true
+        }
+        Node::Chance(c) => c.children_mut().iter_mut().fold(false, |any, c| build_shared(c) | any),
+        _ => false,
+    }
+}
+
 /// A player's EV and matchup weight per hand at a decision, and both players' reach there.
 pub type EvsAtANode = (Vec<f64>, Vec<f64>, [Vec<f32>; 2]);
 
@@ -269,7 +285,7 @@ impl Game {
             return Err(err!("pot and effective stack must be positive, not {} and {}", cfg.pot, cfg.eff_stack));
         }
         crate::tree::check_amounts(&cfg)?;
-        cfg.runout.check(cfg.board.len())?;
+        cfg.runout.check(cfg.first_cards())?;
         let board = mask_of(&cfg.board);
         let all = all_combos();
         let mut hands: [Vec<(Card, Card)>; 2] = [vec![], vec![]];
@@ -286,10 +302,22 @@ impl Game {
                 return Err(crate::deals::no_hand(&["OOP", "IP"], p, &ranges[p].0).into());
             }
         }
+        Game::of_hands(cfg, hands, weights, compressed, isomorphic, dead)
+    }
+
+    /// The game of these hands and weights (a hand of weight 0 is never dealt, but has its row).
+    fn of_hands(
+        cfg: TreeConfig,
+        hands: [Vec<(Card, Card)>; 2],
+        weights: [Vec<f32>; 2],
+        compressed: bool,
+        isomorphic: bool,
+        dead: Option<bool>,
+    ) -> Result<Game, Error> {
         let mut same: [Vec<i32>; 2] = [vec![], vec![]];
         let mut card_hands: [Vec<Vec<u32>>; 2] = [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]];
         for p in 0..2 {
-            let mut lookup = vec![-1i32; all.len()];
+            let mut lookup = vec![-1i32; NUM_COMBOS];
             for (j, &(a, b)) in hands[1 - p].iter().enumerate() {
                 lookup[combo_index(a, b)] = j as i32;
             }
@@ -304,7 +332,9 @@ impl Game {
         }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());
-        let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
+        let builder = Builder::new(&cfg, &hands);
+        builder.begins()?;
+        let sym = builder.problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
         // Dead-card rivers: on by default since 2026-12-23, `THETA_DEAD_RIVERS=0` turns them off (`Builder::dead_rivers`,
@@ -384,18 +414,7 @@ impl Game {
     /// themselves: UPI commands, locks, the GPU's flattening, isomorphic expansion. A no-op without shared rivers.
     /// The numbers are the same; only memory changes.
     pub fn unshare_rivers(&mut self) {
-        fn go(n: &mut Node) -> bool {
-            match n {
-                Node::Action(a) => a.children.iter_mut().fold(false, |any, c| go(c) | any),
-                Node::Chance(c) if c.is_shared() => {
-                    c.unshare();
-                    true
-                }
-                Node::Chance(c) => c.children_mut().iter_mut().fold(false, |any, c| go(c) | any),
-                _ => false,
-            }
-        }
-        if go(&mut self.root) {
+        if build_shared(&mut self.root) {
             crate::tree::number_decisions(&mut self.root);
             relayout_fp8(&mut self.root);
             self.stamp = next_stamp();
@@ -438,13 +457,21 @@ impl Game {
         Ok(())
     }
 
+    /// [`Self::unshare_along`], and the river deals below `path`.
+    fn unshare_from(&mut self, path: &str) -> Result<(), Error> {
+        self.unshare_along(path)?;
+        if build_shared(crate::tree::find_mut(&mut self.root, path)?) {
+            crate::tree::number_decisions(&mut self.root);
+            self.stamp = next_stamp();
+        }
+        Ok(())
+    }
+
     /// Advance `iteration` and return its DCFR discounts, the averages weighted by `t^averaging`.
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let d = Discount::weighted(self.iteration, averaging);
-        // (`Step::held`.)
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) { Discount { pos: 1.0, ..d } } else { d }
+        Discount::held(self.iteration, averaging, self.kernel.hold_from)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -549,10 +576,7 @@ impl Game {
             cap: self.rake_cap,
         };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = fast::Pay::new(kind, &self.cfg.board);
         for trav in 0..2 {
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
@@ -1868,10 +1892,7 @@ impl UnitWalker {
     /// `t`, updating `trav`'s decisions below it; its values into `out`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: &mut [f32]) {
-        let kind = match self.payoff.as_deref() {
-            Some(tab) => fast::PayKind::Table(tab),
-            None => fast::PayKind::Chips(self.rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(self.payoff.as_deref(), self.rake, self.rake_folds);
         let pay = fast::Pay::new(kind, board);
         match &self.li {
             None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),

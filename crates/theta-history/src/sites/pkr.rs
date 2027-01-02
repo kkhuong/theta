@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -62,7 +63,7 @@ impl Parser for Pkr {
         let mut hand = Hand::new(Site::Pkr, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(14))?;
         hand.id = m.group(4).map(str::to_string);
@@ -75,7 +76,7 @@ impl Parser for Pkr {
         let date = self
             .date
             .parse_plain(stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(Some(name), Some(date));
         let plain = |g: Option<&str>| parse_double(g.map(|s| s.replace(',', "")).as_deref());
@@ -98,7 +99,7 @@ impl Parser for Pkr {
             let slot = usize::try_from(number as i64 - 1)
                 .ok()
                 .and_then(|i| seats.get(i));
-            if slot.ok_or("seat out of bounds")?.is_none() {
+            if slot.ok_or(HandError::SeatOutside)?.is_none() {
                 let stack = decimal(m.group(4))?;
                 put(
                     &mut seats,

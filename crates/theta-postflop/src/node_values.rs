@@ -4,7 +4,7 @@
 use theta_runtime::error::Error;
 use rayon::prelude::*;
 
-use super::{fast, permute_in, Game};
+use super::{fast, permute_in, Game, Node, PathNode};
 use crate::cards::Card;
 
 impl Game {
@@ -88,28 +88,39 @@ impl Game {
 
     /// The walk of the readers above, each value through `units`.
     fn node_values_through(&self, path: &str, player: usize, best_response: bool, chips: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), Error> {
-        let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
-        let mut out = vec![0.0f32; self.t.hands[player].len()];
-        // The node's board in the tree's frame (bunching weights are keyed by it).
-        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
-        let pay = if chips { self.pay_chips(&tree_board) } else { self.pay_at(&tree_board) };
-        match &v.perm {
-            None => fast::br_walk(&self.t, v.node, player, opp, pay, self.measure(avg), &mut out),
-            Some(q) => {
-                let o = permute_in(opp, &q[1 - player]);
-                let mut w = vec![0.0f32; out.len()];
-                fast::br_walk(&self.t, v.node, player, &o, pay, self.measure(avg), &mut w);
-                for (h, x) in out.iter_mut().enumerate() {
-                    *x = w[q[player][h] as usize];
-                }
-            }
-        }
+        let out = self.node_raw_values(&v, player, best_response, chips);
         // Weights in the path's frame: bunching weights are suit-symmetric.
         let m = self.match_weights(player, opp, &v.board);
         let ev = out.iter().zip(&m).map(|(&x, &d)| units(x as f64 / d)).collect();
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((ev, w))
+    }
+
+    /// The walk itself from the node of `v`: each hand's value summed over the opponent's reach there, less the payoff table's zero.
+    pub(super) fn node_raw_values(&self, v: &PathNode<'_>, player: usize, best_response: bool, chips: bool) -> Vec<f32> {
+        // The node's board in the tree's frame (bunching weights are keyed by it).
+        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
+        let pay = if chips { self.pay_chips(&tree_board) } else { self.pay_at(&tree_board) };
+        self.raw_values_from(v, v.node, player, !best_response, pay)
+    }
+
+    /// The same from `node`, which is the node of `v` or a child of it that deals no card; `avg`: `player` plays his average, not his best.
+    pub(super) fn raw_values_from(&self, v: &PathNode<'_>, node: &Node, player: usize, avg: bool, pay: fast::Pay<'_>) -> Vec<f32> {
+        let opp = &v.reach[1 - player];
+        let mut out = vec![0.0f32; self.t.hands[player].len()];
+        match &v.perm {
+            None => fast::br_walk(&self.t, node, player, opp, pay, self.measure(avg), &mut out),
+            Some(q) => {
+                let o = permute_in(opp, &q[1 - player]);
+                let mut w = vec![0.0f32; out.len()];
+                fast::br_walk(&self.t, node, player, &o, pay, self.measure(avg), &mut w);
+                for (h, x) in out.iter_mut().enumerate() {
+                    *x = w[q[player][h] as usize];
+                }
+            }
+        }
+        out
     }
 }

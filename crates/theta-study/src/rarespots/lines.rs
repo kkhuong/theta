@@ -20,14 +20,31 @@ use std::collections::HashMap;
 /// A decision reached less often than this is marked ([`Mark`]).
 pub const RARE: f64 = 0.001;
 
-/// What there is to say of a rare decision. [`LineReach::mark`] decides it, and nothing else does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+/// What there is to say of a rare decision. [`Mark::of`] decides it, and nothing else does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mark {
     /// Too few deals came by, or nobody gets there: its numbers are not a strategy.
     NotSolvedYet,
     /// Solved, for ranges that hardly ever get there.
     RareLine,
+}
+
+/// What a mark means where nobody gets to the decision: in a sampled, an enumerated and a postflop solve alike.
+pub const NOBODY_GETS_HERE: &str = "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.";
+/// What [`Mark::RareLine`] means where the solver looks at every hand (enumerated, postflop).
+pub const FOR_UNLIKELY_RANGES: &str = "This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.";
+
+impl Mark {
+    /// The mark of a decision the hand comes to `reached` of the time; None: it is no rare one. Where nobody gets there is nothing to solve it against,
+    /// whatever `solved` says.
+    pub fn of(reached: f64, solved: bool) -> Option<Mark> {
+        match (reached < RARE, solved && reached > 0.0) {
+            (false, _) => None,
+            (true, false) => Some(Mark::NotSolvedYet),
+            (true, true) => Some(Mark::RareLine),
+        }
+    }
 }
 
 /// One step of a line: the decision, the action taken there, its actor and the action's
@@ -64,11 +81,7 @@ impl LineReach {
     /// ([`theta_preflop::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal). Where nobody gets there is nothing
     /// to solve it against, whatever the count.
     pub fn mark(&self, solved: bool) -> Option<Mark> {
-        match (self.reached < RARE, solved && self.reached > 0.0) {
-            (false, _) => None,
-            (true, false) => Some(Mark::NotSolvedYet),
-            (true, true) => Some(Mark::RareLine),
-        }
+        Mark::of(self.reached, solved)
     }
 }
 

@@ -4,6 +4,7 @@
 
 use crate::{jdate, jtext, Event, Hand};
 use serde_json::{json, Value};
+use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_preflop::betting::{ActionKind, AnteType};
 use theta_preflop::hands::class_name;
@@ -170,24 +171,23 @@ pub fn nothing_read(text: &str) -> Error {
 const LARGEST: u64 = 512 << 20;
 
 /// The hand-history text of a request: `text` itself, or the contents of the file `path`.
-pub fn source(text: Option<String>, path: Option<&str>) -> Result<String, String> {
+pub fn source(text: Option<String>, path: Option<&str>) -> Result<String, Error> {
     match (text, path) {
         (Some(text), None) => Ok(text),
         (None, Some(path)) => {
-            let unreadable = |e: std::io::Error| format!("path: cannot read {path}: {e}");
+            let unreadable = |e: std::io::Error| err!("path: cannot read {path}: {e}").caused_by(e);
             let size = std::fs::metadata(path).map_err(unreadable)?.len();
             if size > LARGEST {
-                return Err(format!("path: {path} has {} MB; at most {} MB of hands are read at once: split the file", size >> 20, LARGEST >> 20));
+                return Err(err!("path: {path} has {} MB; at most {} MB of hands are read at once: split the file", size >> 20, LARGEST >> 20));
             }
             let bytes = std::fs::read(path).map_err(unreadable)?;
             // Hand histories of some sites are Latin-1 (player names); every byte is a character there.
             Ok(String::from_utf8(bytes)
                 .unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect()))
         }
-        (Some(_), Some(_)) => Err("give text or path, not both".to_string()),
+        (Some(_), Some(_)) => Err("give text or path, not both".into()),
         (None, None) => Err(
-            "missing field `text`: give the hand history as text, or a file of it as path"
-                .to_string(),
+            "missing field `text`: give the hand history as text, or a file of it as path".into(),
         ),
     }
 }

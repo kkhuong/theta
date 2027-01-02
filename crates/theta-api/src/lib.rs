@@ -396,6 +396,7 @@ pub fn operations() -> Vec<Operation> {
     list.extend(simslib::operations());
     list.extend(study_ops::operations());
     list.extend(postflop::exploit_operations());
+    list.extend(postflop::from_here::operations());
     list.extend(badugi_ops::operations());
     list.extend(play_ops::operations());
     list.extend(models::operations());
@@ -571,7 +572,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
         "play_structures" => play::play_structures(args),
-        _ => badugi_ops::call(name, args).or_else(|| postflop::exploit_call(name, args)).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => badugi_ops::call(name, args).or_else(|| postflop::from_here::call(name, args).map(|r| r.map_err(String::from))).or_else(|| postflop::exploit_call(name, args)).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),

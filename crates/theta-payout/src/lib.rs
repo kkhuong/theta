@@ -14,9 +14,12 @@
 use theta_runtime::{jmath, resources, tuning};
 
 
+theta_runtime::as_text!(evunits::UnitsError, icm_error::IcmError, ladder::LadderError, mttstacks::StacksError);
+
 pub mod bounty;
 pub mod equity;
 pub mod evunits;
+pub mod icm_error;
 pub mod ladder;
 pub mod mtt;
 pub mod mtt_de;

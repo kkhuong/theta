@@ -12,6 +12,7 @@
 //! The idea (a "Turn cards" view of a turn decision) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
+use crate::postflop::PerPlayer;
 use crate::Output;
 use crate::spots::{node_at, seats_of, NodeKind};
 use serde::{Deserialize, Serialize};
@@ -176,21 +177,9 @@ struct Decision {
     other_ev: Option<f64>,
     equity: Option<f64>,
     pot: f64,
-    behind: Chips,
-    invested: Chips,
+    behind: PerPlayer,
+    invested: PerPlayer,
     actions: Vec<TakenOnCards>,
-}
-
-#[derive(Serialize)]
-struct Chips {
-    oop: f64,
-    ip: f64,
-}
-
-impl From<[f64; 2]> for Chips {
-    fn from([oop, ip]: [f64; 2]) -> Chips {
-        Chips { oop, ip }
-    }
 }
 
 /// Of one card its EV too.

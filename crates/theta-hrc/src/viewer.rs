@@ -33,21 +33,23 @@
 //! (settings, state and the whole tree, small) and decompresses a chunk of nodes when one of
 //! them is asked for.
 
-use crate::format::{bare_nan_to_null, node_from_records};
+use crate::format::{bare_nan_to_null, node_from_records, FormatError};
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use theta_save::{Body, Save, SavedNode};
 
 /// Why an entry of a save is not read where it lies.
 enum NoPlace {
     /// It is there, in a form no single node can be read from: no other name is tried.
-    Compressed(String),
+    Compressed(Error),
     /// Not there, or nothing in it.
-    Unread(String),
+    Unread(Error),
 }
 
-impl From<NoPlace> for String {
-    fn from(e: NoPlace) -> String {
+impl From<NoPlace> for Error {
+    fn from(e: NoPlace) -> Error {
         let (NoPlace::Compressed(e) | NoPlace::Unread(e)) = e;
         e
     }
@@ -137,10 +139,10 @@ pub struct Viewer<R> {
 }
 
 impl Viewer<std::fs::File> {
-    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         let path = path.as_ref();
-        let file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
-        Self::new(file).map_err(|e| format!("{}: {e}", path.display()))
+        let file = crate::files::opened(path)?;
+        Self::new(file).context(path.display())
     }
 }
 
@@ -152,10 +154,10 @@ impl<R: Read + Seek> Viewer<R> {
 
     /// Reads the settings, the state and where the three binary entries are; for a `.theta`
     /// file its directory.
-    pub fn new(mut reader: R) -> Result<Self, String> {
+    pub fn new(mut reader: R) -> Result<Self, Error> {
         let mut head = [0u8; 8];
         let theta = reader.read_exact(&mut head).is_ok() && theta_save::native::is_theta(&head);
-        reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        reader.seek(SeekFrom::Start(0))?;
         if theta {
             let mut index = theta_save::native::Index::read(&mut reader)?;
             let (settings, state) = (
@@ -177,24 +179,23 @@ impl<R: Read + Seek> Viewer<R> {
                 native: Some(index),
             });
         }
-        let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(crate::format::not_a_save(&e)))?;
-        let mut json = |name: &str| -> Result<Value, String> {
+        let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(crate::format::not_a_save(&e)).caused_by(e))?;
+        let mut json = |name: &str| -> Result<Value, Error> {
             let mut text = String::new();
-            let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
-            file.read_to_string(&mut text)
-                .map_err(|e| format!("{name}: {e}"))?;
-            serde_json::from_str(&bare_nan_to_null(&text)).map_err(|e| format!("{name}: {e}"))
+            let mut file = zip.by_name(name).map_err(|e| Error::from_cause(e).context(name))?;
+            file.read_to_string(&mut text).context(name)?;
+            serde_json::from_str(&bare_nan_to_null(&text)).context(name)
         };
         let settings = json("settings.json")?;
         let state = json("state.json")?;
         let mut place = |name: &str| -> Result<(u64, u64), NoPlace> {
-            let file = zip.by_name(name).map_err(|e| NoPlace::Unread(format!("{name}: {e}")))?;
+            let file = zip.by_name(name).map_err(|e| NoPlace::Unread(Error::from_cause(e).context(name)))?;
             if file.compression() != zip::CompressionMethod::Stored {
-                return Err(NoPlace::Compressed(format!("{name} is compressed; HRC stores it as it is, and so it must be to read single nodes")));
+                return Err(NoPlace::Compressed(err!("{name} is compressed; HRC stores it as it is, and so it must be to read single nodes")));
             }
             let start = file
                 .data_start()
-                .ok_or_else(|| NoPlace::Unread(format!("{name}: no data")))?;
+                .ok_or_else(|| NoPlace::Unread(err!("{name}: no data")))?;
             Ok((start, file.size()))
         };
         // `ViewHandCommand`: `idx.dat`, else the older `index.dat`, else "Invalid save format".
@@ -205,9 +206,7 @@ impl<R: Read + Seek> Viewer<R> {
                 Ok((start, size)) => (start, size, true),
                 Err(error @ NoPlace::Compressed(_)) => return Err(error.into()),
                 Err(_) => {
-                    return Err(
-                        "Invalid save format: the file has neither idx.dat nor index.dat".into(),
-                    )
+                    return Err(FormatError::NoIndex.into())
                 }
             },
         };
@@ -237,7 +236,7 @@ impl<R: Read + Seek> Viewer<R> {
 
     /// A node through `index.dat` (`LegacyIndexedSaveReader.m2357_a` and
     /// `m2359_b`): the entry gives the two offsets, the records their lengths.
-    fn legacy_node(&mut self, id: usize) -> Result<SavedNode, String> {
+    fn legacy_node(&mut self, id: usize) -> Result<SavedNode, Error> {
         let entry = self.read_at(self.index + 16 * id as u64, 16)?;
         let tree_at = u64::from_le_bytes(entry[..8].try_into().unwrap());
         let data_at = u64::from_le_bytes(entry[8..].try_into().unwrap());
@@ -246,7 +245,7 @@ impl<R: Read + Seek> Viewer<R> {
             .checked_add(12)
             .is_none_or(|end| end > self.tree_size)
         {
-            return Err(format!("the index points node {id} outside gametree.dat"));
+            return Err(FormatError::PointsOutside(id).into());
         }
         let head = self.read_at(self.tree + tree_at, 12)?;
         let actions = usize::from(head[9]);
@@ -257,9 +256,7 @@ impl<R: Read + Seek> Viewer<R> {
             12 + 8 * actions
         };
         if tree_at + tree_len as u64 > self.tree_size {
-            return Err(format!(
-                "the record of node {id} runs past the end of gametree.dat"
-            ));
+            return Err(FormatError::PastTheEnd(id).into());
         }
         let tree = self.read_at(self.tree + tree_at, tree_len)?;
         // The data record starts with the node's id and the length of what follows its 32-byte header.
@@ -280,9 +277,7 @@ impl<R: Read + Seek> Viewer<R> {
         }
         let (found, node) = node_from_records(&tree, &data)?;
         if found != id {
-            return Err(format!(
-                "the index points node {id} to the record of node {found}"
-            ));
+            return Err(FormatError::RecordOfAnother { node: id, found }.into());
         }
         Ok(node)
     }
@@ -296,14 +291,13 @@ impl<R: Read + Seek> Viewer<R> {
         self.count == 0
     }
 
-    fn read_at(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, String> {
+    fn read_at(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, Error> {
         let mut bytes = vec![0; length];
         self.reader
-            .seek(SeekFrom::Start(offset))
-            .map_err(|e| e.to_string())?;
+            .seek(SeekFrom::Start(offset))?;
         self.reader
             .read_exact(&mut bytes)
-            .map_err(|e| format!("the file ends early: {e}"))?;
+            .context("the file ends early")?;
         Ok(bytes)
     }
 
@@ -311,29 +305,29 @@ impl<R: Read + Seek> Viewer<R> {
     /// them, the numbers it holds (`qf.b(int)` twice: the tree record and
     /// the data record). Node 0 is the root; children are ids, `None` for
     /// one the file leaves out.
-    pub fn node(&mut self, id: usize) -> Result<SavedNode, String> {
+    pub fn node(&mut self, id: usize) -> Result<SavedNode, Error> {
         self.read_node(id, true)
     }
 
     /// [`Viewer::node`] without the numbers: its place in the tree only (`data` is `None`),
     /// one read less. A file with the older index reads the numbers anyway.
-    pub fn tree_node(&mut self, id: usize) -> Result<SavedNode, String> {
+    pub fn tree_node(&mut self, id: usize) -> Result<SavedNode, Error> {
         self.read_node(id, false)
     }
 
-    fn read_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, String> {
+    fn read_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, Error> {
         let mut node = self.stored_node(id, with_data)?;
         theta_save::set_grain(std::slice::from_mut(&mut node), theta_save::grain_of(&self.settings)?);
         Ok(node)
     }
 
     /// The node as the file has it: its actions do not know the hand's grain.
-    fn stored_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, String> {
+    fn stored_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, Error> {
         if id >= self.count {
-            return Err(format!("the file has {} nodes, no node {id}", self.count));
+            return Err(FormatError::NoSuchNode { node: id, nodes: self.count }.into());
         }
         if let Some(index) = &mut self.native {
-            return index.node(&mut self.reader, id, with_data).map_err(String::from);
+            return index.node(&mut self.reader, id, with_data);
         }
         if self.legacy {
             return self.legacy_node(id);
@@ -350,9 +344,7 @@ impl<R: Read + Seek> Viewer<R> {
         };
         let (found, node) = node_from_records(&tree, &data)?;
         if found != id {
-            return Err(format!(
-                "the index points node {id} to the record of node {found}"
-            ));
+            return Err(FormatError::RecordOfAnother { node: id, found }.into());
         }
         Ok(node)
     }
