@@ -750,7 +750,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Node locks** (2026-12-21, Metal breadth-first and subtree, CubeCL): the host plan
   carries each locked decision's entry (`subtree_plan::lock_entry`: a flag per hand, learns / frozen / plays the
   locked row, then the locked rows), read where the strategy is formed and where the traverser's rows are updated,
-  as the CPU's `fast::action_down` / `action_up`: a locked hand plays its row and keeps its regrets and sums, a
+  as the CPU's `street::play`, `street::learn`: a locked hand plays its row and keeps its regrets and sums, a
   frozen hand (theta-pio's `combo_lock_node`) plays its regret match and does not learn, a locked node updates
   nothing. The lock path is compiled in only for a tree that has a lock (Metal `LOCKS`, CubeCL `Shape::locks`), so
   unlocked solves run the same kernels as before. A lock set mid-solve restarts the averages before the GPU takes

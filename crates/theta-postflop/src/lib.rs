@@ -146,6 +146,7 @@ pub mod save;
 pub mod settle;
 pub mod simd;
 pub mod solver;
+pub(crate) mod street;
 pub mod street_sizes;
 pub mod tree;
 pub mod tree_error;

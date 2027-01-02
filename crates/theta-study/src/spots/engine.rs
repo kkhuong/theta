@@ -66,6 +66,9 @@ pub(crate) enum NodeKind {
     End { what: String },
 }
 
+/// A row of values per action, one for each hand, and the hands' weights.
+type ValuesOfHands = (Vec<Vec<f64>>, Vec<f64>);
+
 impl Engine {
     pub fn new() -> Self {
         Engine {
@@ -878,21 +881,45 @@ impl Engine {
     /// value per hand (rows of 1326, NaN where the hand is not in the range or meets no
     /// opponent hand) and the hand's weight (reach x matchups).
     pub fn node_best_response(&self, path: &str, player: usize, threads: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
+        let read = |g: &Game| g.node_best_response(path, player).map(Some);
+        Ok(self.of_all_hands(path, player, threads, read)?.expect("a best response of the solve's own range is always there"))
+    }
+
+    /// [`Engine::node_best_response`] against a range filled up where the opponent hardly ever makes the bet faced
+    /// (`Game::node_best_response_filled`), his hands of `as_they_are` (1326) left out of it. None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, as_they_are: &[bool], threads: usize) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> {
+        self.of_all_hands(path, player, threads, |g| {
+            let left_out: Vec<bool> = g.t.hands[1 - player].iter().map(|&(c1, c2)| as_they_are[tp::cards::combo_index(c1, c2)]).collect();
+            g.node_best_response_filled(path, player, at_least, &left_out)
+        })
+    }
+
+    /// Of every hand (1326) of `player` at `path` the first of its suit twins (`Game::first_suit_twins`).
+    pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<usize>, theta_runtime::error::Error> {
+        self.game_at(path, |g| {
+            let at = |h: usize| tp::cards::combo_index(g.t.hands[player][h].0, g.t.hands[player][h].1);
+            let mut first: Vec<usize> = (0..NUM_COMBOS).collect();
+            g.first_suit_twins(path, player)?.iter().enumerate().for_each(|(h, &twin)| first[at(h)] = at(twin as usize));
+            Ok(first)
+        })?
+    }
+
+    /// What `read` says of `player`'s hands at `path` (rows of values, and weights), laid out over the 1326: NaN and 0 for a hand not in the
+    /// range. On `threads` of its own, gone when it is read.
+    fn of_all_hands<F>(&self, path: &str, player: usize, threads: usize, read: F) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error>
+    where
+        F: FnOnce(&Game) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> + Send,
+    {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game_at(path, |g| {
-            pool.install(|| {
-                let (rows, w) = g.node_best_response(path, player)?;
-                let mut out = (vec![vec![f64::NAN; NUM_COMBOS]; rows.len()], vec![0.0; NUM_COMBOS]);
-                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
-                    let i = tp::cards::combo_index(c1, c2);
-                    for (k, r) in rows.iter().enumerate() {
-                        out.0[k][i] = r[h];
-                    }
-                    out.1[i] = w[h];
-                }
-                Ok(out)
-            })
+            let Some((rows, weights)) = pool.install(|| read(g))? else { return Ok(None) };
+            let spread = |row: &[f64], absent: f64| {
+                let mut out = vec![absent; NUM_COMBOS];
+                g.t.hands[player].iter().zip(row).for_each(|(&(c1, c2), &value)| out[tp::cards::combo_index(c1, c2)] = value);
+                out
+            };
+            Ok(Some((rows.iter().map(|row| spread(row, f64::NAN)).collect(), spread(&weights, 0.0))))
         })?
     }
 
