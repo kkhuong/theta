@@ -92,6 +92,7 @@ export function badugiStudy() {
     clear(exactEl, ['The trained answer. ', say, ' ', button('Stop', () => job.cancel(), { kind: 'ghost' })]);
     try {
       const r = /** @type {import('./badugimodel.js').Study} */ (await job.promise);
+      if (solving === job) solving = null;
       if (mine !== asked || !r.ready) return;
       show(r);
       if (r.exact_off == null) exactEl.textContent = 'The trained answer. The solve of the rest was stopped.';
@@ -106,6 +107,7 @@ export function badugiStudy() {
     solving = job;
     try {
       const r = /** @type {import('./badugimodel.js').Study} */ (await job.promise);
+      if (solving === job) solving = null;
       if (mine === asked && r.ready) show(r);
     } catch (e) {
       if (mine === asked) showProblem(errEl, e);
