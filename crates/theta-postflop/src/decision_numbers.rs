@@ -58,6 +58,9 @@ impl Flag {
     }
 }
 
+/// How far below 0 rounding can leave a sum, as a share of the decision's largest.
+const ROUNDED: f32 = 1e-6;
+
 /// What was learned at a decision, `actions x hands` of each, action by action.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Numbers<'a> {
@@ -185,10 +188,15 @@ impl Numbers<'_> {
 
     /// Of a file: numbers a solve can have.
     fn possible(&self) -> Result<(), Error> {
-        let is_sum = |x: &f32| x.is_finite() && *x >= 0.0;
+        let is_scale = |x: &f32| x.is_finite() && *x >= 0.0;
+        // (Pio's algorithms keep the last action as 1 less the others: by rounding a little below 0.)
+        let sums_of = |sums: &[f32]| {
+            let lowest = -ROUNDED * sums.iter().copied().fold(0.0, f32::max);
+            sums.iter().all(|x| x.is_finite() && *x >= lowest)
+        };
         let good = match self {
-            Numbers::F32 { regrets, sums } => regrets.iter().all(|x| x.is_finite()) && sums.iter().all(is_sum),
-            Numbers::Sixteen { regret_scale, sum_scale, .. } => is_sum(regret_scale) && is_sum(sum_scale),
+            Numbers::F32 { regrets, sums } => regrets.iter().all(|x| x.is_finite()) && sums_of(sums),
+            Numbers::Sixteen { regret_scale, sum_scale, .. } => is_scale(regret_scale) && is_scale(sum_scale),
             Numbers::Strategy(_) => true,
         };
         if good { Ok(()) } else { Err("a decision in the file has a regret that is no number, or a sum below 0".into()) }
@@ -720,5 +728,7 @@ mod tests {
         for (regrets, sums) in [([f32::NAN, 1.0], [0.0, 2.0]), ([1.0, 1.0], [-5.0, 2.0]), ([1.0, 1.0], [0.0, f32::INFINITY])] {
             assert!(record(&regrets, &sums).unwrap_err().to_string().contains("a regret that is no number, or a sum below 0"));
         }
+        // (As Pio's algorithms keep the last action: 1 less the others.)
+        record(&[0.0; 2], &[1.0, -f32::EPSILON]).unwrap();
     }
 }
