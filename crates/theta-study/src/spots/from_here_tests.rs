@@ -119,7 +119,7 @@ fn an_exact_decision_of_a_loose_hand_says_whose_hands_come() {
         .unwrap_or_else(|| panic!("{}", on.text))
         .to_string();
     assert!(
-        says.starts_with("The hands that get here are from a hand accurate to ")
+        says.starts_with("The hands that get here are from a hand that is still off by ")
             && says.ends_with("Solve the whole hand further for EVs to trust."),
         "{says}"
     );
@@ -463,6 +463,7 @@ fn the_first_decision_gets_as_exact_as_asked() {
             "{name}: {}",
             v["after"]
         );
+        assert_eq!(v["said"], "Solved on from here.", "nothing is before it");
         spots().remove(&h);
     }
 }
@@ -471,12 +472,20 @@ fn the_first_decision_gets_as_exact_as_asked() {
 #[test]
 fn strategies_alone_are_measured_and_not_solved_on() {
     let d = theta_runtime::tempdir::TempDir::new("from-here-alone");
-    let (h, file) = (turn(12, json!({})), d.join("x.theta").to_string_lossy().into_owned());
+    let (h, file) = (
+        turn(12, json!({})),
+        d.join("x.theta").to_string_lossy().into_owned(),
+    );
     cfr_parked::save(&json!({"handle": h, "save": file})).unwrap();
-    let back = cfr_parked::load(&json!({"file": file, "contents": "strategy"})).unwrap().json;
+    let back = cfr_parked::load(&json!({"file": file, "contents": "strategy"}))
+        .unwrap()
+        .json;
     let args = json!({"handle": back["handle"], "line": RIVER});
     let v = run(accuracy_at, args.clone()).unwrap();
-    assert!(v["here"]["exploitability_pct"].is_number() && v["can_solve_on"] == false, "{v}");
+    assert!(
+        v["here"]["exploitability_pct"].is_number() && v["can_solve_on"] == false,
+        "{v}"
+    );
     run(solve_on, args).unwrap_err();
     for h in [h.as_str(), back["handle"].as_str().unwrap()] {
         spots().remove(h);

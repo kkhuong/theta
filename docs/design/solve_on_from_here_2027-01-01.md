@@ -117,9 +117,25 @@ combos. Every answer and the dialog say so, with these numbers, and give no verd
 too. What it would save against a solve from nothing is not measured.
 
 A reader counted once more, as the app asks (the decision by its path): over 12 rivers the answer said "better" 11 times, and in 10 of them a hand solved with the size was worth less. So after
-the first decision nothing under 3 % of the pot is called better or worse (`too_close_to_tell`), and whether a decision is the first is asked of its path, never of how the call named it.
-Under payouts the 3 % is of what the pot is worth to the player who acts (`theta-study/src/equity.rs: pot_swing`, as the quiz holds a loss); how exact a solve is stays in % of what it is
+the first decision nothing under a measured limit is called better or worse (`too_close_to_tell`), and whether a decision is the first is asked of its path, never of how the call named it.
+Under payouts that limit is of what the pot is worth to the player who acts (`theta-study/src/equity.rs: pot_swing`, as the quiz holds a loss); how exact a solve is stays in % of what it is
 worth to the two on average, as every accuracy.
+
+**The limit** was 3 % of the pot until a reader tried 75 % in trees whose only bet is 10 %: "better" by 3.2 %, and worse in the whole hand. Measured with `solve_on_bench far`: nine turns, after
+two checks, trees with one river bet of 10, 25, 50, 100 or 250 % and another size of 10 to 200 % tried, every third river (every fourth without the all-in), all hands exact to 0.05 %; against the whole
+hand with the size at every river bet of both players. The largest difference of OOP's EV, % of the pot, by how many times larger or smaller the size is than the nearest of the tree (the
+all-in counts as one), ordinary ranges (eight of the turns):
+
+| Times larger or smaller | The tree has the all-in | It has not | The limits (`RANGES_OFF`) |
+|---|---|---|---|
+| up to 1.9 | 2.8 | 6.1 | 3 / 7 |
+| up to 2.9 | 5.9 | 13.3 | 6 / 14 |
+| more | 7.9 | 25.9 | 8 / 26 |
+
+With the all-in there, 3 % for all called a size better in 7 of the 196 pairs at the river where it seemed to win most, and in 4 of them it lost in the whole hand; with these limits in none, but none is called better
+either: after the first decision a size has to win a lot before this can say so. Two things make the difference. With the size at this one decision alone (`here`) it is up to 4.6 % with the all-in and 18 %
+without: the other ranges. The rest is that the other player has the size too, which a part solved on its own does not give him. Ranges of a few hands (the ninth turn) were off by up to 17 % with
+the all-in and 90 % without, so there no limit holds; the note says so. Raises were not measured and go by the same limits.
 
 At the first decision of a spot there is no difference, and a test holds the two together there.
 

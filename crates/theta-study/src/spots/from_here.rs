@@ -66,7 +66,7 @@ impl Exactness {
         let solved = sides
             .worst_gain
             .as_ref()
-            .is_some_and(|w| w.gain_pct <= SOLVED_PCT);
+            .is_some_and(|side| side.gain_pct <= SOLVED_PCT);
         let reached = at.reached();
         let mark = Mark::of(reached, solved);
         Exactness {
@@ -94,7 +94,7 @@ impl Exactness {
         self.sides
             .worst_gain
             .as_ref()
-            .map_or(f64::NAN, |w| w.gain_pct)
+            .map_or(f64::NAN, |side| side.gain_pct)
     }
 
     /// Refuses a decision nobody comes to, where there are no ranges to solve for.
@@ -145,13 +145,14 @@ impl Whole {
     }
 
     fn is_worse_than(&self, before: &Whole) -> bool {
-        let numbers = |w: &Whole| {
+        let numbers = |whole: &Whole| {
             [
-                w.exploitability_pct,
-                w.sides
+                whole.exploitability_pct,
+                whole
+                    .sides
                     .worst_gain
                     .as_ref()
-                    .map_or(f64::INFINITY, |w| w.gain_pct),
+                    .map_or(f64::INFINITY, |side| side.gain_pct),
             ]
         };
         numbers(self)
@@ -162,7 +163,7 @@ impl Whole {
 
     /// What to know of a decision that is exact where the hand is not. (Measured: play there gets nearer to that of the solved hand, the EVs do not.)
     fn ranges_text(&self) -> Option<String> {
-        self.is_loose().then(|| format!("The hands that get here are from a hand {}. Solve the whole hand further for EVs to trust.", crate::mode::accuracy_text(self.exploitability_pct)))
+        self.is_loose().then(|| format!("The hands that get here are from a hand that is still {}. Solve the whole hand further for EVs to trust.", crate::mode::off_text(self.exploitability_pct)))
     }
 }
 
@@ -208,7 +209,7 @@ pub(super) fn accuracy_asked(accuracy: Option<f64>) -> Result<f64, Error> {
 pub(super) fn iterations_asked(most: Option<u32>) -> Result<u32, Error> {
     match most.unwrap_or(DEFAULT_ITERATIONS) {
         0 => Err("max_iterations: at least 1".into()),
-        n => Ok(n),
+        most => Ok(most),
     }
 }
 
@@ -229,6 +230,28 @@ struct AccuracyArgs {
     line: String,
 }
 
+/// The path of a spot's first decision.
+pub(super) const FIRST: &str = "r:0";
+
+/// Refuses a file of three players or more, in the same words everywhere here.
+fn refuse_multiway(file: &str) -> Result<(), Error> {
+    match is_multiway_file(file) {
+        true => Err(multiway_file().error(format!("{file} is a pot with three or more players: how exact one decision is, solving on from there and other sizes there are for two players only so far"))),
+        false => Ok(()),
+    }
+}
+
+/// The spot of an operation that only reads it: an open one, or that of a file.
+pub(super) fn spot_to_read(
+    handle: &Option<String>,
+    file: &Option<String>,
+) -> Result<(String, Arc<Mutex<Spot>>), Error> {
+    if let (None, Some(file)) = (handle, file) {
+        refuse_multiway(file)?;
+    }
+    Ok(spot_for(handle, file)?)
+}
+
 /// The properties every operation here has: the spot and the decision.
 pub(super) fn place() -> Value {
     json!({
@@ -237,9 +260,14 @@ pub(super) fn place() -> Value {
     })
 }
 
+/// Of an operation that only reads the spot.
+pub(super) fn file_to_read() -> Value {
+    json!({"type": "string", "description": "Instead of handle: a saved .theta file, as postflop_node's."})
+}
+
 pub fn accuracy_schema() -> Value {
     let mut properties = place();
-    properties["file"] = json!({"type": "string", "description": "Instead of handle: a saved .theta file, as postflop_node's."});
+    properties["file"] = file_to_read();
     json!({"type": "object", "additionalProperties": false, "required": ["line"], "properties": properties})
 }
 
@@ -257,15 +285,10 @@ struct AccuracyAt {
 }
 
 pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
-    let a: AccuracyArgs = crate::parse(args)?;
-    if let (None, Some(file)) = (&a.handle, &a.file) {
-        if is_multiway_file(file) {
-            return Err(multiway_file().error(format!("{file} is a pot with three or more players: how exact one decision is, solving on from there and other sizes there are for two players only so far")));
-        }
-    }
-    let (handle, spot) = spot_for(&a.handle, &a.file)?;
+    let asked: AccuracyArgs = crate::parse(args)?;
+    let (handle, spot) = spot_to_read(&asked.handle, &asked.file)?;
     let mut spot = spot.lock().unwrap();
-    let (path, line, _) = named(&mut spot, &a.line)?;
+    let (path, line, _) = named(&mut spot, &asked.line)?;
     let here = exactness(&spot, &path)?;
     spot.engine.release_pool();
     let can_solve_on = past_the_flop(&spot, &path)
@@ -299,8 +322,8 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
 }
 
 pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
-    let at = spot.engine.with_game_on(spot.threads, |g| {
-        g.unshare_along(path).and_then(|()| g.gains_at(path))
+    let at = spot.engine.with_game_on(spot.threads, |game| {
+        game.unshare_along(path).and_then(|()| game.gains_at(path))
     })??;
     Ok(Exactness::of(&at, spot))
 }
@@ -310,7 +333,11 @@ pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SolveOnArgs {
-    handle: String,
+    #[serde(default)]
+    handle: Option<String>,
+    /// Not in the schema: refused, in words that say what to do with a file.
+    #[serde(default)]
+    file: Option<String>,
     line: String,
     #[serde(default)]
     accuracy: Option<f64>,
@@ -339,8 +366,9 @@ enum Ending {
 
 impl Ending {
     /// In a sentence, for the answer and the app.
-    fn said(self) -> &'static str {
+    fn said(self, path: &str) -> &'static str {
         match self {
+            Ending::PutIn if path == FIRST => "Solved on from here.",
             Ending::PutIn => "Solved on from here. The rest of the hand is as it was.",
             Ending::ExactAlready => "This decision is as exact as that already: nothing to solve.",
             Ending::LeftAsItWas => "Solved on from here, the whole hand would have been less exact, or this decision no more exact: it is left as it was.",
@@ -395,10 +423,10 @@ pub(super) fn refuse_if_too_big(
     let need = copies
         * spot
             .engine
-            .with_game(|g| g.cut_out_bytes(path, more_sizes))??;
+            .with_game(|game| game.cut_out_bytes(path, more_sizes))??;
     match theta_runtime::resources::memory_limit(None) {
         Some(limit) if need > limit => {
-            let [need, limit] = [need, limit].map(|b| b as f64 / 1e6);
+            let [need, limit] = [need, limit].map(|bytes| bytes as f64 / 1e6);
             Err(said::memory(need, limit).error(format!(
                 "solving from {path} on needs {need:.0} MB, above the memory limit of {limit:.0} MB (THETA_MEMORY_MB, or the memory available): raise the limit, or begin further on in the hand"
             )))
@@ -428,14 +456,18 @@ impl Reading {
 }
 
 pub fn solve_on(args: &Value) -> Result<Output, Error> {
-    let a: SolveOnArgs = crate::parse(args)?;
+    let asked: SolveOnArgs = crate::parse(args)?;
+    if let Some(file) = &asked.file {
+        refuse_multiway(file)?;
+        return Err("solving on changes the spot, so it takes an open one: open the file with postflop_load and give its handle".into());
+    }
     let (accuracy, cap) = (
-        accuracy_asked(a.accuracy)?,
-        iterations_asked(a.max_iterations)?,
+        accuracy_asked(asked.accuracy)?,
+        iterations_asked(asked.max_iterations)?,
     );
-    let spot = get(&a.handle)?;
+    let (handle, spot) = spot_to_read(&asked.handle, &None)?;
     let mut spot = spot.lock().unwrap();
-    let (path, line, _) = named(&mut spot, &a.line)?;
+    let (path, line, _) = named(&mut spot, &asked.line)?;
     spot.engine.may_edit_locks()?;
     may_solve_on(&spot, 1)?;
     if !past_the_flop(&spot, &path) {
@@ -453,12 +485,12 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         Attempt::nothing_done(Ending::ExactAlready)
     } else {
         // (The parts, and the hand's own numbers to go back to.)
-        let parts = spot.engine.with_game(|g| g.safe_parts(&path))??.len() as u64;
+        let parts = spot.engine.with_game(|game| game.safe_parts(&path))??.len() as u64;
         refuse_if_too_big(&spot, &path, &[], parts + 1)?;
         try_to_solve_on(&mut spot, &path, accuracy, cap, &before.here)?
     };
     spot.engine.release_pool();
-    spots().set_bytes(&a.handle, spot.resident_bytes());
+    spots().set_bytes(&handle, spot.resident_bytes());
     let after = Reading::of(&mut spot, &path, &line)?;
     if ending == Ending::PutIn {
         note_the_change(&spot, &path, &before.here, &after.here)?;
@@ -469,15 +501,15 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         .filter(|_| matches!(ending, Ending::PutIn | Ending::ExactAlready));
     let text = format!(
         "{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average{}",
-        ending.said(), before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct,
-        ranges_text.as_ref().map_or(String::new(), |t| format!("\n{t}"))
+        ending.said(&path), before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct,
+        ranges_text.as_ref().map_or(String::new(), |text| format!("\n{text}"))
     );
     let done = SolvedOn {
-        handle: a.handle,
+        said: ending.said(&path),
+        handle,
         path,
         line,
         ending,
-        said: ending.said(),
         accuracy,
         reached: after.here.largest_pct() <= accuracy,
         ran_out,
@@ -513,8 +545,8 @@ fn note_the_change(
             after.largest_pct()
         ),
     );
-    Ok(spot.engine.with_game(|g| {
-        g.notes.changed(
+    Ok(spot.engine.with_game(|game| {
+        game.notes.changed(
             at,
             "strategies",
             "solved with the whole hand",
@@ -546,15 +578,15 @@ impl Attempt {
 /// The play of both players from `own` on, each solved on its own against one who may come with other hands where he has acted before. And whether the
 /// iterations ended first.
 fn solved_parts(
-    g: &theta_postflop::Game,
+    game: &theta_postflop::Game,
     own: &str,
     target: f64,
     cap: u32,
     stop: &dyn Fn() -> bool,
 ) -> Result<(Vec<CutOut>, bool), Error> {
     let (mut parts, mut ran_out) = (vec![], false);
-    for entrance in g.safe_parts(own)? {
-        let mut part = g.cut_out(own, &[], entrance)?;
+    for entrance in game.safe_parts(own)? {
+        let mut part = game.cut_out(own, &[], entrance)?;
         ran_out |= part.solve(target, cap, LOOK_EVERY, stop)? > target;
         parts.push(part);
     }
@@ -573,14 +605,16 @@ fn try_to_solve_on(
     let (stop, target) = (stopped(), accuracy / 100.0 * before.pot_value);
     let done = spot
         .engine
-        .with_game_on(spot.threads, |g| -> Result<_, Error> {
-            let own = g.open_from(path)?;
-            let (parts, ran_out) = solved_parts(g, &own, target, cap, &*stop)?;
+        .with_game_on(spot.threads, |game| -> Result<_, Error> {
+            let own = game.open_from(path)?;
+            let (parts, ran_out) = solved_parts(game, &own, target, cap, &*stop)?;
             if stop() {
                 return Ok(None);
             }
-            let was = g.numbers_from(&own)?;
-            parts.iter().try_for_each(|part| g.put_back(&own, part))?;
+            let was = game.numbers_from(&own)?;
+            parts
+                .iter()
+                .try_for_each(|part| game.put_back(&own, part))?;
             let iterations = parts.iter().map(CutOut::iterations).max().unwrap_or(0);
             Ok(Some((
                 own,
@@ -601,7 +635,7 @@ fn try_to_solve_on(
     if Whole::of(spot).is_worse_than(&whole)
         || exactness(spot, path)?.largest_pct() >= before.largest_pct()
     {
-        spot.engine.with_game(|g| g.go_back(&own, was))??;
+        spot.engine.with_game(|game| game.go_back(&own, was))??;
         // (The gains beside the results are of the numbers again.)
         spot.results = spot_results(spot)?;
         return Ok(Attempt {

@@ -122,6 +122,7 @@
     "pot": "number",
     "pot_swing?": "number",
     "pot_value": "number",
+    "ranges_off_pct": "number",
     "read_as": {
       "[]": []
     },

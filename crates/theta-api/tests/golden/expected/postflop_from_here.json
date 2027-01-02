@@ -1032,7 +1032,7 @@
             "ip": 10.5242765
           }
         },
-        "ranges_text": "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust.",
+        "ranges_text": "The hands that get here are from a hand that is still off by 3.4% of the pot on average. Solve the whole hand further for EVs to trust.",
         "compare": {
           "game_value": {
             "oop": {
@@ -1823,7 +1823,7 @@
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.416% -> 3.404% of the pot exploitable on average",
-        "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust."
+        "The hands that get here are from a hand that is still off by 3.4% of the pot on average. Solve the whole hand further for EVs to trust."
       ]
     },
     {
@@ -1928,7 +1928,7 @@
             "ip": 10.5242765
           }
         },
-        "ranges_text": "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust.",
+        "ranges_text": "The hands that get here are from a hand that is still off by 3.4% of the pot on average. Solve the whole hand further for EVs to trust.",
         "compare": {
           "game_value": {
             "oop": {
@@ -2719,7 +2719,7 @@
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.404% -> 3.404% of the pot exploitable on average",
-        "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust."
+        "The hands that get here are from a hand that is still off by 3.4% of the pot on average. Solve the whole hand further for EVs to trust."
       ]
     },
     {
@@ -2840,6 +2840,7 @@
         "worth": 0.376705553,
         "worth_pct": 1.88352777,
         "verdict": "not_solved_enough",
+        "ranges_off_pct": 14.0,
         "to_do": "Solve the whole hand to 1% of the pot or better, then try the sizes again.",
         "read_as": [],
         "here": {
@@ -2890,7 +2891,7 @@
           "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time."
         ],
         "notes": [
-          "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure."
+          "Before this decision both players still play as if the new sizes did not exist, and the other player has none of them, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 14% of the pot where the size was as far from those of the tree as here, and how often the size is used by 23 points and more; with ranges of only a few hands by far more. A smaller difference than that says little: solve the hand with the size to be sure."
         ]
       },
       "text": [
@@ -2907,7 +2908,7 @@
         "With the sizes of the tree a player could still win 0.05% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.06% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time.",
-        "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure."
+        "Before this decision both players still play as if the new sizes did not exist, and the other player has none of them, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 14% of the pot where the size was as far from those of the tree as here, and how often the size is used by 23 points and more; with ranges of only a few hands by far more. A smaller difference than that says little: solve the hand with the size to be sure."
       ]
     },
     {
@@ -4193,6 +4194,7 @@
         "worth": 0.00155961188,
         "worth_pct": 0.074322322,
         "verdict": "too_close_to_tell",
+        "ranges_off_pct": 14.0,
         "to_do": null,
         "read_as": [],
         "here": {
@@ -4243,7 +4245,7 @@
           "The solved hand, whose ranges come here: 0.01% of the pot on average; at this decision 0.004% of the pot here (weaker side: in position, 0.006%); the betting comes here 89.6% of the time."
         ],
         "notes": [
-          "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure."
+          "Before this decision both players still play as if the new sizes did not exist, and the other player has none of them, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 14% of the pot where the size was as far from those of the tree as here, and how often the size is used by 23 points and more; with ranges of only a few hands by far more. A smaller difference than that says little: solve the hand with the size to be sure."
         ]
       },
       "text": [
@@ -4255,11 +4257,11 @@
         "  Check                  61.0%   EV 61.584",
         "  Bet 10 (50%)           16.4%   EV 62.040",
         "  Bet 24 (120%)          22.5%   EV 62.111   new",
-        "the new sizes are worth +0.002 to IP (+0.07% of the pot here): too little to tell, as the ranges that come here do not know them",
+        "the new sizes are worth +0.002 to IP (+0.07% of the pot here): too little to tell: in a hand solved with them it can be up to 14% of the pot more or less",
         "With the sizes of the tree a player could still win 0.06% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.10% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 0.01% of the pot on average; at this decision 0.004% of the pot here (weaker side: in position, 0.006%); the betting comes here 89.6% of the time.",
-        "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure."
+        "Before this decision both players still play as if the new sizes did not exist, and the other player has none of them, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 14% of the pot where the size was as far from those of the tree as here, and how often the size is used by 23 points and more; with ranges of only a few hands by far more. A smaller difference than that says little: solve the hand with the size to be sure."
       ]
     },
     {

@@ -84,8 +84,14 @@ fn a_nodelock_opens_with_the_players_name() {
     args["locks"] = spot["locks"].clone();
     call("postflop_solve_multiway", &args).unwrap();
     // What works for two players only says that, not where else the file opens.
-    let e = call("postflop_accuracy_at", &json!({"file": file, "line": ""})).unwrap_err();
-    assert!(e.contains("for two players only so far"), "{e}");
+    for (op, sizes) in [("postflop_accuracy_at", None), ("postflop_solve_on", None), ("postflop_other_sizes", Some(json!([50])))] {
+        let mut args = json!({"file": file, "line": ""});
+        if let Some(sizes) = sizes {
+            args["sizes"] = sizes;
+        }
+        let e = call(op, &args).unwrap_err();
+        assert!(e.contains("for two players only so far"), "{op}: {e}");
+    }
 }
 
 #[test]

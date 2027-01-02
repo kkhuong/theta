@@ -90,7 +90,7 @@ fn raises_and_what_is_said() {
         .unwrap()
         .iter()
         .all(|a| a["new"] == false));
-    assert_eq!(v["notes"], json!([ranges_note()]));
+    assert_eq!(v["notes"], json!([ranges_note(14.0)]));
     assert_eq!(v["read_as"], json!(["150% of the pot is all-in here."]));
     for menu in ["in_tree", "with_sizes"] {
         let all: f64 = v[menu]["actions"]
@@ -106,7 +106,7 @@ fn raises_and_what_is_said() {
     lock(&json!({"handle": h, "line": "check, check, 7c, bet 66", "partial": true, "strategy": {"AA": [0, 1, 0]}, "max_iterations": 10})).unwrap();
     assert_eq!(
         tried(json!({"handle": h, "line": "check, check, 7c", "sizes": [150]})).unwrap()["notes"],
-        json!([ranges_note(), HELD])
+        json!([ranges_note(14.0), HELD])
     );
     let refused = |line: &str, sizes: Value| {
         tried(json!({"handle": h, "line": line, "sizes": sizes})).unwrap_err()
@@ -169,13 +169,14 @@ fn a_decision_named_by_its_path_has_the_same_warning() {
         tried(json!({"handle": h, "line": line, "sizes": [125], "accuracy": 0.05})).unwrap()
     };
     let (path, words) = (ask("r:0:c:c:7c"), ask("check, check, 7c"));
-    assert_eq!(path["notes"], json!([ranges_note()]));
+    assert_eq!(path["notes"], json!([ranges_note(7.0)]));
     assert_eq!(
         (&path["notes"], &path["verdict"], &path["worth"]),
         (&words["notes"], &words["verdict"], &words["worth"])
     );
     assert!(
-        path["worth_pct"].as_f64().unwrap().abs() < RANGES_OFF_PCT
+        path["worth_pct"].as_f64().unwrap().abs() < 7.0
+            && path["ranges_off_pct"] == 7.0
             && path["verdict"] == "too_close_to_tell",
         "{path}"
     );
@@ -183,7 +184,23 @@ fn a_decision_named_by_its_path_has_the_same_warning() {
         let v = ask(first);
         assert_eq!(v["notes"], json!([]), "{first:?}");
         assert_ne!(v["verdict"], "too_close_to_tell", "{first:?}");
+        assert!(v["ranges_off_pct"].is_null(), "{first:?}");
     }
+    spots().remove(&h);
+}
+
+/// More than the stack where the tree has the all-in: it says so, not only that nothing is new.
+#[test]
+fn more_than_the_stack_is_the_all_in_of_the_tree() {
+    let h = spot(
+        "sizes-all-in",
+        json!({"board": "Kh9h5d2d7c", "bets": {"river": {"bet": "66,a", "raise": "60"}}}),
+    );
+    let e = tried(json!({"handle": h, "line": "", "sizes": [500]})).unwrap_err();
+    assert!(
+        e.starts_with("500% of the pot is all-in here. None of these sizes is a new bet here"),
+        "{e}"
+    );
     spots().remove(&h);
 }
 
@@ -229,17 +246,67 @@ fn a_size_is_held_against_what_the_pot_is_worth_to_him() {
         ran_out: false,
     };
     let (exact, open) = (menu(0.0), menu(1.0));
-    let of = |worth: f64, to_him: f64, menu: &Menu, first: bool| {
-        Verdict::of(worth, [to_him, 100.0], [menu, menu], &here, &whole, first).0
+    let of = |worth: f64, to_him: f64, menu: &Menu, ranges_off: Option<f64>| {
+        Verdict::of(
+            worth,
+            [to_him, 100.0],
+            [menu, menu],
+            &here,
+            &whole,
+            ranges_off,
+        )
+        .0
     };
-    assert_eq!(of(2.5, 100.0, &exact, false), Verdict::TooCloseToTell);
-    assert_eq!(of(2.5, 60.0, &exact, false), Verdict::Better);
-    assert_eq!(of(-2.5, 60.0, &exact, false), Verdict::Worse);
+    assert_eq!(of(2.5, 100.0, &exact, Some(3.0)), Verdict::TooCloseToTell);
+    assert_eq!(of(2.5, 60.0, &exact, Some(3.0)), Verdict::Better);
+    assert_eq!(of(-2.5, 60.0, &exact, Some(3.0)), Verdict::Worse);
     // What the solves are exact to is a share of what the pot is worth to both.
-    assert_eq!(of(1.9, 60.0, &open, false), Verdict::TooCloseToTell);
-    assert_eq!(of(1.9, 60.0, &open, true), Verdict::AboutTheSame);
-    assert_eq!(of(1.9, 60.0, &exact, true), Verdict::Better);
+    assert_eq!(of(1.9, 60.0, &open, Some(3.0)), Verdict::TooCloseToTell);
+    assert_eq!(of(1.9, 60.0, &open, None), Verdict::AboutTheSame);
+    assert_eq!(of(1.9, 60.0, &exact, None), Verdict::Better);
     spots().remove(&h);
+}
+
+/// The farther the new size is from those of the tree, and where the tree has no all-in, the more a whole hand with the size can differ: here the size seems to win
+/// over 3 % of the pot, and in the whole hand with it the player loses (the second review's two rivers, its ranges not known, and a spot of `solve_on_bench far`).
+#[test]
+fn a_size_far_from_those_of_the_tree_needs_more_to_be_better() {
+    let dry = json!({"stack": 300});
+    let wide = json!({"oop_range": "22-JJ,A2s-AJs,K8s-KQs,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo-AJo,KTo+,QJo", "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo", "stack": 400});
+    for (board, river, all_in, off, more) in [
+        ("7s6s2hQd", "Tc", ",a", 8.0, &wide),
+        ("7s6s2hQd", "Tc", "", 26.0, &wide),
+        ("Kh7d2c9s", "9c", "", 26.0, &dry),
+        ("Ac8h5d2s", "Qc", "", 26.0, &dry),
+    ] {
+        let solved = |name: &str, bets: &str| {
+            let mut more = more.clone();
+            more["board"] = json!(board);
+            more["bets"] = json!({"turn": {"bet": "66", "raise": "60"}, "river": {"bet": format!("{bets}{all_in}"), "raise": "60"}});
+            spot(&format!("sizes-{name}-{board}{all_in}"), more)
+        };
+        let (h, whole) = (solved("far", "10"), solved("far-whole", "10,75"));
+        let path = format!("r:0:c:c:{river}");
+        let v = tried(json!({"handle": h, "line": path, "sizes": [75]})).unwrap();
+        let ev = |h: &str| {
+            let spot = get(h).unwrap();
+            let node = read_node(&mut spot.lock().unwrap(), &path, vec![], false).unwrap();
+            node.json["players"]["oop"]["ev"].as_f64().unwrap()
+        };
+        let (said, is) = (v["worth_pct"].as_f64().unwrap(), ev(&whole) - ev(&h));
+        assert!(
+            said > 3.0 && is < 0.5,
+            "{board}{all_in}: the spot tests nothing: {said}, {is} in the whole hand"
+        );
+        assert_eq!(
+            (&v["verdict"], &v["ranges_off_pct"]),
+            (&json!("too_close_to_tell"), &json!(off)),
+            "{board}{all_in}: {said}, {is}"
+        );
+        for h in [&h, &whole] {
+            spots().remove(h);
+        }
+    }
 }
 
 /// Sizes the rules do not allow are played as others, and the answer says which.

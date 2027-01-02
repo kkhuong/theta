@@ -1383,7 +1383,7 @@ export interface Arguments {
   postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; overwrite?: boolean; remove?: boolean; };
   postflop_accuracy_at: { file?: string; handle?: string; line: string; };
   postflop_solve_on: { accuracy?: number; handle: string; line: string; max_iterations?: number; };
-  postflop_other_sizes: { accuracy?: number; handle: string; line: string; max_iterations?: number; sizes: Array<number>; };
+  postflop_other_sizes: { accuracy?: number; file?: string; handle?: string; line: string; max_iterations?: number; sizes: Array<number>; };
   badugi_hand: { cards: string; };
   badugi_deal: { hands?: number; seed: number; };
   badugi_draw: { cards: string; discard: string; other?: string; other_discard?: string; seed: number; };
@@ -4723,6 +4723,7 @@ export interface Answers {
     pot: number;
     pot_swing?: number;
     pot_value: number;
+    ranges_off_pct: number;
     read_as: Array<never>;
     solved: Array<string>;
     to_do: null | string;

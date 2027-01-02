@@ -2839,8 +2839,9 @@ Try other bet or raise sizes at one decision of a solved 2-way postflop spot wit
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `handle` | string | yes |  | A spot solved by postflop_solve (or loaded). |
+| `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
 | `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
+| `file` | string |  |  | Instead of handle: a saved .theta file, as postflop_node's. |
 | `sizes` | array of number | yes |  | The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets. |
 | `accuracy` | number |  | `0.1` | Solve both until neither player's mistake from here on is above this % of the pot here. |
 | `max_iterations` | integer |  | `2000` | Most iterations of each. |
