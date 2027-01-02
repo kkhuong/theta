@@ -1,4 +1,4 @@
-# One description per operation (F10, January 2027; for the coordinator to decide)
+# One description per operation (F10, January 2027)
 
 An operation is what the app, `theta` and an agent can ask for: `postflop_solve`, `range`, 108 of them. Nothing here is coded yet. Main: 3b8df087f.
 
@@ -98,8 +98,8 @@ Of the recent branches 17 change theta-api or this golden (the slow flop too); 1
 **What may move:** no number and no answer. In `ops/`, `docs/operations.md` and the app's types only the `x-file` marks. The cache's keys stay (they take in defaults, not marks): step 5 has a test on recorded keys.
 **Speed:** a request 10 ms shorter, a solve the same.
 
-## To decide
+## Decided (the coordinator, 2 January)
 
-1. `x-file` in the schema (an agent sees it, as it sees `x-prizes`), or a list of fields in the descriptor? I take the schema: a nested argument (`villain_model.dir`) is then marked where it is written, and another operation's arguments inside bring their marks along.
-2. The live hands' routes (`/api/live/..`) have no schema and are confined by the same guess. I leave the guess for them alone and say so there, until they have one.
-3. The golden split can land now, before the slow flop: it touches nothing else.
+1. `x-file` stands in the schema, with the test that refuses an unmarked file argument.
+2. `/api/live/..` keeps its guess by key for now. **Not to be forgotten:** F15 (one solver) makes a live session an open solve like the others; its calls get a schema then, and the guess goes.
+3. The golden split lands at once and alone, from theta-landing-0102j. The two faults are mended in the first code commit after it.
