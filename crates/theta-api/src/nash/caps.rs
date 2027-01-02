@@ -11,6 +11,8 @@
 //! a name the script does not use changes nothing, and writes back only its
 //! own settings: HRC opens such a file without the caps.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{PostflopArgs, TreeArgs};
 use theta_preflop::grain::Grain;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
@@ -33,10 +35,10 @@ pub(crate) const KEYS: [&str; 10] = [
 /// The settings of one kind of street, as given: max bet, max total, max raises, increment, min bet.
 type Given = (Option<f64>, Option<f64>, Option<u32>, Option<f64>, Option<f64>);
 
-fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str, grain: Grain) -> Result<StreetCaps, String> {
-    let amount = |x: Option<f64>, name: &str| -> Result<Option<i64>, String> {
+fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str, grain: Grain) -> Result<StreetCaps, Error> {
+    let amount = |x: Option<f64>, name: &str| -> Result<Option<i64>, Error> {
         match x {
-            Some(x) if grain.units(x) == 0 => Err(format!("{prefix}{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest())),
+            Some(x) if grain.units(x) == 0 => Err(err!("{prefix}{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest())),
             x => Ok(x.map(|x| grain.units(x))),
         }
     };
@@ -98,7 +100,7 @@ pub(crate) fn amounts(tree: &TreeArgs, postflop: &PostflopArgs) -> Vec<(String, 
 }
 
 /// The caps the `tree` and `postflop` arguments give, for a hand counted in `grain`.
-pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs, grain: Grain) -> Result<BetCaps, String> {
+pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs, grain: Grain) -> Result<BetCaps, Error> {
     let [(preflop, a), (after, b)] = given(tree, postflop);
     Ok(BetCaps { preflop: street(preflop, a, grain)?, postflop: street(after, b, grain)? })
 }

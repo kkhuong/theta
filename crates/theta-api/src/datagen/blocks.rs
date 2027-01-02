@@ -3,6 +3,8 @@
 //! stride (slot `k` of `S`: first + k, first + k + S, ...). Reserved ranges (test and eval spots) are never made,
 //! accepted or trained, whatever the block.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use serde::{Deserialize, Serialize};
 
 pub const BLOCKS_JSON: &str = include_str!("../../../../datagen/blocks.json");
@@ -39,18 +41,18 @@ pub struct Blocks {
 }
 
 impl Blocks {
-    pub fn parse(text: &str) -> Result<Blocks, String> {
-        let b: Blocks = serde_json::from_str(text).map_err(|e| format!("blocks.json: {e}"))?;
+    pub fn parse(text: &str) -> Result<Blocks, Error> {
+        let b: Blocks = serde_json::from_str(text).context("blocks.json")?;
         if b.block_size == 0 || b.block_size > 1 << 40 {
-            return Err("blocks.json: block_size".into());
+            return Err(err!("blocks.json: block_size"));
         }
         for (i, x) in b.blocks.iter().enumerate() {
             if b.blocks[..i].iter().any(|y| y.block == x.block) {
-                return Err(format!("blocks.json: block {} listed twice", x.block));
+                return Err(err!("blocks.json: block {} listed twice", x.block));
             }
         }
         if let Some(r) = b.reserved.iter().find(|r| r.from > r.to) {
-            return Err(format!("blocks.json: reserved {}-{} is empty", r.from, r.to));
+            return Err(err!("blocks.json: reserved {}-{} is empty", r.from, r.to));
         }
         Ok(b)
     }
@@ -91,15 +93,15 @@ pub struct Slot {
 }
 
 impl Slot {
-    pub fn new(blocks: &Blocks, block: u64, slot: u64, of: u64) -> Result<Slot, String> {
+    pub fn new(blocks: &Blocks, block: u64, slot: u64, of: u64) -> Result<Slot, Error> {
         if !blocks.listed(block) {
-            return Err(format!("block {block} is not listed in blocks.json"));
+            return Err(err!("block {block} is not listed in blocks.json"));
         }
         if of == 0 || slot >= of {
-            return Err(format!("slot {slot} of {of}: need 0 <= slot < of"));
+            return Err(err!("slot {slot} of {of}: need 0 <= slot < of"));
         }
         if of > 4096 {
-            return Err(format!("of {of}: at most 4,096 slots in a block"));
+            return Err(err!("of {of}: at most 4,096 slots in a block"));
         }
         let (first, end) = blocks.range(block);
         Ok(Slot { block, slot, of, first, end })

@@ -3,6 +3,8 @@
 //! the recipe, so a new kind is a new recipe and no new code. Integers only, as the other draws: the same number is the same
 //! spot on every chip.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::arrays;
 use super::draw::{canonical_flops, cards_text, class_range, log_uniform, other_stack, per_combo, pick_flop, prizes, suit_perms, IntRng, TournamentV1};
 use super::drawn::{Ante, Blinds, DrawInfo, Drawn, Folded, Payoff, Rake, Table, COMBO1326, MAX_PLAYERS, ANTES};
@@ -114,9 +116,9 @@ pub struct RakeV4 {
 }
 
 impl DrawV4 {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         let ordered = |r: [u64; 2], max: u64| r[0] <= r[1] && r[1] <= max;
-        let bad = |s: String| Err(format!("int-v4: {s}"));
+        let bad = |s: String| Err(err!("int-v4: {s}"));
         let mut seen = [false; 169];
         if self.version != "int-v4" || self.class_order.len() != 169 || !self.class_order.iter().all(|&c| c < 169 && !std::mem::replace(&mut seen[c], true)) {
             return bad("version int-v4, class_order the 169 classes once each".into());
@@ -190,13 +192,13 @@ impl DrawV4 {
     }
 
     /// The tags must say what this draws.
-    pub fn agrees(&self, t: &Tags) -> Result<(), String> {
+    pub fn agrees(&self, t: &Tags) -> Result<(), Error> {
         let left = self.payoff.tournament.as_ref().map(|x| x.players).or(self.payoff.field.as_ref().map(|f| f.left)).map(|x| x.map(|v| v as u32));
         let same = t.pot_players as usize == self.players.len() && t.start == self.street && t.payoff == self.payoff.kind && t.table_size == self.table.seats.to_string() && t.players_left == left;
-        if same { Ok(()) } else { Err(format!("tags pot_players, start, payoff, table_size and players_left must be the draw's: {}, {}, {}, {}, {left:?}", self.players.len(), self.street, self.payoff.kind, self.table.seats)) }
+        if same { Ok(()) } else { Err(err!("tags pot_players, start, payoff, table_size and players_left must be the draw's: {}, {}, {}, {}, {left:?}", self.players.len(), self.street, self.payoff.kind, self.table.seats)) }
     }
 
-    pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
+    pub fn drawn(&self, n: u64) -> Result<Drawn, Error> {
         let mut rng = IntRng::for_spot(self.seed, n);
         let mut prov = json!({"players": []});
         // The board: a canonical flop by its count, dealt under one of the 24 suit permutations, then the later cards.

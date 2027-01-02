@@ -294,7 +294,7 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
         fn describe(&self) -> String { "another machine".into() }
     }
     let e = worker::run(&o, &ms, blocks(), &Away(DryRunStore { root: hub.path().to_path_buf() }), &solve, "cpu").unwrap_err();
-    assert!(e.contains("private"), "{e}");
+    assert!(e.to_string().contains("private"), "{e}");
     // In another block the same situations would come again under other numbers: no such spot, no such worker, no such record.
     for n in [0, first + 2, blocks().range(2).0] {
         assert!(!mx.draw.has(n) && Spot::new(mx, n).unwrap_err().contains("not of this list"), "{n}");
@@ -303,7 +303,7 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     let mut o = Options::new(9101, 2, 0, 1, again.path().to_path_buf(), built());
     o.allow_proposed = true;
     let e = worker::run(&o, &ms, blocks(), &store, &solve, "cpu").unwrap_err();
-    assert!(e.contains("in block 1 only"), "{e}");
+    assert!(e.to_string().contains("in block 1 only"), "{e}");
     let mut copy = record_of(mx, first, i);
     (copy.n, copy.block) = (blocks().range(2).0, 2);
     assert_eq!(record::validate(&copy, &ms, blocks(), &Expect::default()).unwrap_err().code(), "redraw_mismatch");
@@ -373,7 +373,7 @@ fn a_private_list_is_solved_here_and_never_uploaded() {
     let mut second = m.clone();
     second["id"] = json!(9102);
     let e = mixes::parse(&json!({"mixes": [m, second]}).to_string()).unwrap_err();
-    assert!(e.contains("mix 9102") && e.contains("is mix 9101's"), "{e}");
+    assert!(e.to_string().contains("mix 9102") && e.to_string().contains("is mix 9101's"), "{e}");
 }
 
 /// Everyone dealt in is still in the tournament, and the kinds of prizes are thresholds in order: a recipe, and a record, that
@@ -390,10 +390,10 @@ fn a_table_has_no_more_seats_than_players_left_and_prize_kinds_are_in_order() {
     };
     let ms = parsed(&|_| {}).unwrap();
     let e = parsed(&|r| (r["draw"]["table"]["seats"], r["tags"]["table_size"]) = (json!(6), json!("6"))).unwrap_err();
-    assert!(e.contains("6 are dealt in"), "{e}");
+    assert!(e.to_string().contains("6 are dealt in"), "{e}");
     for k in [json!([800, 500, 1000]), json!([500, 1000, 900]), json!([500, 1000, 1001])] {
         let e = parsed(&|r| r["draw"]["payoff"]["tournament"]["kind_permille"] = k.clone()).unwrap_err();
-        assert!(e.contains("thresholds"), "{e}");
+        assert!(e.to_string().contains("thresholds"), "{e}");
     }
     let mut spot = Spot::new(&ms[0], 0).unwrap();
     let v = spot.view().unwrap();

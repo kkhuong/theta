@@ -4,6 +4,8 @@
 
 mod datagen_common;
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use datagen_common::*;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -49,12 +51,12 @@ fn an_edited_recipe_is_refused() {
     let edited = mixes::MIXES_JSON.replacen("\"noise_permille\": 300", "\"noise_permille\": 301", 1);
     assert_ne!(edited, mixes::MIXES_JSON);
     let e = mixes::parse(&edited).unwrap_err();
-    assert!(e.contains("recipe edited"), "{e}");
+    assert!(e.to_string().contains("recipe edited"), "{e}");
     let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
     v["mixes"][0]["recipe"]["solve"]["not_a_setting"] = json!(1);
     v["mixes"][0]["sha256"] = json!(mixes::recipe_sha(&v["mixes"][0]["recipe"]));
     let e = mixes::parse(&v.to_string()).unwrap_err();
-    assert!(e.contains("exactly the fields"), "{e}");
+    assert!(e.to_string().contains("exactly the fields"), "{e}");
 }
 
 /// The numbers the fixture covers: 500 in a row from 0, and 500 spread over blocks 0-3.
@@ -405,7 +407,7 @@ fn the_validate_command_counts_refusals_and_duplicates() {
     let lines = [line(&good_record(1, 3)), line(&good_record(1, 3)), line(&good_record(1, 9_000_000)), line(&good_record(1, 5))];
     std::fs::write(&p, lines.join("\n") + "\n").unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&p), &Expect::default()).unwrap_err();
-    assert!(e.contains("2 accepted") && e.contains("duplicate: 1") && e.contains("reserved: 1"), "{e}");
+    assert!(e.to_string().contains("2 accepted") && e.to_string().contains("duplicate: 1") && e.to_string().contains("reserved: 1"), "{e}");
     std::fs::write(&p, lines[0].clone() + "\n").unwrap();
     let z = dir.path().join("x.jsonl.zst");
     let name = ShardName { kind: mix(1).tags.path(), mix: 1, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
@@ -417,7 +419,7 @@ fn the_validate_command_counts_refusals_and_duplicates() {
     h["tags"]["payoff"] = json!("icm");
     shard::compress(&p, &z, &h).unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap_err();
-    assert!(e.contains("wrong_tags"), "{e}");
+    assert!(e.to_string().contains("wrong_tags"), "{e}");
     // Every header explains its arrays.
     let h = header(1, &name, &p);
     assert!(h["label_schema"]["combo_order"].as_str().unwrap().contains("theta-cards-v1"));
@@ -439,7 +441,7 @@ fn spr_centi(i: &form::Spot) -> u64 {
     (v.eff_stack() / v.pot * 100.0).round() as u64
 }
 
-fn fake_solve(i: &form::Spot) -> Result<Solved, String> {
+fn fake_solve(i: &form::Spot) -> Result<Solved, Error> {
     Ok(fake_solved(i, spr_centi(i) as f64 / 1e4, true))
 }
 
@@ -473,7 +475,7 @@ fn the_worker_strides_shards_uploads_and_resumes_without_repeats() {
     assert_eq!(status.device_by_region.values().map(|d| d["cpu"]).sum::<u64>(), 3, "{:?}", status.device_by_region);
     let work3 = TempDir::new("datagen-work3");
     let e = worker::run(&opts(work3.path(), 1, 1, 0, 8), mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-    assert!(e.contains("--of 4"), "{e}");
+    assert!(e.to_string().contains("--of 4"), "{e}");
 }
 
 #[test]
@@ -505,11 +507,11 @@ fn the_worker_skips_reserved_numbers_and_keeps_failed_and_unconverged_solves() {
     let base = 16_777_216u64;
     b.reserved.push(theta_api::datagen::blocks::Reserved { from: base + 1, to: base + 2, mixes: vec![1], why: "test".into() });
     let calls = std::sync::atomic::AtomicU64::new(0);
-    let solve = |i: &form::Spot| -> Result<Solved, String> {
+    let solve = |i: &form::Spot| -> Result<Solved, Error> {
         match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
             0 => Ok(fake_solved(i, f64::NAN, true)),
             1 => Ok(fake_solved(i, 0.0, false)),
-            2 => Err("tree too large".into()),
+            2 => Err(err!("tree too large")),
             _ => fake_solve(i),
         }
     };
@@ -535,21 +537,21 @@ fn the_worker_refuses_proposed_mixes_unlisted_blocks_and_the_gpu() {
     let store = DryRunStore { root: hub.path().to_path_buf() };
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.allow_proposed = false;
-    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("proposed"));
+    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().to_string().contains("proposed"));
     let o = opts(work.path(), 1, 9, 0, 1);
-    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("not listed"));
+    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().to_string().contains("not listed"));
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.built.git = String::new();
-    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("git"));
+    assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().to_string().contains("git"));
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.machine = "Someones-MacBook.local".into();
     assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").is_err());
     // Data solves are CPU only until the GPU items of the pre-flight gate pass.
     let e = worker::run(&opts(work.path(), 1, 1, 0, 1), mixes(), blocks(), &store, &fake_solve, "gpu").unwrap_err();
-    assert!(e.contains("CPU only"), "{e}");
+    assert!(e.to_string().contains("CPU only"), "{e}");
     // A GPU solve that did not use split sums (as a CubeCL f32 fallback reports) is never labels.
     let (w4, h4) = (TempDir::new("datagen-gs"), TempDir::new("datagen-gh"));
-    let gpu_f32 = |i: &form::Spot| -> Result<Solved, String> { Ok(Solved { outputs: fake_outputs(i, 0.0, true), device: "gpu", gpu_refused: None, gpu_sums: Some("f32") }) };
+    let gpu_f32 = |i: &form::Spot| -> Result<Solved, Error> { Ok(Solved { outputs: fake_outputs(i, 0.0, true), device: "gpu", gpu_refused: None, gpu_sums: Some("f32") }) };
     let mut o = opts(w4.path(), 1, 1, 0, 1);
     o.max_spots = Some(1);
     worker::run(&o, mixes(), blocks(), &DryRunStore { root: h4.path().to_path_buf() }, &gpu_f32, "cpu").unwrap();
@@ -564,7 +566,7 @@ fn the_worker_refuses_proposed_mixes_unlisted_blocks_and_the_gpu() {
     o.allow_proposed = false;
     if theta_api::datagen::preflight::run().is_err() {
         let e = worker::run(&o, &opened, blocks(), &store, &fake_solve, "cpu").unwrap_err();
-        assert!(e.contains("pre-flight"), "{e}");
+        assert!(e.to_string().contains("pre-flight"), "{e}");
     }
 }
 
@@ -863,7 +865,7 @@ fn a_panic_in_a_solve_is_a_failed_record_and_the_slot_goes_on() {
     let (work, hub) = (TempDir::new("datagen-xw"), TempDir::new("datagen-xh"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
     let calls = std::sync::atomic::AtomicU64::new(0);
-    let solve = |i: &form::Spot| -> Result<Solved, String> {
+    let solve = |i: &form::Spot| -> Result<Solved, Error> {
         match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
             1 | 4.. => panic!("no room in /srv/somebody/tree"),
             _ => fake_solve(i),
@@ -879,7 +881,7 @@ fn a_panic_in_a_solve_is_a_failed_record_and_the_slot_goes_on() {
     assert!(!recs[1].1.to_string().contains("somebody"));
     o.max_spots = Some(100);
     let e = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap_err();
-    assert!(e.contains("3 spots in a row"), "{e}");
+    assert!(e.to_string().contains("3 spots in a row"), "{e}");
     assert_eq!(stored(hub.path()).len(), 3 + 4, "what was finished is stored");
     let st: worker::Status = serde_json::from_slice(&std::fs::read(hub.path().join("status/1-1-0.json")).unwrap()).unwrap();
     assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
@@ -892,7 +894,7 @@ fn a_number_without_a_spot_is_passed_over() {
     let store = DryRunStore { root: hub.path().to_path_buf() };
     // No spot of this recipe pays what its tags say.
     let solves = std::sync::atomic::AtomicU64::new(0);
-    let solve = |i: &form::Spot| -> Result<Solved, String> {
+    let solve = |i: &form::Spot| -> Result<Solved, Error> {
         solves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         fake_solve(i)
     };
@@ -900,7 +902,7 @@ fn a_number_without_a_spot_is_passed_over() {
     let m = ms.iter_mut().find(|m| m.id() == 1).unwrap();
     m.tags.payoff = "icm".into();
     let e = worker::run(&opts(work.path(), 1, 1, 0, 1), &ms, blocks(), &store, &solve, "cpu").unwrap_err();
-    assert!(e.contains("3 spots in a row") && solves.into_inner() == 0, "{e}");
+    assert!(e.to_string().contains("3 spots in a row") && solves.into_inner() == 0, "{e}");
     let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
     assert_eq!((st.skipped_by_reason.get("no spot"), st.next_number), (Some(&3), Some(16_777_216 + 3)));
 }
@@ -911,7 +913,7 @@ fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
     let (work, hub) = (TempDir::new("datagen-ew"), TempDir::new("datagen-eh"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
     let calls = std::sync::atomic::AtomicU64::new(0);
-    let solve = |i: &form::Spot| -> Result<Solved, String> {
+    let solve = |i: &form::Spot| -> Result<Solved, Error> {
         let mut s = fake_solve(i)?;
         // The third record is one its own check refuses, and from the fifth on every one.
         if [2, 4, 5, 6].contains(&calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
@@ -921,7 +923,7 @@ fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
     };
     let o = opts(work.path(), 1, 1, 0, 1);
     let e = worker::run(&o, mixes(), blocks(), &store, &solve, "cpu").unwrap_err();
-    assert!(e.contains("3 spots in a row"), "{e}");
+    assert!(e.to_string().contains("3 spots in a row"), "{e}");
     let recs = stored(hub.path());
     let failed: Vec<bool> = recs.iter().map(|r| r.1["error"].as_str().is_some_and(|e| e.starts_with("own check refused: ") && r.1["outputs"].is_null())).collect();
     assert_eq!(failed, [false, false, true, false, true, true, true], "a refused record is a failed one, and the slot goes on");
@@ -930,7 +932,7 @@ fn an_early_stop_stores_the_finished_records_and_the_status_has_no_paths() {
     let st: worker::Status = serde_json::from_str(&status).unwrap();
     assert_eq!((st.state.as_str(), st.last_error.as_deref()), ("error", Some("solver-failed")));
     use theta_api::datagen::hub::StoreError::{Http, Other, Refused};
-    let text = || "/home/x: HTTP 404".to_string();
+    let text = || theta_runtime::err!("/home/x: HTTP 404");
     for (e, code) in [(Http(503, text()), "upload-http-503"), (Other(text()), "upload-failed"), (Refused(text()), "upload-refused")] {
         assert_eq!(e.code("upload"), code);
     }
@@ -955,7 +957,7 @@ fn a_failed_upload_keeps_the_shard_for_the_next_run_and_redacts_errors() {
     o.max_spots = Some(2);
     o.shard_bytes = 1;
     let e = worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-    assert!(!e.contains("before upload") && e.contains(&*hub.path().to_string_lossy()), "the store fails, not the spot or the shard: {e}");
+    assert!(!e.to_string().contains("before upload") && e.to_string().contains(&*hub.path().to_string_lossy()), "the store fails, not the spot or the shard: {e}");
     let ready: Vec<PathBuf> = std::fs::read_dir(work.path().join("mix-1/block-1/slot-0-of-1/ready")).unwrap().flatten().map(|e| e.path()).collect();
     assert_eq!(ready.len(), 2);
     let st: worker::Status = serde_json::from_slice(&std::fs::read(work.path().join("status/1-1-0.json")).unwrap()).unwrap();
@@ -1013,7 +1015,7 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
     std::fs::create_dir_all(hub.path().join(ShardName::dir(&mix(1).tags.path(), 1, 1, 0))).unwrap();
     shard::compress(&p, &hub.path().join(tampered.path()), &header(1, &tampered, &p)).unwrap();
     // The re-solve agrees for even spr values and is far off (beyond the error bar) for odd ones; from the inputs alone.
-    let solve = |i: &form::Spot, made_on: &str| -> Result<Solved, String> {
+    let solve = |i: &form::Spot, made_on: &str| -> Result<Solved, Error> {
         assert_eq!(made_on, "cpu");
         let s = spr_centi(i);
         Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.1 * i.view().unwrap().pot, true) })
@@ -1094,7 +1096,7 @@ fn every_mix_says_what_kind_of_data_it_is() {
         for m in v["mixes"].as_array_mut().unwrap() {
             m["sha256"] = json!(mixes::recipe_sha(&m["recipe"]));
         }
-        mixes::parse(&v.to_string()).unwrap_err()
+        mixes::parse(&v.to_string()).unwrap_err().to_string()
     };
     assert!(bad(&|v| v["mixes"][0]["recipe"]["tags"]["pot_players"] = json!(3)).contains("want 2p chip"));
     assert!(bad(&|v| v["mixes"][1]["recipe"]["tags"]["payoff"] = json!("chip")).starts_with("mix 2:"));
@@ -1312,11 +1314,11 @@ fn a_spot_without_its_ante_or_who_pays_it_is_refused() {
     for path in ["/draw/stakes", "/draw/stakes/ante", "/draw/stakes/ante/kind", "/draw/stakes/ante/bb", "/draw/stakes/bb", "/draw/stakes/sb"] {
         let (at, k) = path.rsplit_once('/').unwrap();
         let e = edited(&|r| drop(r.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k))).unwrap_err();
-        assert!(e.contains(&format!("missing field `{k}`")), "{path}: {e}");
+        assert!(e.to_string().contains(&format!("missing field `{k}`")), "{path}: {e}");
     }
     let e = edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("any")).unwrap_err();
-    assert!(e.contains("say who pays it"), "{e}");
-    assert!(edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("none")).unwrap_err().contains("a size with a payer"));
+    assert!(e.to_string().contains("say who pays it"), "{e}");
+    assert!(edited(&|r| r["draw"]["stakes"]["ante"]["kind"] = json!("none")).unwrap_err().to_string().contains("a size with a payer"));
     // The draw itself, where a program changes it.
     let mut d = mix(2).draw.drawn(5).unwrap();
     d.table.ante.kind = String::new();

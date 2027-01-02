@@ -3,6 +3,8 @@
 //! far its per-combo EVs are from the reference (range-weighted, % of the pot). The mix's accuracy target is
 //! chosen from this before the mix opens. Spots are numbers from the reserved accuracy range (never data).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::check;
 use super::form::Spot;
 use super::mixes;
@@ -57,8 +59,8 @@ pub struct OfATarget {
 }
 
 /// Runs the sweep; `progress` gets one line per spot.
-pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Sweep, String> {
-    let mix = mixes::find(mixes::builtin(), o.mix).ok_or(format!("mix {} is not in mixes.json", o.mix))?;
+pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Sweep, Error> {
+    let mix = mixes::find(mixes::builtin(), o.mix).ok_or_else(|| err!("mix {} is not in mixes.json", o.mix))?;
     let mut rows: Vec<Vec<(f64, f64, f64, bool)>> = vec![Vec::new(); o.targets.len()];
     let mut ref_seconds = Vec::new();
     for k in 0..o.count {
