@@ -9,7 +9,7 @@ use rayon::prelude::*;
 
 use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
-use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
+use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, Step};
 use crate::tree::Node;
 
@@ -241,7 +241,7 @@ impl Game {
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its
     /// strategy sums (no copy), so every reader of `strat_sum` (`average`) reads the last
     /// iterate. `iterate` moves them back first (DCFR's negative regrets are then 0). Nodelocked hands get their rows here: their regrets need not hold
-    /// them (a player model put on an opened file, a hero whose regrets start from nothing), and a reader of parked rows does not ask for the nodelock.
+    /// them (every decision of a player locked on an opened file, a hero whose regrets start from nothing), and a reader of parked rows does not ask for the nodelock.
     pub fn park_last_iterate(&mut self) {
         if !self.last_iterate || self.parked {
             return;
@@ -350,8 +350,7 @@ pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32,
     walk_k(g, node, None, trav, rt, ro, ctx, pay, out)
 }
 
-/// `fast::walk` with a variant's step. River subtrees go through `river::walk_k` (the same bits) unless the variant
-/// predicts, adapts or prunes.
+/// `fast::walk` with a variant's step: the one loop's (`street.rs`) unless the variant predicts, adapts or prunes.
 #[allow(clippy::too_many_arguments)]
 fn walk_k(
     g: &Tables,
@@ -365,13 +364,16 @@ fn walk_k(
     out: &mut [f32],
 ) {
     let plain = aux.is_none() && ctx.k.opts.prune.is_none() && !ctx.step.predictive && ctx.step.adaptive.is_none();
-    if plain && river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
+    // (The tests' reference keeps to the walk below.)
+    #[cfg(test)]
+    let plain = plain && !river::is_node_by_node();
+    if plain {
         return river::walk_k(g, node, trav, reach_t, reach_o, ctx, pay, out);
     }
     walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)
 }
 
-/// `walk_k` at one node (as `fast::walk_nodes`).
+/// `walk_k` at one node (as `street::nodes`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_k_nodes(
     g: &Tables,
@@ -386,7 +388,7 @@ pub(super) fn walk_k_nodes(
 ) {
     let own = matches!(node, Node::Action(a) if a.player == trav);
     if !own && no_reach(reach_o) {
-        // Worth 0; our decisions below still learn while we reach them (`fast::zero_opponent`,
+        // Worth 0; our decisions below still learn while we reach them (`street::nodes`,
         // results/b200_stall_2026-12-23).
         out.fill(0.0);
         if no_reach(reach_t) {
@@ -1251,7 +1253,7 @@ mod tests {
         let (free, moved) = (solve(plain, false, false, 0.0), solve(plain, false, false, -12.0));
         assert!((0..2).all(|i| free[i] - moved[i] > 0.15), "{free:?} {moved:?}");
         let mut runs: Vec<(String, [f64; 2])> = vec![("a trusted read".into(), solve(plain, false, true, -12.0))];
-        for v in CfrVariant::ALL {
+        for v in crate::support::variants(crate::support::Solver::Cpu) {
             for (what, last_iterate, prune, compressed) in [("", false, None, false), ("last iterate", true, None, false), ("pruned", false, Some(Pruning::default()), false), ("16 bits", false, None, true)] {
                 if last_iterate && !v.clips_regrets() || v.last_iterate_only() && !last_iterate {
                     continue;
@@ -1411,7 +1413,7 @@ mod tests {
     fn variants_converge_and_pruning_is_deterministic() {
         // IREG-PRM+ does not converge on this turn (results/experiments_2026-12-14.md, E2); it
         // has its own test on a river.
-        for v in CfrVariant::ALL.into_iter().filter(|&v| v != CfrVariant::IregPrmPlus) {
+        for v in crate::support::variants(crate::support::Solver::Cpu).filter(|&v| v != CfrVariant::IregPrmPlus) {
             let mut g = turn();
             let r = crate::two_way::solve(&mut g, KernelOptions { variant: v, prune: None, last_iterate: false }, 1.0, 400).unwrap();
             let (it, e) = (r.iterations, r.exploitability_pct);
@@ -1535,7 +1537,7 @@ mod tests {
         assert_eq!(g.storage_bytes(), full);
     }
 
-    /// Parked rows are what every reader takes, so they hold the nodelocked hands' rows whatever the regrets held: a player model put on a game that
+    /// Parked rows are what every reader takes, so they hold the nodelocked hands' rows whatever the regrets held: locks put on every decision of a player in a game that
     /// was not parked (an opened file), and a hero with a nodelock of his own whose regrets start from nothing (2026-12-26: both kept other rows, and the
     /// EVs were of another strategy than the best responses). Low memory and the compact storage; the measure is the lock itself.
     #[test]
@@ -1564,12 +1566,12 @@ mod tests {
                 g.iterate();
             }
             // As an opened file is: not parked. IP's turn decisions play their first action half the time, the last one the other half.
-            g.lock_player_with(1, &|_| false, &|n, avg, _| {
-                if n.board_len == 5 {
+            g.lock_decisions(1, &|_| false, &|d| {
+                if d.board.len() == 5 {
                     return (None, ());
                 }
-                let (k, nh) = (n.tokens.len(), avg.len() / n.tokens.len());
-                let mut st = vec![0f32; avg.len()];
+                let (k, nh) = (d.actions.len(), d.reach.len());
+                let mut st = vec![0f32; d.strategy.len()];
                 for h in 0..nh {
                     st[h] += 0.5;
                     st[(k - 1) * nh + h] += 0.5;

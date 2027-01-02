@@ -18,6 +18,12 @@ use theta_postflop::save::Built;
 use super::notes::file_info;
 use super::*;
 
+/// A saved spot's file, to be read from its start.
+pub(super) fn save_file(path: &str) -> Result<std::io::BufReader<std::fs::File>, theta_runtime::error::Error> {
+    let file = std::fs::File::open(path).map_err(|e| said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?;
+    Ok(std::io::BufReader::new(file))
+}
+
 /// What the reader asks of their machine. What the writer's settings said of one is not read: the file may come from another person's computer.
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -76,7 +82,7 @@ struct Read {
 /// The first half of every way to a spot from a file. `contents.kept.typed` is from here on what the open spot says it was solved with.
 fn read(path: &str, own: Own) -> Result<Read, String> {
     let here = |e: String| format!("{path}: {e}");
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
+    let mut file = save_file(path)?;
     let index = theta_postflop::save::Index::read(&mut file).map_err(String::from).map_err(here)?;
     let (mut contents, notes) = Contents::read(index.settings(), &index.meta, path)?;
     let (Some(inputs), Some(mut typed)) = (contents.kept.inputs.clone(), contents.kept.typed.take()) else {
@@ -418,9 +424,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     let goal = spot.goal(None, None);
     out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
     let mut settings = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
-    // (Under chip EV the rules change nothing after the flop.)
-    let list = spot.kept.inputs.as_ref();
-    crate::rules::put_back(&mut settings, list.and_then(|i| i.rules_of_payoffs()), list.and_then(|i| i.grain()), super::icm::grain_of_call);
+    crate::equity::put_parts_back(&mut settings, spot.kept.inputs.as_ref().and_then(|i| i.grain()), super::icm::grain_of_call);
     out["spot"] = settings;
     // (What the form shows where the call named no sizes.)
     if let Some(i) = &spot.kept.inputs {

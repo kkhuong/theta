@@ -2,6 +2,7 @@
 // theta-website and gives a page script the tools to drive it and record checks.
 //
 //   SMOKE_SERVER  the server's address (default http://127.0.0.1:8799/)
+//   SMOKE_REQUESTS  a file that gets every question with its body, one a line: two versions of the app are compared by it (requests.mjs)
 //   SMOKE_WEB     the web folder whose modules are loaded (default: this checkout's
 //                 crates/theta-server/web/); start the server with THETA_WEB_DIR set to the same
 //                 folder so the files it serves are the ones loaded here.
@@ -21,8 +22,11 @@
 //   toastAfter(mark, re, ms)  wait for a toast matching re shown after `toasts.length` was `mark`: the
 //                        completion signal of a command (a button's work runs on after its click, and
 //                        "not solving" is also true before it starts: wait for its toast, not for idle)
+//   setPaused({ feature: bool })  in a page's before(): sets switches of paused.js, so that the page tests one state whatever the file says
+//   untaken              the refusals that nobody took (refusals.js untaken), which are no faults: who pressed something is told
 //   w                    the jsdom window; root the repository's theta/ folder
 import { JSDOM } from 'jsdom';
+import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -31,16 +35,23 @@ export const ROOT = path.resolve(here, '../../..');
 export const WEB = (process.env.SMOKE_WEB || path.join(ROOT, 'crates/theta-server/web')).replace(/\/?$/, '/');
 export const SERVER = (process.env.SMOKE_SERVER || 'http://127.0.0.1:8799/').replace(/\/?$/, '/');
 
+/** A refusal that nobody took is no fault: refusals.js ends it there, beside the marked field. */
+const isRefusal = (e) => e?.constructor?.name === 'Refusal';
+
 export async function setup() {
   const realFetch = globalThis.fetch;
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });
   const w = dom.window;
   const errors = [];
-  w.addEventListener('error', (e) => errors.push(e.message));
-  for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'Element', 'HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'SVGSVGElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
+  const untaken = [];
+  w.addEventListener('error', (e) => { if (isRefusal(e.error)) untaken.push(e.error.message); else errors.push(e.message); });
+  for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'Element', 'HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'HTMLDialogElement', 'SVGSVGElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
     if (!(k in w)) continue;
     try { globalThis[k] = w[k]; } catch { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); }
   }
+  // What a page script puts into the storage is what this tab sees (ui.js store keeps a copy for each tab).
+  const setItem = w.Storage.prototype.setItem;
+  w.Storage.prototype.setItem = function (k, v) { setItem.call(this, k, v); if (this === w.localStorage) setItem.call(w.sessionStorage, k, v); };
   globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe() { setTimeout(() => this.fn([]), 0); } unobserve() {} disconnect() {} };
   w.ResizeObserver = globalThis.ResizeObserver;
   globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -80,10 +91,15 @@ export async function setup() {
     else if (u.startsWith('/')) u = SERVER + u.slice(1);
     else if (!/^https?:/.test(u)) u = new URL(u, SERVER + 'app/').href;
     requests.push(`${init?.method || 'GET'} ${u.slice(SERVER.length - 1)}`);
+    if (process.env.SMOKE_REQUESTS && init?.method === 'POST' && typeof init.body === 'string') appendFileSync(process.env.SMOKE_REQUESTS, `${JSON.stringify([u.slice(SERVER.length - 1), init.body])}\n`);
     return realFetch(u, init);
   };
   w.fetch = globalThis.fetch;
-  process.on('unhandledRejection', (e) => errors.push('unhandled: ' + (e?.stack || e)));
+  process.on('unhandledRejection', (e) => {
+    if (!isRefusal(e)) { errors.push('unhandled: ' + (e?.stack || e)); return; }
+    untaken.push(e.message);
+    w.dispatchEvent(Object.assign(new w.Event('unhandledrejection', { cancelable: true }), { reason: e })); // (jsdom does not say it.)
+  });
   const origError = console.error;
   console.error = (...a) => { errors.push('console.error: ' + a.map((x) => (x?.stack || String(x))).join(' ').slice(0, 600)); origError(...a); };
 
@@ -110,7 +126,11 @@ export async function setup() {
   const dialog = () => $$('dialog').filter((d) => d.open).pop() || null;
   const closeDialogs = () => { for (const d of $$('dialog').filter((x) => x.open)) d.close(); };
   const toastAfter = (mark, re, ms = 120000) => until(() => toasts.slice(mark).some((x) => re.test(x)), ms);
-  return { toasts, toastAfter, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
+  const setPaused = async (features) => {
+    const { PAUSED_FEATURES } = await import(pathToFileURL(WEB + 'app/js/paused.js').href);
+    for (const [f, paused] of Object.entries(features)) { if (!(f in PAUSED_FEATURES)) throw new Error(`no switch ${f}`); PAUSED_FEATURES[f] = paused; }
+  };
+  return { toasts, toastAfter, setPaused, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, untaken, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
 }
 
 export async function loadApp(t) {

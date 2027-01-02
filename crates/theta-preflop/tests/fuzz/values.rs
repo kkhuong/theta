@@ -4,7 +4,6 @@
 //! player who folded without acting leaves no trace, and the first action of a decision gets whatever weight the other
 //! actions leave. With two players that is hold'em exactly.
 
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
 use theta_preflop::nash::{EndKind, NodeKind, Solver};
 use theta_preflop::{preflop, preflop3};
@@ -80,10 +79,10 @@ impl<'a> Values<'a> {
         match if gone && !others.is_empty() { 9 } else { others.len() } {
             0 => self.prior.clone(),
             1 => (0..N)
-                .map(|h| (0..N).map(|o| preflop::matchup(h, o, Compat::Fixed).frequency() * r[others[0]][o]).sum())
+                .map(|h| (0..N).map(|o| preflop::matchup(h, o).frequency() * r[others[0]][o]).sum())
                 .collect(),
             2 => {
-                let t = preflop3::table(Compat::Fixed).unwrap();
+                let t = preflop3::table().unwrap();
                 (0..N)
                     .map(|h| {
                         let mut sum = 0.0;
@@ -115,7 +114,7 @@ impl<'a> Values<'a> {
             EndKind::Showdown2 => {
                 let (a, b) = (who[0], who[1]);
                 let of = |x: usize, y: usize| {
-                    let m = preflop::matchup(x, y, Compat::Fixed);
+                    let m = preflop::matchup(x, y);
                     [m.tie, m.win, m.lose]
                 };
                 if p != a && p != b {
@@ -146,7 +145,7 @@ impl<'a> Values<'a> {
                     .collect()
             }
             EndKind::Showdown3 => {
-                let t = preflop3::table(Compat::Fixed).unwrap();
+                let t = preflop3::table().unwrap();
                 let mine = who.iter().position(|&q| q == p);
                 let mut v = vec![0.0; N];
                 let mut w = vec![0.0; N];
@@ -257,9 +256,9 @@ impl<'a> Values<'a> {
                 let mut sum = 0.0;
                 for a in (0..N).filter(|&a| r[o[0]][a] > 0.0) {
                     if o.len() == 1 {
-                        sum += preflop::matchup(h, a, Compat::Fixed).frequency() * r[o[0]][a];
+                        sum += preflop::matchup(h, a).frequency() * r[o[0]][a];
                     } else {
-                        let t = preflop3::table(Compat::Fixed).unwrap();
+                        let t = preflop3::table().unwrap();
                         for b in (0..N).filter(|&b| r[o[1]][b] > 0.0) {
                             sum += t.frequency(h, a, b) * r[o[0]][a] * r[o[1]][b];
                         }

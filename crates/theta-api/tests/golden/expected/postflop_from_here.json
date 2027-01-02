@@ -845,7 +845,8 @@
           },
           "reached": 1.0,
           "reached_text": "100.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "whole": {
           "exploitability_pct": 3.41626994,
@@ -902,7 +903,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "whole": {
           "exploitability_pct": 3.41626994,
@@ -966,7 +968,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "after": {
           "gain": {
@@ -991,7 +994,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "whole_before": {
           "exploitability_pct": 3.41626994,
@@ -1857,7 +1861,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "after": {
           "gain": {
@@ -1882,7 +1887,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "whole_before": {
           "exploitability_pct": 3.40412208,
@@ -2849,7 +2855,8 @@
           },
           "reached": 0.130133181,
           "reached_text": "13.0%",
-          "mark": null
+          "mark": null,
+          "mark_text": null
         },
         "whole": {
           "exploitability_pct": 3.40412208,

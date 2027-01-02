@@ -9,7 +9,7 @@
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
-#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
+#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the suite on every OS but Intel macOS, lint,
 #    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
 #    the suite on Linux x86_64, lint, theta-check, windows-first (the owner 2026-12-20: core CI before the merge, the
 #    other platforms on main's push after it); `page-` only the app's tests, what reads the docs, and lint; integrate.sh's full

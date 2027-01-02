@@ -166,12 +166,6 @@
                 "kind": "string"
               }
             },
-            "draw": {
-              "[]": {
-                "amount": "number",
-                "kind": "string"
-              }
-            },
             "pays": {
               "[]": {
                 "amount": "number",
@@ -215,12 +209,6 @@
             "units": "string",
             "who": {
               "bluff": {
-                "[]": {
-                  "amount": "number",
-                  "kind": "string"
-                }
-              },
-              "draw": {
                 "[]": {
                   "amount": "number",
                   "kind": "string"

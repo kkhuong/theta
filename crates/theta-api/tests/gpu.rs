@@ -289,7 +289,7 @@ fn multiway_device() {
         json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
-            "bets": {"bet": [50], "raise": [100], "allin": true}})
+            "bets": {"bet": [50, "a"], "raise": [100]}})
     };
     let cpu = call("postflop_solve_multiway", spot("cpu"));
     assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
@@ -345,7 +345,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
         json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ,QJ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44,A8s"},
                 {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s,JT"}],
-            "bets": {"bet": [50], "raise": [100], "allin": true}})
+            "bets": {"bet": [50, "a"], "raise": [100]}})
     };
     let cpu = call("postflop_solve_multiway", spot("cpu"));
     // Steps: one command buffer an iteration; a check is six (EV and best response, a pass per traverser).
@@ -381,7 +381,7 @@ fn multiway_device_note_beside_accuracy_warning() {
         let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "ante": 0, "iterations": iterations, "check_every": 1,
             "target_exploitability": 0, "threads": 2, "low_memory": true, "spike_grace": 0, "device": "gpu", "evaluator": "general",
             "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44"}, {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s"}],
-            "bets": {"bet": [50], "raise": [], "allin": true}}));
+            "bets": {"bet": [50, "a"], "raise": []}}));
         assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
         assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("evaluator")), "{}", r["run"]);
         r.get("accuracy_warning").is_some_and(Value::is_object).then_some(r)
@@ -390,11 +390,11 @@ fn multiway_device_note_beside_accuracy_warning() {
     assert!(r["run"]["device_note"].is_string() && r["accuracy_warning"].is_object(), "{r}");
 }
 
-/// Solves `args` with the GPU failing `skip` steps into it.
+/// Solves `args` with the GPU failing once, in the step `when` names.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-fn failing(skip: u32, fault: theta_postflop::gpu_fault::Fault, args: &Value) -> Result<Value, String> {
-    use theta_postflop::gpu_fault::inject;
-    inject(Some((skip, fault)));
+fn failing(when: theta_postflop::gpu_fault::When, fault: theta_postflop::gpu_fault::Fault, args: &Value) -> Result<Value, String> {
+    use theta_postflop::gpu_fault::{inject, inject_when};
+    inject_when(Some((when, fault)));
     let r = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", args));
     assert_eq!(inject(None), None, "the failure was never reached: {args}");
     r.map(|o| o.json)
@@ -405,7 +405,7 @@ fn failing(skip: u32, fault: theta_postflop::gpu_fault::Fault, args: &Value) -> 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
-    use theta_postflop::gpu_fault::Fault::*;
+    use theta_postflop::gpu_fault::{Fault::*, When::*};
     if !theta_study::spots::gpu_ready() {
         eprintln!("no Metal device: skipped");
         return;
@@ -420,17 +420,19 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
         }
         s
     };
-    for (board, storage, device, per_check) in [
-        // Steps between two checks: one command of 10 iterations, or the split's two passes an iteration.
-        ("Ks 7d 2c 5h 9s", "f32", "gpu", 1),
-        ("Ks 7d 2c 5h", "f32", "gpu", 1),
-        ("Ks 7d 2c 5h 9s", "low_memory", "gpu", 1),
-        ("Ks 7d 2c 5h", "f32", "both", 20),
+    // 40 iterations, a check every 10. The split's steps are its passes, two an iteration, so they can be counted.
+    let (on_gpu, split) = ([InIteration(21), InIteration(40)], [AfterSteps(40), AfterSteps(79)]);
+    for (board, storage, device, [midway, last]) in [
+        ("Ks 7d 2c 5h 9s", "f32", "gpu", on_gpu),
+        ("Ks 7d 2c 5h", "f32", "gpu", on_gpu),
+        ("Ks 7d 2c 5h 9s", "low_memory", "gpu", on_gpu),
+        ("Ks 7d 2c 5h", "f32", "both", split),
     ] {
         let cpu = call("postflop_solve", args(board, storage, "cpu"));
-        for (skip, fault) in [(0, Error), (0, Silent), (2 * per_check, LateError), (2 * per_check, Silent), (4 * per_check - 1, Error), (4 * per_check - 1, Silent), (per_check, CopyBack)] {
-            let what = format!("{board} {storage} {device} {fault:?} after {skip}");
-            let r = failing(skip, fault, &args(board, storage, device)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let start = AfterSteps(0);
+        for (when, fault) in [(start, Error), (start, Silent), (midway, LateError), (midway, Silent), (last, Error), (last, Silent), (midway, CopyBack)] {
+            let what = format!("{board} {storage} {device} {fault:?} {when:?}");
+            let r = failing(when, fault, &args(board, storage, device)).unwrap_or_else(|e| panic!("{what}: {e}"));
             let run = &r["run"];
             assert_eq!((&run["device"], &run["iterations"], &run["gpu_failure"]["device"]), (&json!("cpu"), &json!(40), &json!(device)), "{what}: {run}");
             assert!(run.get("gpu_kernel").is_none(), "{what}: {run}");
@@ -442,9 +444,9 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
             assert!(r["warnings"].to_string().contains("the GPU failed during the solve"), "{what}: {}", r["warnings"]);
         }
     }
-    let e = failing(1, Silent, &args("Ks 7d 2c 5h 9s", "f32", "gpu_only")).unwrap_err();
+    let e = failing(AfterSteps(1), Silent, &args("Ks 7d 2c 5h 9s", "f32", "gpu_only")).unwrap_err();
     assert!(e.contains("device refused: gpu_only: the GPU failed during the solve"), "{e}");
     assert_eq!(theta_runtime::fault::of(&e).map(|f| f.code), Some(theta_runtime::fault::Code::Gpu), "the app has a sentence for it");
-    let e = theta_study::spots::with_required_device(|| failing(1, Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
+    let e = theta_study::spots::with_required_device(|| failing(AfterSteps(1), Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
     assert!(e.contains("device refused: both: the GPU failed during the solve"), "{e}");
 }

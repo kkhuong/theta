@@ -142,8 +142,8 @@ impl Game {
     }
 
     /// Whether everything attached to the reduced tree treats suit twins alike (a decision stands for its twins on
-    /// the left-out cards too, as a player model means it): checked after attachments that did not go through
-    /// `attach_at` (`lock_player_with`, a loaded file). Always true on a full tree.
+    /// the left-out cards too, as one lock for all runouts means it): checked after attachments that did not go through
+    /// `attach_at` (`lock_decisions`, a loaded file). Always true on a full tree.
     pub fn attachments_symmetric(&self) -> bool {
         fn walk(g: &Game, n: &Node) -> bool {
             match n {

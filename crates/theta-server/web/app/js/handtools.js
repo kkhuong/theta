@@ -25,7 +25,8 @@
 
 import { run as call, live, fs, splitPath, joinPath } from './api.js';
 import { h, field, text, toast, copyText, clear } from './ui.js';
-import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, downloadServerFile, scratchPath, subtreeOf } from './handkit.js';
+import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, extOf, scratchPath, subtreeOf } from './handkit.js';
+import { downloadFile } from './filebrowser.js';
 import { fileOut, recent } from './files.js';
 
 const fail = (e) => toast(e, 'error');
@@ -140,16 +141,15 @@ async function askPath(title, value, note) {
   return path;
 }
 
-const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || '')?.[1] || '').toLowerCase();
-
 export async function saveViewer(ctx) {
   const path = await askPath('Viewer save (.hrcv)', `${stemOf(ctx)}.hrcv`, 'HRC\'s viewer file: the hand\'s strategies to look at (its first street\'s, for a postflop calculation), not for further solving.');
   if (!path) return;
   const target = extOf(path) === 'hrcv' ? path : `${path}.hrcv`;
   const run = ctx.run;
-  if (run.session) await live.save(run.session, { path: target, viewer: true });
-  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite: true });
-  else await call('load', { path: run.file, save_viewer: target });
+  const overwrite = false; // (said: a viewer save would go over an older save without a question)
+  if (run.session) await live.save(run.session, { path: target, viewer: true, overwrite });
+  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite });
+  else await call('load', { path: run.file, save_viewer: target, overwrite });
   recent.add({ path: target, kind: 'preflop', name: ctx.spot.name, format: 'hrcv' });
   toast(`Saved ${target}`);
 }
@@ -167,16 +167,16 @@ export async function saveSetup(ctx) {
 export async function download(ctx) {
   const run = ctx.run;
   if (isMc(ctx)) {
-    if (isViewer(ctx)) { downloadServerFile(run.file); return; }
+    if (isViewer(ctx)) { downloadFile(run.file); return; }
     const file = await scratchPath(`${nameOf(ctx)}.theta`);
     if (run.session) await live.save(run.session, { path: file });
-    else if (extOf(run.file) === 'theta') { downloadServerFile(run.file); return; } else await call('convert', { input: run.file, output: file });
-    downloadServerFile(file);
+    else if (extOf(run.file) === 'theta') { downloadFile(run.file); return; } else await call('convert', { input: run.file, output: file });
+    downloadFile(file);
     setTimeout(() => fs.remove(file), 120000);
   } else {
     const file = await scratchPath(`${nameOf(ctx)}.json`);
     await call('hand_config', { nash: ctx.spot.args, save: file });
-    downloadServerFile(file);
+    downloadFile(file);
     setTimeout(() => fs.remove(file), 120000);
   }
   toast(`Downloading ${nameOf(ctx)}`);

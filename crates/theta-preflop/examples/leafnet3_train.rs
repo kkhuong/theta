@@ -82,7 +82,6 @@ fn main() {
     let epochs: usize = args.get(2).and_then(|x| x.parse().ok()).unwrap_or(60);
     let n_nets: usize = args.get(3).and_then(|x| x.parse().ok()).unwrap_or(3);
     let hidden: usize = args.get(4).and_then(|x| x.parse().ok()).unwrap_or(48);
-    let compat = theta_preflop::compat::mode();
     let mut lines: Vec<serde_json::Value> = Vec::new();
     for path in data.split(',') {
         let file = std::io::BufReader::new(std::fs::File::open(path).expect("data"));
@@ -118,7 +117,7 @@ fn main() {
                 if delta.len() != NUM_CLASSES || ranges.iter().any(|r| r.len() != NUM_CLASSES) {
                     continue;
                 }
-                let xs = rows3([&ranges[0], &ranges[1], &ranges[2]], behind, me, compat);
+                let xs = rows3([&ranges[0], &ranges[1], &ranges[2]], behind, me);
                 let km = kinds.get(&(me == 2, bucket(spr)));
                 for (c, x) in xs.into_iter().enumerate() {
                     if !delta[c].is_finite() {

@@ -21,32 +21,18 @@
 //!
 //! Chip EV only (the tournament models keep the kind means at three-way ends); four-way ends stay kind means.
 
-use super::leafnet::{self, LeafNet};
+use super::leafnet::{self, class_share, strength, LeafNet};
 use super::{equity_vs, features, Solved, Spot};
-use crate::hands::{combos, NUM_CLASSES};
-use theta_runtime::compat::Compat;
+use crate::hands::NUM_CLASSES;
 
 /// Inputs per row of the three-player net.
 pub const INPUTS3: usize = 45;
 
-fn class_share() -> &'static [f64] {
-    static SHARE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    SHARE.get_or_init(|| {
-        let t = combos();
-        (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
-    })
-}
-
-fn strength(compat: Compat) -> &'static [f64] {
-    static STRENGTH: [std::sync::OnceLock<Vec<f64>>; 2] = [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
-    STRENGTH[usize::from(compat.is_hrc())].get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES], compat))
-}
-
 /// The 2-way net's value of every class of `own` against `opp` alone (share of the pot), at the two players'
 /// stack-to-pot ratio, `oop` when `own` acts first of the two. Zero when the 2-way net is unavailable.
-pub fn heads_up_prior(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Vec<f64> {
+pub fn heads_up_prior(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<f64> {
     match leafnet::shipped() {
-        Ok(net) => net.predict_rows(&leafnet::rows(own, opp, spr, oop, compat)).into_iter().map(|y| (y as f64).clamp(-1.0, 1.0)).collect(),
+        Ok(net) => net.predict_rows(&leafnet::rows(own, opp, spr, oop)).into_iter().map(|y| (y as f64).clamp(-1.0, 1.0)).collect(),
         Err(_) => vec![0.0; NUM_CLASSES],
     }
 }
@@ -54,7 +40,7 @@ pub fn heads_up_prior(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Com
 /// The rows of one player of a three-way flop: 169 input vectors. `ranges` are the three players' class weights in
 /// postflop order, `behind` their chips behind as a share of the pot (same order), `me` the player's position
 /// (0 acts first). The opponents come in postflop order (the earlier one first).
-pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize, compat: Compat) -> Vec<Vec<f32>> {
+pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize) -> Vec<Vec<f32>> {
     let (a, b) = match me {
         0 => (1, 2),
         1 => (0, 2),
@@ -62,8 +48,8 @@ pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize, compat: Compat) -
     };
     let own = ranges[me];
     let share = class_share();
-    let strength = strength(compat);
-    let (eq_a, eq_b) = (equity_vs(ranges[a], compat), equity_vs(ranges[b], compat));
+    let strength = strength();
+    let (eq_a, eq_b) = (equity_vs(ranges[a]), equity_vs(ranges[b]));
     let width = |r: &[f64]| r.iter().zip(share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
     let mean_strength = |r: &[f64]| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / width(r);
     // The class's chance to beat both, if the two fights were independent (a proxy for its three-way equity).
@@ -74,8 +60,8 @@ pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize, compat: Compat) -
     let spr_with = |o: usize| behind[me].min(behind[o]);
     let eff = spr_with(a).max(spr_with(b));
     let ln_spr = libm::log(eff.max(0.05));
-    let prior_a = heads_up_prior(own, ranges[a], spr_with(a), me < a, compat);
-    let prior_b = heads_up_prior(own, ranges[b], spr_with(b), me < b, compat);
+    let prior_a = heads_up_prior(own, ranges[a], spr_with(a), me < a);
+    let prior_b = heads_up_prior(own, ranges[b], spr_with(b), me < b);
     (0..NUM_CLASSES)
         .map(|c| {
             let below: f64 = (0..NUM_CLASSES).filter(|&d| both[d] < both[c]).map(|d| own[d] * share[d]).sum::<f64>() + 0.5 * own[c] * share[c];
@@ -115,7 +101,7 @@ pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize, compat: Compat) -
 
 /// Per player of a three-way end (in `spot.players` order) and class: the net's postflop minus check-down value,
 /// share of the pot, held to +-1, as an exact solve's [`Solved`] would hold it.
-pub fn predict3(net: &LeafNet, spot: &Spot, compat: Compat) -> Solved {
+pub fn predict3(net: &LeafNet, spot: &Spot) -> Solved {
     let k = spot.players.len();
     let mut delta = vec![vec![0.0; NUM_CLASSES]; k];
     if k == 3 && spot.pot > 0.0 {
@@ -123,7 +109,7 @@ pub fn predict3(net: &LeafNet, spot: &Spot, compat: Compat) -> Solved {
         let ranges = [&spot.reach[o[0]][..], &spot.reach[o[1]][..], &spot.reach[o[2]][..]];
         let behind = [o[0], o[1], o[2]].map(|i| spot.behind[i] / spot.pot);
         for (me, &i) in o.iter().enumerate() {
-            for (c, y) in net.predict_rows(&rows3(ranges, behind, me, compat)).into_iter().enumerate() {
+            for (c, y) in net.predict_rows(&rows3(ranges, behind, me)).into_iter().enumerate() {
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
@@ -170,7 +156,7 @@ mod tests {
         let mut m = Mlp::new(&[INPUTS3, 8, 8, 1], 1);
         m.params.iter_mut().flatten().for_each(|x| *x = 0.0);
         let net = LeafNet { mean: vec![0.0; INPUTS3], std: vec![1.0; INPUTS3], nets: vec![m], meta: serde_json::json!({}) };
-        let s = predict3(&net, &spot(), Compat::Fixed);
+        let s = predict3(&net, &spot());
         assert_eq!(s.delta.len(), 3);
         assert!(s.delta.iter().flatten().all(|&x| x == 0.0));
     }
@@ -181,7 +167,7 @@ mod tests {
         let s = spot();
         let ranges = [&s.reach[1][..], &s.reach[2][..], &s.reach[0][..]];
         for me in 0..3 {
-            let rows = rows3(ranges, [4.0, 8.0, 5.3], me, Compat::Fixed);
+            let rows = rows3(ranges, [4.0, 8.0, 5.3], me);
             assert_eq!(rows.len(), NUM_CLASSES);
             assert!(rows.iter().all(|r| r.len() == INPUTS3 && r.iter().all(|x| x.is_finite())));
             assert_eq!(rows[0][36 + me], 1.0);
@@ -189,8 +175,8 @@ mod tests {
         let net = LeafNet { mean: vec![0.1; INPUTS3], std: vec![1.0; INPUTS3], nets: vec![Mlp::new(&[INPUTS3, 4, 4, 1], 3)], meta: serde_json::json!({"players": 3}) };
         let back = LeafNet::from_bytes(&net.to_bytes()).unwrap();
         assert_eq!(back.inputs(), INPUTS3);
-        let a = predict3(&net, &s, Compat::Fixed);
-        let b = predict3(&back, &s, Compat::Fixed);
+        let a = predict3(&net, &s);
+        let b = predict3(&back, &s);
         assert_eq!(a.delta, b.delta);
     }
 }

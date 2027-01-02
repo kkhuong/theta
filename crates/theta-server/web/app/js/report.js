@@ -21,6 +21,7 @@
 import { SOLVER } from './defaults.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { about, problemOf, skippedText, weakerBeside, weakerSide } from './problem.js';
 import { above, ruleWords } from './stoprule.js';
 import { run as call } from './api.js';
@@ -29,9 +30,11 @@ import { isChanged } from './advancedmodel.js';
 import { REPORT_GROUPS, addBestSize, addReport, forPositions, lossText, notInBestSize, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
 import { compareReports } from './simsreportmodel.js';
+import { endReport, queueRows, readQueue } from './reportqueue.js';
 import { unitOf } from './answerunit.js';
 import { unitSwitch } from './amountswitch.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
+import { isPaused } from './paused.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
@@ -57,11 +60,14 @@ export function sayAdded(r) {
   toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
   for (const w of r.warnings || []) toast(w, 'error');
 }
+/** Flops of the set "quick", one per texture. */
+const QUICK_FLOPS = 13;
+/** The bet menu of a report in words: its own, or the one of the Setup form. */
+export const menuName = (sizes) => ({ gtow: 'GTO Wizard sizes', standard: 'standard sizes' }[sizes] ?? 'the sizes of your spot');
 /** A report's name in the queue (the server's own, in the page's unit). */
 export function labelOf(args) {
-  const flops = Array.isArray(args.flops) ? `${args.flops.length} flops` : args.flops;
-  const menu = { gtow: ' · GTO Wizard sizes', standard: ' · standard sizes' }[args.sizes] || '';
-  return `${amountsText(args.spot)} · ${flops}${menu}`;
+  const flops = Array.isArray(args.flops) ? args.flops.length : Number(/\d+$/.exec(args.flops)?.[0] ?? QUICK_FLOPS);
+  return `${amountsText(args.spot)}, ${flops.toLocaleString('en-US')} flops, ${menuName(args.sizes)}`;
 }
 
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
@@ -91,6 +97,9 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const watching = new Set(store.get('report.watching', []));
   let shownId = null;
   let busy = false;
+  let shown = null; // the running report that Stop stands beside
+  let doneOpen = false;
+  const lostEl = h('div', null);
   const close = () => { job?.cancel(); clearInterval(poll); d.close(); d.remove(); };
   d.append(h('header', null, h('h2', null, 'Flop report'), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))), bodyEl);
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
@@ -100,7 +109,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
   const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); adv?.refresh(); });
   treeSel.title = 'GTO Wizard sizes: OOP b33 / all-in; IP after a check b20 / b33 / b55 / b83 / b125 / all-in; raises 33 / 55 % / all-in; turn and river b75 / all-in. Standard: flop b33 / b75, turn and river b75, no raises. Setup form: the sizes of the Setup form.';
-  const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
+  const accIn = num(pref.accuracy, { label: 'Accuracy', min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
   const pb = progressBar();
@@ -118,7 +127,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
   const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
-  const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
+  const sizeBtn = h('button', { type: 'button', class: 'btn', 'data-starts': true, title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
   sizeBtn.addEventListener('click', () => bestSize());
   const patBtn = h('button', { type: 'button', class: 'btn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card' }, 'Patterns…');
   patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e, 'error'); } });
@@ -131,14 +140,14 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     clear(advBox, adv.el);
   };
   drawAdv(pref.more.villain ? [{ name: pref.more.villain }] : []);
-  call('model_list', {}).then((r) => drawAdv(r.models || []), () => {});
+  if (!isPaused('playerModels')) call('model_list', {}).then((r) => drawAdv(r.models || []), () => {});
   let groupBy = store.get('report.groupBy', 'texture');
   let compareWith = null;
   runBtn.addEventListener('click', () => start());
   estBtn.addEventListener('click', () => estimate());
   function saveP() { store.set('report.settings', pref); takes(); }
 
-  const args = () => reportArgs(spot, pref);
+  const args = () => argumentsOf(d, () => reportArgs(spot, pref));
 
   // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
   let takesSeq = 0;
@@ -157,7 +166,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     advBox,
     h('p', { class: 'small muted' }, newEl, takesEl),
     h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, patBtn, stopBtn, estEl),
-    pb.el, queueEl, results);
+    pb.el, lostEl, queueEl, results);
   takes();
   watchQueue();
 
@@ -165,7 +174,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
     try {
       const r = await runJob('postflop_report', { ...args(), estimate_only: true }).promise;
-      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmtSec(r.per_flop_seconds)} each, ${fmtSec(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
+      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmt.time(r.per_flop_seconds)} each, ${fmt.time(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (e) { clear(estEl, problemEl(e)); }
   }
 
@@ -186,20 +195,21 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     if (busy) return;
     busy = true;
     try {
-      const q = await call('report_queue', { action: 'list' });
+      const q = await readQueue();
+      clear(lostEl);
       const running = q.running;
+      shown = running?.id ?? null;
       runBtn.textContent = running ? 'Add to queue' : 'Run report';
       if (!job) { stopBtn.hidden = !running; pb.el.hidden = !running; }
       if (running && !job) {
         const p = running.progress || {};
-        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmtSec(p.remaining_s)} left` : ''}`);
+        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmt.time(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmt.time(p.remaining_s)} left` : ''}`);
         if (watching.has(running.id) && shownId == null) {
           const st = await call('report_queue', { action: 'result', id: running.id });
           if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops });
         }
       }
-      clear(queueEl, (q.waiting || []).length ? [h('b', null, 'Waiting'), h('ul', { class: 'rp-wait' }, q.waiting.map((w) => h('li', null, w.label, ' ',
-        h('button', { type: 'button', class: 'btn ghost sm icon-only', 'aria-label': `Take report ${w.id} out of the queue`, title: 'Take it out of the queue', onclick: async () => { try { await call('report_queue', { action: 'remove', id: w.id }); refresh(); } catch (e) { toast(e, 'error'); } } }, '×'))))] : null);
+      clear(queueEl, queueRows({ ...q, running: null }, { changed: refresh, open: async (id) => drawResults(await call('report_queue', { action: 'result', id })), opened: doneOpen, onToggle: (x) => { doneOpen = x; } }));
       // A report of this page finished: show it (the newest), keep it for Compare.
       for (const dn of [...(q.done || [])].reverse()) { // oldest first: the newest is drawn last
         if (!watching.has(dn.id)) continue;
@@ -210,15 +220,15 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
-        toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
+        toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmt.time(r.seconds)}`);
         takes();
         shownId = null;
       }
-    } catch { /* the server may be busy or restarting: try again next second */ } finally { busy = false; }
+    } catch (e) { clear(lostEl, problemEl(e, { small: true })); } finally { busy = false; } // (Asked again next second.)
   }
   stopBtn.addEventListener('click', async () => {
     if (job) { job.cancel(); return; } // Best size runs as a job of its own.
-    try { await call('report_queue', { action: 'stop' }); refresh(); } catch (e) { toast(e, 'error'); }
+    try { if (shown) await endReport(shown); refresh(); } catch (e) { toast(e, 'error'); }
   });
 
   async function bestSize() {
@@ -328,7 +338,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, r.least_exact?.flop ? h('p', { class: 'small muted', title: weakerSide(r.least_exact)?.tip }, `Least exact flop by its weaker side${r.least_exact.against_model ? ' against the model' : ''}: ${r.least_exact.flop}, ${fmt.num(r.least_exact.exploitability_pct, 2)}% of the pot on average${weakerBeside(r.least_exact)}${above(r.least_exact, r.accuracy_of, r.spot?.accuracy) ? `, above the target ${fmt.num(r.spot.accuracy, 1)}%${ruleWords(r.accuracy_of)}` : ''}`) : null, h('div', { class: 'rp-scroll' }, flopTable),
-      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}`));
+      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmt.time(r.seconds)}`}`));
   }
 }
 
@@ -424,7 +434,6 @@ function exportCsv(rows, oopKeys, ipKeys, freq) {
   document.body.append(a); a.click(); a.remove();
 }
 
-function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
 
 /**
  * What the page does around the next report dialog (postflop.js): onReport(report, request) when a report finishes.

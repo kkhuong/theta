@@ -11,9 +11,12 @@ import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
 import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
+import { checked } from './refusals.js';
 import { settings, displayArg } from './settings.js';
 import { fileOut } from './files.js';
-import { problemOf } from './problem.js';
+import { downloadFile } from './filebrowser.js';
+import { Problem, problemOf } from './problem.js';
+import { boardCards, WRITE_BOARD } from './boardtext.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,7 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const isMc = (ctx) => (ctx.run?.engine || ctx.spot?.engine) === 'monte_carlo';
 export const hasSolve = (ctx) => !!ctx.run && (!!ctx.run.session || !!ctx.run.file) && !!ctx.last && !!ctx.path;
-const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || '')?.[1] || '').toLowerCase();
+export const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || '')?.[1] || '').toLowerCase();
 /** A hand opened from a viewer save (.hrcv): the tree of its first street only, no sampling. */
 export const isViewer = (ctx) => !ctx.run?.session && extOf(ctx.run?.file) === 'hrcv';
 export const isBusy = (ctx) => !!ctx.run && ['starting', 'building', 'running'].includes(ctx.run.state);
@@ -205,14 +208,6 @@ export function downloadBlob(name, content, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/** Fetches a file of the server through the browser (a download of /api/fs/download). */
-export function downloadServerFile(path) {
-  const a = h('a', { href: fs.downloadUrl(path), download: splitPath(path).name, hidden: true });
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
-
 /** A path in a folder of its own in the server's work directory: a result fetched as a download. */
 export async function scratchPath(name) {
   const info = await fs.info();
@@ -253,7 +248,7 @@ export function outputTarget(defaultName) {
     },
     deliver(r) {
       if (r.download) {
-        downloadServerFile(r.path);
+        downloadFile(r.path);
         setTimeout(() => fs.remove(r.path), 120000);
         toast(`Downloading ${r.name}`);
       } else toast(`Saved ${r.path}`);
@@ -271,7 +266,7 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
     if (!ok) return;
     try {
       const path = await fileOut(input.value.trim() || name);
-      await fs.write(path, area.value, true);
+      await fs.write(path, area.value);
       toast(`Saved ${path}`);
     } catch (e) { toast(e, 'error'); }
   };
@@ -287,18 +282,22 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
 
 // ---------- boards ----------
 
-const CARD_RE = /([2-9TJQKA])([shdc])/gi;
-export const parseCards = (text) => [...String(text || '').matchAll(CARD_RE)].map((m) => m[1].toUpperCase() + m[2].toLowerCase());
-
-/** A board text field with its cards shown as faces. { el, input, get(), set(text) } */
+/** A board text field with its cards shown as faces. { el, input, get(), set(text) }; get() refuses what is no board. */
 export function boardField({ value = '', placeholder = 'e.g. Kh7d2c', label = 'Board' } = {}) {
   const input = h('input', { type: 'text', class: 'mono', value, placeholder, spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
   const faces = h('span', { class: 'ht-cards', 'aria-hidden': 'true' });
-  const draw = () => clear(faces, parseCards(input.value).map((c) => h('span', { class: `ht-card s-${c[1]}` }, c[0], { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]])));
+  const draw = () => clear(faces, boardCards(input.value).map((c) => h('span', { class: `ht-card s-${c[1]}` }, c[0], { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]])));
   input.addEventListener('input', draw);
-  input.addEventListener('change', () => { input.value = parseCards(input.value).join(''); draw(); });
+  const wrong = (t) => (t.trim() && !boardCards(t).length ? WRITE_BOARD : null);
+  checked(input, wrong);
   draw();
-  return { el: h('span', { class: 'ht-board' }, input, faces), input, get: () => parseCards(input.value).join(''), set(t) { input.value = parseCards(t).join(''); draw(); } };
+  return { el: h('span', { class: 'ht-board' }, input, faces), input, set(t) { input.value = boardCards(t).join(''); input.dispatchEvent(new Event('input')); },
+    get() {
+      const why = wrong(input.value);
+      if (why) throw new Problem(why);
+      return boardCards(input.value).join('');
+    },
+  };
 }
 
 /** Cards a decision's street needs (flop 3, turn 4, river 5; none before the flop). */
@@ -339,7 +338,7 @@ export function workDialog({ title, body, buttons, width = 640, onClose }) {
     const close = (v) => { if (!d.open) return; d.close(); d.remove(); onClose?.(); resolve(v ?? null); };
     const footer = h('footer');
     for (const [label, fn, kind] of buttons) {
-      const b = h('button', { type: 'button', class: `btn ${kind || ''}`.trim() }, label);
+      const b = h('button', { type: 'button', class: `btn ${kind || ''}`.trim(), 'data-idle': !fn, 'data-starts': !!fn }, label);
       b.addEventListener('click', async () => {
         if (!fn) { close(null); return; }
         err.show('');

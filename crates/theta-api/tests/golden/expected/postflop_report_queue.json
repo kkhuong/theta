@@ -1044,7 +1044,6 @@
             "model": "chip_ev"
           },
           "bunching": "none",
-          "mode": "fixed",
           "algorithm": "dcfr",
           "pruning": false,
           "answer": "average"
@@ -1662,7 +1661,6 @@
             "model": "chip_ev"
           },
           "bunching": "none",
-          "mode": "fixed",
           "algorithm": "dcfr",
           "pruning": false,
           "answer": "average"

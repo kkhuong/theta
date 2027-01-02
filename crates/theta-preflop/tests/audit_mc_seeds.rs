@@ -8,8 +8,7 @@ use theta_preflop::tree::TreeRules;
 /// Heads-up push/fold with every decision locked to one action (the small blind jams, the big blind calls): each
 /// deal then draws the same random numbers whatever was learnt, and its EV depends on the cards alone.
 fn all_in() -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
-        .with_compat(theta_preflop::compat::mode());
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
     let mut mc = McSolver::new(
         setup,
         EquityModel::ChipEv { rake: None },
@@ -123,11 +122,10 @@ fn dealt(mc: &mut McSolver, run: impl FnOnce(&mut McSolver)) -> f64 {
 #[test]
 fn a_reset_and_a_file_do_not_bring_a_seed_back() {
     let mut mc = all_in();
-    let compat = mc.setup.compat;
     let first = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
     for node in &mut mc.nodes {
         if let NodeKind::Decision(d) = &mut node.kind {
-            d.reset(true, compat);
+            d.reset(true);
         }
     }
     let after = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));

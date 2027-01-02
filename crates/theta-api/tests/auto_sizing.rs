@@ -628,6 +628,8 @@ fn figures_in_big_blinds_go_by_the_spots_blinds() {
     let at = |more: Value| {
         let mut s = spot("Ks7d2c5h9s", 30.0);
         s["bets"] = json!({"river": {"bet": "", "raise": ""}});
+        // (Without the smallest bet, which is one big blind: a third of the pot is less than 4.)
+        s["caps"] = json!({"min_bet": "none"});
         s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         call("postflop_auto_sizing", &json!({"spot": s, "bets": "33,75,a", "raises": "55,a", "max_bets": 1, "rounds": 1}))
     };

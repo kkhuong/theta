@@ -18,7 +18,6 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tour = LeafNet::from_bytes(&std::fs::read(&args[1]).expect("net")).expect("net");
     let icm_net = shipped_icm().expect("ICM net");
-    let compat = theta_preflop::compat::mode();
     let names = ["check-down", "ICM net (ICM features)", "tournament net (FGS curve)", "tournament net (ICM curve)", "chip exact, mapped"];
     let (mut whole, mut class, mut n) = ([0.0f64; 5], [0.0f64; 5], 0usize);
     let mut by_case: std::collections::BTreeMap<String, ([f64; 5], usize)> = Default::default();
@@ -43,9 +42,9 @@ fn main() {
             let icm_f = f64s(&v["icm_features"]);
             let preds = [
                 vec![vec![0.0; NUM_CLASSES]; 2],
-                icm_net.predict_icm(&spot, [icm_f[0], icm_f[1]], compat).delta,
-                tour.predict_tour(&spot, feats(&fgs), compat).delta,
-                tour.predict_tour(&spot, feats(&icm), compat).delta,
+                icm_net.predict_icm(&spot, [icm_f[0], icm_f[1]]).delta,
+                tour.predict_tour(&spot, feats(&fgs)).delta,
+                tour.predict_tour(&spot, feats(&icm)).delta,
                 (0..2).map(|i| f64s(&v["chip_mapped"][i])).collect(),
             ];
             for i in 0..2 {

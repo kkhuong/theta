@@ -21,12 +21,13 @@ pub mod deals;
 pub mod convergence;
 pub mod estimate;
 /// What a GPU run holds in memory, before it is started.
+pub mod gpu_commands;
 pub mod gpu_need;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).
 pub mod eqr;
-/// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
+/// Exploit view, trust levels, the least-exploitable fit.
 pub mod exploit;
 pub mod payoff;
 /// An independent, deliberately slow reference solver the fast walks are checked against (tests and the `reference` feature).
@@ -135,11 +136,9 @@ pub(crate) mod gpu_multiway_pays;
 mod gpu_fault_tests;
 pub mod kernel;
 pub mod method;
-/// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod line;
 pub mod lock_error;
 pub mod other_game;
-pub mod ladder;
 pub mod unbeaten;
 pub mod file_words;
 pub mod save;
@@ -147,6 +146,8 @@ pub mod save;
 pub mod settle;
 pub mod simd;
 pub mod solver;
+pub(crate) mod street;
+pub mod street_sizes;
 pub mod tree;
 pub mod tree_error;
 /// What each solver can do: one list for the kernels, theta-study and theta-api.
@@ -163,6 +164,9 @@ extern crate self as theta_postflop;
 mod two_way;
 #[cfg(test)]
 mod twins_tests;
+/// Tests: a player without reach, on the fast walk and on the f64 one.
+#[cfg(test)]
+mod zero_opponent_reach_tests;
 /// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.
 pub mod warm;
 

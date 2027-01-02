@@ -81,10 +81,12 @@
 #                                                                 public CI's core jobs (ci/train-<sha>: the suite
 #                                                                 on Linux x86_64, lint, theta-check,
 #                                                                 windows-first), started first, waited for last.
+#   golden   goldens (*/tests/golden/) and fixtures/              as code where no crate's code changed with them (main's
+#                                                                 push compares them on the other systems); with code: full.
 #   full     .github/, Cargo.toml / Cargo.lock (any crate's),     as code, but all of the public CI on the train
 #            .cargo/, .config/, toolchain, .gitattributes,        (ci/full-<sha>: every OS, gpu, setup; Intel macOS
-#            fixtures/, goldens (*/tests/golden/), the desktop    on main only).
-#            schemas, setup / build-native scripts
+#            the desktop schemas, setup / build-native scripts,   in the nightly only).
+#            goldens or fixtures together with code
 #   full-local  (--tier full-local; the nightly; the "is main itself bad" check) every gate on this Mac: check-arch,
 #            the build, check-docs, the nextest suite with the doctests beside it, stale paths, theta-check
 #            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
@@ -158,7 +160,7 @@ esac
 # Risk tiers (the owner 2026-12-20: "be smart on what to test"; the header's table): what a path can break decides the
 # gates. tier_of PATH (theta-relative) prints docs, scripts, web, code or full. Order matters: the first match wins.
 # A path is docs-tier only if no build, test or gate reads it; when unsure, code.
-TIER_RANK_docs=0 TIER_RANK_scripts=1 TIER_RANK_web=2 TIER_RANK_code=3 TIER_RANK_full=4 TIER_RANK_full_local=5
+TIER_RANK_docs=0 TIER_RANK_scripts=1 TIER_RANK_web=2 TIER_RANK_code=3 TIER_RANK_golden=4 TIER_RANK_full=5 TIER_RANK_full_local=6
 # results/ folders the code reads (a path literal "../results/X" or "results/X" in a crate's .rs, tests and examples
 # included: cargo test builds the examples; tracked files only); every other results/ path is docs-tier. Computed once
 # per run.
@@ -172,9 +174,10 @@ tier_of() {
   local p=$1 top
   case "$p" in
     # Everything every platform builds or compares: all of CI on the train, every OS (ci/full-<sha>).
-    fixtures/*|*/tests/golden/*|.github/*|Cargo.toml|Cargo.lock|crates/*/Cargo.toml|rust-toolchain*|.cargo/*|.config/*|.gitattributes \
+    .github/*|Cargo.toml|Cargo.lock|crates/*/Cargo.toml|rust-toolchain*|.cargo/*|.config/*|.gitattributes \
       |crates/theta-desktop/gen/schemas/*|scripts/setup.sh|scripts/setup.ps1|scripts/build-native.sh|scripts/build-native.ps1)
       echo full; return ;;
+    fixtures/*|*/tests/golden/*) echo golden; return ;;   # classify makes it code or full, by what changed with it
     docs/operations.md|docs/USAGE.md) echo code; return ;;   # theta-api's reference test / check-docs read them
     "$SMOKE_DIR"/*|crates/theta-server/web/*|crates/theta-server/types/*) echo web; return ;;
     results/*)
@@ -188,7 +191,8 @@ tier_of() {
   echo code
 }
 # The public CI a path needs: page, train or full. page: the app, its tests, docs and results no crate reads; what reads them runs there
-# (scripts/page-tests.sh, whose --self-test finds a reader it does not run). Everything else that is not tier full: train.
+# (scripts/page-tests.sh, whose --self-test finds a reader it does not run). Everything else that is not tier full: train. (Goldens and fixtures with
+# a crate's code: full, by classify_files.)
 ci_kind_of() {
   case "$(tier_of "$1")" in
     full) echo full ;;
@@ -198,10 +202,11 @@ ci_kind_of() {
   esac
 }
 # classify BASE HEAD: sets TIER (the highest tier of the diff's theta/ paths), TIER_WHY (the file that decided it), CI_KIND (the public CI it
-# needs) and TIER_FILES (the changed theta/ paths, theta-relative; of a moved file both, the place it left counts too). Paths outside theta/ (other projects' commits on local
-# main) do not count.
-classify() {
-  local f p t n=0 best=-1 r trains=0
+# needs) and TIER_FILES (the changed theta/ paths, theta-relative; of a moved file both, the place it left counts too).
+classify() { classify_files < <(git -C "$CODE" -c core.quotePath=false diff --name-only --no-renames "$1" "$2"); }
+# The same for the paths on standard input. Those outside theta/ (other projects' commits on local main) do not count.
+classify_files() {
+  local f p t n=0 best=-1 r trains=0 code=
   TIER=docs; TIER_WHY="only docs and results"; TIER_FILES=
   while IFS= read -r f; do
     case "$f" in theta/*) p=${f#theta/} ;; *) continue ;; esac
@@ -209,8 +214,13 @@ classify() {
     t=$(tier_of "$p"); eval "r=\$TIER_RANK_$t"
     if [ "$r" -gt "$best" ]; then best=$r; TIER=$t; TIER_WHY=$f; fi
     [ "$(ci_kind_of "$p")" = page ] || trains=1
-  done < <(git -C "$CODE" -c core.quotePath=false diff --name-only --no-renames "$1" "$2")
+    # (Scripts and safety/ change no answer. A crate's tests count as its code, and so does whatever is not listed.)
+    case "$t $p" in "code scripts/"*|"code safety/"*) ;; "code "*) [ "$(ci_kind_of "$p")" = page ] || code=$f ;; esac
+  done
   [ $n -gt 0 ] || TIER_WHY="no file changed"
+  # Recorded answers that change with the code that gives them can change differently on another system: every system before the landing.
+  if [ "$TIER" = golden ] && [ -n "$code" ]; then TIER=full; TIER_WHY="$TIER_WHY with $code"
+  elif [ "$TIER" = golden ]; then TIER=code; fi
   if [ "$SELF_TEST_OK" != 1 ] && [ "$TIER" != full ]; then TIER=full; TIER_WHY="the tier self-test failed (scripts/integrate.sh --self-test)"; fi
   if [ -n "$force_tier" ]; then TIER=$force_tier; TIER_WHY="--tier $force_tier"; fi
   CI_KIND=train
@@ -227,7 +237,7 @@ classify() {
   esac
 }
 # The classifier's own test (run at the start of every train; a failure gates everything at tier full): PATH TIER [CI KIND, where it is not
-# the tier's own: page for docs and web, train for scripts and code, full for full].
+# the tier's own: page for docs and web, train for scripts, code and golden, full for full].
 TIER_CASES="
 results/gpu_cloud/ledger.tsv docs
 results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/README.md docs
@@ -253,7 +263,7 @@ crates/theta-server/web/app/js/main.js web
 crates/theta-server/types/unchecked.txt web
 crates/theta-server/tests/play_model.mjs code page
 crates/theta-server/tests/data/sims_report/a.json code page
-crates/theta-server/tests/golden/x.json full
+crates/theta-server/tests/golden/x.json golden
 crates/theta-server/src/http.rs code
 crates/theta-server/Cargo.toml full
 crates/theta-api/tests/play_model.mjs code
@@ -273,9 +283,9 @@ scripts/path-scan.sh code
 scripts/some_new_script.sh code
 scripts/setup.sh full
 scripts/build-native.ps1 full
-fixtures/selfplay_3way_pko.hrcz full
-fixtures/gtow/README.md full
-crates/theta-api/tests/golden/expected/x.json full
+fixtures/selfplay_3way_pko.hrcz golden
+fixtures/gtow/README.md golden
+crates/theta-api/tests/golden/expected/x.json golden
 crates/theta-cli/Cargo.toml full
 Cargo.lock full
 .github/workflows/ci.yml full
@@ -283,10 +293,29 @@ Cargo.lock full
 .cargo/config.toml full
 .gitattributes full
 "
+# And of whole diffs: TIER CI_KIND PATH...
+DIFF_CASES="
+code train crates/theta-api/tests/golden/expected/x.json
+code train fixtures/gtow/a.json crates/theta-cli/tests/golden/y.txt results/note.md
+code train crates/theta-api/tests/golden/expected/x.json docs/operations.md crates/theta-server/web/app/js/main.js
+code train crates/theta-api/tests/golden/expected/x.json crates/theta-server/tests/play_model.mjs
+code train crates/theta-api/tests/golden/expected/x.json scripts/check-arch.sh
+full full crates/theta-api/tests/golden/expected/x.json crates/theta-postflop/src/lib.rs
+full full crates/theta-postflop/src/lib.rs crates/theta-api/tests/golden/expected/x.json
+full full fixtures/gtow/a.json crates/theta-api/tests/reference.rs
+full full crates/theta-api/tests/golden/expected/x.json version.txt
+full full crates/theta-api/tests/golden/expected/x.json datagen/fixtures/kinds.json
+code train crates/theta-api/tests/golden/expected/x.json safety/unsafe_sites.toml
+full full crates/theta-api/tests/golden/expected/x.json Cargo.lock
+full full crates/theta-postflop/src/lib.rs .github/workflows/ci.yml
+code train crates/theta-postflop/src/lib.rs docs/ROADMAP.md
+code page docs/USAGE.md crates/theta-server/web/app/js/main.js
+docs page docs/ROADMAP.md
+"
 SELF_TEST_OK=1
 tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case right
   # The rules, not the repository's state: the read results folders are fixed here (models_*, leafnet_* as read).
-  local p want kind got bad=0 saved=$RESULTS_READ
+  local p want kind got paths bad=0 saved=$RESULTS_READ
   RESULTS_READ=" models_2026-12-15 leafnet_2026-12-14 -"
   while read -r p want kind; do
     [ -n "$p" ] || continue
@@ -297,6 +326,11 @@ tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case righ
     if [ "$got" != "$want" ]; then echo "tier self-test: $p -> $got, expected $want" >&2; bad=1
     elif [ "${VERBOSE:-0}" = 1 ]; then printf '  %-8s %s\n' "$got" "$p"; fi
   done <<< "$TIER_CASES"
+  while read -r want kind paths; do
+    [ -n "$paths" ] || continue
+    got=$(force_tier=; SELF_TEST_OK=1; classify_files < <(printf 'theta/%s\n' $paths); echo "$TIER $CI_KIND")
+    [ "$got" = "$want $kind" ] || { echo "tier self-test: $paths together -> $got, expected $want $kind" >&2; bad=1; }
+  done <<< "$DIFF_CASES"
   RESULTS_READ=$saved
   return $bad
 }
@@ -307,7 +341,7 @@ tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case righ
 if [ $mode = selftest ]; then
   [ -d "$THETA/crates" ] || THETA=$SRC_THETA
   rm -f "$SELF_COPY"
-  if tier_self_test; then echo "tier self-test: $(grep -c . <<< "$TIER_CASES") cases pass"; exit 0; fi
+  if tier_self_test; then echo "tier self-test: $(grep -c . <<< "$TIER_CASES$DIFF_CASES") cases pass"; exit 0; fi
   exit 1
 fi
 if [ $mode = classify ] || [ $mode = cikind ]; then

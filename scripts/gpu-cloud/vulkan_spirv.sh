@@ -108,7 +108,7 @@ say "build"
 wait $BUILD
 tail -4 "$OUT/raw/build.txt"
 . "$HOME/.cargo/env"; rustc --version >> "$OUT/machine.txt"
-export CARGO_TARGET_DIR=/root/theta-target THETA_GPU_TEST=1 THETA_COMPAT=hrc
+export CARGO_TARGET_DIR=/root/theta-target THETA_GPU_TEST=1
 # The path cargo printed: cargo 1.100 no longer puts test programs in deps/.
 T=$(sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p' "$OUT/raw/build.txt" | tail -1)
 [ -x "$T" ] || say "no test program: the suites cannot run"

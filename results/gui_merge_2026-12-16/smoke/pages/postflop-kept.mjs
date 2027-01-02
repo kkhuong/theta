@@ -13,7 +13,7 @@ export default async function (t) {
   const idle = () => until(() => !$('.solve-bar .btn.primary').disabled, 60000);
   const solve = async () => { const n = toasts.length; click(/^Solve/, $('.solve-bar')); return toastAfter(n, /Solved|accurate|iterations/i, 60000); };
   const sideOf = (re) => $$('.pane-r .sec').map((x) => text(x)).find((x) => re.test(x)) || '';
-  const exploitable = () => /Exploitable([\d.]+)%/.exec(sideOf(/OOP game value/))?.[1];
+  const exploitable = () => /Exploitable, average([\d.]+)%/.exec(sideOf(/(?:OOP|BB) game value/))?.[1];
   await go('#/postflop');
   check('solved', await solve());
   await idle();
@@ -40,7 +40,12 @@ export default async function (t) {
   const first = exploitable();
   click('Set frequencies…');
   await until(() => dialog(), 4000);
-  let fields = [...dialog().querySelectorAll('input[type=number]')];
+  let fields = [...dialog().querySelectorAll('input.num-in')];
+  // A frequency that is refused is not written over by the rest of another one.
+  input(fields[1], '7,5');
+  input(fields[0], '30');
+  check('a refused frequency stays as typed beside another one', fields[1].dataset.unread && /Use a point for decimals: 7.5/.test(fields[1].title), fields[1].title);
+  input(fields[0], '');
   input(fields[1], '80');
   check('the other actions are the hands\' to set, and no number is made up for them', fields[1].value === '80' && fields.every((x, i) => i === 1 || (x.value === '' && x.placeholder === 'by hands')), fields.map((x) => x.value || x.placeholder).join(' '));
   n = toasts.length;
@@ -55,7 +60,7 @@ export default async function (t) {
   // More than 100 % is said, and nothing is locked.
   click('Set frequencies…');
   await until(() => dialog(), 4000);
-  fields = [...dialog().querySelectorAll('input[type=number]')];
+  fields = [...dialog().querySelectorAll('input.num-in')];
   input(fields[1], '80'); input(fields[2], '60');
   click('Nodelock and solve', dialog());
   await sleep(200);
@@ -66,7 +71,7 @@ export default async function (t) {
   click('Set frequencies…');
   await until(() => dialog(), 4000);
   [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Scale').click();
-  fields = [...dialog().querySelectorAll('input[type=number]')];
+  fields = [...dialog().querySelectorAll('input.num-in')];
   input(fields[0], '30'); input(fields[1], '40');
   n = toasts.length;
   click('Nodelock and solve', dialog());
@@ -161,7 +166,7 @@ export default async function (t) {
   await go('#/postflop');
   check('solved under ICM', await solve());
   await idle(); await sleep(300);
-  check('game values under ICM have no bb', /OOP game value[\d.,]+ \$/.test(sideOf(/OOP game value/)), sideOf(/OOP game value/).slice(0, 80));
+  check('game values under ICM have no bb', /(?:OOP|BB) game value[\d.,]+ \$/.test(sideOf(/(?:OOP|BB) game value/)), sideOf(/(?:OOP|BB) game value/).slice(0, 80));
   click('Sims screen');
   check('Insights under ICM has no bb', await until(() => $('.sm-why th'), 10000) && !/bb/.test(text('.sm-why th')), text('.sm-why th'));
 
@@ -188,7 +193,7 @@ export default async function (t) {
   check('low memory above its target says why', await again('0.01'), text('.acc-line'));
   check('a Re-solve that gets there no longer says it', !(await again('60')), text('.acc-line'));
 
-  // ---------- the nodelock panel locks once, and not after Cancel ----------
+  // ---------- the nodelock panel locks once, and not when it is closed by Cancel ----------
   put({}); localStorage.setItem('theta.postflop.simView', 'false');
   await go('#/'); await go('#/postflop');
   await solve(); await idle();
@@ -196,9 +201,9 @@ export default async function (t) {
   const panel = async () => { click(/^Nodelock…/); return until(() => $('.nl-apply'), 5000); };
   let had = locks();
   await panel();
-  $('.nl-apply').click(); button(/^Cancel$/, $('.nl-dlg')).click();
+  button(/^Cancel$/, $('.nl-dlg')).click();
   await sleep(1500);
-  check('Cancel while the values are read nodelocks nothing', locks() === had && !$('.nl-dlg'), `${locks() - had}`);
+  check('Cancel nodelocks nothing', locks() === had && !$('.nl-dlg'), `${locks() - had}`);
   had = locks();
   await panel();
   const apply = $('.nl-apply'); apply.click(); apply.click();

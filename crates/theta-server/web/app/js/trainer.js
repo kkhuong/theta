@@ -9,8 +9,8 @@
 //
 // Verdicts (the same rules as the postflop_quiz operation): best (an action with the top EV played
 // 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, but loses less than
-// closeLoss: 1% of the pot postflop), mistake. An action without an EV is no free one: rarely played, it is a mistake (postflop.js gives
-// the hands of a quiz the value of actions the solve never plays, frequencies.js `valued`). At a `fixed` decision the mix is what was typed
+// closeLoss: 1% of the pot postflop), mistake. An action without an EV is no free one: rarely played, it is a mistake. After the flop
+// the actions are compared by what the server says they are worth (`worthOf`). At a `fixed` decision the mix is what was typed
 // in, not an answer: the EV alone judges (best, close, mistake).
 
 import { h, clear, fmt, icon, ICONS, store } from './ui.js';
@@ -103,6 +103,13 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     else if ((e.key === ' ' || e.key === 'Enter') && answered) { next(); e.preventDefault(); }
   });
   next();
+}
+
+/** postflop_node's `hands` with what every action is worth to them as `action_ev`, as postflop_quiz grades them: `worth` of `exploit`, postflop_exploit's
+ *  answer at the decision (null: there is none, the hands as they are). */
+export function worthOf(hands, exploit) {
+  const worth = new Map((exploit?.hands || []).map((x) => [x.hand, x.worth]));
+  return hands.map((x) => (worth.has(x.hand) ? { ...x, action_ev: worth.get(x.hand) } : x));
 }
 
 /** Deals a combo of the player to act at a postflop decision, as often as it is dealt there (only combos passing `keep`). */

@@ -19,7 +19,6 @@ pub fn status() -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "release": crate::update::built_version(),
-        "compat": theta_preflop::compat::name(),
         "pid": std::process::id(),
         "cores": std::thread::available_parallelism().map(|n| n.get()).ok(),
         "memory": {"process": process_memory(), "total": total, "available": available},

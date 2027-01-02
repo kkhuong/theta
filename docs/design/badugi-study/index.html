@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Badugi study mock-up</title>
+<meta name="claude:search" content="A working mock-up of a study page for heads-up fixed-limit badugi. Pick a spot in the hand, see a whole range in two squares split by action colours, tap a box for the exact hands inside, or type four cards. Comparable to a hold'em range grid or solver viewer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1420);--ink:light-dark(#10182c,#e9edf6);--soft:light-dark(#5b6478,#9aa5bd);--line:light-dark(#dfe3ec,#2b3448);--cell:light-dark(#f0f2f6,#1a2233);--blue:light-dark(#1f56cc,#7fa6ff);--on:light-dark(#fff,#0f1420)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:20px max(16px,3vw) 48px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}p{margin:0;max-width:68ch}
+.soft{color:var(--soft);font-size:14px}
+#spots{display:flex;gap:6px;overflow-x:auto;padding:16px 0 10px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#spots button{flex:none;min-height:44px;padding:5px 12px;text-align:left;font-size:14px;line-height:1.25}
+#spots b{display:block;font-weight:600}#spots [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+#acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+#acts button{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px;font-weight:600}
+#acts i{width:16px;height:16px;border-radius:4px}#acts [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+.grid{display:grid;grid-template-columns:18px repeat(var(--n),minmax(0,1fr));gap:2px;font-size:clamp(10px,1.5vw,13px)}
+.grid span{display:grid;place-items:center;color:var(--soft);font-weight:600}
+.grid button{position:relative;aspect-ratio:1;border:0;border-radius:3px;background:var(--cell);padding:0;font-size:inherit;font-weight:600;overflow:hidden;color:#10182c}
+.grid button.none{color:var(--soft);opacity:.55}#low{max-width:400px}
+.grid button.sel{outline:3px solid var(--ink);outline-offset:-1px;z-index:1}
+.grid em{position:absolute;inset:0;display:flex;font-style:normal}.grid em i{height:100%}.grid u{position:relative;text-decoration:none}
+.halves{display:flex;justify-content:space-between;gap:12px;padding:0 0 6px 20px;font-size:14px;font-weight:600}
+.cards{display:flex;gap:8px;margin:4px 0 8px}
+.card{width:54px;height:72px;border-radius:8px;display:grid;place-content:center;text-align:center;color:#fff;font-weight:700;font-size:24px;line-height:1.05}
+.card small{display:block;font-size:17px;font-weight:400}.s{background:#33363d}.h{background:#c23a31}.d{background:#2b62cf}.c{background:#2f8a4a}
+.dead{opacity:.32}.gap{margin-left:10px}
+.bar{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--cell)}
+#list{display:grid;gap:4px;max-height:420px;overflow-y:auto;margin-top:10px}
+.row{display:grid;grid-template-columns:78px minmax(0,1fr) 46px;gap:10px;align-items:center;font-size:14px}.row span:last-child{text-align:right;color:var(--soft)}
+#holds{display:grid;gap:6px}#holds .row{grid-template-columns:96px minmax(0,1fr) 46px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 4px}input{width:100%;min-height:44px;font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+section{padding-bottom:22px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}#list{max-height:none}}
+</style></head><body><main>
+<h1>Badugi study</h1>
+<p class="soft" id="line"></p>
+<div id="spots" role="group" aria-label="Spot"></div>
+<div id="acts" role="group" aria-label="Actions"></div>
+<div class="cols">
+<div><div class="halves"><span>◣ Three-card hands</span><span>Badugis ◥</span></div><div id="grid" class="grid" style="--n:12"></div>
+<p class="soft" style="margin-top:10px">A hand is named by its two highest live cards. Badugis: highest along the top, second down the side. Three-card hands: the other way round. </p><div class="halves" style="padding-top:22px"><span>Two-card hands, one-card on the diagonal</span></div><div id="low" class="grid" style="--n:13"></div></div>
+<div>
+<section><label for="hand">Your hand</label><input id="hand" value="As2h3dKd" autocomplete="off" spellcheck="false"><div id="mine" style="margin-top:12px"></div></section>
+<section><h2 id="boxname"></h2><p class="soft" id="boxinfo"></p><div id="list"></div></section>
+<section><h2>What this range holds</h2><div id="holds"></div></section>
+</div></div>
+<p class="soft" id="note"></p>
+</main><script>
+{
+const R='A23456789TJQK',$=i=>document.getElementById(i),C={fold:'#6da2c0',call:'#a5c9a2',check:'#a5c9a2',bet:'#c9705f',raise:'#c9705f','draw 0':'#8b6fc4','draw 1':'#e0b45c','draw 2':'#ecd49a','draw 3':'#f5ecd2'};
+const N={'draw 0':'Stand pat','draw 1':'Draw 1','draw 2':'Draw 2','draw 3':'Draw 3'},nm=a=>N[a]||a[0].toUpperCase()+a.slice(1);
+const S={open:['Button','first in','Before the first draw. Button acts first.'],bb_raise:['Big blind','facing a raise','Button raised.'],bb_limp:['Big blind','facing a limp','Button just called.'],
+bb_draw:['Big blind','first draw','Button raised, big blind called. Big blind draws first.'],btn_draw:['Button','first draw','Button raised, big blind called and drew 1.'],
+bb_bet1:['Big blind','after draw 1','Raise, call, both drew 1. Big blind acts first.'],btn_bet1:['Button','after draw 1','Raise, call, both drew 1. Big blind checked.'],
+bb_last:['Big blind','after draw 2','Raise, call, both drew 1, check, bet, call, both drew 1, check, bet, call. Big blind draws 1, button stands pat on the last draw.']};
+let D,cur=0,box=[5,7],only=null;
+const where=h=>{const r=[...h].map(x=>R.indexOf(x));return h.length==4?[r[1],r[0]]:h.length==3?[r[0],r[1]]:['low',r[0],r[h.length-1]]};
+const order=s=>s.actions.map((a,i)=>i).sort((x,y)=>{const o=['raise','bet','draw 0','draw 1','draw 2','draw 3','call','check','fold'];return o.indexOf(s.actions[x])-o.indexOf(s.actions[y])});
+const sum=(s,ks)=>{let w=0,f=s.actions.map(()=>0);for(const k of ks){w+=s.w[k];s.actions.forEach((_,a)=>f[a]+=s.w[k]*s.f[a][k])}return{w,f:f.map(x=>w?x/w:0)}};
+const bars=(s,f)=>order(s).map(a=>`<i style="width:${f[a]}%;background:${only===null||only===a?C[s.actions[a]]:'transparent'}"></i>`).join('');
+const words=(s,f)=>order(s).filter(a=>f[a]>=.5).map(a=>`${nm(s.actions[a])} ${Math.round(f[a])}%`).join(' · ');
+const boxOf={};
+function read(t){const m=[...t.replace(/[\s,]/g,'').matchAll(/([a2-9tjqk]|10)([shdc])/gi)].map(x=>[R.indexOf(x[1].toUpperCase().replace('10','T')),x[2].toLowerCase()]);
+ if(m.length!=4||new Set(m.map(String)).size!=4)return null;let b=null;
+ for(let k=1;k<16;k++){const h=m.filter((_,i)=>k>>i&1);if(new Set(h.map(x=>x[0])).size<h.length||new Set(h.map(x=>x[1])).size<h.length)continue;const r=h.map(x=>x[0]).sort((a,b)=>b-a),v=h.length*1e6-r.reduce((a,x)=>a*13+x,0);if(!b||v>b.v)b={v,h,r}}
+ const dead=m.filter(x=>!b.h.includes(x));return{live:b.h.sort((a,b)=>b[0]-a[0]),key:b.r.map(x=>R[x]).join(''),dead,why:dead.map(d=>b.h.some(x=>x[0]==d[0])?'paired':'same suit')}}
+const card=(c,x='')=>`<div class="card ${c[1]} ${x}">${R[c[0]]=='T'?10:R[c[0]]}<small>${{s:'♠',h:'♥',d:'♦',c:'♣'}[c[1]]}</small></div>`;
+const kind=n=>['','One-card','Two-card','Three-card','Badugi'][n];
+function draw(){const s=D.spots[cur],I=S[s.id];$('line').textContent=`Heads-up, limit 10/20, 200 chips each. ${I[2]}`;
+ $('spots').innerHTML=D.spots.map((x,i)=>`<button data-i="${i}" aria-pressed="${i==cur}"><b>${S[x.id][0]}</b>${S[x.id][1]}</button>`).join('');
+ const all=sum(s,D.hands.keys());$('acts').innerHTML=order(s).map(a=>`<button data-a="${a}" aria-pressed="${only===a}"><i style="background:${C[s.actions[a]]}"></i>${nm(s.actions[a])} ${all.f[a].toFixed(0)}%</button>`).join('');
+ const cell=(key,name)=>{const ks=boxOf[key];if(!ks)return'<span></span>';const t=sum(s,ks),on=t.w>=.5;
+  return`<button data-c="${key}" class="${on?'':'none'} ${box.join()==key?'sel':''}" aria-label="${kind(D.hands[ks[0]].length)} ${name}: ${on?words(s,t.f):'not in range'}"><em>${on?bars(s,t.f):''}</em><u>${name}</u></button>`};
+ const head=r=>'<span></span>'+[...r].map(x=>`<span>${x}</span>`).join('');
+ let g=head(R.slice(1));for(let i=1;i<13;i++){g+=`<span>${R[i]}</span>`;for(let j=1;j<13;j++)g+=cell(i+','+j,R[Math.max(i,j)]+R[Math.min(i,j)])}
+ $('grid').innerHTML=g;
+ g=head(R);for(let i=0;i<13;i++){g+=`<span>${R[i]}</span>`;for(let j=0;j<13;j++)g+=cell('low,'+i+','+j,i==j?R[i]:R[i]+R[j])}
+ $('low').innerHTML=g;
+ const ks=(boxOf[box]||[]).slice().reverse(),t=sum(s,ks),k0=D.hands[ks[0]];
+ $('boxname').textContent=`${kind(k0.length)} ${box[0]=='low'?[...k0].join('-'):R[Math.max(...box)]+'-'+R[Math.min(...box)]}`;
+ $('boxinfo').textContent=t.w>=.5?`${(t.w/100).toFixed(1)}% of this range. ${words(s,t.f)}.`:'Not in this range.';
+ $('list').innerHTML=ks.map(k=>`<div class="row"><b>${[...D.hands[k]].join('-')}</b><div class="bar">${s.w[k]>=.02?bars(s,s.actions.map((_,a)=>s.f[a][k])):''}</div><span>${(s.w[k]/100).toFixed(2)}%</span></div>`).join('');
+ const h=read($('hand').value),m=$('mine');
+ if(!h)m.innerHTML='<p class="soft">Type four different cards, such as As2h3dKd.</p>';
+ else{const k=D.hands.indexOf(h.key),f=s.actions.map((_,a)=>s.f[a][k]);m.innerHTML=`<div class="cards">${h.live.map(c=>card(c)).join('')}${h.dead.map((c,i)=>card(c,'dead'+(i?'':' gap'))).join('')}</div><p><b>${kind(h.live.length)} ${[...h.key].join('-')}</b>${h.dead.length?` <span class="soft">${h.dead.map((c,i)=>R[c[0]]+' dead: '+h.why[i]).join(', ')}</span>`:''}</p><div class="bar" style="margin:8px 0 4px">${s.w[k]>=.02?bars(s,f):''}</div><p class="soft">${s.w[k]>=.02?words(s,f):'You would not get here with this hand.'}</p>`}
+ $('holds').innerHTML=[4,3,2,1].map(n=>{const t=sum(s,[...D.hands.keys()].filter(k=>D.hands[k].length==n));return`<div class="row"><b>${kind(n)}</b><div class="bar">${t.w>=.5?bars(s,t.f):''}</div><span>${(t.w/100).toFixed(1)}%</span></div>`}).join('')}
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;D.hands.forEach((h,k)=>{const w=where(h);if(w)(boxOf[w]??=[]).push(k)});
+ $('note').textContent='Numbers are from an early, short training run of the new solver. They show the page, not final strategy.';draw();
+ $('spots').onclick=e=>{const b=e.target.closest('button');if(b){cur=+b.dataset.i;only=null;draw()}};
+ $('acts').onclick=e=>{const b=e.target.closest('button');if(b){only=only===+b.dataset.a?null:+b.dataset.a;draw()}};
+ $('grid').onclick=$('low').onclick=e=>{const b=e.target.closest('button');if(b){box=b.dataset.c.split(',').map(x=>x=='low'?x:+x);draw()}};
+ $('hand').oninput=()=>{const h=read($('hand').value),w=h&&where(h.key);if(w)box=w;draw()}}).catch(()=>$('line').textContent='The numbers did not load. Reload the page.');
+}
+</script></body></html>

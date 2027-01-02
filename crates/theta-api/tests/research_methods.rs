@@ -2,8 +2,7 @@
 //! no schema and no error.
 
 use serde_json::{json, Value};
-use theta_postflop::kernel::{CfrVariant, RESEARCH_METHODS};
-use theta_postflop::multiway::solver::Algorithm;
+use theta_postflop::method::{CfrVariant, RESEARCH_METHODS};
 
 const HIDDEN: [&str; 9] = ["linear", "dcfr-pf", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"];
 
@@ -45,7 +44,7 @@ fn schemas_and_errors_name_the_shown_ones_and_the_page() {
     let two = schema("postflop_solve", "cfr_variant");
     let listed = |s: &Value| s["anyOf"][0]["enum"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert_eq!(listed(&two), ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr+"]);
-    let errors = [CfrVariant::parse("nope").unwrap_err(), Algorithm::parse("nope").unwrap_err()];
+    let errors = [CfrVariant::parse("nope").unwrap_err(), theta_postflop::support::named(theta_postflop::support::Solver::Cpu, CfrVariant::Mccfr).unwrap_err()];
     // (A linear range is something else.)
     let every = theta_api::operations().iter().map(|o| o.input_schema.to_string()).collect::<String>().replace("linear", "");
     for (text, says) in [(two.to_string(), true), (errors[0].clone().into(), true), (errors[1].clone().into(), true), (every, false)] {
@@ -58,7 +57,7 @@ fn schemas_and_errors_name_the_shown_ones_and_the_page() {
     for v in CfrVariant::ALL.into_iter().filter(|v| !CfrVariant::SHOWN.contains(v)) {
         assert!(page.contains(&format!("`{}`", v.name())) && CfrVariant::parse(v.name()) == Ok(v));
     }
-    for n in <Algorithm as theta_runtime::choice::Choice>::ALL.iter().filter(|a| !Algorithm::SHOWN.contains(a)).map(|a| a.name()) {
+    for n in theta_postflop::support::variants(theta_postflop::support::Solver::ManyCpu).filter(|a| !CfrVariant::SHOWN.contains(a)).map(CfrVariant::name) {
         assert!(HIDDEN.contains(&n) && page.contains(&format!("| `{n}`")), "{n}");
     }
     assert!(HIDDEN.iter().all(|h| CfrVariant::ALL.iter().any(|v| v.name() == *h)));

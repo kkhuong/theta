@@ -178,13 +178,6 @@ pub fn run_case(c: &Value, full: bool) -> Value {
                 "count",
                 f.as_ref().map(|f| f.ranges_count()).map_err(Clone::clone),
             );
-            put(
-                &mut o,
-                "copy",
-                f.as_ref()
-                    .map(|f| ranges::save_ranges(&f.copy_without_empty()))
-                    .map_err(Clone::clone),
-            );
         }
         "add_range" => {
             let saved = ranges::parse_ranges(str_of(c, "root")).and_then(|mut root| {
@@ -323,8 +316,7 @@ fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), String>
             shown,
         )
     };
-    let mut setup =
-        HandSetup::new(stacks, b[0], b[1], b[2]).with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(stacks, b[0], b[1], b[2]);
     setup.skip_sb = c["skipSb"].as_bool().unwrap_or(false);
     let mut solver = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay)?;
     solver.iterate(c["iterations"].as_u64().unwrap_or(300) as usize)?;

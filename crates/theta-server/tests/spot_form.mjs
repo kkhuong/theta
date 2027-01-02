@@ -90,6 +90,7 @@ eq('a kept form', [kept({ on: false, at: 2, sb: 1, bb: 2, ante: 0 }).ante, kept(
 {
   const box = { 'theta.preflop.tForm': JSON.stringify({ ...fgs({}), nextLevel: { on: false, at: 1, sb: 1, bb: 2, ante: 0 } }), 'theta.preflop.bbBlindFirst': 'true' };
   Object.assign(globalThis.localStorage, { getItem: (k) => box[k] ?? null, setItem: (k, v) => { box[k] = v; } });
+  Object.assign(globalThis, { sessionStorage: { getItem: () => null, setItem() {} } });
   const { createSpotForm } = await import(pathToFileURL(path.join(jsDir, 'spotform.js')).href);
   const { tForm } = createSpotForm();
   eq('a form in the browser', [tForm.stacks, tForm.nextLevel.ante], [[8, 14, 11], '']);

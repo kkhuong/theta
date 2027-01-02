@@ -17,17 +17,12 @@ Builds on [theta-save](../theta-save/README.md) (the save model and theta's own 
 | `HrcSave` | the above as methods of a `theta_save::Save` (`use theta_hrc::HrcSave`): `Save::read_file`, `write_file`, `viewer`, `solver` (continue a saved hand), the edits |
 
 **The port's side of the HRC comparisons** (`re/harness` lives in pie-rs and needs HRC's jar): the examples
-`parse_cases` (card and range parsing), `rangetools_cases` (range tools), `time_left_cases` (the time-left estimate)
-print what the harness compares; the tests `parse_fixtures`, `rangetools_fixtures`, `time_left_fixtures` replay
-HRC's recorded answers (`tests/data/`). Left with their crates, because they share test code there:
+`parse_cases` (card and range parsing), `time_left_cases` (the time-left estimate)
+print what the harness compares; the tests `parse_fixtures`, `time_left_fixtures` replay
+HRC's recorded answers (`tests/data/`). The range tools' are theta-study's (`rangetools_cases`, `rangetools_fixtures`).
+Left with their crates, because they share test code there:
 theta-preflop's `abstraction_dump` example and `abstraction_fixtures` test (their helper also serves the engine's
 `mc_fixtures`), theta-library's `lib_cases` (theta-library sits above this crate) and theta-script's `script_tree`.
-
-**Not here, on purpose:** HRC mode inside the engines and foundations (`THETA_COMPAT=hrc`, HRC's own bugs reproduced):
-because engines may not depend on a compatibility crate, they take it as an explicit option
-(`theta_runtime::compat::Compat`, the hand's `HandSetup::compat` or an argument; refactor phase 6), which the
-programs and the API set from the process-wide mode. The 34 checks, file by file, and where each takes the mode from:
-[results/refactor_phase6_hrc_option_2026-12-17](../../results/refactor_phase6_hrc_option_2026-12-17/README.md).
 
 Tests: `cargo test --profile fast-test -p theta-hrc` (files written by HRC's own save code read into a solver that
 matches what HRC held and written back with the same nodes; `.hrcz -> .theta -> .hrcz` byte-identical; the viewer;

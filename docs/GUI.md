@@ -65,10 +65,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 - **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
   form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
-  the window and app are still named theta), the five sections **Sims** (the home, Preflop, Postflop), **Play**, **Practice**, **Review** (My hands,
-  Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
+  the window and app are still named theta), the sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (Import)
+  and **Tools** (Tools, Range editor, Files; Practice, My hands and Models are paused for now), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
-  as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
+  as tabs (Tools: Tools · Range editor · Files). Then the server's memory while something runs, Settings, ? (keys; not on
   phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
   the update line (`js/update.js`, design A, 2026-12-20): one line, "**Version 8** · you have 7 · <the release's
   title>  [Update now]  Hide", no sentence in it: what a button does is its tooltip (Update now: "Restarts theta;
@@ -352,7 +352,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
   suits most tables). *Advanced*
   is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
-  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
+  boards per showdown; the seed; rare spots: solved when they are opened, or all after the solve; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
   settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
   computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
   form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is
@@ -367,8 +367,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
   on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
-  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
-  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
+  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot and the
+  stacks before the flop are read from the spot and can be set. *Players at the table* stands beside the positions, bunching on or off: heads-up (2) the big blind acts first. The positions are
+  always sent, and a pair that cannot be is refused with what to change. Else the *Preflop line* the spot or a range came from ("From preflop…"
   puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
   impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
   itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names
@@ -483,6 +484,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Theory goes back. Below: the lines that change most (one row per line and action, the change in points per step).
   CSV / JSON export (`postflop_ladders`); a spot with several ladders has a picker. Ladders come back with a `.theta`
   file.
+- **Paused** (2027-01-01): My hands with Practice, and player models, have known faults and are hidden: not in the top bar, under no key, on no
+  form, in no report. `js/paused.js` has one switch for each; setting it to false brings all of it back. A saved link says that the page is
+  paused. A spot solved with a player model still opens, says who plays as what, and has **Take it off and solve again**. What is written
+  below of these pages holds with the switches back.
 - **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;
@@ -551,11 +556,12 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   on this computer.
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
-  hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
+  hand), Badugi (`app/js/badugitool.js`: heads-up Play vs a quick or blueprint bot, review after each hand, last-round solve, ranking, and a suggested draw),
+  structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
 - **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Default / Fast, remembered on this device;
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),
-  About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
+  About (version, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`, model `app/js/playmodel.js`; redesigned 2026-12-18 from the approved design
   boards Play, PlaySetup and PhonePlay): Play vs theta, in the redesign's palette (navy `#00175A`, blue `#006FCF`,
   white panels on `#F4F4F4`; actions keep the action colours). Blinds are written one way everywhere: `100/200(200)`
@@ -626,6 +632,28 @@ Beside them: **Bonus…** in the nodelock box (`incentives.js`, postflop_incenti
 when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on a ladder, the first hand number and date of self-play
 histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
 what was measured, every automatic choice and where it comes from, Measure, Forget).
+
+## What is typed
+
+Amounts, lists of amounts, bet sizes, a lobby's payouts and blinds are read by `js/typed.js` alone (table: `tests/typed.mjs`) and go to the server as numbers; ranges are
+read by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole, or refused with the reason and the place; a text with two readings is never guessed.
+
+- **American numbers, in English, only** (the owner, 2027-01-01): a point is the decimal point, always (12.500 is 12.5); a comma stands between thousands, in groups of
+  three (1,000, 12,500, 1,000.50). 12,5 and 1.000,50 are refused: "Use a point for decimals: 12.5." `$1,000` and `2.5K` are read.
+- In a list (`readList`) a comma with a space after it, a space, a semicolon or a new line separates; a bare comma does where it cannot stand between thousands (50,30,20).
+  "500,300,200" can be read in two ways and is refused. Where a comma was taken for one between thousands the field says what it read ("Read as 20 · 15,100": `listField`).
+  A list of sizes (`readSizes`, `sizesIn`: "33,125") never reaches 1,000: every comma separates, and "2,5" says "Read as 2 · 5".
+- A lobby's payouts (`readLobby`: "1  $1,234,567", "10-12  $40,000", "4th-6th  900", "1 | 25%") go to `payout_ladder` as places and prizes.
+- What is typed and not read stays in its field, marked, and nothing starts beside it (`js/refusals.js`). The `value` of a refused number field
+  (`num()`) is not to be had: reading it throws the refusal, so `Number(x.value) || 50` never goes by the 50; a preview catches it and says it, and
+  listens by `atEveryEdit(fields, look)`, as a refused field sends no `input`. A form keeps the last good number of each field, so its
+  numbers go to the server, or to another page, through `argumentsOf(form, build)` only: it gives the arguments or the refusal. `smoke/refused.mjs` finds every field, button, menu and key by itself
+  and fails for any request that carries a number which is no longer on the screen (`node run.mjs refused-preflop`, in parts of a minute or two; one part: `refused-preflop@2`).
+- An ante behind the blinds is the big blind's where it is as big (1000/2000/2000, 1000/2000(2000)) and everybody's where it is under half the big blind (100/200 (25)); one in between is asked for: 100/200 BB ante 100, or 100(100)/200(100).
+- A number field is `num` (ui.js), never `<input type="number">`, which drops what it does not expect. The app writes its own numbers with `plain` and `listText`, so that
+  they are read back; what is no number leaves a field empty, and stands as "?" in a list, which no form takes.
+- A field with something unread in it is marked (`checked`, `data-unread`). A page calls `readable(form)` before it solves; `dialog` does it before its main button.
+- `dialog({ accept })` does what the button is for while the dialog is open: refused, it stays with what was typed and says why.
 
 ## Types (scripts/check-app-types.sh)
 

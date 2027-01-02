@@ -39,10 +39,8 @@ ports the distribution, `erf` through the regularised gamma function, and the so
 the same steps are taken.
 
 **Libraries.** Nodes are addressed by position: `""` the root, `"0.2"` a folder, `"0.2#1"` an
-item in it; every result has the tree with these addresses. In HRC mode moves go through HRC's
-copy constructors, which is visible: a moved ranges folder loses its ranges without text, and a
-moved structure has its name cleaned; otherwise moves keep the nodes as they are ("HRC bugs
-fixed"). An imported structure has its name cleaned in both modes.
+item in it; every result has the tree with these addresses. Moves keep the nodes as they are; an imported
+structure is stored under the name it is shown by. Where HRC slips: [HRC differences](hrc-differences.md), "Libraries".
 
 **How it is checked.** `re/harness/run_gui.sh` (`GuiHarness.java`) with
 `re/harness/compare_gui.py <what> [count] [seed]`. None of the dialogs, wizard pages and

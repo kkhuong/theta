@@ -1,5 +1,5 @@
 //! The reduced tree against the full one with everything a caller can attach to a spot, at random: nodelocks (by
-//! class and by combo, whole decisions and some hands), incentives, player models, menus by runout, line and SPR,
+//! class and by combo, whole decisions and some hands), incentives, every decision of a player, menus by runout, line and SPR,
 //! set one after another on flops and turns with interchangeable suits. The two trees are the same game, so every
 //! EV and frequency agrees; a rule that keeps the tree reduced where it may not fails here. The pot is dead money at
 //! the root (no ante is modelled).
@@ -90,15 +90,14 @@ fn attach(games: &mut [Game; 2], r: &mut Rng) -> String {
             let share = r.unit() as f32;
             let keep = path.clone();
             for g in games.iter_mut() {
-                g.lock_player_with(p, &|x| x == keep, &|node, avg, _| {
+                g.lock_decisions(p, &|x| x == keep, &|d| {
                     // The first action with `share`, the rest as solved.
-                    let k = node.tokens.len();
-                    let h = avg.len() / k;
-                    (Some((0..avg.len()).map(|i| if i < h { share } else { (1.0 - share) * (avg[i] + 0.1) }).collect()), ())
+                    let h = d.reach.len();
+                    (Some(d.strategy.iter().enumerate().map(|(i, x)| if i < h { share } else { (1.0 - share) * (x + 0.1) }).collect()), ())
                 })
                 .unwrap();
             }
-            format!("a model for {p}")
+            format!("every decision of {p}")
         }
         kind => {
             // By class (suit twins alike), or by combo.

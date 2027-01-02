@@ -25,7 +25,7 @@ fn three(board: &str, ranges: [&str; 3], bunching: Option<Value>) -> Value {
             {"name": "BB", "stack": 60, "range": ranges[1]},
             {"name": "BTN", "stack": 60, "range": ranges[2]},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": false},
+        "bets": {"bet": [50], "raise": []},
     });
     if let Some(b) = bunching {
         v["bunching"] = b;

@@ -105,7 +105,7 @@ fn trust_schema() -> Value {
         "properties": {
             "hand": {"type": "object", "description": "nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}."},
             "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "One level (default: hand.models.trust, else 1)."},
-            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "items": {"type": "number"}},
+            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "minItems": 1, "items": {"type": "number", "minimum": 0, "maximum": 1}},
         }
     })
 }
@@ -157,9 +157,6 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         Some(Sweep::Usual(true)) => SWEEP.to_vec(),
         Some(Sweep::Levels(levels)) => levels,
     };
-    if levels.is_empty() || levels.iter().any(|p| !(0.0..=1.0).contains(p)) {
-        return Err("trust levels are between 0 and 1".into());
-    }
     let hero = hero.ok_or("hand.models needs seats and a hero (the seat that exploits the models)")?;
     hand["models"]["trust"] = json!(levels[0]);
     let a: crate::nash::NashArgs = crate::parse(&hand)?;
@@ -180,21 +177,29 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             theta_study::models::preflop::trust_again(&mut prepared.solver, p)?;
         }
         let t0 = std::time::Instant::now();
-        let chunk = 10usize;
+        let mut pace = theta_runtime::control::Pace::default();
         let mut done = 0;
         while done < iterations {
-            if control.as_ref().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+            if theta_runtime::control::cancelled() {
                 cancelled = true;
                 break;
             }
-            let n = chunk.min(iterations - done);
+            // Until the first iteration there is nothing to show: a cancel gives it up where it is.
+            let _first = (prepared.solver.iterations == 0).then(crate::control::building);
+            let n = (pace.stretch() as usize).min(iterations - done);
+            let began = std::time::Instant::now();
             prepared.solver.iterate(n)?;
+            pace.took(n as u64, began.elapsed());
             done += n;
             if let Some(f) = control.as_ref().and_then(|c| c.progress.clone()) {
                 f(&json!({"status": format!("Trust {:.0}% ({} of {}): iteration {done}/{iterations}", p * 100.0, i + 1, levels.len()),
                           "fraction": (i as f64 + done as f64 / iterations as f64) / levels.len() as f64, "trust": p, "level": i, "levels": levels.len(),
                           "elapsed_ms": started.elapsed().as_millis() as u64, "points": points.clone()}));
             }
+        }
+        if done == 0 && cancelled {
+            // Stopped before this level began: the answer is that of the levels before it.
+            break;
         }
         let out = crate::nash::report(&mut prepared.solver, &prepared.view, &prepared.trace, &prepared.json_settings, cancelled)?;
         let before = prepared.solver.iterations - done;
@@ -211,6 +216,9 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         if cancelled {
             break;
         }
+    }
+    if last_level.is_none() {
+        return Err(theta_runtime::interrupt::STOPPED.into());
     }
     // (The hand at the last level: the result's.)
     if let Some(Err(e)) = prepared.save.as_ref().map(|path| crate::nash::exact::write(&mut prepared.solver, &prepared.json_settings, path)) {

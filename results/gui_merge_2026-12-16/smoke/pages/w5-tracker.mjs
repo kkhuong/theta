@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 export function before(t) {
   globalThis.Element = t.w.Element;
+  localStorage.setItem('theta.tracker.offered', 'true'); // (Hidden until it has read a real database: tracker.js.)
   localStorage.setItem('theta.settings.tracker', JSON.stringify({ type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: 'pt4_db' }));
 }
 
@@ -21,6 +22,17 @@ export default async function (t) {
   check('range warning', await until(() => /not range notation/.test(text(d)), 5000));
   input(d.querySelector('input[aria-label="Max. results"]'), 25);
   check('filter in the SQL', await until(() => /limit 25/.test(text(d.querySelector('pre[aria-label="SQL query"]'))), 5000), text(d.querySelector('pre[aria-label="SQL query"]')).slice(-80));
+  // Beside a number that is not read there is no query and no command, however the rest is changed: never one without the limit.
+  const asked = () => t.requests.filter((r) => /tracker_import/.test(r)).length;
+  const before = asked();
+  input(d.querySelector('input[aria-label="Min. buy-in"]'), '1,5');
+  check('the query before is not left beside it', await until(() => !text(d.querySelector('pre[aria-label="SQL query"]')) && !text(d.querySelector('pre[aria-label="theta-tracker command"]')), 3000));
+  input(d.querySelector('input[aria-label="Max. results"]'), 26);
+  check('a refused number is said, not left out', await until(() => /Min. buy-in: Use a point for decimals: 1.5/.test(text(d.querySelector('.err'))), 3000), text(d.querySelector('.err')));
+  check('no query beside it', asked() === before && !text(d.querySelector('pre[aria-label="SQL query"]')) && !text(d.querySelector('pre[aria-label="theta-tracker command"]')));
+  input(d.querySelector('input[aria-label="Min. buy-in"]'), '');
+  input(d.querySelector('input[aria-label="Max. results"]'), 25);
+  await until(() => /limit 25/.test(text(d.querySelector('pre[aria-label="SQL query"]'))), 5000);
   const ta = d.querySelector('textarea[aria-label="Rows or hands as JSON"]');
   input(ta, '{ not json');
   click(/^Import$/, d.querySelector('footer'));

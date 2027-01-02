@@ -196,16 +196,9 @@ fn settle(hand: &mut Hand) {
     hand.antes = paid;
 }
 
-/// A parsed hand with its antes settled (HRC mode: as parsed, and who posted them).
+/// A parsed hand with its antes settled.
 pub(crate) fn settled(hand: Result<Hand, String>) -> Result<Hand, String> {
     let mut hand = hand?;
-    if theta_runtime::compat::hrc() {
-        let mut read = hand.clone();
-        settle(&mut read);
-        // (More than one posted it: every player's, though one who sat out posted none, as HRC takes it.)
-        hand.ante_type = read.ante_type.filter(|k| read.unsolvable.is_none() || *k == AnteType::Regular);
-    } else {
-        settle(&mut hand);
-    }
+    settle(&mut hand);
     Ok(hand)
 }

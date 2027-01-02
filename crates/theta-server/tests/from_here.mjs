@@ -32,8 +32,8 @@ eq('out of iterations', M.solvedOnLines({ ...some, ran_out: true })[1], 'It ran 
 eq('what is left is said', M.solvedOnLines(some).length, M.solvedOnLines({ ...on, reached: true }).length + 1);
 eq('another ending in the words of the server', M.solvedOnLines({ ...on, ending: 'left_as_it_was', said: 'Left.' }), ['Left.']);
 
-const rare = (mark) => M.markHere({ ...here, mark, reached_text: '<0.1%' });
-eq('leftovers', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy. The hand gets here <0.1% of the time.']);
+const rare = (mark) => M.markHere({ ...here, mark, mark_text: 'What the server says it means.', reached_text: '<0.1%' });
+eq('leftovers', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'What the server says it means. The hand gets here <0.1% of the time.']);
 eq('nobody gets here', M.exactText({ ...here, gain: null, exploitability_pct: null }).text, 'How exact this is cannot be said: in the solution nobody gets here.');
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
 

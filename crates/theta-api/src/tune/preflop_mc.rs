@@ -21,7 +21,6 @@ use super::flops::note;
 use super::{median, Profile, Session};
 use serde_json::{json, Map, Value};
 use theta_preflop::mc_gpu::{self, accuracy};
-use theta_runtime::compat::Compat;
 
 /// Deals of each timed run.
 const DEALS: u64 = 400_000;
@@ -62,7 +61,7 @@ pub(super) fn mc_classes(
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
     } else {
-        mc_gpu::refusal(Compat::Fixed).or_else(|| mc_gpu::ready().err())
+        mc_gpu::refusal().or_else(|| mc_gpu::ready().err())
     };
     if let Some(why) = skip {
         detail.insert(

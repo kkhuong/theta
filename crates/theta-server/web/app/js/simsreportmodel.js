@@ -20,6 +20,7 @@
 
 import { unitOf } from './answerunit.js';
 import { bb, orderActions, stopLabel, unitSuffix } from './simsmodel.js';
+import { boardCards } from './boardtext.js';
 import { skippedText } from './problem.js';
 
 /**
@@ -157,7 +158,7 @@ export function fromFlopReport(r, ctx = {}) {
   const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind, unit }) };
   const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind, unit }) };
   const rows = flops.map((x) => {
-    const cards = String(x.flop).match(/[2-9TJQKA][cdhs]/gi) || [];
+    const cards = boardCards(x.flop);
     const t = x.texture ? tex(x.texture) : tex(flopTexture(cards));
     const eq = x.oop?.equity ?? null;
     const [evO, evI] = [x.oop?.ev ?? null, x.ip?.ev ?? null].map(prizes ? (v) => v : amount);
@@ -212,7 +213,7 @@ export function fromTurnCards(first, reply, ctx = {}) {
   const F = { actor: 'oop', acts: reportActs(keysOf(cards0, (x) => x.actions), { pot, behind }) };
   const R = { actor: 'ip', acts: reportActs(keysOf(reply?.cards || [], (x) => x.actions), { pot, behind }) };
   const byCard = new Map((reply?.cards || []).map((c) => [c.card, c]));
-  const board = (String(first.board || ctx.board || '').match(/[2-9TJQKA][cdhs]/gi) || []);
+  const board = boardCards(first.board || ctx.board);
   const rows = cards0.map((c) => {
     const rc = byCard.get(c.card);
     const oop = sideValues(c.ev, c.equity, inv, pot, chip);
@@ -235,7 +236,7 @@ export function fromTurnCards(first, reply, ctx = {}) {
  */
 export function fromRiverNodes(chance, firstNodes, replyNodes = {}, ctx = {}) {
   const chip = ctx.model !== 'icm';
-  const board = String(chance.board || ctx.board || '').match(/[2-9TJQKA][cdhs]/gi) || [];
+  const board = boardCards(chance.board || ctx.board);
   const cards = (chance.cards || Object.keys(firstNodes)).filter((c) => firstNodes[c]?.type === 'decision');
   const any = firstNodes[cards[0]] || {};
   const pot = any.pot ?? ctx.pot ?? null;

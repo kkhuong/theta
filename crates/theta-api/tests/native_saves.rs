@@ -168,7 +168,7 @@ fn a_save_that_fails_loses_no_solve() {
     let cfr = d.join("x.cfr").to_string_lossy().into_owned();
     assert!(refused("postflop_solve", long(turn()), json!({"save": cfr, "save_precision": "strategy16"})).contains(".theta"));
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 100_000_000,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "iterations": 100_000_000,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     assert!(refused("postflop_solve_multiway", three.clone(), json!({"save": nowhere})).contains("no such folder"));
@@ -204,7 +204,7 @@ fn multiway_game_as_theta() {
             {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
             {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"},
         ],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 40, "check_every": 1000, "threads": 2,
+        "bets": {"bet": [50, "a"], "raise": []}, "iterations": 40, "check_every": 1000, "threads": 2,
         "cash": "wa-1-3", "lines": ["x-x"],
         "bunching": {"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40},
         "save": file,
@@ -259,32 +259,25 @@ fn runout_rules_from_a_file_are_saved_as_rules() {
     call("postflop_close", json!({"handle": "nat-runout"}));
 }
 
-/// Bunching without a named method is marked as the program's choice, which HRC mode (these tests' mode) turns off where a
-/// caller sends it: not for a spot that was solved with it, here or in theta's own mode.
+/// The folds and the method of a solve are in its file, for two players and three, and both solves say what was used.
 #[test]
-fn a_save_keeps_its_bunching_in_hrc_mode() {
-    assert!(theta_preflop::compat::hrc());
-    let d = dir("hrc-bunching");
+fn a_save_keeps_its_bunching() {
+    let d = dir("folds");
     let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}, {"seat": "SB", "range": "KK"}]});
     let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "stack": 60, "oop_range": "KK,AK,QJs,JTs", "ip_range": "AA,KQ,98s,A2s",
         "bets": {"river": {"bet": "50,a"}}, "max_iterations": 40, "accuracy": 0, "threads": 2, "bunching": folds});
-    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "iterations": 20, "threads": 2, "bunching": folds,
         "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
-    for (solve, load, args) in [("postflop_solve", "postflop_load", two), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
+    // (Two players: exact by itself on a river where the folds weigh this much. Three are always marginal.)
+    for (solve, load, method, mut args) in [("postflop_solve", "postflop_load", "exact", two), ("postflop_solve_multiway", "postflop_load_multiway", "marginal", three)] {
         let file = d.join(format!("{load}.theta")).to_string_lossy().into_owned();
-        let mut args = args;
         args["save"] = json!(file);
         let solved = call(solve, args);
         let loaded = call(load, json!({"file": file}));
         for x in [&solved, &loaded] {
             let used = [&x["bunching"], &x["run"]["bunching"], &x["spot"]["bunching"]].into_iter().find(|b| b.is_object()).unwrap_or(&Value::Null);
-            assert_eq!(used["method"], "marginal", "{solve}: {used}");
+            assert_eq!(used["method"], method, "{solve}: {used}");
         }
-        // The same settings as a file made in theta's own mode has them.
-        let mut own = json!({"bunching": loaded["spot"]["bunching"]});
-        own["bunching"]["by_default"] = json!(true);
-        theta_study::spots::bunching::keep_solved(&mut own);
-        assert_eq!(own["bunching"].get("by_default"), None, "{solve}");
     }
 }
 
@@ -295,7 +288,7 @@ fn a_full_disk_after_a_solve() {
     use theta_runtime::{files::full, unsaved};
     let d = dir("full-disk");
     let three = json!({
-        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "iterations": 10,
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "iterations": 10,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
@@ -324,11 +317,11 @@ fn a_full_disk_after_a_solve() {
     full::set(&copy, true);
     for (op, from, key) in [("postflop_load_multiway", "file", "save"), ("load", "path", "save"), ("load", "path", "save_viewer")] {
         let source = d.join(if op == "load" { "nash.theta" } else { "postflop_solve_multiway.theta" });
-        let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy()}), key, &copy)).map(|o| o.text).unwrap_err();
+        let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy(), "overwrite": true}), key, &copy)).map(|o| o.text).unwrap_err();
         assert!(e.contains("No space"), "{op} {key}: {e}");
     }
     // A selected branch is solved without a deal of the whole tree being counted: solved all the same.
-    let branch = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "solve_branch": {"node": 1, "iterations": 300}});
+    let branch = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "overwrite": true, "solve_branch": {"node": 1, "iterations": 300}});
     for threads in [1, 2] {
         let mut a = with(&branch, "save", &copy);
         a["threads"] = json!(threads);
@@ -336,11 +329,11 @@ fn a_full_disk_after_a_solve() {
         assert!(unsaved::why(&out.json).is_some(), "{threads} threads");
     }
     // So is what a step found.
-    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "steps": [{"best_response": {"node": 0, "action": 1}}]});
+    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "overwrite": true, "steps": [{"best_response": {"node": 0, "action": 1}}]});
     let out = theta_api::call("load", &with(&steps, "save", &copy)).unwrap_or_else(|e| panic!("a step's answer was thrown away: {e}"));
     assert!(unsaved::why(&out.json).is_some());
     // Solved further: the answer again.
-    let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "iterations": 10}), "save", &copy);
+    let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "overwrite": true, "iterations": 10}), "save", &copy);
     assert!(unsaved::why(&call("postflop_load_multiway", further)).is_some());
     full::set(&copy, false);
     assert_eq!(std::fs::read(&copy).unwrap(), b"another spot");

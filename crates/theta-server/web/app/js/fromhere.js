@@ -38,7 +38,7 @@ export function createFromHere({ handle, off, onSolved }) {
     if (why) { toast(why); return; }
     const solve = runJob('postflop_solve_on', { handle, line: node.path });
     job = solve;
-    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => solve.cancel() }, 'Stop'));
+    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => solve.cancel() }, 'Stop'));
     try {
       const answer = await solve.promise;
       last = { path: node.path, answer };
@@ -66,7 +66,7 @@ export function createFromHere({ handle, off, onSolved }) {
       r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
       moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
       at.can_solve_on && (!r || r.ending === 'cancelled') ? h('p', null, h('button', {
-        type: 'button', class: 'rare-btn', onclick: () => solveOn(node, el, at),
+        type: 'button', class: 'sm-linkbtn', onclick: () => solveOn(node, el, at),
         title: 'Makes the play from this decision on very exact, usually in about a second. Everything before it stays as it is.',
       }, 'Solve on from here')) : null);
   }

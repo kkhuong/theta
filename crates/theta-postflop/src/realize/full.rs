@@ -7,6 +7,7 @@ use theta_runtime::err;
 use super::{solve_built, Clock, FlopDevice, FlopTrace, Kept, PotWorth, CHECK_EVERY, SMALL};
 use crate::kernel::CfrVariant;
 use crate::solver::{BuildOptions, Game, Target};
+use serde::{Deserialize, Serialize};
 
 /// A way to build a game in the storage a device needs.
 pub type Build<'a> = &'a dyn Fn(BuildOptions) -> Result<Game, Error>;
@@ -34,7 +35,7 @@ pub struct FullAsk<'a> {
 }
 
 /// What the solve ran with, read from the solved game and never from what was asked for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SolvedWith {
     /// The CFR variant's name ("dcfr") and the exponent its averages are weighted by (`t^averaging`).
     pub algorithm: String,

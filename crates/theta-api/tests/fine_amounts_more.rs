@@ -9,7 +9,6 @@ fn call(op: &str, args: &Value) -> Value {
 }
 
 fn try_call(op: &str, args: &Value) -> Result<Value, String> {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut args = args.clone();
     if ["nash", "postflop_solve", "postflop_solve_multiway"].contains(&op) {
         args["cache"] = json!(false);
@@ -139,7 +138,7 @@ fn three_way(scale: f64, equity: Value) -> Value {
         "table_stacks": [x(23.0), x(12.0625), x(40.125), x(17.8125)],
         "big_blind": x(1.0), "small_blind": x(0.5), "ante": x(0.125), "ante_type": "regular",
         "caps": {"min_bet": x(1.0)},
-        "equity": equity, "bets": {"bet": [37, 80], "raise": [60], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
+        "equity": equity, "bets": {"bet": [37, 80, "a"], "raise": [60]}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     })
 }
 
@@ -281,7 +280,7 @@ fn a_three_way_step_of_a_third() {
     let spot = |x: f64| json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "ante": 0, "round_to": x / 3.0, "cap": 2, "bunching": "none",
         "players": [{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ,A5s"}, {"name": "BB", "stack": 7.0 * x, "range": "AK,77,65s"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,AQ,JTs"}],
-        "caps": {"min_bet": x}, "bets": {"bet": [11, 71], "raise": [61], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
+        "caps": {"min_bet": x}, "bets": {"bet": [11, 71, "a"], "raise": [61]}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     });
     let (a, b) = (call("postflop_solve_multiway", &spot(1.0)), call("postflop_solve_multiway", &spot(3.0)));
     assert_eq!(a.get("warnings"), None, "{}", a["warnings"]);
@@ -299,4 +298,44 @@ fn a_three_way_step_of_a_third() {
     let mut locked = spot(1.0);
     locked["locks"] = json!([{"line": "b1", "player": "BB", "strategy": {"c": "AK,77,65s"}}]);
     call("postflop_solve_multiway", &locked);
+}
+
+/// A river under prizes and a bounty for 12 blinds, `stack` behind, at a table with the two players' stacks `both`.
+fn prizes_and_a_bounty(stack: f64, both: [f64; 2], bb: f64) -> Value {
+    json!({
+        "board": "Qh 9c 5d 2s 7h", "pot": 12.0 * bb, "stack": stack, "oop_range": "AA,KQs,JTs,55", "ip_range": "QQ,AQs,KJs",
+        "bets": {"river": {"bet": "50", "raise": "a"}}, "chip_unit": 0.01 * bb, "small_blind": 0.5 * bb, "big_blind": bb,
+        "equity": {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 20}},
+        "table": {"stacks": both, "other_stacks": [25.0 * bb]},
+        "max_iterations": 200, "check_every": 200, "device": "cpu", "threads": 1, "bunching": "none",
+    })
+}
+
+/// An effective stack with no end in decimals is its player's whole stack, whichever way the table's count rounds it (43/3 down, 50/3 up) and however
+/// coarse that count is: all-in he is out, and his bounty is paid. The same as with the stack typed in millionths.
+#[test]
+fn a_third_of_a_blind_is_all_in_under_prizes() {
+    for bb in [1.0, 1e8] {
+        for stack in [43.0 / 3.0, 50.0_f64 / 3.0] {
+            let values = |stack: f64| {
+                let long = 30.0 * bb;
+                [[stack, long], [long, stack], [stack, stack]].map(|both| floats(&call("postflop_solve", &prizes_and_a_bounty(stack, both, bb))["game_value"]))
+            };
+            let typed = (stack * 1e6).round() / 1e6;
+            for (a, b) in values(stack * bb).iter().flatten().zip(values(typed * bb).iter().flatten()) {
+                assert!((a - b).abs() < 1e-4, "{stack} x {bb}: {a}, typed in millionths {b}");
+            }
+        }
+    }
+}
+
+/// Both players have more behind than can go in: nobody can be knocked out, which the stacks of the table deny. The answer says so.
+#[test]
+fn a_stack_shorter_than_both_players_is_told() {
+    let told = |both: [f64; 2]| {
+        let answer = call("postflop_solve", &prizes_and_a_bounty(34.0, both, 1.0));
+        answer["warnings"].as_array().into_iter().flatten().any(|w| w.as_str().unwrap().contains("nobody can be knocked out"))
+    };
+    assert!(told([50.0, 60.0]));
+    assert!(!told([34.0, 60.0]) && !told([60.0, 34.0]) && !told([34.0, 34.0]));
 }

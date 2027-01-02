@@ -1,8 +1,10 @@
 // theta app: small DOM helpers, number formats, toasts, a dialog, jobs with progress.
 // Plain ES module, no dependencies outside web/.
 
-import { jobs } from './api.js';
-import { asProblem, controlsOf, isStop, problemOf } from './problem.js';
+import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
+import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
+import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSED, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
+import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
 /** @import { Arguments, Answers } from '#types/operations' */
@@ -25,26 +27,45 @@ export function h(tag, attrs = {}, ...children) {
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), /** @type {EventListener} */ (v));
       else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') own[k] = v;
-      else el.setAttribute(k, v === true ? '' : String(v));
+      else el.setAttribute(k, v === true ? '' : NAMES_KEYS.includes(k) ? keysHere(String(v)) : String(v));
     }
   }
   append(el, children);
   return el;
 }
 
+/** A Mac: its keys are written ⌘ ⌥ ⇧, others' Ctrl, Alt, Shift. */
+export const isMac = () => /Mac|iP(hone|ad)/.test(globalThis.navigator?.platform || '');
+/** A text that names keys, written the Mac's way, as this computer's keyboard has them. @param {string} s */
+export function keysHere(s) {
+  if (!/[⌘⌥⇧]/.test(s)) return s;
+  if (isMac()) return s;
+  return s.replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘(?=[^\s+])/g, 'Ctrl+').replace(/⌘/g, 'Ctrl').replace(/⌥(?=[^\s+])/g, 'Alt+').replace(/⌥/g, 'Alt').replace(/⇧/g, 'Shift');
+}
+const NAMES_KEYS = ['title', 'placeholder'];
+
 /** @param {Element} el @param {readonly Child[]} children */
 function append(el, children) {
   for (const c of /** @type {unknown[]} */ (children).flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : String(c));
+    el.append(c instanceof Node ? c : keysHere(String(c)));
   }
 }
 
 /** Empties an element and puts `children` in it. @template {Element} El @param {El} el @param {...Child} children */
 export function clear(el, ...children) {
+  const refused = refusedIn(el);
   el.replaceChildren();
   append(el, children);
+  putBack(el, refused);
   return el;
+}
+/** Puts `next` where `old` stands. @template {HTMLElement} El @param {HTMLElement} old @param {El} next @returns {El} */
+export function replace(old, next) {
+  const refused = leftBy(old);
+  old.replaceWith(next);
+  putBack(next, refused);
+  return next;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -85,7 +106,7 @@ export const ICONS = {
 const nf = new Map();
 /** @param {number} digits */
 function numberFormat(digits) {
-  const had = nf.get(digits) ?? new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const had = nf.get(digits) ?? new Intl.NumberFormat('en-US', { signDisplay: 'negative', minimumFractionDigits: digits, maximumFractionDigits: digits });
   nf.set(digits, had);
   return had;
 }
@@ -97,7 +118,7 @@ export const fmt = {
   /** @type {(x: Num | string, d?: number) => string} */
   num: (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '–' : numberFormat(d).format(Number(x))),
   /** An amount as typed: 0.125, 2,500; no zeros behind it. @type {(x: Num | string) => string} */
-  amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 6 })),
+  amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : withCommas(Number(x))),
   /** @type {(x: Num, d?: number) => string} */
   bb: (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : `${numberFormat(d).format(x)}`),
   /** A frequency 0..1 as "43%"; under 1% with a decimal. @type {(x: Num) => string} */
@@ -107,6 +128,15 @@ export const fmt = {
     if (p > 0 && p < 1) return `${p.toFixed(1)}%`;
     if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
     return `${Math.round(p)}%`;
+  },
+  /** Seconds as 45 s, 3:05, 3 h 13 min. @type {(s: Num) => string} */
+  time: (s) => {
+    if (s == null || !Number.isFinite(s)) return '–';
+    const all = Math.max(0, Math.round(s));
+    if (all < 60) return `${all} s`;
+    if (all < 3600) return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')}`;
+    const min = Math.round(all / 60);
+    return `${Math.floor(min / 60)} h ${min % 60} min`;
   },
   /** A frequency with one decimal, for tables. @type {(x: Num) => string} */
   pct1: (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`),
@@ -160,16 +190,72 @@ export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
-/**
- * A number field; `onInput` gets null for an empty one.
- * @param {number | string | null | undefined} value
- * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean }} [options]
- */
-export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled } = {}) {
-  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
-  if (onInput) el.addEventListener('input', () => onInput(el.value === '' ? null : Number(el.value)));
+// ---------- fields ----------
+
+/** A field with a list, of amounts unless `read` reads something else: what is not read is marked, and where a comma could have been meant otherwise the numbers stand under it.
+ *  @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @param {(text: string) => { why?: string, shown?: string }} [read] @returns {E} */
+export function listField(el, read = readList) {
+  const note = h('small', { class: 'fld-h list-read', role: 'status' });
+  const look = () => {
+    const { shown } = read(el.value);
+    note.textContent = shown ? `Read as ${shown}` : '';
+    if (shown && !note.isConnected) el.after(note);
+    if (!shown) note.remove();
+  };
+  checked(el, (t) => read(t).why);
+  el.addEventListener('input', look);
+  queueMicrotask(look);
   return el;
 }
+
+/**
+ * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it, as is what is under `min`, not over `above`, over `max`
+ * or, with `int`, no whole number. `onInput` gets null for an empty one and hears nothing of a refused one; `needs`: an empty one is refused too. `value` is the number as text ("" for none); to read the one of a refused field throws its refusal. The arrow keys go by `step`.
+ * @param {number | string | null | undefined} value
+ * @param {{ min?: number, max?: number, above?: number, int?: boolean, needs?: boolean, limits?: boolean, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string, key?: string }} [options] `key`: what the field is, where its label changes (a player who takes another position)
+ */
+export function num(value, { min, max, above, int = false, needs = false, limits = true, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id, key } = {}) {
+  const el = h('input', { type: 'text', class: `num-in ${also}`.trim(), id: id || null, value: plain(value), inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
+  const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+  const typed = () => (own?.get ? own.get.call(el) : el.value);
+  if (own?.get) {
+    readsTextBy(el, typed);
+    Object.defineProperty(el, 'value', {
+      configurable: true,
+      get: () => { if (el.dataset.unread !== undefined) throw refusalOf(el); return String(amountIn(typed()) ?? ''); },
+      set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, readAmount(typed()).why ?? null); },
+    });
+  }
+  checked(el, (text, byHand) => {
+    const { value: x, why } = readAmount(text);
+    if (why || !byHand) return why; // (A form's own number is not refused before somebody types.)
+    if (x == null) return needs ? NEEDED : null;
+    if (limits && min != null && max != null && (x < min || x > max)) return `From ${plain(min)} to ${plain(max)}.`;
+    if (limits && min != null && x < min) return `At least ${plain(min)}.`;
+    if (above != null && x <= above) return `Above ${plain(above)}.`;
+    if (limits && max != null && x > max) return `At most ${plain(max)}.`;
+    return int && !Number.isInteger(x) ? 'A whole number.' : null;
+  });
+  if (needs) el.dataset.needs = '';
+  if (key) el.dataset.key = key;
+  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) { e.stopImmediatePropagation(); el.dispatchEvent(new Event(REFUSED)); } });
+  if (onInput) el.addEventListener('input', () => onInput(amountIn(typed())));
+  el.addEventListener('keydown', (e) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;
+    const now = amountIn(typed()) ?? 0;
+    if (Number.isNaN(now)) return;
+    e.preventDefault();
+    const next = now + (Number(step) || 1) * (e.key === 'ArrowUp' ? 1 : -1);
+    el.value = String(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next)).toFixed(6)));
+    for (const kind of ['input', 'change']) el.dispatchEvent(new Event(kind, { bubbles: true }));
+  });
+  return el;
+}
+
+showRefusalsBy((why, line, scope) => {
+  if (!line) toast(why, 'error');
+  showProblem(line ?? h('p'), why, scope);
+});
 
 /**
  * @param {string | null | undefined} value
@@ -193,10 +279,11 @@ export function select(options, value, onChange, { label } = {}) {
 
 /**
  * @param {string | null} label @param {((e: MouseEvent) => unknown) | null} [onClick]
- * @param {{ kind?: string, title?: string | null, ico?: keyof typeof ICONS | string[], keys?: string, disabled?: boolean }} [look]
+ * `idle`: a main button that starts nothing from the form; `starts`: one that looks like the others and does (`guard`).
+ * @param {{ kind?: string, idle?: boolean, starts?: boolean, title?: string | null, ico?: keyof typeof ICONS | string[], keys?: string, disabled?: boolean }} [look]
  */
-export function button(label, onClick, { kind = '', title, ico, keys, disabled } = {}) {
-  const b = h('button', { type: 'button', class: `btn ${kind}`.trim(), title: title || null, disabled },
+export function button(label, onClick, { kind = '', idle = false, starts = false, title, ico, keys, disabled } = {}) {
+  const b = h('button', { type: 'button', class: `btn ${kind}`.trim(), title: title || null, disabled, 'data-idle': idle, 'data-starts': starts },
     ico ? icon(typeof ico === 'string' ? ICONS[ico] : ico) : null, label ? h('span', null, label) : null, keys ? h('kbd', null, keys) : null);
   if (onClick) b.addEventListener('click', onClick);
   return b;
@@ -215,7 +302,9 @@ export function toast(message, kind = 'info') {
   }
   if (kind === 'error' && isStop(message)) { message = message.plain; kind = 'info'; }
   const error = kind === 'error';
-  const t = h('div', { class: `toast toast-${kind}`, role: error ? 'alert' : null }, error ? problemBody(asProblem(message)) : message);
+  const refusal = message instanceof Refusal;
+  if (refusal) clearRefusalToasts();
+  const t = h('div', { class: `toast toast-${kind}${refusal ? ` ${REFUSAL_TOAST}` : ''}`, role: error ? 'alert' : null }, error ? problemBody(asProblem(message)) : message);
   /** @type {Array<ReturnType<typeof setTimeout>>} */
   let timers = [];
   /** @param {number} ms */
@@ -252,9 +341,6 @@ export function clearProblem(el, scope = null) {
   if (el) { clear(el); el.hidden = true; el.classList.remove('pr-note'); }
   for (const x of scope ? marked(scope, 'problem') : []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
 }
-
-/** The elements of `scope` with data-`name`. @param {ParentNode} scope @param {string} name @returns {HTMLElement[]} */
-export const marked = (scope, name) => [...scope.querySelectorAll(`[data-${name}]`)].filter((x) => x instanceof HTMLElement);
 
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
@@ -301,23 +387,42 @@ const CLOSE = [['Close', null, 'primary']];
  * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
  * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
  * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
+ * accept: does what the button is for before the dialog closes. Where it refuses (throws) the dialog stays as it is, what was typed too, and says why.
  * @template [V=null]
- * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null }} options
+ * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null, accept?: ((value: V) => unknown) | null }} options
  * @returns {Promise<V | null>}
  */
-export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false, dirty = null }) {
+export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false, dirty = null, accept = null }) {
   return new Promise((resolve) => {
     /** @type {AppDialog} */
     const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });
     if (dirty) d.dirty = dirty;
     /** @param {V | null} v */
     const close = (v) => { d.close(); d.remove(); resolve(v); };
+    const said = h('div', { class: 'err dlg-err', hidden: true });
+    /** @param {V} v @param {string | undefined} kind */
+    const press = async (v, kind) => {
+      if (v == null) { close(v); return; }
+      const all = [...d.querySelectorAll(/** @type {'button'} */ ('footer button'))];
+      for (const b of all) b.disabled = true;
+      try {
+        if (kind === 'primary') readable(d);
+        await accept?.(v);
+        close(v);
+      } catch (e) { showProblem(said, e, d); } finally { for (const b of all) b.disabled = false; }
+    };
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),
-      h('div', { class: 'dlg-body' }, body),
-      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, onclick: () => close(value) }, label))),
+      h('div', { class: 'dlg-body' }, body), said,
+      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, 'data-idle': true, onclick: () => press(value, kind) }, label))),
     );
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
+    // Enter in a dialog's one text field is its main button.
+    d.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !(e.target instanceof HTMLInputElement) || e.target.type !== 'text' || d.querySelectorAll('.dlg-body input[type="text"], .dlg-body textarea').length !== 1) return;
+      e.preventDefault();
+      d.querySelector(/** @type {'button'} */ ('footer .primary'))?.click();
+    });
     document.body.append(d);
     d.showModal();
     const first = d.querySelector(/** @type {'input'} */ ('textarea, input, select')) || d.querySelector(/** @type {'button'} */ ('footer .primary'));
@@ -327,6 +432,10 @@ export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false
     if (scroller) scroller.scrollTop = 0;
   });
 }
+
+/** The one question before a file is replaced. `there`: what is there ("a.theta exists already."). @param {string} there @param {string} [no] the button that leaves it */
+export const askToReplace = async (there, no = 'Cancel') => !!await dialog({ title: 'Replace the file?', body: h('p', null, `${there} Replacing it cannot be undone.`), buttons: [[no, null], ['Replace', true, 'danger']] });
+askBeforeReplacing(askToReplace);
 
 // A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (the owner, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
@@ -391,7 +500,7 @@ export async function copyText(textValue, what = 'Copied') {
   } catch {
     // Without clipboard permission: show it to copy by hand.
     const ta = h('textarea', { class: 'mono', rows: 8, readonly: true }, textValue);
-    dialog({ title: 'Copy', body: [h('p', { class: 'muted' }, 'Select the text and copy it (⌘C / Ctrl+C).'), ta] });
+    dialog({ title: 'Copy', body: [h('p', { class: 'muted' }, 'Select the text and copy it (⌘C).'), ta] });
     setTimeout(() => ta.select(), 50);
   }
 }
@@ -413,8 +522,8 @@ export function runJob(op, args, onProgress) {
   let started = null;
   let cancelled = false;
   /** @returns {Promise<Answers[Name]>} */
-  const work = async () => {
-    const id = await jobs.start(op, args);
+  const work = async (/** @type {Arguments[Name]} */ asked) => {
+    const id = await jobs.start(op, asked);
     started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
@@ -428,7 +537,7 @@ export function runJob(op, args, onProgress) {
     }
   };
   return {
-    promise: work(),
+    promise: askingToReplace(args, work),
     cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
   };
@@ -436,11 +545,35 @@ export function runJob(op, args, onProgress) {
 
 // ---------- storage ----------
 
+/** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView)|multiway\.(form|last)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
+/** A new tab takes all of the last one's at once, and is on its own from then on: what it lacks is missing, whatever another tab keeps meanwhile. */
+const ownTab = (() => {
+  try {
+    if (sessionStorage.getItem('theta.tab')) return true;
+    for (const key of Object.keys(localStorage)) {
+      const t = localStorage.getItem(key);
+      if (OF_THE_TAB.test(key.replace(/^theta\./, '')) && t != null) sessionStorage.setItem(key, t);
+    }
+    sessionStorage.setItem('theta.tab', '1');
+    return sessionStorage.getItem('theta.tab') != null;
+  } catch { return false; }
+})();
 export const store = {
   /** What was kept, as it was kept: by an earlier version perhaps. @template T @param {string} key @param {T} fallback @returns {T} */
-  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); return v ?? fallback; } catch { return fallback; } },
+  get(key, fallback) {
+    try {
+      const from = ownTab && OF_THE_TAB.test(key) ? sessionStorage : localStorage;
+      return JSON.parse(from.getItem(`theta.${key}`) ?? 'null') ?? fallback;
+    } catch { return fallback; }
+  },
   /** @param {string} key @param {unknown} value */
-  set(key, value) { try { localStorage.setItem(`theta.${key}`, JSON.stringify(value)); } catch { /* refused */ } },
+  set(key, value) {
+    try {
+      localStorage.setItem(`theta.${key}`, JSON.stringify(value));
+      if (OF_THE_TAB.test(key)) sessionStorage.setItem(`theta.${key}`, JSON.stringify(value));
+    } catch { /* refused */ }
+  },
 };
 
 /** A progress bar: { el, set(fraction, label), done() } */

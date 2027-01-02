@@ -123,7 +123,10 @@ mod tests {
     #[test]
     fn base64_round_trips_and_matches_known_values() {
         assert_eq!(b64_encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(b64_encode(b"foo"), "Zm9v");
         assert_eq!(b64_encode(b"fo"), "Zm8=");
+        assert_eq!(b64_encode(b"f"), "Zg==");
+        assert_eq!(b64_encode(b""), "");
         for n in 0..20u8 {
             let v: Vec<u8> = (0..n).map(|i| i.wrapping_mul(37)).collect();
             assert_eq!(b64_decode(&b64_encode(&v)).unwrap(), v);

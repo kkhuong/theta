@@ -1429,7 +1429,7 @@ pub fn up(
         let v = list[(lo + yy) as usize];
         let out = (vs[v as usize] + h) as usize;
         // Dead for the traverser (an opponent without reach): worth 0, except that the traverser's own decisions
-        // still update while its row has mass (children dead, worth 0): the CPU's `cfr` and the Metal `up`,
+        // still update while its row has mass (children dead, worth 0): the CPU's `street::nodes` and the Metal `up`,
         // results/multiway_zero_reach_2026-12-23. Every index is in bounds for any node (no short-circuit needed).
         let own_decision = mode == 0 && kind[v as usize] == ACTION && player[v as usize] == trav && nz[nzi[(v * 3 + trav) as usize] as usize] != 0;
         if !alive(nz, nzi, v, trav) && !own_decision {
@@ -2451,7 +2451,7 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::multiway::solver::Algorithm;
+    use crate::method::CfrVariant;
     use crate::gpu_multiway_check::*;
 
     impl TermEval for GpuMultiwayCubecl {
@@ -2605,7 +2605,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU driver")]
     fn gpu3_cubecl_every_schedule_matches_the_cpu() {
         use crate::gpu_multiway_check as check;
-        use crate::multiway::solver::Algorithm::*;
+        use crate::method::CfrVariant::*;
         for (name, client) in test_clients() {
             if let Some(why) = crate::gpu_df_cube::df_refusal(&client) {
                 eprintln!("{name}: {why}: skipped");
@@ -2736,10 +2736,10 @@ mod tests {
         solve("river_wide", river_wide, 60, false, 0.2);
     }
 
-    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    /// The averages weighted by t^3 and t^4 (`CfrVariant::DcfrG3`, `DcfrG4`).
     #[test]
     fn gpu3_cubecl_matches_the_cpu_river_under_other_averaging_weights() {
-        for a in [Algorithm::DcfrG3, Algorithm::DcfrG4] {
+        for a in [CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
             for (rt, c) in solver_clients() {
                 let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
                 let make = || {

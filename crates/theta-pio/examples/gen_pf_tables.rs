@@ -14,214 +14,10 @@
 
 use std::env;
 use std::fs::File;
-use std::io::Write;
 use std::time::Instant;
 
-use rayon::prelude::*;
-use theta_postflop::cards::{rank, suit, Card, NUM_COMBOS};
-use theta_postflop::eval::eval;
-
-const N: usize = 169;
-
-/// A 1 selects `w * w + 2 * b` as the suited class. Same table as `pio_class`.
-const SUITED_IS_BASE: [&[u8]; 12] = [
-    &[1],
-    &[1, 0],
-    &[1, 0, 0],
-    &[0, 1, 1, 1],
-    &[0, 1, 1, 1, 1],
-    &[1, 1, 1, 1, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 0, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-];
-
-fn pio_class(combo: usize, cards: &[(Card, Card)]) -> usize {
-    let (hi, lo) = cards[combo];
-    let a = 12 - rank(hi) as usize;
-    let b = 12 - rank(lo) as usize;
-    let (better, worse) = if a < b { (a, b) } else { (b, a) };
-    if better == worse {
-        return better * (better + 2);
-    }
-    let base = worse * worse + 2 * better;
-    let suited = suit(hi) == suit(lo);
-    let take_base = SUITED_IS_BASE[worse - 1][better] == 1;
-    if suited == take_base {
-        base
-    } else {
-        base + 1
-    }
-}
-
-struct Deck {
-    cards: Vec<u8>,
-    /// Combo is in the deck when both of its cards are.
-    live: Vec<bool>,
-    class: Vec<u16>,
-    hole: Vec<(Card, Card)>,
-}
-
-impl Deck {
-    fn new(min_rank: u8) -> Self {
-        let cards: Vec<u8> = (0..52u8).filter(|&c| rank(c) >= min_rank).collect();
-        let mut hole = Vec::with_capacity(NUM_COMBOS);
-        for hi in 1..52u8 {
-            for lo in 0..hi {
-                hole.push((hi, lo));
-            }
-        }
-        let live: Vec<bool> = hole
-            .iter()
-            .map(|&(hi, lo)| rank(hi) >= min_rank && rank(lo) >= min_rank)
-            .collect();
-        let class: Vec<u16> = (0..NUM_COMBOS)
-            .map(|i| pio_class(i, &hole) as u16)
-            .collect();
-        Self {
-            cards,
-            live,
-            class,
-            hole,
-        }
-    }
-}
-
-struct Work {
-    wins: Vec<u64>,
-    ties: Vec<u64>,
-}
-
-impl Work {
-    fn new() -> Self {
-        Self {
-            wins: vec![0; N * N],
-            ties: vec![0; N * N],
-        }
-    }
-
-    fn merge(mut self, other: Self) -> Self {
-        for (a, b) in self.wins.iter_mut().zip(other.wins) {
-            *a += b;
-        }
-        for (a, b) in self.ties.iter_mut().zip(other.ties) {
-            *a += b;
-        }
-        self
-    }
-}
-
-struct Scratch {
-    order: Vec<u16>,
-    ranks: Vec<u32>,
-    better_total: Vec<u32>,
-    better_card: Vec<u32>,
-    tie_total: Vec<u32>,
-    tie_card: Vec<u32>,
-}
-
-impl Scratch {
-    fn new() -> Self {
-        Self {
-            order: Vec::with_capacity(NUM_COMBOS),
-            ranks: vec![0; NUM_COMBOS],
-            better_total: vec![0; N],
-            better_card: vec![0; 52 * N],
-            tie_total: vec![0; N],
-            tie_card: vec![0; 52 * N],
-        }
-    }
-}
-
-fn hand_rank(board: &[u8; 5], hole: (Card, Card)) -> u32 {
-    let cards = [
-        board[0], board[1], board[2], board[3], board[4], hole.0, hole.1,
-    ];
-    eval(&cards)
-}
-
-/// Add one board into `work`. `scratch` is cleared before return.
-fn add_board(work: &mut Work, scratch: &mut Scratch, deck: &Deck, board: &[u8; 5]) {
-    let blocked = board.iter().fold(0u64, |m, &c| m | (1u64 << c));
-    let order = &mut scratch.order;
-    order.clear();
-    for combo in 0..NUM_COMBOS {
-        if !deck.live[combo] {
-            continue;
-        }
-        let (hi, lo) = deck.hole[combo];
-        if blocked & (1u64 << hi | 1u64 << lo) != 0 {
-            continue;
-        }
-        scratch.ranks[combo] = hand_rank(board, (hi, lo));
-        order.push(combo as u16);
-    }
-    order.sort_unstable_by(|&a, &b| {
-        scratch.ranks[b as usize]
-            .cmp(&scratch.ranks[a as usize])
-            .then(a.cmp(&b))
-    });
-
-    let mut start = 0;
-    while start < order.len() {
-        let rank = scratch.ranks[order[start] as usize];
-        let mut end = start + 1;
-        while end < order.len() && scratch.ranks[order[end] as usize] == rank {
-            end += 1;
-        }
-        for &combo in &order[start..end] {
-            let class = deck.class[combo as usize] as usize;
-            let (hi, lo) = deck.hole[combo as usize];
-            scratch.tie_total[class] += 1;
-            scratch.tie_card[hi as usize * N + class] += 1;
-            scratch.tie_card[lo as usize * N + class] += 1;
-        }
-        for &combo in &order[start..end] {
-            let i = deck.class[combo as usize] as usize;
-            let (hi, lo) = deck.hole[combo as usize];
-            let hi = hi as usize;
-            let lo = lo as usize;
-            for j in 0..N {
-                let beaters = scratch.better_total[j]
-                    - scratch.better_card[hi * N + j]
-                    - scratch.better_card[lo * N + j];
-                if beaters != 0 {
-                    work.wins[j * N + i] += beaters as u64;
-                }
-                let mut ties = scratch.tie_total[j]
-                    - scratch.tie_card[hi * N + j]
-                    - scratch.tie_card[lo * N + j];
-                if j == i {
-                    ties += 1;
-                }
-                if ties != 0 {
-                    work.ties[i * N + j] += ties as u64;
-                }
-            }
-        }
-        for &combo in &order[start..end] {
-            let class = deck.class[combo as usize] as usize;
-            let (hi, lo) = deck.hole[combo as usize];
-            scratch.better_total[class] += 1;
-            scratch.better_card[hi as usize * N + class] += 1;
-            scratch.better_card[lo as usize * N + class] += 1;
-            scratch.tie_total[class] = 0;
-            scratch.tie_card[hi as usize * N + class] = 0;
-            scratch.tie_card[lo as usize * N + class] = 0;
-        }
-        start = end;
-    }
-    for &combo in order.iter() {
-        let class = deck.class[combo as usize] as usize;
-        let (hi, lo) = deck.hole[combo as usize];
-        scratch.better_total[class] -= 1;
-        scratch.better_card[hi as usize * N + class] -= 1;
-        scratch.better_card[lo as usize * N + class] -= 1;
-    }
-}
+use theta_pio::pf_tables::{add_board, enumerate, file_wins, hand_rank, write, Deck, Scratch, Work, N};
+use theta_postflop::cards::{Card, NUM_COMBOS};
 
 fn brute_board(deck: &Deck, board: &[u8; 5]) -> Work {
     let mut work = Work::new();
@@ -259,46 +55,14 @@ fn brute_board(deck: &Deck, board: &[u8; 5]) -> Work {
     work
 }
 
-fn enumerate(deck: &Deck) -> Work {
-    let n = deck.cards.len();
-    let mut starts = Vec::new();
-    for a in 0..n {
-        for b in a + 1..n {
-            for c in b + 1..n {
-                starts.push((a, b, c));
-            }
-        }
-    }
-    let done = std::sync::atomic::AtomicUsize::new(0);
-    let total = starts.len();
+/// Every board of the deck, telling how far it is.
+fn enumerate_aloud(deck: &Deck) -> Work {
     let started = Instant::now();
-    starts
-        .par_iter()
-        .fold(Work::new, |mut work, &(a, b, c)| {
-            let mut scratch = Scratch::new();
-            let n = deck.cards.len();
-            for d in c + 1..n {
-                for e in d + 1..n {
-                    let board = [
-                        deck.cards[a],
-                        deck.cards[b],
-                        deck.cards[c],
-                        deck.cards[d],
-                        deck.cards[e],
-                    ];
-                    add_board(&mut work, &mut scratch, deck, &board);
-                }
-            }
-            let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            if k.is_multiple_of(500) || k == total {
-                eprintln!(
-                    "{k}/{total} chunks  {:.1}s",
-                    started.elapsed().as_secs_f64()
-                );
-            }
-            work
-        })
-        .reduce(Work::new, Work::merge)
+    enumerate(deck, |k, total| {
+        if k.is_multiple_of(500) || k == total {
+            eprintln!("{k}/{total} chunks  {:.1}s", started.elapsed().as_secs_f64());
+        }
+    })
 }
 
 fn self_check(deck: &Deck) {
@@ -317,11 +81,7 @@ fn self_check(deck: &Deck) {
         assert_eq!(fast.wins[i], slow.wins[i], "win {i}");
         assert_eq!(fast.ties[i], slow.ties[i], "tie {i}");
     }
-    let leftover = scratch.better_total.iter().sum::<u32>()
-        + scratch.better_card.iter().sum::<u32>()
-        + scratch.tie_total.iter().sum::<u32>()
-        + scratch.tie_card.iter().sum::<u32>();
-    assert_eq!(leftover, 0);
+    assert!(scratch.is_clear());
     eprintln!("self-check matched a full pair enumeration on one board");
 }
 
@@ -338,11 +98,6 @@ fn read_planes(path: &str) -> (Vec<f64>, Vec<f64>) {
     }
     let ties = plane.split_off(N * N);
     (plane, ties)
-}
-
-/// File plane 0 is the transpose of "row beats column".
-fn file_wins(work: &Work, row: usize, col: usize) -> u64 {
-    work.wins[col * N + row]
 }
 
 fn show_cell(tag: &str, work: &Work, wins: &[f64], ties: &[f64], i: usize, j: usize) {
@@ -391,19 +146,8 @@ fn compare(work: &Work, path: &str) {
 }
 
 fn write_tables(work: &Work, path: &str) {
-    let mut file = File::create(path).unwrap_or_else(|err| panic!("create {path}: {err}"));
-    let mut plane = vec![0f64; N * N];
-    for row in 0..N {
-        for col in 0..N {
-            plane[row * N + col] = file_wins(work, row, col) as f64;
-        }
-    }
-    for &v in &plane {
-        file.write_all(&v.to_le_bytes()).unwrap();
-    }
-    for &v in &work.ties {
-        file.write_all(&(v as f64).to_le_bytes()).unwrap();
-    }
+    let file = File::create(path).unwrap_or_else(|err| panic!("create {path}: {err}"));
+    write(file, work).unwrap_or_else(|err| panic!("write {path}: {err}"));
     let aa_kk = file_wins(work, 3, 0) as f64;
     let kk_aa = file_wins(work, 0, 3) as f64;
     let ties = work.ties[3] as f64;
@@ -469,10 +213,10 @@ fn main() {
                 eprintln!("usage: gen_pf_tables check <pf_tables_6plus.dat>");
                 std::process::exit(2);
             }
-            let deck = Deck::new(4);
+            let deck = Deck::from_rank(4);
             self_check(&deck);
             let started = Instant::now();
-            let work = enumerate(&deck);
+            let work = enumerate_aloud(&deck);
             eprintln!(
                 "short deck enumerated in {:.1}s",
                 started.elapsed().as_secs_f64()
@@ -484,10 +228,10 @@ fn main() {
                 eprintln!("usage: gen_pf_tables write <pf_tables.dat>");
                 std::process::exit(2);
             }
-            let deck = Deck::new(0);
+            let deck = Deck::from_rank(0);
             self_check(&deck);
             let started = Instant::now();
-            let work = enumerate(&deck);
+            let work = enumerate_aloud(&deck);
             eprintln!(
                 "holdem enumerated in {:.1}s",
                 started.elapsed().as_secs_f64()

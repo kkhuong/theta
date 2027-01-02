@@ -78,7 +78,7 @@ impl SpotTree for McSolver {
         if decision.street != 0 || !self.buckets_are_classes(0) || decision.buckets() != NUM_CLASSES {
             return Err("the export needs preflop strategies per hand class".into());
         }
-        Ok((0..NUM_CLASSES).map(|class| or_nothing(decision.shown(class, self.setup.compat)[action])).collect())
+        Ok((0..NUM_CLASSES).map(|class| or_nothing(decision.shown(class)[action])).collect())
     }
 }
 
@@ -137,18 +137,6 @@ fn parents(tree: &dyn SpotTree) -> Vec<Option<(usize, usize)>> {
     parents
 }
 
-/// The chips after the actions of a path (`lC.a(List)`).
-fn state_at(setup: &HandSetup, path: &[Action]) -> BettingState {
-    let mut state = BettingState::new(setup);
-    for action in path {
-        while action.street > state.street {
-            state = state.next_street();
-        }
-        state = state.apply(*action);
-    }
-    state
-}
-
 /// The node HRC exports when `selected` is chosen in its range view
 /// (`PioexportHandler.execute`). A node after the flop stands for the flop
 /// decision above it; from a preflop decision the first action (the fold,
@@ -156,10 +144,9 @@ fn state_at(setup: &HandSetup, path: &[Action]) -> BettingState {
 /// That node must have exactly two players left, both with chips, and
 /// nobody all-in.
 ///
-/// Where a player may check, the first action of HRC's trees is the fold
-/// they offer beside the check, which leaves one player, so a limped or
-/// checked pot cannot be exported from its last decision. That stays so in
-/// HRC mode (the hand's [`HandSetup::compat`]); otherwise the check is followed there.
+/// Where a player may check, the first action of the trees can be a fold
+/// they offer beside the check, which leaves one player; the check is
+/// followed there, so that a limped or checked pot can be exported.
 pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String> {
     if selected >= tree.node_count() {
         return Err(format!("there is no node {selected}"));
@@ -181,8 +168,8 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
             }
             node = parent;
         }
-        let state = state_at(tree.setup(), tree.path(node));
-        if state.stacks.iter().any(|&s| s == 0) {
+        let state = BettingState::after(tree.setup(), tree.path(node));
+        if (0..state.players()).any(|p| state.is_all_in(p)) {
             return Err(NOT_EXPORTABLE.into());
         }
         let two_left = state.live_players() == 2;
@@ -192,10 +179,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
             Some((_, _, children)) => {
                 let depth = tree.path(node).len();
                 let check = children.iter().copied().find(|&c| tree.path(c).get(depth).is_some_and(|a| a.kind == ActionKind::Check));
-                node = match check {
-                    Some(check) if !tree.setup().compat.is_hrc() => check,
-                    _ => children[0],
-                };
+                node = check.unwrap_or(children[0]);
             }
         }
     }
@@ -220,9 +204,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
     for &(parent, action) in steps.iter().rev() {
         if tree.decision(parent).is_some_and(|(actor, _, _)| actor == seat) {
             let strategy = tree.strategy(parent, action)?;
-            for (r, s) in range.iter_mut().zip(&strategy) {
-                *r *= s;
-            }
+            crate::rare::play_on(&mut range, &strategy);
         }
     }
     Ok(range)
@@ -233,17 +215,15 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
 ///
 /// HRC does not export two kinds of equity model as they are and asks
 /// first: a hand under Future Game Simulation is exported with plain ICM
-/// values, and a raked chip-EV hand with unraked values (of final stacks
-/// from which the rake has been taken all the same). Here that happens
-/// without asking and [`Spot::replaced_model`] says so. Outside HRC mode
-/// (the hand's [`HandSetup::compat`]) the final stacks of a raked hand are unraked too, so
+/// values, and a raked chip-EV hand with unraked values. Here that happens
+/// without asking and [`Spot::replaced_model`] says so. The final stacks of a raked hand are unraked too, so
 /// that the utilities are those of the model named, chip EV without rake,
 /// throughout, and the postflop solver takes its own rake once.
 pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let setup = tree.setup();
     let n = setup.players();
-    let state = state_at(setup, tree.path(node));
-    let mut seats: Vec<usize> = (0..n).filter(|&p| state.stacks[p] != 0 && !state.is_folded(p)).collect();
+    let state = BettingState::after(setup, tree.path(node));
+    let mut seats: Vec<usize> = (0..n).filter(|&p| !state.is_all_in(p) && !state.is_folded(p)).collect();
     if seats.len() != 2 {
         return Err(NOT_EXPORTABLE.into());
     }
@@ -276,8 +256,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     };
     let replaced = replaced.map(|model| Valuation::new(model, setup)).transpose()?;
     let valuation = replaced.as_ref().unwrap_or(tree.valuation());
-    // In HRC mode the rake stays the hand's, also when the values are the unraked ones.
-    let rake = if setup.compat.is_hrc() { model.rake() } else { valuation.model.rake() };
+    let rake = valuation.model.rake();
 
     if state.acted | state.folded != (1u32 << n) - 1 {
         return Err("Not all players have acted yet.".into());
@@ -336,17 +315,14 @@ mod tests {
     #[test]
     fn heads_up_limped_pot() {
         // 30 big blinds each; the small blind may limp and the big blind check.
-        let setup = HandSetup::new(vec![300_000, 300_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![300_000, 300_000], 10_000, 5_000, 0);
         let model = EquityModel::ChipEv { rake: None };
         let rules = TreeRules::General(GeneralRules::default());
         let mut solver =
             Solver::with_rules(setup, model, 2, AlgorithmKind::FictitiousPlay, &rules, CheckRules::default()).unwrap();
         solver.iterate(30).unwrap();
-        // The limp leads to the big blind's decision. Its first action is the fold HRC's trees
-        // offer next to a check, which leaves one player: no export from there.
         let limp = solver.nodes[0].decision().unwrap().children[1];
         assert_eq!(solver.nodes[limp].path_string(), "[C50]");
-        assert_eq!(export_node(&solver, limp).unwrap_err(), NOT_EXPORTABLE);
         // Limp and check: the end of the betting, two players with chips.
         let checked = (0..solver.nodes.len())
             .find(|&i| {
@@ -356,6 +332,8 @@ mod tests {
             .unwrap();
         let node = export_node(&solver, checked).unwrap();
         assert_eq!(node, checked);
+        // The limp leads to the big blind's decision: his check is followed, not the fold the trees offer beside it.
+        assert_eq!(export_node(&solver, limp).unwrap(), checked);
         let spot = export(&solver, node).unwrap();
         // The big blind's range is whatever checks; the small blind's what limps.
         assert!(spot.players[1].range.iter().any(|&x| x > 0.0));

@@ -5,11 +5,11 @@
 #   scripts/check-desktop-lock.sh                 (scripts/check-arch.sh runs it)
 #
 # Prints one line and exits 1 where the file is out of date. Where cargo cannot say (no cargo; packages that are not here and no network) it says
-# so on stderr and exits 0. Builds nothing.
+# so on stderr ("note: ..") and exits 0. Builds nothing.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 APP=crates/theta-desktop
-command -v cargo > /dev/null || { echo "$APP/Cargo.lock not checked: no cargo" >&2; exit 0; }
+command -v cargo > /dev/null || { echo "note: $APP/Cargo.lock not checked: no cargo" >&2; exit 0; }
 # Without network first; then with it, for packages this machine does not have.
 for offline in true false; do
   said=$(CARGO_NET_OFFLINE=$offline CARGO_NET_RETRY=1 CARGO_TERM_COLOR=never cargo metadata --locked --format-version 1 --manifest-path "$APP/Cargo.toml" 2>&1 > /dev/null) && exit 0
@@ -19,5 +19,5 @@ for offline in true false; do
     exit 1
   fi
 done
-echo "$APP/Cargo.lock not checked: $(printf '%s\n' "$said" | grep -m1 '^error' || echo 'cargo metadata failed')" >&2
+echo "note: $APP/Cargo.lock not checked: $(printf '%s\n' "$said" | grep -m1 '^error' || echo 'cargo metadata failed')" >&2
 exit 0

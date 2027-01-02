@@ -103,7 +103,7 @@ export default async function (t) {
   d = await until(() => titled(/Settings/), 5000);
   check('settings dialog open', d);
   if (d) {
-    const field = d.querySelector('.dlg-body input[type=number], .dlg-body input[type=text]');
+    const field = d.querySelector('.dlg-body input.num-in, .dlg-body input[type=text]');
     input(field, '7');
     backdrop(d);
     const ask = await until(() => titled(/Discard changes/), 3000);

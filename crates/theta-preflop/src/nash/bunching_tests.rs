@@ -35,7 +35,7 @@ fn an_excess_is_an_error() {
 
 /// A three-handed tree with raises (General rules), 15bb each, no ante, chip EV.
 fn raise_tree(bunching: Bunching) -> Solver {
-    let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0);
     let rules = TreeRules::General(GeneralRules::default());
     let mut s = Solver::with_rules(
         setup,
@@ -139,7 +139,7 @@ fn raise_tree_totals_with_bunching() {
 fn bunched_totals_add_up() {
     use crate::tree::{SimpleRules, Sizings};
     let mut setup =
-        HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000);
     setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
@@ -161,7 +161,7 @@ fn bunched_totals_add_up() {
 /// Chip EV in big blinds with raises and one flat, the big blind's ante posted after the blind; `in_pot` players at most.
 fn raises_of(stacks: &[i64], sizes: &[&str], flats: Vec<u32>, in_pot: usize) -> Solver {
     use crate::tree::{SimpleRules, Sizings};
-    let mut setup = HandSetup::new(stacks.iter().map(|s| s * 10_000).collect(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(stacks.iter().map(|s| s * 10_000).collect(), 10_000, 5_000, 10_000);
     setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: sizes.iter().map(|x| Some(Sizings::parse(x).unwrap())).collect(),
@@ -272,7 +272,7 @@ fn a_fold_and_a_call_know_the_same_folders() {
             }
             let pairs = bunch::pair_weights(&folders);
             let (mine, theirs) = (s.reach_classes(i, d.actor), s.reach_classes(i, other));
-            let results = two_way(Compat::Fixed);
+            let results = two_way();
             for c in 1..d.children.len() {
                 let (mut taken, mut all, mut plain_taken, mut plain) = (0.0, 0.0, 0.0, 0.0);
                 for x in 0..N {
@@ -301,7 +301,7 @@ fn a_fold_and_a_call_know_the_same_folders() {
 #[test]
 fn a_class_the_folder_blocks_has_a_value() {
     let stacks = [108_287, 330_017, 291_161, 545_194, 518_534, 465_854];
-    let mut setup = HandSetup::new(stacks.to_vec(), 15_000, 7_500, 1_875).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(stacks.to_vec(), 15_000, 7_500, 1_875);
     setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
     let rules = TreeRules::General(GeneralRules::default());
     let model = EquityModel::ChipEv { rake: None };
@@ -329,6 +329,52 @@ fn a_class_the_folder_blocks_has_a_value() {
     for p in 0..6 {
         assert!(s.exploitability(p).unwrap().is_finite());
     }
+}
+
+/// The same for all hands together: the two live hands block everything the folders' table knows of a raiser's folds (aces, and both hold aces), and
+/// the raiser has begun to fold a little else since. The showdown counts, and the table has nothing for it: the value was 0 / 0 for everybody
+/// (a raked cash game with 8 or 9 players ended in "best-response gain is NaN").
+#[test]
+fn a_showdown_the_folder_blocks_has_a_value() {
+    let mut s = raise_tree(Bunching::Folded);
+    let aces = crate::hands::class_index("AA").unwrap();
+    let target = (0..s.nodes.len())
+        .find(|&i| s.nodes[i].end().is_some_and(|e| e.kind == EndKind::Showdown2 && e.triple.is_some()))
+        .expect("a showdown after a third player folded");
+    let live = s.nodes[target].players.clone();
+    // Plays towards the showdown with these frequencies, and any other action with the rest.
+    let play = |s: &mut Solver, node: usize, towards: usize, often: &dyn Fn(usize) -> f64| {
+        let n = s.nodes[node].decision().unwrap().children.len();
+        let other = usize::from(towards == 0);
+        let row = |h: usize| (0..n).map(|a| if a == towards { often(h) } else if a == other { 1.0 - often(h) } else { 0.0 }).collect();
+        s.set_class_strategies(node, &(0..N).map(row).collect::<Vec<Vec<f64>>>()).unwrap();
+    };
+    let (mut at, mut fold) = (target, None);
+    while let Some((parent, position)) = s.nodes[at].parent {
+        let actor = s.nodes[parent].decision().unwrap().actor;
+        let folds = s.folds_at(parent, position);
+        if folds {
+            fold = Some((parent, position));
+        }
+        play(&mut s, parent, position, &|h| f64::from(h == aces || !(folds || live.contains(&actor))));
+        at = parent;
+    }
+    s.iterate(0).unwrap();
+    let (parent, position) = fold.expect("the third player folded");
+    play(&mut s, parent, position, &|h| if h == aces { 1.0 } else { 0.001 });
+
+    let end = s.nodes[target].end().unwrap();
+    assert!(end.total <= EPS && end.weight() > EPS, "the showdown is no longer one of these: {} {}", end.total, end.weight());
+    for p in 0..3 {
+        let even = live.iter().position(|&l| l == p).map(|local| end.hand_evs(p, Some(local)).ev[aces]);
+        let all = end.ev(p).ev;
+        // Aces against aces: the class is everything there is.
+        assert!(even.is_none_or(|e| (e - all).abs() < 1e-9), "seat {p}: {even:?} for the class, {all} for all hands");
+        assert!(end.hand_evs(p, None).ev.iter().all(|e| e.is_finite()) && all.is_finite(), "seat {p}");
+        assert!(s.exploitability(p).unwrap().is_finite(), "seat {p}");
+    }
+    let sum: f64 = (0..3).map(|p| end.ev(p).ev).sum();
+    assert!((sum - s.start_equity().unwrap().iter().sum::<f64>()).abs() < 1e-6, "{sum}");
 }
 
 /// Every way to read a node says the same: the classes' values, averaged over the hands a player has there, are the node's value,
@@ -522,7 +568,7 @@ fn one_by_one_is_the_same_solve() {
 /// effect: the folders' tables and the tilts are the CPU's, applied to either device's results.
 #[test]
 fn the_gpu_is_handed_plain_work() {
-    let setup = HandSetup::new(vec![150_000; 5], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![150_000; 5], 10_000, 5_000, 1_250);
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(12).unwrap();
@@ -567,7 +613,7 @@ fn the_gpu_is_handed_plain_work() {
 }
 
 fn four_handed(iterations: usize) -> Solver {
-    let setup = HandSetup::new(vec![80_000; 4], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![80_000; 4], 10_000, 5_000, 1_250);
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(iterations).unwrap();
@@ -591,7 +637,7 @@ fn three_way_showdowns_count_who_folded() {
     s.set_bunching(Bunching::None).unwrap();
     assert!(shifts(&s).iter().all(Option::is_none));
     let three = |b| {
-        let setup = HandSetup::new(vec![80_000; 3], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![80_000; 3], 10_000, 5_000, 1_250);
         let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
         s.set_bunching(b).unwrap();
         s.iterate(8).unwrap();

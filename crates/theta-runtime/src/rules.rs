@@ -5,6 +5,6 @@
 /// decision of 2026-12-24.
 ///
 /// `false` brings back the rules of before, which are still in the code: before the flop HRC's (an all-in is measured against
-/// the last full raise), in 3-way pots after the flop any raise reopens the betting. HRC mode has HRC's rule either way.
+/// the last full raise), in 3-way pots after the flop any raise reopens the betting.
 /// How to undo it for good, and which tests describe it: `results/tda_raises_2026-12-24/README.md`.
 pub const TDA_RAISES: bool = true;

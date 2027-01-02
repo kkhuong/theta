@@ -24,7 +24,7 @@ fn numbers(seed: u64, len: usize, zeros: f64) -> Vec<f64> {
 /// reaches, deltas of both signs, weights that start non-zero.
 #[test]
 fn triple_changes_match_reference() {
-    let Ok(frequency) = three_way_frequency(Compat::Hrc) else {
+    let Ok(frequency) = three_way_frequency() else {
         eprintln!("3wh.dat not available; skipping");
         return;
     };
@@ -68,7 +68,7 @@ fn triple_changes_match_reference() {
 /// The rows of a table task as `preflop3::Table::add_results` adds them up, to the last bit.
 #[test]
 fn table_rows_match_add_results() {
-    let Ok(table) = preflop3::table(Compat::Hrc) else {
+    let Ok(table) = preflop3::table() else {
         eprintln!("3wh.dat not available; skipping");
         return;
     };

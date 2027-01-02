@@ -902,7 +902,7 @@
     },
     {
       "op": "practice_round",
-      "error": "by: one of spot, class, position, street, line"
+      "error": "by must be spot, class, position, street or line, not the text \"nowhere\""
     }
   ]
 }

@@ -5,13 +5,18 @@
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use theta_runtime::recordings::Cases;
+
+/// What HRC calls the button in its text.
+const HRCS_BUTTON: &str = "BU";
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
-fn replay(file: &str, expected: &str, display: &str) -> usize {
-    let expected: Value = serde_json::from_str(&std::fs::read_to_string(fixture(expected)).unwrap()).unwrap();
+fn replay(file: &str, recorded: &str, display: &str) -> usize {
+    let recorded = fixture(recorded);
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(&recorded).unwrap()).unwrap();
     let mut args = json!({
         "path": fixture(file).to_str().unwrap(), "node": expected["node"].to_string(),
         "rng_state": expected["seed"], "hands": expected["hands"], "display": display,
@@ -19,17 +24,15 @@ fn replay(file: &str, expected: &str, display: &str) -> usize {
     if !expected["board"].is_null() {
         args["board"] = expected["board"].clone();
     }
-    let texts = expected["texts"].as_array().unwrap();
-    for t in texts {
+    let answers = Cases::among(recorded, "texts").check(|case, _| {
         let mut one = args.clone();
-        one["player"] = t["player"].clone();
-        if t["scope"].as_i64().unwrap() >= 0 {
-            one["scope"] = t["scope"].clone();
+        one["player"] = case["player"].clone();
+        if case["scope"].as_i64().unwrap() >= 0 {
+            one["scope"] = case["scope"].clone();
         }
-        let out = theta_api::call("line_stats", &one).unwrap();
-        assert_eq!(out.json["text"], t["text"], "{file}: player {} scope {}", t["player"], t["scope"]);
-    }
-    texts.len()
+        theta_api::call("line_stats", &one).unwrap().json["text"].as_str().unwrap().replace("BTN", HRCS_BUTTON).into()
+    });
+    answers.len()
 }
 
 #[test]
@@ -139,4 +142,26 @@ fn sampling_until_stopped_can_be_paused_and_resumed() {
     let mut result = result;
     result.as_object_mut().unwrap().remove("cancelled");
     assert_eq!(result, straight);
+}
+
+/// A board with commas in it, or with a card twice, is no board for any operation that takes one.
+#[test]
+fn no_operation_takes_a_board_with_commas_or_a_card_twice() {
+    let hand = fixture("selfplay_3way_pko.hrcz");
+    let hand = hand.to_str().unwrap();
+    let out = theta_runtime::tempdir::TempDir::new("no_board");
+    let to = out.join("out.zip");
+    for board in ["Ks,9c,7h", "Ks, 9c, 7h", "AsAs7h", "As7hAs"] {
+        for (op, args) in [
+            ("line_stats", json!({"path": hand, "board": board})),
+            ("hand_histories", json!({"path": hand, "hands": 1, "board": board})),
+            ("json_export", json!({"path": hand, "board": board, "output": to.to_str().unwrap()})),
+            ("load", json!({"path": hand, "board": board})),
+            ("postflop_solve", json!({"board": board, "pot": 10, "stack": 10, "ante": 0, "oop_range": "AA", "ip_range": "KK"})),
+        ] {
+            let e = theta_api::call(op, &args).map(|_| ()).unwrap_err();
+            assert!(e.contains("board"), "{op} {board}: {e}");
+        }
+    }
+    assert!(!to.exists());
 }

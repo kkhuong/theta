@@ -31,7 +31,7 @@ impl FgsDevice {
                 theta_runtime::device::DEVICE_REFUSED
             )));
         }
-        let d = gpu::decide(requested, setup.players(), depth, setup.compat)?;
+        let d = gpu::decide(requested, setup.players(), depth)?;
         if let Some(w) = &d.warning {
             // On stderr once per process, as the engines' decisions do.
             static ONCE: std::sync::Once = std::sync::Once::new();

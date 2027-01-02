@@ -226,9 +226,11 @@
     "spot": {
       "ante": "number",
       "bets": {
-        "allin": "boolean",
         "bet": {
-          "[]": "number"
+          "[]": [
+            "number",
+            "string"
+          ]
         },
         "raise": {
           "[]": []

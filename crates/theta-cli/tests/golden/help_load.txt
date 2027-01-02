@@ -17,6 +17,8 @@ Options:
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --threads <THREADS>
           1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --sampling <SAMPLING>
           Default: pruned. For a Monte Carlo hand only [possible values: plain, explore, pruned]
       --rng-state <RNG_STATE>
@@ -53,6 +55,10 @@ Options:
           
       --solve-branch <SOLVE_BRANCH>
           'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
+      --rare-spots
+          After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`. --save writes the solve before it begins, and Ctrl-C stops it and keeps what is finished
+      --rare-spot <RARE_SPOT>
+          The same for one 'DECISION' and those on the way to it
       --target-ci <TARGET_CI>
           Stop sampling once HRC's convergence indicator is below this
       --ci-interval <CI_INTERVAL>

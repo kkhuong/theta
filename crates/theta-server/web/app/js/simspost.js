@@ -4,7 +4,7 @@
 // each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
 // denial, draw and the costs of each bet or raise against the check or call).
 //
-//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
+//   postflopSims({ handle, info, pos, model, edit, save, lock(path), flopReport, turnReport, riverReport, stop }) -> the sim screen
 //   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card; bunching() -> postflopform.js
 //   bunchingLabel: what the solve did about the folded players' cards)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
@@ -16,14 +16,15 @@ import { tryOtherSizes } from './othersizes.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
-import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
+import { createSimScreen, seg, handPanel, evText, pc1 } from './simscreen.js';
+import { cardChip } from './strip.js';
 import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {} }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lock, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {} }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -73,8 +74,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     }),
     edit,
     note: (n) => fromHere.note(n),
+    save,
     cardTools: (n) => (n?.type === 'decision' ? [
-      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
+      { label: 'Lock', title: 'Give this decision a strategy of your own, and solve the rest again', run: () => lock(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
       { label: 'Try a size', title: 'Other bet sizes at this decision, without solving the hand again', run: () => tryOtherSizes({ handle, node: n, amount: ev2 }), off: noSolveOn() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
@@ -282,7 +284,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
         const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
-        return v && { ...v, ...v.parts, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+        return v && { ...v, ...v.parts, rare: r.target?.solved === false || r.base?.solved === false };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
       const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });

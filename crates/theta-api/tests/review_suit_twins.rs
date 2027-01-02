@@ -11,7 +11,8 @@ use theta_api::postflop::multiway::parse;
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::{combo_cards, combo_index, parse_board};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Node;
 use theta_postflop::range::Range;
 
@@ -160,7 +161,7 @@ fn true_gain(ruler: &mut Game, red: &Game, syms: &[Perm], pick: usize) -> f64 {
 fn worth(args: &Value) -> f64 {
     let g = {
         let mut a = args.clone();
-        a["bets"] = json!({"bet": [], "raise": [], "allin": false});
+        a["bets"] = json!({"bet": [], "raise": []});
         a["isomorphism"] = json!(false);
         let mut p = parse(&a).unwrap();
         p.payoff.baseline.fill(0.0);
@@ -183,9 +184,9 @@ fn model(name: &str) -> Value {
 fn args(board: &str, stacks: [f64; 3], name: &str, ranges: [&str; 3]) -> Value {
     let flop = board.replace(' ', "").len() == 6;
     let bets = if flop {
-        json!({"flop": {"bet": [33], "raise": [], "allin": false}, "turn": {"bet": [], "raise": [], "allin": true}, "river": {"bet": [], "raise": [], "allin": false}})
+        json!({"flop": {"bet": [33], "raise": []}, "turn": {"bet": ["a"], "raise": []}, "river": {"bet": [], "raise": []}})
     } else {
-        json!({"bet": [66], "raise": [], "allin": true})
+        json!({"bet": [66, "a"], "raise": []})
     };
     let mut a = json!({"board": board, "pot": 12, "bets": bets, "cap": 1, "equity": model(name)});
     a["players"] = (0..3).map(|q| json!({"name": (["SB", "BB", "BTN"][q]), "stack": stacks[q], "range": ranges[q]})).collect();
@@ -213,7 +214,7 @@ struct Row {
 fn run(a: &Value, packed: bool, low: bool, folded: usize, iters: &[u32]) -> Vec<(u32, Row)> {
     let syms = symmetries(a);
     let mut red = build(a, true, packed, Kind::Fast);
-    red.algorithm = Algorithm::parse(&env("ALG", "dcfr")).unwrap();
+    red.algorithm = CfrVariant::parse(&env("ALG", "dcfr")).unwrap();
     if low {
         red.set_last_iterate();
     }

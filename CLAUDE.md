@@ -51,6 +51,10 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - **Speed comes before design** (the owner, 2026-12-24: "performant code > better design"). Share code where it costs nothing: rules, payoffs, saves, loops
   around a solve, options. In the hot loops a specialised copy stays when a measured A/B shows that sharing is slower; then the copy gets a test that
   compares its answer with the general form, bit for bit where possible. No refactor lands that makes a solve slower (medians before and after).
+- **No code twice** (the owner, 2027-01-01, his strictest rule). BEFORE you write a helper, a reader, a formula, a constant or a walk, look in
+  `docs/ONE_PLACE.md` (each job, the one place that does it), then search main and the open branches for the job under other names. Something nearly
+  fits: change that one. You make a new one that others may need: add its line there. `scripts/check-copies.mjs` (check-arch group 15, CI's lint)
+  refuses copied code, renamed copies too; the same job written differently only a reader sees. Known doubles and who mends them: `docs/design/doubles_2027-01.md`.
 - **Any number of players, up to 9** (decided by the owner 2026-12-24: "the solver is not just gonna work for just 2 ways and 3 ways forever. We do need
   to grow"). Today postflop solves 2 to 4 players on the CPU (4-way showdowns by brute force, slow) and 3 on the GPU kernels; the
   rest is too slow, not unwanted. So: rules, payoffs, side pots, locks, bunching, saves, API and app take a list of players, never "the

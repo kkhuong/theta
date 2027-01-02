@@ -17,8 +17,8 @@ export default async function (t) {
 
   const file = `${info.workspace}/new-${Date.now().toString(36)}/chips.json`;
   click('Save…', $('.pane-l'));
-  await until(() => dialog()?.querySelector('input'), 5000);
-  input(dialog().querySelector('input'), file);
+  await until(() => dialog()?.querySelector('input[aria-label="File name"]'), 5000);
+  input(dialog().querySelector('input[aria-label="File name"]'), file);
   let n = toasts.length;
   click('Save', dialog().querySelector('footer'));
   await until(() => toasts.length > n, 10000);

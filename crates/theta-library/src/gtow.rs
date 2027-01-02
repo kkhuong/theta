@@ -19,55 +19,129 @@ use theta_preflop::cards::parse_card;
 use theta_preflop::hands::combo_index;
 use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
+use theta_runtime::error::Error;
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
 /// ("AsKd") or anything theta's class parser reads ("AA", "AKs", "KQo+", "22-55"), with an
-/// optional ":weight". A later item overrides an earlier one for the combos it names.
+/// optional ":weight". A later item overrides an earlier one for the combos it names. HRC's notation is read too. What cannot be read is an error that names it.
 pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
+    Ok(read_range(text)?.0)
+}
+
+/// The same, with what a person should know of it: hands whose weight a later item changes (a single combo after its hand is meant so, and not said).
+pub fn read_range(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
+    let text = &in_letters(text);
+    from_items(text).or_else(|why| from_whole(text).map(|w| (w, None)).ok_or(why))
+}
+
+/// Suit signs as letters: "A♠K♠" is "AsKs".
+fn in_letters(text: &str) -> String {
+    text.chars().filter(|c| *c != '\u{fe0f}').map(|c| match c { '♠' | '♤' => 's', '♥' | '♡' => 'h', '♦' | '♢' => 'd', '♣' | '♧' => 'c', c => c }).collect()
+}
+
+/// The parts of HRC's notation that reach over several items ("[50]JJ, TT[/50]", "AA: 0.5") or are no list ("20%"): None unless all of it is read. Its parser
+/// spreads a single combo over its class, so a text with one in it is none of its.
+fn from_whole(text: &str) -> Option<Vec<f64>> {
+    let combo = |item: &str| {
+        let card = |at: std::ops::Range<usize>| item.get(at).and_then(parse_card);
+        card(0..2).is_some() && card(2..4).is_some()
+    };
+    if text.split([',', ';', ' ', '\n', ']']).any(combo) || theta_preflop::range_warn::unread(text).is_some() {
+        return None;
+    }
+    let weights = combos_of(&parse_range(text)?);
+    weights.iter().any(|w| *w > 0.0).then_some(weights)
+}
+
+fn unread(item: &str) -> Error {
+    theta_runtime::fault::said::range_part(item).error(format!("not a hand or range: {item:?}"))
+}
+
+/// "AKs", "AKs:0.5" or "AKs@50%" (`whole`: with its group around it, for the refusal).
+fn hand_and_weight<'a>(item: &'a str, whole: &str) -> Result<(&'a str, f64), Error> {
+    let bad = |what: &str| theta_runtime::fault::said::range_part(item).error(format!("{what} in {item:?}"));
+    let (hand, weight) = if let Some((hand, percent)) = item.split_once('@') {
+        (hand, percent.trim_end_matches('%').parse::<f64>().map_err(|_| unread(whole))? / 100.0)
+    } else if let Some((hand, weight)) = item.rsplit_once(':') {
+        (hand.trim(), weight.trim().parse::<f64>().map_err(|_| bad("bad weight"))?)
+    } else {
+        (item, 1.0)
+    };
+    if (0.0..=1.0).contains(&weight) { Ok((hand, weight)) } else { Err(bad("weight out of 0..1")) }
+}
+
+fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
     let mut out = vec![0.0; NUM_COMBOS];
+    let mut given = vec![false; NUM_COMBOS];
+    let mut note = None;
     let mut any = false;
+    // HRC's groups, "[50]JJ, TT[/50]": what is in one has its share of the combos.
+    let mut group: Option<(&str, f64)> = None;
     for item in text
-        .split([',', '\n', ' '])
+        .split([',', ';', '\n', '\r', '\t', ' '])
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let (hand, weight) = match item.rsplit_once(':') {
-            Some((h, w)) => (
-                h.trim(),
-                w.trim()
-                    .parse::<f64>()
-                    .map_err(|_| theta_runtime::fault::said::range_part(item).text(format!("bad weight in {item:?}")))?,
-            ),
-            None => (item, 1.0),
-        };
-        if !(0.0..=1.0).contains(&weight) {
-            return Err(theta_runtime::fault::said::range_part(item).text(format!("weight out of 0..1 in {item:?}")));
+        let whole = item;
+        let mut item = item;
+        if let Some((share, rest)) = item.strip_prefix('[').and_then(|r| r.split_once(']')).filter(|(s, _)| !s.starts_with('/')) {
+            let part = share.parse::<f64>().ok().filter(|p| (0.0..=100.0).contains(p) && group.is_none()).ok_or_else(|| unread(whole))?;
+            (group, item) = (Some((share, part / 100.0)), rest);
         }
+        let closes = match (item.split_once("[/"), group) {
+            (Some((rest, end)), Some((share, _))) if end.strip_suffix(']') == Some(share) => {
+                item = rest;
+                true
+            }
+            (Some(_), _) => return Err(unread(whole)),
+            _ => false,
+        };
+        let share = group.map_or(1.0, |g| g.1);
+        if closes {
+            group = None;
+        }
+        if item.is_empty() {
+            continue;
+        }
+        let (hand, weight) = hand_and_weight(item, whole)?;
         if hand.len() == 4 {
             if let (Some(a), Some(b)) = (parse_card(&hand[..2]), parse_card(&hand[2..])) {
                 if a != b {
-                    out[combo_index(a, b)] = weight;
-                    any = true;
+                    let i = combo_index(a, b);
+                    (out[i], given[i], any) = (weight * share, true, true);
                     continue;
                 }
             }
         }
-        if let Some(part) = theta_preflop::range_warn::unread(hand, theta_preflop::compat::mode()) {
-            return Err(theta_runtime::fault::said::range_part(&part).text(format!("not a hand or range: {hand:?}")));
+        // ("AKS": a capital for the suiting is as clear as a small one.)
+        let small = hand.len() == 3 && hand.ends_with(['S', 'O']) && !hand.starts_with(|c: char| c.is_ascii_lowercase());
+        let hand = &if small { format!("{}{}", &hand[..2], hand[2..].to_lowercase()) } else { hand.to_string() };
+        if let Some(part) = theta_preflop::range_warn::unread(hand) {
+            return Err(theta_runtime::fault::said::range_part(&part).error(format!("not a hand or range: {hand:?}")));
         }
-        let classes = parse_range(hand, theta_preflop::compat::mode())
+        let classes = parse_range(hand)
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
-                out[i] = weight * w;
-                any = true;
+                if given[i] && out[i] != weight * w * share {
+                    note.get_or_insert_with(|| named_twice(whole));
+                }
+                (out[i], given[i], any) = (weight * w * share, true, true);
             }
         }
     }
-    if !any {
-        return Err(format!("not a range: {text:?}"));
+    if let Some((share, _)) = group {
+        return Err(unread(&format!("[{share}]")));
     }
-    Ok(out)
+    if !any {
+        return Err(theta_runtime::err!("not a range: {text:?}"));
+    }
+    Ok((out, note))
+}
+
+/// A word for who pasted a range in which a later item changes the weight of hands before it.
+fn named_twice(item: &str) -> String {
+    format!("The range names some hands twice: {item} counts, being the last.")
 }
 
 /// Per-combo weights from a GTO Wizard per-combo array (its order is theta's).
@@ -328,6 +402,43 @@ mod tests {
         assert_eq!(w("AsKd"), 0.25);
         assert_eq!(w("AsKh"), 0.0);
         assert!(range_from_text("not a range").is_err());
+    }
+
+    /// Every notation people paste is read whole, and what is not read is named, never left out.
+    /// A pair, a suited and an offsuit combo, either card first, in every way to write a weight: that combo alone has it.
+    #[test]
+    fn a_weight_on_one_combo_stays_on_it() {
+        for (hand, a, b) in [("AcAs", "Ac", "As"), ("AsAc", "Ac", "As"), ("AsKs", "As", "Ks"), ("KsAs", "As", "Ks"), ("AsKd", "As", "Kd"), ("KdAs", "As", "Kd"), ("A♠K♦", "As", "Kd")] {
+            let only = combo_index(parse_card(a).unwrap(), parse_card(b).unwrap());
+            for (text, weight) in [
+                (hand.to_string(), 1.0), (format!("{hand}:0.5"), 0.5), (format!("{hand}@50"), 0.5), (format!("{hand}@50%"), 0.5), (format!("[50]{hand}[/50]"), 0.5), (format!("[50]{hand}:0.5[/50]"), 0.25),
+                (format!("[50]{hand}, QQ:0[/50]"), 0.5), (format!("22:0, [50] {hand} [/50]"), 0.5),
+            ] {
+                let w = range_from_text(&text).unwrap_or_else(|e| panic!("{text}: {e}"));
+                assert!((w[only] - weight).abs() < 1e-12 && (w.iter().sum::<f64>() - weight).abs() < 1e-12, "{text}: {} of {}", w[only], w.iter().sum::<f64>());
+            }
+        }
+    }
+
+    #[test]
+    fn text_is_read_whole_or_refused_by_name() {
+        let combos = |t: &str| range_from_text(t).map(|w| (w.iter().sum::<f64>() * 1e4).round() / 1e4);
+        for (text, count) in [
+            ("AsKs", 1.0), ("AsAh", 1.0), ("KsAs", 1.0), ("AA,AsKd:0.5", 6.5), ("AsKs, AhKh; AdKd\nAcKc", 4.0), ("AKs,AsKs:0", 3.0),
+            ("22+, A2s+, KTo+", 78.0 + 48.0 + 36.0), ("[50]JJ, TT[/50]", 6.0), ("AA: 0.5, KK", 9.0), ("QQ@50", 3.0), ("AK-AT", 64.0), ("100%", 1326.0), ("AA KK", 12.0),
+            ("[50]AsKs[/50]", 0.5), ("AsKs@50", 0.5), ("AsKs, [50]JJ, TT[/50]", 7.0), ("[25]AsKs, AA:0.5[/25]", 1.0), ("AKS", 4.0), ("AKO,A♠K♠", 13.0), ("AA:0.5,AA", 6.0),
+        ] {
+            assert_eq!(combos(text), Ok(count), "{text}");
+        }
+        for (text, part) in [
+            ("AA,KK,AKx,22-", "AKx"), ("AKs+, 22-", "22-"), ("AA:1.5", "AA:1.5"), ("22+, A2z+", "A2z+"), ("AA, foo", "foo"), ("AsKs,AsKx", "AsKx"), ("AsAs", "AsAs"),
+            ("[50]JJ, foo[/50]", "foo"), ("[50]JJ, TT", "[50]"), ("[50]AsKs[/40]", "[/40]"), ("AsKs@x", "AsKs@x"),
+        ] {
+            let why = range_from_text(text).unwrap_err();
+            assert!(why.contains(part), "{text}: {why}");
+        }
+        assert!(read_range("AA:0.5,KK,AA").unwrap().1.unwrap().contains("AA counts"));
+        assert_eq!(read_range("AA,KK,AA").unwrap().1, None);
     }
 
     fn tiny_tree() -> Tree {

@@ -157,4 +157,4 @@ theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "dept
 ## A player who strays
 
 - A range you know: `locks`, as above; the others answer it.
-- A type: `models` puts a player type on a seat (`theta call model_list`: station, nit, maniac ..). Push or fold only, see `theta ops nash.models`.
+- A type: `models` puts a player type on a seat (`theta call model_list`: station, nit, maniac ..). Push or fold only, see `theta ops nash.models`. Player models are paused and have known faults.

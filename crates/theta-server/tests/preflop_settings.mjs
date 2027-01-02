@@ -168,9 +168,7 @@ for (const [blind, own, said] of [[3, 5, '1.667 bb'], [1000, 2500, '2.5 bb'], [1
   const row = usedPreflop({ args: came, engine: 'monte_carlo' }).find((r) => r[0] === 'Also changed')?.[1];
   eq(`a smallest bet of ${own} at ${blind}`, [again.postflop.caps?.min_bet, row], said ? [own, `Smallest bet in the flop solves: ${said}`] : [undefined, undefined]);
 }
-// The rules of a file that was solved by others (amounts.js AMOUNTS): kept by the form, and said by its solve.
-for (const make of [tournament, cash]) eq('the rules of a file', S.moreFrom({ ...(await make({ engine: 'full', more: { rules: 'hrc' } })).args, engine: 'monte_carlo' }).rules, 'hrc');
-// And how finely it counts chips, where a new hand is counted otherwise.
+// How finely the hand of a file counts chips, where a new hand is counted otherwise (amounts.js AMOUNTS): kept by the form, and said by its solve.
 for (const make of [tournament, cash]) {
   const solve = async (more) => (await make({ engine: 'full', more })).args;
   eq('how finely a file counts chips', [S.moreFrom({ ...(await solve({ parts_of_a_chip: 100 })), engine: 'monte_carlo' }).parts_of_a_chip, 'parts_of_a_chip' in (await solve({}))], [100, false]);
@@ -249,7 +247,7 @@ for (const [name, x, want] of [
 // A final table where everyone is paid plays for the higher prizes; nothing is at stake only where all that are left get the same.
 for (const [prizes, left, want] of [[[50, 30, 20], 3, false], [[50, 30, 20], 2, false], [[50, 30, 30], 3, false], [[60, 40], 3, false], [[100], 2, false], [[100, 100, 100], 3, true], [[100, 100, 100], 2, true], [[100, 100], 3, false], [[100, 100, 60], 3, false], [[100, 100, 60], 2, true]]) eq(`at stake: ${prizes}, ${left} left`, I.nothingAtStake(prizes, left), want);
 // The page itself asks that before it refuses, and nothing else.
-const icmPage = readFileSync(path.join(jsDir, 'icm.js'), 'utf8').split('async function calculate()')[1].split('} catch (e) {')[0];
+const icmPage = readFileSync(path.join(jsDir, 'icm.js'), 'utf8').split('function asked()')[1].split('async function calculate()')[0];
 eq('the ICM page refuses', [...icmPage.matchAll(/if \((.*?)\) throw/g)].map((m) => m[1]).filter((x) => /paid|payouts\.length|Stake/.test(x)), ['nothingAtStake(payouts, all.length)']);
 
 // ---------- the rest ----------

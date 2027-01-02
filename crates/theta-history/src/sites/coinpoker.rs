@@ -3,8 +3,8 @@
 //! CoinPoker; the class itself does not name the site.
 
 use super::{
-    action, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find, index_of,
-    order, put, street_from_zero, substring, Parser, State,
+    action, actor, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find,
+    index_of, order, put, street_from_zero, substring, Parser, State,
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, MULTILINE};
@@ -12,7 +12,6 @@ use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 pub(crate) struct CoinPoker {
     head: Pattern,
@@ -143,15 +142,10 @@ impl Parser for CoinPoker {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                // HRC takes an unknown name for the first player; fixed, the line is skipped (a chat line, or
-                // someone not seated, acts for nobody).
-                let player = match find(&hand.seats, m.group(1).unwrap_or("")) {
-                    Ok(p) => p,
-                    Err(_) if compat::hrc() => 0,
-                    Err(_) => continue,
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
+                    continue;
                 };
-                // "calls 405 and is all-in": HRC never reads the words (no action is all-in).
-                let all_in = !compat::hrc() && m.group(4).is_some_and(|r| r.contains("all-in"));
+                let all_in = m.group(4).is_some_and(|r| r.contains("all-in"));
                 if verb.starts_with("checks") {
                     hand.events
                         .push(action(player, ActionKind::Check, 0.0, false)?);
@@ -195,7 +189,7 @@ impl Parser for CoinPoker {
                 }
             }
         }
-        // Fixed mode: an all-in "call" above the bet faced is a raise; an all-in raise to no more is a call.
+        // An all-in "call" above the bet faced is a raise; an all-in raise to no more is a call.
         let mut posts = Vec::new();
         let mut m = self.blind.matcher(text);
         while m.find() {

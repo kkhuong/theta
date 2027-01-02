@@ -154,7 +154,7 @@ fn a_decision_nobody_comes_to_is_leftovers() {
     let v = accuracy_at(&args).unwrap();
     let here = &v.json["here"];
     assert_eq!((&here["mark"], &here["gain"], &here["exploitability_pct"], &v.json["can_solve_on"]), (&json!("not_solved_yet"), &Value::Null, &Value::Null, &json!(false)), "{}", v.text);
-    assert!(v.text.contains("leftovers"), "{}", v.text);
+    assert!(here["mark_text"].as_str().is_some_and(|t| t.starts_with("Nobody gets here") && v.text.contains(t)), "{}", v.text);
     for refused in [run(solve_on, args.clone()), run(crate::spots::other_sizes::run, json!({"handle": h, "line": "bet 10", "sizes": [50]}))] {
         assert!(refused.unwrap_err().contains("nobody gets to this decision"));
     }
@@ -169,7 +169,7 @@ fn stopped_it_is_as_it_was() {
     let control = theta_runtime::control::Control::default();
     control.cancel.store(true, Ordering::Relaxed);
     let v = theta_runtime::control::under(control, || run(solve_on, json!({"handle": h, "line": RIVER}))).unwrap();
-    assert_eq!(v["ending"], "cancelled");
+    assert_eq!((&v["ending"], &v["cancelled"]), (&json!("cancelled"), &json!(true)));
     assert_eq!((v["before"].clone(), can_win(&h)), (v["after"].clone(), was));
     spots().remove(&h);
 }

@@ -50,7 +50,7 @@ HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate 
 ### Preflop: a solved blueprint
 
 `preflop.rs`. For the table's structure (stack, blinds, ante, who posts it) theta solves the heads-up preflop game
-over the 169 hand classes with Discounted CFR (theta-preflop `play_matrix.rs`, 3,000 iterations at most, to 0.1% of a big blind).
+over the 169 hand classes with Discounted CFR (`crates/theta-play/src/matrix.rs`, 3,000 iterations at most, to 0.1% of a big blind).
 
 - Tree: the button opens to 2.5bb (2bb at 25bb or less) or limps or folds; the big blind raises a limp to 3.5bb;
   3-bets to 3x and 4-bets to 2.3x the bet faced; then all-in only. All-in is offered at every raise; a size within
@@ -111,7 +111,7 @@ already had by the old ones. Both players' reaches come from the previous solve;
 0.1% of its largest weight; the next street's ranges come from the subgame, the human's weighted by how often each
 hand "entered" (its estimate of who bets that size).
 
-- Implemented in the matrix solver (theta-preflop `play_matrix.rs`: `Gadget`, `GadgetKind::{Resolve, MaxMargin}`): a gadget root with
+- Implemented in the matrix solver (`crates/theta-play/src/matrix.rs`: `Gadget`, `GadgetKind::{Resolve, MaxMargin}`): a gadget root with
   "take the alternative" (a per-hand terminal) and "enter", the subgame below; max-margin instead shifts the human's
   payoffs by the alternative and lets it choose its hand distribution by regret matching (Moravcik et al. 2016).
 - On the flop the subgame is depth-limited like the flop solve; on the **river** it is exact (the matrix solver's
@@ -147,7 +147,7 @@ blueprint preflop, the depth-limited flop solve, or the exact turn/river solve: 
 best action, the EV loss and a verdict; and `grid`, theta's strategy for the human's seat by hand class at that node
 (reach-weighted), for the range grid.
 
-Grading (`theta_preflop::grade::grade(evs, freqs, chosen, small) -> Graded`, re-exported as `theta_play::review`, reusable by any hand review):
+Grading (`theta_grade::grade(evs, freqs, chosen, small) -> Graded`, reusable by any hand review):
 `ev_loss` = EV(best) - EV(chosen); `counted_loss` = 0 when theta itself plays the chosen action at least 10% of the
 time with that hand (part of its mix: the EV gap of mixed actions is solver noise), else `ev_loss`. Verdicts: best, in
 mix, small mistake (under 0.5 bb), mistake. A player who always takes theta's most frequent action loses exactly 0

@@ -19,12 +19,12 @@ import { CLASS_NAMES, RANKS } from './range.js';
 import { bb, orderActions } from './simsmodel.js';
 
 /** @typedef {import('./simsmodel.js').Num} Num */
-/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], then?: string }} TableState */
+/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], raise?: { least: number, all_in: number } | null, then?: string }} TableState */
 /** @typedef {{ token: string, kind: string, amount?: number | null, frequency?: number, strategy?: number[], ev?: Num[], evAvg?: Num, locked?: unknown }} PreflopAct */
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   scale?: number, locked?: unknown, reachedText?: string, unsolved?: ArrayLike<number> | null }} PreflopInput
+ *   scale?: number, locked?: unknown, reachedText?: string, unsolved?: Weights | null }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */
@@ -120,7 +120,11 @@ export function preflopEnd(d) {
   const live = d.seats.map((p, i) => i).filter((i) => !st.folded[i]);
   const pot = st.pot / chip;
   const out = { type: /** @type {const} */ ('terminal'), path: d.path, street: 'preflop', board: [], pot, live: live.map((i) => d.seats[i]), seats: d.seats, state: st, actions: [], cells: {} };
-  if (st.then === 'win') return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot)}` };
+  if (st.then === 'win') {
+    // (What nobody called goes back.)
+    const uncalled = Math.max(0, (st.bets?.[live[0]] ?? 0) - Math.max(0, ...(st.bets ?? []).filter((_, i) => i !== live[0])));
+    return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot - uncalled / chip)}` };
+  }
   if (st.then === 'showdown') return { ...out, end: 'showdown', text: `All-in, pot ${bb(pot)}` };
   return { ...out, end: 'flop', text: `${live.map((i) => d.seats[i]).join(' vs ')}, pot ${bb(pot)}` };
 }

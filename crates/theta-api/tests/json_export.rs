@@ -8,6 +8,7 @@
 
 use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
+use theta_runtime::recordings::Cases;
 
 fn fnv(text: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -17,47 +18,42 @@ fn fnv(text: &str) -> String {
     format!("{h:016x}")
 }
 
-fn same(ours: &str, theirs: &Value, what: &str) {
-    match theirs {
-        Value::String(text) => assert_eq!(ours, text, "{what}"),
-        short => {
-            assert_eq!(ours.len() as u64, short["length"].as_u64().unwrap(), "{what}");
-            assert_eq!(fnv(ours), short["fnv"].as_str().unwrap(), "{what}");
-        }
+/// An export in the form it was recorded in: the text or the files, those too long to keep as length and hash, or that it fails.
+fn recorded(ours: Result<Value, String>, want: &Value) -> Value {
+    let ours = match ours {
+        Ok(ours) => ours,
+        // (Why is said in other words.)
+        Err(e) => return want.get("error").map_or_else(|| json!({"error": e}), |_| want.clone()),
+    };
+    let text = |text: &Value, want: &Value| {
+        let t = text.as_str().unwrap();
+        if want.is_object() { json!({"length": t.len(), "fnv": fnv(t)}) } else { text.clone() }
+    };
+    match ours["files"].as_object() {
+        None => json!({"text": text(&ours["text"], &want["text"])}),
+        Some(files) => json!({"files": files.iter().map(|(name, t)| (name.clone(), text(t, &want["files"][name]))).collect::<serde_json::Map<_, _>>()}),
     }
+}
+
+/// How many files and texts there are in answers of [`recorded`].
+fn counted<'a>(answers: impl IntoIterator<Item = &'a Value>) -> (usize, usize) {
+    answers.into_iter().fold((0, 0), |(files, texts), a| (files + a["files"].as_object().map_or(0, |f| f.len()), texts + usize::from(a.get("text").is_some())))
 }
 
 #[test]
 fn equals_hrc() {
     let dir = format!("{}/tests/data", env!("CARGO_MANIFEST_DIR"));
     let path = format!("{dir}/pio/odd_chips.hrcz");
-    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/json_export_odd_chips.json")).unwrap()).unwrap();
-    let (mut tables, mut files, mut texts) = (0, 0, 0);
-    for case in &cases {
+    let answers = Cases::read(format!("{dir}/json_export_odd_chips.json")).check(|case, want| {
         let mut args = case["args"].clone();
         args["path"] = json!(path);
-        let hrc = &case["hrc"];
         if case["op"] == "bubble" {
-            let out = theta_api::call("bubble_factors", &args).unwrap();
-            assert_eq!(out.json["bubble_factors"], hrc["bubble"]);
-            tables += 1;
-            continue;
+            return json!({"bubble": theta_api::call("bubble_factors", &args).unwrap().json["bubble_factors"]});
         }
-        let out = theta_api::call("json_export", &args).unwrap();
-        if let Some(text) = hrc.get("text") {
-            same(out.json["text"].as_str().unwrap(), text, &args.to_string());
-            texts += 1;
-            continue;
-        }
-        let ours = out.json["files"].as_object().unwrap();
-        let theirs = hrc["files"].as_object().unwrap();
-        assert_eq!(ours.keys().collect::<Vec<_>>(), theirs.keys().collect::<Vec<_>>(), "{args}");
-        for (name, text) in theirs {
-            same(ours[name].as_str().unwrap(), text, &format!("{args} {name}"));
-            files += 1;
-        }
-    }
-    assert_eq!((tables, texts), (1, 2));
+        recorded(theta_api::call("json_export", &args).map(|out| out.json), want)
+    });
+    let (files, texts) = counted(&answers);
+    assert_eq!((answers.iter().filter(|a| a.get("bubble").is_some()).count(), texts), (1, 2));
     assert!(files > 50, "{files}");
 }
 
@@ -102,27 +98,6 @@ fn archive_and_arguments() {
     assert!(rows[2][0].as_f64().unwrap() > 1.0);
 }
 
-/// Compares one export with HRC's: the text, the files, or that both fail.
-/// Returns the number of texts and files compared, or `None` where both refuse.
-fn compare_export(ours: Result<Value, String>, hrc: &Value, what: &str) -> Option<usize> {
-    if hrc.get("error").is_some() {
-        assert!(ours.is_err(), "{what}: HRC fails ({})", hrc["error"]);
-        return None;
-    }
-    let ours = ours.unwrap_or_else(|e| panic!("{what}: {e}"));
-    if let Some(text) = hrc.get("text") {
-        same(ours["text"].as_str().unwrap(), text, what);
-        return Some(1);
-    }
-    let files = ours["files"].as_object().unwrap();
-    let theirs = hrc["files"].as_object().unwrap();
-    assert_eq!(files.keys().collect::<Vec<_>>(), theirs.keys().collect::<Vec<_>>(), "{what}");
-    for (name, text) in theirs {
-        same(files[name].as_str().unwrap(), text, &format!("{what} {name}"));
-    }
-    Some(theirs.len())
-}
-
 /// A viewer save (`.hrcv`, written by the port for a heads-up hand with play
 /// after the flop): HRC's dialog runs on a hand opened in its viewer, as far
 /// as the file has the strategies. `json_export_viewer.json` is what HRC's
@@ -132,26 +107,21 @@ fn compare_export(ours: Result<Value, String>, hrc: &Value, what: &str) -> Optio
 fn viewer_save_equals_hrc() {
     let dir = format!("{}/tests/data", env!("CARGO_MANIFEST_DIR"));
     let path = format!("{dir}/json_export_viewer.hrcv");
-    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/json_export_viewer.json")).unwrap()).unwrap();
-    let (mut compared, mut refused, mut after_flop) = (0, 0, 0);
-    for case in &cases {
+    let mut after_flop = 0;
+    let answers = Cases::read(format!("{dir}/json_export_viewer.json")).check(|case, want| {
         let mut args = case["args"].clone();
         args["path"] = json!(path);
         if case["op"] == "bubble" {
             // A chip-EV hand: no bubble factors in HRC, an error here.
-            assert!(case["hrc"]["bubble"].is_null());
             assert!(theta_api::call("bubble_factors", &args).is_err());
-            continue;
+            return want.clone();
         }
-        let ours = theta_api::call("json_export", &args).map(|out| out.json);
-        match compare_export(ours, &case["hrc"], &args.to_string()) {
-            Some(count) => {
-                compared += count;
-                after_flop += usize::from(args.get("board").is_some() && args["scope"] == "selected");
-            }
-            None => refused += 1,
-        }
-    }
+        let ours = recorded(theta_api::call("json_export", &args).map(|out| out.json), want);
+        after_flop += usize::from(ours.get("error").is_none() && args.get("board").is_some() && args["scope"] == "selected");
+        ours
+    });
+    let (files, texts) = counted(&answers);
+    let (compared, refused) = (files + texts, answers.iter().filter(|a| a.get("error").is_some()).count());
     // Decisions after the flop are exported where the first street's strategies are all a range needs.
     assert!(compared > 60 && refused > 5 && after_flop > 3, "{compared} compared, {refused} refused, {after_flop} after the flop");
 }
@@ -164,19 +134,17 @@ fn viewer_save_equals_hrc() {
 #[test]
 fn enumerated_hand_equals_hrc() {
     let dir = format!("{}/tests/data", env!("CARGO_MANIFEST_DIR"));
-    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/json_export_nash.json")).unwrap()).unwrap();
     let hand = json!({
         "stacks": [1500, 2100, 900], "big_blind": 200, "small_blind": 100, "ante": 25, "ante_type": "regular", "iterations": 50,
-        "equity": {"model": "icm", "payouts": [50, 30, 20]}, "check_nodes": "fold_tree",
+        "equity": {"model": "icm", "payouts": [50, 30, 20]}, "check_nodes": "fold_tree", "bunching": "none",
     });
-    let mut compared = 0;
-    for case in &cases {
+    let answers = Cases::read(format!("{dir}/json_export_nash.json")).check(|case, want| {
         let mut args = hand.clone();
         args["json_export"] = case["args"].clone();
-        let ours = theta_api::call("nash", &args).map(|out| out.json["json_export"].clone());
-        compared += compare_export(ours, &case["hrc"], &case["args"].to_string()).expect("HRC exports all of these");
-    }
-    assert_eq!((cases.len(), compared), (8, 51));
+        recorded(theta_api::call("nash", &args).map(|out| out.json["json_export"].clone()), want)
+    });
+    let (files, texts) = counted(&answers);
+    assert_eq!((answers.len(), files + texts), (8, 51));
     // The settings are those HRC keeps for such a hand; the EVs are those of the nodes the actions lead to.
     let mut args = hand.clone();
     args["json_export"] = json!({"scope": "selected", "nodes": ["0"]});
@@ -187,5 +155,6 @@ fn enumerated_hand_equals_hrc() {
     assert!(node["hands"]["AA"]["evs"][0].as_f64().unwrap() > 20.0, "the EV of folding is the stack's value, not 0");
     // The Monte Carlo engine exports from a saved hand.
     args["engine"] = json!("monte_carlo");
+    args.as_object_mut().unwrap().remove("bunching");
     assert!(theta_api::call("nash", &args).unwrap_err().contains("json_export operation"));
 }

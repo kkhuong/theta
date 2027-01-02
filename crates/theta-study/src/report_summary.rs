@@ -44,34 +44,43 @@ pub struct Summary {
 /// A kind of flop needs this many flops in the report to be named.
 pub const MIN_FLOPS: usize = 3;
 
-/// "bet 75" -> "b75", "raise 100" -> "r100", "allin" -> "all-in", others as they are.
-pub fn size_name(key: &str) -> String {
+/// A key of an action in short: "bet 75" -> "b75", "raise 100" -> "r100", others as they are ("check", "call", "fold", "allin").
+pub(crate) fn short_key(key: &str) -> String {
     if let Some(x) = key.strip_prefix("bet ") {
         format!("b{x}")
     } else if let Some(x) = key.strip_prefix("raise ") {
         format!("r{x}")
-    } else if key == "allin" {
-        "all-in".into()
     } else {
         key.to_string()
     }
+}
+
+/// [`short_key`] as a name: "allin" is "all-in".
+pub fn size_name(key: &str) -> String {
+    if key == "allin" { "all-in".into() } else { short_key(key) }
 }
 
 fn pct(x: f64) -> String {
     format!("{:.0}%", x * 100.0)
 }
 
-/// The verb for an action key: "bets b75", "checks", "folds", "calls", "goes all-in".
-fn doing(key: &str) -> String {
-    match key {
+/// What a player does, by an action's short key: "bets b75", "raises r55", "checks", "goes all-in"; "bet" is any bet.
+pub(crate) fn verb(short: &str) -> String {
+    match short {
         "check" => "checks".into(),
         "fold" => "folds".into(),
         "call" => "calls".into(),
         "allin" => "goes all-in".into(),
-        k if k.starts_with("bet ") => format!("bets {}", size_name(k)),
-        k if k.starts_with("raise ") => format!("raises {}", size_name(k)),
+        "bet" => "bets (any size)".into(),
+        k if k.starts_with('b') => format!("bets {k}"),
+        k if k.starts_with('r') => format!("raises {k}"),
         k => k.to_string(),
     }
+}
+
+/// [`verb`] of an action's whole key ("bet 75").
+fn doing(key: &str) -> String {
+    verb(&short_key(key))
 }
 
 fn is_aggressive(key: &str) -> bool {

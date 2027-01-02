@@ -12,6 +12,7 @@
 import { SOLVER } from './defaults.js';
 import { run as call } from './api.js';
 import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt, showProblem } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, subtreeOf, boardField, cardsNeeded, STREET_NAMES, workDialog, chipEv } from './handkit.js';
 import { joinPath as childPath } from './hand.js';
 import { settings, displayArg } from './settings.js';
@@ -45,7 +46,7 @@ function sampler({ startLabel, again, operation, args, onResult, pausable = fals
     if (job) return;
     err.hidden = true;
     let request;
-    try { request = await args(); } catch (e) { showProblem(err, e); return; }
+    try { request = await argumentsOf(err, args); } catch (e) { showProblem(err, e); return; }
     if (pausable) { session = `app-linestats-${Date.now()}-${++sessions}`; request.session = session; paused = false; pinged = Date.now(); pauseBtn.disabled = false; }
     startBtn.disabled = true;
     stopBtn.disabled = false;
@@ -105,7 +106,7 @@ function lineStatsTab(ctx) {
   const node = select(choices, choices.some((c) => c[0] === firstChild) ? firstChild : ctx.path, null, { label: 'Decision' });
   const nodeOf = () => ctx.last.nodes.get(node.value);
   const amount = select([['stopped', 'Until stopped'], ['hands', 'A number of hands']], 'hands', null, { label: 'How long' });
-  const hands = num(SOLVER.statHands, { min: 1, step: 1, label: 'Hands' });
+  const hands = num(SOLVER.statHands, { int: true, min: 1, step: 1, label: 'Hands' });
   const unit = select([['table_equity', 'Big blinds, or % of the table\'s equity'], ['regular_prizes', 'Big blinds, or % of the regular prizes'], ['base', 'Chips or prize money']], displayArg(), null, { label: 'Display unit' });
   if (chipEv(ctx)) unit.value = 'table_equity';
   const player = select(seats.map((s, i) => [i, s]), d.node.player, null, { label: 'Player' });

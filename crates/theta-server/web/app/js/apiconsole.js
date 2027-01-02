@@ -1,4 +1,4 @@
-// theta app: the API console. Every operation the server lists (GET /api/operations), called with
+// theta app: the API console. Every operation the server lists (GET /api/operations), but those of a paused feature (paused.js), called with
 // JSON arguments; the reply's text and JSON. A draft per operation starts as a skeleton of its
 // required arguments. ⌘/Ctrl+Enter runs. The command line (theta call) and MCP run the same.
 //
@@ -6,6 +6,7 @@
 
 import { getOperations, call } from './api.js';
 import { h, clear, field, button, store, copyText, showProblem } from './ui.js';
+import { isOperationPaused } from './paused.js';
 
 const SHOWN = 200_000;
 
@@ -87,7 +88,7 @@ export function consoleTool() {
   (async () => {
     try {
       const list = await getOperations();
-      ops = (Array.isArray(list) ? list : list.operations || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+      ops = (Array.isArray(list) ? list : list.operations || []).filter((o) => !isOperationPaused(o.name)).sort((a, b) => a.name.localeCompare(b.name));
       const want = store.get('tools.console.op', null);
       current = null;
       drawList();

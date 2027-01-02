@@ -10,7 +10,7 @@
 //! here and on the whole. Where that is not enough to tell sizes apart there is no verdict.
 
 use super::action::DecisionAt;
-use super::from_here::{accuracy_asked, exactness, iterations_asked, of_one_solve, place, refuse_if_too_big, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY, SOLVED_PCT};
+use super::from_here::{accuracy_asked, exactness, iterations_asked, named, place, refuse_if_too_big, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY, SOLVED_PCT};
 use super::*;
 use crate::postflop::{PerPlayer, PLAYERS};
 use theta_postflop::settle::range_frequencies;
@@ -139,10 +139,8 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     }
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    of_one_solve(&spot)?;
+    let (path, line, at) = named(&mut spot, &a.line)?;
     spot.engine.may_edit_locks()?;
-    let (path, line) = super::resolve(&mut spot, &a.line)?;
-    let at = spot.decision_at(&path)?;
     let (here, whole) = (exactness(&spot, &path)?, Whole::of(&spot));
     here.refuse_if_nobody_comes()?;
     refuse_if_too_big(&spot, &path, &a.sizes, 1)?;

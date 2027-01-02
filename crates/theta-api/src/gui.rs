@@ -84,8 +84,8 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "payout_ladder",
-            description: "The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or \
-                          range of places per line, any currency and separators) read into the exact ladder, or a \
+            description: "The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the \
+                          exact ladder, or a \
                           standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; \
                           a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the \
                           prizes from 1st place down, ready for equity.payouts of nash, and their bands.",
@@ -127,10 +127,8 @@ pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
             // The GUI runs this as a job to check a hand's equity model before the tree is set up,
             // and may give it up: a deep FGS model then stops instead of being simulated to the end.
             let stop = crate::control::current().map(|control| control.cancel);
-            let before = theta_preflop::fgs::set_stop(stop);
-            let result = parse(args).and_then(nash::preview::run);
-            theta_preflop::fgs::set_stop(before);
-            result
+            let _for_now = theta_preflop::fgs::stop_for_now(stop);
+            parse(args).and_then(nash::preview::run)
         }
         _ => return None,
     })

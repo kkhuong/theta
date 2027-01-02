@@ -36,6 +36,7 @@ mod session;
 pub use detail::{load_schema, schema};
 pub(crate) mod saved_line;
 mod lazy;
+mod rarespots;
 mod unsolved;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
@@ -52,6 +53,7 @@ pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;
 use schemas::*;
+pub(crate) use selection::decision_of;
 
 fn strip(path: &str) -> &str {
     path.trim().trim_start_matches('[').trim_end_matches(']').trim()
@@ -61,35 +63,15 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     if lock.board.is_some() || lock.buckets.is_some() {
         return Err("board and buckets of a lock are for the monte_carlo engine".into());
     }
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
-    let children = &solver.nodes[node].decision().unwrap().children;
-    let action = match &lock.action {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
-        }
-    };
-    let range = theta_preflop::range::parse_whole(&lock.range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
+    let node = selection::decision(solver, &lock.node)?;
+    let action = selection::action(solver, node, &lock.action)?;
+    let range = theta_preflop::range::parse_whole(&lock.range).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
 
 /// Position names in action order.
-pub use theta_preflop::positions::seat_names;
+pub(crate) use theta_preflop::named::seats_of;
 
 /// One action of a decision: label, how often it is taken, the range and
 /// (with `full`) the frequency of every hand class. Appends a line to `text`.
@@ -168,6 +150,9 @@ pub(crate) fn enumerated_progress(
     })
 }
 
+/// How often the progress of an enumerated solve says how exact it is, at most.
+const EXPLOIT_EVERY: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// The iterations of the enumerated engine. Under a [`crate::control::Control`] (a job) each
 /// one is reported as HRC's job does ("Iteration n/N", and a few times a second `max_exploit`,
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit) and the
@@ -181,17 +166,19 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
     let started = std::time::Instant::now();
     let before = total - count;
     let mut exploit: Option<f64> = None;
-    let mut measured = started;
+    // When it was measured last, and how long that took: no more than a tenth of the time goes into it.
+    let (mut measured, mut cost) = (started, std::time::Duration::ZERO);
     for done in 1..=count {
-        if control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if control.is_cancelled() {
             return Ok(true);
         }
         solver.iterate(1)?;
         if let Some(progress) = &control.progress {
             let iteration = before + done;
-            if done == count || exploit.is_none() || measured.elapsed().as_millis() >= 300 {
+            if done == count || exploit.is_none() || measured.elapsed() >= (10 * cost).max(EXPLOIT_EVERY) {
+                let began = std::time::Instant::now();
                 exploit = Some(max_exploit(solver, watch.factor)?);
-                measured = std::time::Instant::now();
+                (measured, cost) = (std::time::Instant::now(), began.elapsed());
             }
             progress(&enumerated_progress(watch.step, iteration, total, started, exploit, done == count));
         }
@@ -209,6 +196,12 @@ pub(crate) fn say_rounding(rounded: &[Warning], json: &mut Value, text: &mut Str
     for line in theta_runtime::warnings::say(rounded, json) {
         text.push_str(&format!("\n{line}"));
     }
+}
+
+/// Whether the arguments can be read, without building the hand.
+pub(crate) fn check(args: &serde_json::Value) -> Result<(), theta_runtime::error::Error> {
+    crate::parse::<NashArgs>(args)?;
+    Ok(())
 }
 
 pub fn run(a: NashArgs) -> Result<Output, String> {
@@ -311,7 +304,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<theta_runtime::d
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device)?;
     let class = solver.gpu_class();
-    let d = nash_gpu::decide(requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
+    let d = nash_gpu::decide(requested, &class, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }
@@ -390,6 +383,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
                 a.save_viewer,
                 Some((&called.rules.before, &called.rules.after, a.max_active, called.rules.check)),
             )?,
+            rare_spots: a.rare_spots,
             export: a.export.clone(),
             estimate_only: a.estimate_only.then_some(a.estimate_limit),
             view: detail::ViewOptions { detail: a.detail.clone(), display: a.display.clone(), nodes: a.nodes.clone(), pre_hand: None, steps: a.steps.clone() },
@@ -409,8 +403,8 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     if !a.frequency_locks.is_empty() {
         return Err("frequency_locks need the monte_carlo engine".into());
     }
-    if a.add_branch.is_some() || a.solve_branch.is_some() || a.target_ci.is_some() || a.save_viewer.is_some() {
-        return Err("add_branch, solve_branch, target_ci and save_viewer need the monte_carlo engine".into());
+    if a.add_branch.is_some() || a.solve_branch.is_some() || a.rare_spots.is_some() || a.target_ci.is_some() || a.save_viewer.is_some() {
+        return Err("add_branch, solve_branch, rare_spots, target_ci and save_viewer need the monte_carlo engine".into());
     }
     if a.estimate_only {
         return Err(theta_runtime::fault::said::estimate().text("estimate_only needs the monte_carlo engine"));
@@ -429,11 +423,10 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     };
     let list = called.list(None, None, None)?;
     let json_settings = exact::with_the_list(json_settings, &list)?;
-    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal(called.setup.compat))?;
+    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal())?;
     let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
     rules_error(called.script.as_deref())?;
     let mut solver = solver?;
-    crate::control::building_done();
     choose_device(&mut solver, a.device)?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
@@ -457,6 +450,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         let step: Vec<Value> = solver.nodes.iter().filter_map(|n| n.decision()).map(|d| json!(d.strategy)).collect();
         trace.push(Value::Array(step));
     }
+    crate::control::building_done();
     let view = ReportArgs {
         full: a.full,
         detail: a.detail,
@@ -494,7 +488,7 @@ impl ReportArgs {
 pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_settings: &Value, cancelled: bool) -> Result<Output, String> {
     let view = a.options();
     let n = solver.setup.players();
-    let seats = seat_names(n, solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup);
     let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
     theta_runtime::gains::worst_gain(&exploit)?;
@@ -556,9 +550,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;
     }
@@ -589,7 +581,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
 
 #[cfg(test)]
 mod tests {
-    use super::seat_names;
+    use theta_preflop::positions::seat_names;
 
     #[test]
     fn seats() {

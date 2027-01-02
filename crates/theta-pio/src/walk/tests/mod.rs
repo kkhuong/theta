@@ -1,6 +1,7 @@
 //! Tests of the Pio walks (moved from theta-postflop's solver in refactor phase 3).
 
 use super::*;
+use crate::river_order::river_strength_pos;
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::Game;
@@ -119,4 +120,53 @@ pub(super) fn turn_game() -> PioGame {
     let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo")
         .unwrap();
     pio_game(Game::new(cfg, [&oop, &ip]).unwrap())
+}
+
+/// A hand's lane and its combo lock, on every street: the combo's index, on the river the place by strength. A byte that is not 0 holds it; a lane
+/// past the lock's bytes, or no lane, is free. Every reader of a lock asks this.
+#[test]
+fn a_combo_lock_holds_the_lanes_whose_byte_is_set() {
+    for name in ["KcQd7h", "KcQd7h4s", "KcQd7h4s2c"] {
+        let board = parse_board(name).unwrap();
+        let (lanes, place) = (Lanes::on(&board), (board.len() == 5).then(|| river_strength_pos(&board)));
+        let hands: Vec<(Card, Card)> = (1..52u8).flat_map(|hi| (0..hi).map(move |lo| (hi, lo))).collect();
+        let bytes: Vec<u8> = (0..1000).map(|lane| u8::from(lane % 3 == 0) * (lane % 255 + 1) as u8).collect();
+        let mask = combo_lock_mask(&board, &hands, &bytes);
+        let slot: PioSlot = Some(Box::new(PioNode { combo_lock: Some(bytes.clone()), ..Default::default() }));
+        let (held, none) = (HeldLanes::of(&slot), HeldLanes::of(&None));
+        for (h, &(hi, lo)) in hands.iter().enumerate() {
+            let combo = combo_index(hi, lo);
+            let at = place.as_ref().map_or(combo, |p| p[combo] as usize);
+            let lane = (at < hand_width(&board) as usize).then_some(at);
+            assert_eq!(lanes.of((hi, lo)), lane, "{name} {combo}");
+            assert_eq!(lane.is_none(), board.len() == 5 && (board.contains(&hi) || board.contains(&lo)), "{name} {combo}");
+            let holds = lane.is_some_and(|lane| lane < 1000 && lane % 3 == 0);
+            assert_eq!((mask[h], lane.is_some_and(|lane| held.holds(lane)), lane.is_some_and(|lane| none.holds(lane))), (holds, holds, false), "{name} {combo}");
+        }
+    }
+}
+
+/// A turn walked on one core and on four, past the iteration from which the average is written out (on all cores): the same strategy to the bit.
+#[test]
+fn a_v4_turn_is_the_same_on_any_number_of_cores() {
+    let solved = |large: bool, threads: usize| {
+        let mut cfg = TreeConfig { board: parse_board("KcQd7h4s").unwrap(), pot: 100.0, eff_stack: 300.0, ..Default::default() };
+        for sizes in cfg.sizes.iter_mut().flat_map(|streets| &mut streets[1..]) {
+            sizes.bet = vec![50.0, 100.0];
+            sizes.raise = vec![60.0];
+        }
+        let ranges = ["AA,KQs,QJs,98s,A7s,55", "KK,QQ,AKs,JTs,87s,44"].map(|r| Range::parse(r).unwrap());
+        let mut g = pio_game(Game::new(cfg, [&ranges[0], &ranges[1]]).unwrap());
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        pool.install(|| (0..V4_ANCHOR_FROM + 3).for_each(|_| if large { g.iterate_v4_large() } else { g.iterate_v4_small() }));
+        let mut rows = Vec::new();
+        let (game, nodes) = g.parts();
+        each_decision(&mut game.root, nodes, &mut |a, _| rows.push((a.id, a.strat_sum.iter().map(|x| x.to_bits()).collect::<Vec<_>>())));
+        rows
+    };
+    for large in [false, true] {
+        let (one, four) = (solved(large, 1), solved(large, 4));
+        assert!(one.len() > 1000 && one.iter().any(|(_, row)| row.iter().any(|&x| x != row[0])), "{} decisions", one.len());
+        assert!(one == four, "large: {large}");
+    }
 }

@@ -90,7 +90,10 @@
         "actions?": {
           "[]": {
             "action": "string",
-            "frequency": "number",
+            "frequency": [
+              "null",
+              "number"
+            ],
             "range": "string",
             "strategy": {
               "[]": [
@@ -117,7 +120,8 @@
         "type": "string",
         "unsolved?": {
           "hands": "string",
-          "share": "number"
+          "share": "number",
+          "why": "string"
         },
         "visits?": "number"
       }

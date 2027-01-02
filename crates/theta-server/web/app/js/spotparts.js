@@ -1,11 +1,13 @@
 // theta app: the parts of a postflop spot's form that the 2-way (postflop.js) and the 3-way page (multiway.js) share: the
 // board, a player's range, a card. A part edits its form in place and calls save().
 import { h, clear, fmt, text, button, toast, dialog, handoff, named } from './ui.js';
+import { checked } from './refusals.js';
 import { asProblem } from './problem.js';
-import { parseBoard } from './boardtext.js';
+import { boardCards, typedBoard } from './boardtext.js';
 import { openRangeEditor } from './editor.js';
-import { importRange, parseRangeFull } from './rangeviewer.js';
-import { RANKS, cellClass, classMeans, comboRangeText, expandClasses } from './range.js';
+import { readRange } from './rangetext.js';
+import { importRange } from './rangeviewer.js';
+import { RANKS, cellClass, classMeans, comboIndexes, comboRangeText, expandClasses } from './range.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -30,13 +32,13 @@ export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
   const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
   const deck = h('div', { class: 'deck', role: 'group', 'aria-label': 'Pick board cards' });
-  const cards = () => (f.board.match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
+  const cards = () => boardCards(f.board);
   function sync() {
     const cs = cards();
     clear(shown, cs.map((c) => cardEl(c)), cs.length < 5 ? Array.from({ length: Math.max(0, 3 - cs.length) }, () => h('span', { class: 'card blank' }, '?')) : null,
       h('span', { class: 'small muted', style: { marginLeft: '6px' } }, cs.length === 3 ? 'flop' : cs.length === 4 ? 'turn' : cs.length === 5 ? 'river' : 'pick 3 to 5 cards'));
     for (const b of deck.querySelectorAll('button')) b.setAttribute('aria-pressed', String(cs.includes(b.dataset.card)));
-    if (document.activeElement !== input) input.value = cs.join('');
+    if (document.activeElement !== input) write();
   }
   for (const s of SUITS) {
     for (const r of [...RANKS].reverse()) {
@@ -52,24 +54,29 @@ export function boardPicker(f, save) {
       deck.append(b);
     }
   }
-  const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m');
+  const HINT = 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m';
+  const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, HINT);
   input.setAttribute('aria-describedby', hint.id = `board-hint-${++serial}`);
   input.addEventListener('input', () => {
-    const t = input.value.replace(/\s+/g, '');
-    if (/^([2-9TJQKA][shdc]){0,5}$/i.test(t)) { f.board = t; save(); sync(); hint.classList.remove('err'); }
-  });
-  input.addEventListener('change', () => {
     const t = input.value.trim();
-    if (!t || /^([2-9TJQKA][shdc]){1,5}$/i.test(t.replace(/\s+/g, ''))) return;
-    const r = parseBoard(t);
-    if (r.error) { hint.textContent = r.error; hint.classList.add('err'); input.setAttribute('aria-invalid', 'true'); return; }
-    input.removeAttribute('aria-invalid');
-    hint.classList.remove('err');
-    hint.textContent = `${t} = ${r.cards.join(' ')}`;
-    f.board = r.cards.join('');
+    const { cards: cs, error } = typedBoard(t);
+    hint.classList.toggle('err', Boolean(error));
+    hint.textContent = error || (boardCards(t).length || !t ? HINT : `${t} = ${cs.join(' ')}`);
+    if (error) return;
+    f.board = cs.join('');
     save(); sync();
   });
+  // Typed to the end: the field shows the cards. What is not read stays as it was typed, marked, and the form does not solve (`checked`).
+  input.addEventListener('change', () => { if (input.dataset.unread === undefined) input.value = cards().join(''); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.dispatchEvent(new Event('change')); });
+  checked(input, (t) => typedBoard(t).error);
+  /** The form's board in the field, in place of what was typed. */
+  function write() {
+    const t = cards().join('');
+    if (input.value === t) return;
+    input.value = t;
+    input.dispatchEvent(new Event('input'));
+  }
   sync();
   return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck, input, hint);
 }
@@ -83,11 +90,13 @@ export function rangeInput(f, key, label, save, onTake = null, arg = null) {
   let weights = null;
   async function load() {
     try {
-      const p = await parseRangeFull(f[key]);
-      weights = p.combos || expandClasses(p.classes);
+      const p = await readRange(f[key]);
+      weights = p.combos;
+      info.className = 'small';
       let c = 0; for (const x of weights) c += x;
       info.textContent = `${label}, ${fmt.combos(c)} combos`;
-      txt.textContent = p.notation || f[key];
+      // (HRC's notation has no single combos: with one in it, the combos themselves.)
+      txt.textContent = [...classMeans(weights)].every((m, k) => Math.abs(m - weights[comboIndexes(k)[0]]) < 1e-6) ? p.notation : comboRangeText(weights);
       drawMini(mini, classMeans(weights));
     } catch (e) { clear(info, `${label}: ${asProblem(e).plain}`); info.className = 'small err'; }
   }
@@ -111,7 +120,7 @@ export function rangeInput(f, key, label, save, onTake = null, arg = null) {
   const paste = button('Paste', async () => {
     const w = await importRange({ title: `${label} range: paste HRC, Pio or GTO Wizard text` });
     if (!w) return;
-    f[key] = comboRangeText(expandClasses(w), 'pio') || 'AA:0';
+    f[key] = comboRangeText(w.combos, 'pio') || 'AA:0';
     save(); load();
   }, { kind: 'sm' });
   load();

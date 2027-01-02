@@ -13,7 +13,7 @@
 //! (6-max 12bb push/fold, 300 it), `pf6_cfr` (the same, CFR+), `pf6_icm` (the same, ICM 50/30/20), `pf9` (9-max 12bb push/fold, 300 it), `pf9_icm`
 //! (the same, ICM 9-handed 30/20/14/11/9/7/5/4/0), `pf3` (3-handed 10bb push/fold, 2000 it).
 //!
-//! `NASH_GPU_BENCH_BUNCHING=none|folded` (default `folded`, the default of theta's own mode) sets the bunching effect;
+//! `NASH_GPU_BENCH_BUNCHING=none|folded` (default `folded`, the default of a solve) sets the bunching effect;
 //! the GPU solves use the density threshold `nash_gpu::GPU_MIN_WORK` (plus `GPU_WORK_PER_TASK` per task, in
 //! `nash_gpu::flush_ops`; 0: every flush on the GPU) unless `NASH_GPU_BENCH_MIN_WORK` is set. With a list there
 //! (`NASH_GPU_BENCH_MIN_WORK=0,3000,10000`), the density sweep instead: per spot the CPU and the GPU at each threshold,
@@ -25,7 +25,6 @@ use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
-use theta_runtime::compat::Compat;
 
 fn spot(name: &str) -> (Solver, usize) {
     let (players, bb_stack, tree, icm, cfr, iterations) = match name {
@@ -51,8 +50,7 @@ fn spot(name: &str) -> (Solver, usize) {
         10_000,
         5_000,
         10_000,
-    )
-    .with_compat(Compat::Fixed);
+    );
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let model = match icm {
         Some(payouts) => EquityModel::Icm {

@@ -18,7 +18,6 @@ static COUNT: AtomicU64 = AtomicU64::new(0);
 /// `path` with symbolic links resolved (`canonicalize`; on macOS `/var` becomes `/private/var`), without Windows'
 /// verbatim prefix: `\\?\C:\...` becomes `C:\...`, which other programs (git) and paths joined with `/` accept
 /// (2026-12-18: the public CI's first Windows run failed in the goldens and the update tests on `\\?\` paths).
-/// theta-update has the same function (`theta_update::canonical`; it depends on no theta crate).
 pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
     let p = path.canonicalize()?;
     #[cfg(windows)]

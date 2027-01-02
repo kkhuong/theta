@@ -22,7 +22,6 @@
 
 use super::{equity_vs, features, Solved, Spot};
 use crate::hands::{combos, NUM_CLASSES};
-use theta_runtime::compat::Compat;
 
 /// Kind of a leaf-net data file (theta-preflop `native`).
 pub const KIND_LEAFNET: u16 = 3;
@@ -274,7 +273,7 @@ pub struct LeafNet {
 }
 
 /// Each class's share of the 1,326 combos (computed once).
-fn class_share() -> &'static [f64] {
+pub(super) fn class_share() -> &'static [f64] {
     static SHARE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
     SHARE.get_or_init(|| {
         let t = combos();
@@ -283,17 +282,17 @@ fn class_share() -> &'static [f64] {
 }
 
 /// Each class's all-in equity against a random hand (computed once).
-fn strength(compat: Compat) -> &'static [f64] {
-    static STRENGTH: [std::sync::OnceLock<Vec<f64>>; 2] = [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
-    STRENGTH[usize::from(compat.is_hrc())].get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES], compat))
+pub(super) fn strength() -> &'static [f64] {
+    static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
 }
 
 /// The rows of one player: 169 input vectors, from his range, the other range, the stack-to-pot
 /// ratio and whether he is out of position.
-pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Vec<Vec<f32>> {
+pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<Vec<f32>> {
     let share = class_share();
-    let strength = strength(compat);
-    let eq = equity_vs(opp, compat);
+    let strength = strength();
+    let eq = equity_vs(opp);
     let width = |r: &[f64]| r.iter().zip(share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
     let (own_w, opp_w) = (width(own), width(opp));
     let mean_strength = |r: &[f64], w: f64| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / w;
@@ -325,8 +324,8 @@ pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Ve
 }
 
 /// [`rows`] with the two [`icm_features`] (the player's, then the other's) at the end.
-pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2], compat: Compat) -> Vec<Vec<f32>> {
-    let mut r = rows(own, opp, spr, oop, compat);
+pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2]) -> Vec<Vec<f32>> {
+    let mut r = rows(own, opp, spr, oop);
     for v in &mut r {
         v.extend([icm[0] as f32, icm[1] as f32]);
     }
@@ -334,8 +333,8 @@ pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2], co
 }
 
 /// [`rows`] with the [`tournament_features`] of the player, then of the other, at the end.
-pub fn rows_tour(own: &[f64], opp: &[f64], spr: f64, oop: bool, f: [[f64; 4]; 2], compat: Compat) -> Vec<Vec<f32>> {
-    let mut r = rows(own, opp, spr, oop, compat);
+pub fn rows_tour(own: &[f64], opp: &[f64], spr: f64, oop: bool, f: [[f64; 4]; 2]) -> Vec<Vec<f32>> {
+    let mut r = rows(own, opp, spr, oop);
     for v in &mut r {
         v.extend(f[0].iter().chain(&f[1]).map(|&x| x as f32));
     }
@@ -346,7 +345,7 @@ impl LeafNet {
     /// [`Self::predict`] of the tournament net, with the spot's [`tournament_features`] (out of
     /// position first): per player and class, postflop minus check-down value as a share of what
     /// the pot is worth to the player under the active valuation.
-    pub fn predict_tour(&self, spot: &Spot, f: [[f64; 4]; 2], compat: Compat) -> Solved {
+    pub fn predict_tour(&self, spot: &Spot, f: [[f64; 4]; 2]) -> Solved {
         let spr = spot.spr();
         let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
         for (k, &i) in spot.order.iter().enumerate().take(2) {
@@ -354,7 +353,7 @@ impl LeafNet {
             let opp = &spot.reach[spot.order[1 - k]];
             // Held to what the training data spans: in prize units a class can lose more than the pot's
             // swing (the stacks behind), so the chip net's +-1 does not apply.
-            for (c, y) in self.predict_rows(&rows_tour(own, opp, spr, k == 0, [f[k], f[1 - k]], compat)).into_iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows_tour(own, opp, spr, k == 0, [f[k], f[1 - k]])).into_iter().enumerate() {
                 delta[i][c] = (y as f64).clamp(-3.0, 3.0);
             }
         }
@@ -370,13 +369,13 @@ impl LeafNet {
     /// [`Self::predict`] of the ICM net, with the spot's [`icm_features`] (out of position
     /// first, in `spot.order`): per player and class, postflop minus check-down value as a share
     /// of what the pot is worth to the player in prize money.
-    pub fn predict_icm(&self, spot: &Spot, icm: [f64; 2], compat: Compat) -> Solved {
+    pub fn predict_icm(&self, spot: &Spot, icm: [f64; 2]) -> Solved {
         let spr = spot.spr();
         let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
-            for (c, y) in self.predict_rows(&rows_icm(own, opp, spr, k == 0, [icm[k], icm[1 - k]], compat)).into_iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows_icm(own, opp, spr, k == 0, [icm[k], icm[1 - k]])).into_iter().enumerate() {
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
@@ -413,13 +412,13 @@ impl LeafNet {
 
     /// Per player of a 2-way spot (in `players` order) and class: the predicted postflop minus
     /// check-down value, share of the pot, as an exact solve's [`Solved`] would hold it.
-    pub fn predict(&self, spot: &Spot, compat: Compat) -> Solved {
+    pub fn predict(&self, spot: &Spot) -> Solved {
         let spr = spot.spr();
         let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
-            for (c, y) in self.predict_rows(&rows(own, opp, spr, k == 0, compat)).into_iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows(own, opp, spr, k == 0)).into_iter().enumerate() {
                 // A prediction is held to what a class can win or lose against the check-down.
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
@@ -670,7 +669,6 @@ pub struct MadeFor {
     pub model: Option<String>,
     pub method: Option<String>,
     pub method_chosen: Option<String>,
-    pub rules: String,
 }
 
 /// What a training line says of itself beside its numbers, which the trainers read.
@@ -746,7 +744,7 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payof
     }
     let Some(Line { made_for: first, .. }) = read.first() else { return Err("no lines of data".into()) };
     type Word = fn(&MadeFor) -> &String;
-    let one_of: [(&str, Word); 4] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree), ("rules", |m| &m.rules)];
+    let one_of: [(&str, Word); 3] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree)];
     for (k, of) in one_of {
         let other: Vec<usize> = (0..read.len()).filter(|&i| of(&read[i].made_for) != of(first)).collect();
         if let Some(&i) = other.first() {
@@ -756,7 +754,7 @@ pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payof
     let all = |f: &dyn Fn(&Line) -> String| read.iter().map(f).collect::<std::collections::BTreeSet<String>>();
     let word = |v: &serde_json::Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
     Ok(serde_json::json!({
-        "net": "flop-leaf", "poker_game": first.poker_game, "betting": first.betting, "pot_players": pot_players, "tree": first.tree, "rules": first.rules, "line_form": LINE_FORM, "trials": read.iter().any(trials),
+        "net": "flop-leaf", "poker_game": first.poker_game, "betting": first.betting, "pot_players": pot_players, "tree": first.tree, "line_form": LINE_FORM, "trials": read.iter().any(trials),
         "payoffs": all(&|l| l.payoff.clone()), "methods": all(&|l| match (&l.made_for.model, &l.made_for.method) {
             (None, _) => "chips".into(),
             (Some(m), None) => m.clone(),
@@ -831,7 +829,7 @@ mod tests {
     /// A line as `theta datagen export` writes it, of a two-player chip flop.
     fn exported(n: u64) -> serde_json::Value {
         serde_json::json!({"form": super::LINE_FORM, "n": n, "mix": 3, "net": "flop-leaf", "pot_players": 2, "payoff": "chip", "start": "flop", "oop": [], "ip": [], "label_version": {"version": 1}, "trial": false,
-            "made_for": {"poker_game": "holdem", "betting": "no_limit", "net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rules": "fixed", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
+            "made_for": {"poker_game": "holdem", "betting": "no_limit", "net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
     }
 
     fn of(n: u64, players: usize, payoff: &str) -> serde_json::Value {
@@ -864,7 +862,7 @@ mod tests {
             }
             assert!(refused(l, 2, &["chip", "icm", "fgs"]).contains("wrong_net"), "{k}");
         }
-        for (k, v) in [("poker_game", json!("omaha")), ("betting", json!("pot_limit")), ("tree", json!("other bets")), ("rules", json!("hrc"))] {
+        for (k, v) in [("poker_game", json!("omaha")), ("betting", json!("pot_limit")), ("tree", json!("other bets"))] {
             let mut l = exported(2);
             l["made_for"][k] = v;
             assert!(refused(l, 2, &["chip"]).contains(&format!("another {k}")), "{k}");
@@ -881,7 +879,7 @@ mod tests {
         let mut l = exported(1);
         l["form"] = json!(2);
         assert!(refused(l).contains("form 2"));
-        for k in ["poker_game", "betting", "net", "pot_players", "start", "payoff", "tree", "rules", "rake", "bunching"] {
+        for k in ["poker_game", "betting", "net", "pot_players", "start", "payoff", "tree", "rake", "bunching"] {
             let mut l = exported(1);
             l["made_for"].as_object_mut().unwrap().remove(k);
             assert!(refused(l).contains(&format!("made_for: missing field `{k}`")), "{k}");
@@ -969,7 +967,7 @@ mod tests {
         let range: Vec<f64> = (0..crate::hands::NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.3 }).collect();
         let spot = super::Spot { node: 0, path: "t".into(), players: vec![0, 1], order: vec![1, 0], pot: 6.0, behind: vec![27.0, 27.0], reach: vec![range.clone(), range], frequency: 1.0 };
         for f in [[[0.0; 4]; 2], super::tournament_features_icm(6.0, [27.0, 27.0], &[30.0, 30.0], &[0.5, 0.3, 0.2])] {
-            let s = net.predict_tour(&spot, f, super::Compat::Fixed);
+            let s = net.predict_tour(&spot, f);
             assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 3.0));
         }
     }
@@ -1104,7 +1102,7 @@ mod tests {
             let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wa { rnd() } else { 0.0 }).collect();
             let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wb { 1.0 } else { 0.0 }).collect();
             let spr = 0.3 * (20.0f64 / 0.3).powf(rnd());
-            for x in rows(&own, &opp, spr, n % 2 == 0, Compat::Hrc) {
+            for x in rows(&own, &opp, spr, n % 2 == 0) {
                 assert_eq!(raw.predict_row(&x).to_bits(), flushed.predict_row(&x).to_bits());
                 rows_checked += 1;
             }
@@ -1125,7 +1123,7 @@ mod tests {
         for n in 0..300 {
             let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.5 { rnd() } else { 0.0 }).collect();
             let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.4 { 1.0 } else { 0.0 }).collect();
-            let xs = rows(&own, &opp, 0.5 + 10.0 * rnd(), n % 2 == 1, Compat::Hrc);
+            let xs = rows(&own, &opp, 0.5 + 10.0 * rnd(), n % 2 == 1);
             let batched = net.predict_rows(&xs);
             for (x, y) in xs.iter().zip(batched) {
                 assert_eq!(net.predict_row(x).to_bits(), y.to_bits());
@@ -1166,7 +1164,7 @@ mod tests {
         // A spot: one row per class and player, every prediction finite and within the clamp.
         let range: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.0 }).collect();
         let spot = Spot { node: 0, path: String::new(), players: vec![0, 1], order: vec![0, 1], pot: 5.0, behind: vec![20.0, 20.0], reach: vec![range.clone(), range], frequency: 1.0 };
-        let s = back.predict(&spot, Compat::Hrc);
+        let s = back.predict(&spot);
         assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 1.0));
     }
 }

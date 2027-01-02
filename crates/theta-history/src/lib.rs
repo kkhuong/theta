@@ -11,7 +11,8 @@
 //! The port is checked against HRC itself: `re/harness/history.sh` runs
 //! HRC's own classes on the sample files in `tests/data/history/`, and
 //! `tests/history_fixtures.rs` compares every field, including which hands
-//! are rejected.
+//! are rejected. Where HRC misreads a hand, the port reads what the text says
+//! (docs/reference/hrc-differences.md, "Hand histories").
 //!
 //! Like HRC, the import only knows no-limit hold'em tournaments, and what it
 //! keeps of a hand is what a preflop calculation needs: stacks in action
@@ -250,6 +251,15 @@ pub struct Import {
     pub chunks: Vec<Chunk>,
 }
 
+/// The cash hands of a text, by their headers: a hand of a room's own numbering with its blinds in money and no tournament. None of them is read.
+pub fn cash_hands(text: &str) -> usize {
+    let header = |line: &&str| {
+        let l = line.to_lowercase();
+        ["hand #", "game #", "hand-", "#game no"].iter().any(|h| l.contains(h)) && ["$", "€", "£"].iter().any(|m| l.contains(&format!("({m}"))) && !["tournament", "tourney", "sit & go", "sit&go"].iter().any(|t| l.contains(t))
+    };
+    text.lines().filter(header).count()
+}
+
 /// HRC's file import (`C_kk.call`, the worker of the import wizard), from the
 /// decoded text on: the text is split at blank lines (`"\n\n"`), pieces
 /// shorter than 20 characters are dropped, and each piece goes to the parser
@@ -401,6 +411,14 @@ mod tests {
     #[test]
     fn all_patterns_compile() {
         assert_eq!(parsers().len(), 19);
+    }
+
+    #[test]
+    fn cash_hands_are_told_from_tournaments() {
+        let cash = "PokerStars Hand #1:  Hold'em No Limit ($1/$2 USD) - 2026/01/02 03:04:05 ET\nSeat 1: a ($200 in chips)\n\nPokerStars Hand #2: Tournament #5, $10+$1 USD Hold'em No Limit - Level I (10/20)\n";
+        assert_eq!(cash_hands(cash), 1);
+        assert!(import(cash).unwrap().hands.is_empty());
+        assert_eq!(cash_hands("a shopping list ($3)"), 0);
     }
 
     #[test]

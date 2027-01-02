@@ -12,7 +12,8 @@ use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::run::{self, Plan};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
+use theta_postflop::multiway::tree::{TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
 
 struct Chips;
@@ -28,10 +29,10 @@ impl EndValue for Chips {
 
 fn game(last_iterate: bool) -> Game {
     let stacks = vec![20 * UNIT, 25 * UNIT, 30 * UNIT];
-    let menu = StreetMenu { bet: vec![75.0], raise: vec![100.0], allin: false };
+    let menu = StreetSizes { bet: vec![75.0], raise: vec![100.0], allin: false, ..Default::default() };
     let cfg = TreeConfig {
         board: parse_board("Ks7s2c4c9h").unwrap(), pot: 10 * UNIT, stacks: stacks.clone(), menus: vec![[menu.clone(), menu.clone(), menu]; 3], cap: 2,
-        allin_threshold: 0.0, caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; 3], iso_swaps: [false; 6],
+        allin_threshold: 0.0, allin_commit: [0.0; 3], caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; 3], iso_swaps: [false; 6],
     };
     let pay = PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], stacks, 10 * UNIT, Default::default(), None, UNIT).unwrap();
     let r: Vec<Vec<f32>> = ["AA,KK,AKs,QJs", "QQ,AQs,KQs,JTs", "99,A5s,T9s,AJs"].iter().map(|r| Range::parse(r).unwrap().0).collect();
@@ -97,12 +98,12 @@ fn the_gpu_loop_stops_where_the_cpu_loop_does() {
         };
         let mut cpu = game(last);
         let mut seen = vec![];
-        let out = run::run(&mut cpu, &plan, &mut |c| seen.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+        let out = run::run(&mut cpu, &plan, &mut |s| seen.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
         for most in [1, 7, u32::MAX] {
             let what = format!("last iterate {last}, target {target:?}, {iterations} by {every}, {most} a call");
             let mut s = Stand { g: game(last), most, calls: vec![] };
             let (mut g, mut on_gpu) = (game(last), vec![]);
-            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |c| on_gpu.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |s| on_gpu.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
             assert_eq!(on_gpu, seen, "{what}: the checks");
             assert_eq!((g.iterations, &got.ev, &got.gain), (cpu.iterations, &out.ev, &out.gain), "{what}");
             assert_eq!((got.guard.ending, got.guard.extension), (out.guard.ending, out.guard.extension), "{what}: how it ended");

@@ -16,6 +16,9 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
+mod by_frequency;
+mod call_value;
+mod rarely_played;
 pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
@@ -38,8 +41,10 @@ use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
 mod head_start;
 mod ladder_record;
+mod leak;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
+pub mod bets;
 pub mod icm;
 pub mod storage;
 pub(crate) mod weight;
@@ -57,10 +62,10 @@ pub(crate) mod action;
 mod aside;
 use action::Action;
 use aside::{make_room, Aside};
-mod caps;
+pub mod caps;
 pub mod min_bet;
 mod contents;
-pub use contents::unread;
+pub use contents::{board_as_kept, unread};
 use contents::{Kept, Target};
 mod cfr_locks;
 pub mod cfr_parked;
@@ -71,13 +76,14 @@ mod opening;
 mod pace;
 #[cfg(test)]
 use opening::{load_native, own};
-pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub(crate) use lock::values_of_hand;
 use lock::{action_index, LockArgs};
 mod preset;
 /// What a spot is built from, everything filled in: what a file holds.
 pub mod resolved;
 pub(crate) mod runout;
-use caps::{allin_commit, apply_caps};
+use caps::{allin_commit, apply_caps, wagers_a_street};
 /// The settled-root check's readers on a spot (crate::settle).
 mod settled;
 use settled::{decision_frequencies, tracked_decisions};
@@ -96,12 +102,13 @@ pub use stop_rule::stop_by;
 use stop_rule::{fast_question, is_fast};
 use setup::{configure, set_up_tree, TreeSetup};
 mod upi;
+pub mod who_sits;
 pub use upi::{upi, upi_schema};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
-pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{any_gpu, gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::worst_gain::Sides;
 use crate::Output;
@@ -327,7 +334,8 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     let found = spots().get(handle);
     if let Some(spot) = &found {
         // A spilled spot is read back once the others have made room for it.
-        let mut s = spot.lock().unwrap();
+        // (A call that broke off inside Theta leaves the spot half changed: no later one goes on from that.)
+        let mut s = spot.lock().map_err(|_| theta_runtime::fault::said::spot_gone().text(format!("an earlier call on the spot \"{handle}\" broke off with an error inside Theta: solve it again, or open its saved file")))?;
         if let Some(bytes) = s.spilled.as_ref().map(|a| a.bytes) {
             spots().set_bytes(handle, bytes);
             make_room(Some(handle));
@@ -339,7 +347,7 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     found.ok_or_else(|| {
         let open = open_handles();
         said::spot_gone().text(format!(
-            "no postflop spot \"{handle}\" is open{}",
+            "no postflop spot \"{handle}\" is open in this program{}. A spot is open in the program that solved it until that ends: give its saved file, or ask the server that has it",
             if open.is_empty() { String::new() } else { format!(" (open: {})", open.join(", ")) }
         ))
     })
@@ -467,8 +475,7 @@ fn check_range(range: &Value) -> Result<(), String> {
     match range {
         // (Either notation.)
         Value::String(t) => theta_postflop::range::Range::parse(t).map(drop).or_else(|e| {
-            let mode = theta_preflop::compat::mode();
-            let read = theta_preflop::range::parse_range(t, mode).filter(|_| theta_preflop::range_warn::unread(t, mode).is_none());
+            let read = theta_preflop::range::parse_range(t).filter(|_| theta_preflop::range_warn::unread(t).is_none());
             if read.is_some_and(|r| r.iter().any(|w| *w > 0.0)) { Ok(()) } else { Err(e) }
         }),
         _ => match the_one(range) {
@@ -521,10 +528,10 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
         return Ok(());
     }
     // A part neither notation reads is a typo: solving without it would answer another question.
-    if let Some(part) = theta_preflop::range_warn::unread(t, theta_preflop::compat::mode()) {
+    if let Some(part) = theta_preflop::range_warn::unread(t) {
         return Err(faults::range_text(who, t, &part, &pio.unwrap_err()));
     }
-    if let Some(r) = theta_preflop::range::parse_range(t, theta_preflop::compat::mode()) {
+    if let Some(r) = theta_preflop::range::parse_range(t) {
         let terms: Vec<String> = (0..theta_preflop::hands::NUM_CLASSES)
             .filter(|&c| r[c] > 0.0)
             .map(|c| {
@@ -542,125 +549,6 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
         return e.cmd(&format!("set_range {who} {}", terms.join(","))).map(|_| ());
     }
     Err(faults::range_text(who, t, t, &pio.unwrap_err()))
-}
-
-// ---------------------------------------------------------------- bet sizes
-
-const STREETS: [&str; 3] = ["flop", "turn", "river"];
-
-/// "33,75,a" or [33, 75, "a"] as Pio's size tokens.
-fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
-    let items: Vec<String> = match v {
-        Value::String(s) => s.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
-        Value::Array(a) => a
-            .iter()
-            .map(|x| match x {
-                Value::Number(n) => Ok(n.to_string()),
-                Value::String(s) => Ok(s.trim().to_string()),
-                _ => Err(format!("{what}: sizes are numbers or \"a\"")),
-            })
-            .collect::<Result<_, _>>()?,
-        Value::Number(n) => vec![n.to_string()],
-        Value::Null => vec![],
-        _ => return Err(format!("{what}: sizes are a string like \"33,75,a\" or an array")),
-    };
-    items
-        .into_iter()
-        .map(|s| {
-            let l = s.to_ascii_lowercase();
-            if matches!(l.as_str(), "a" | "allin" | "all-in" | "all in" | "jam") {
-                return Ok("a".to_string());
-            }
-            let n = l.trim_end_matches('%');
-            match n.parse::<f64>() {
-                Ok(x) if x > 0.0 && x.is_finite() => Ok(n.to_string()),
-                _ => Err(faults::bet_size(what, &s)),
-            }
-        })
-        .collect()
-}
-
-/// A raise list given by raise level: "33,55 | a" (levels split by `|`) or `[[33, 55], ["a"]]` (an array of
-/// lists; a level may also be a string like "33,55"). Level 1 is the first raise, level 2 the re-raise, ...; the
-/// last level repeats. None for a plain list (one list for every level).
-pub fn raise_levels(v: &Value) -> Option<Vec<Value>> {
-    match v {
-        Value::String(s) if s.contains('|') => Some(s.split('|').map(|l| json!(l.trim())).collect()),
-        Value::Array(a) if a.iter().any(Value::is_array) => Some(
-            a.iter()
-                .map(|l| match l {
-                    Value::Array(_) => l.clone(),
-                    other => json!([other.clone()]),
-                })
-                .collect(),
-        ),
-        _ => None,
-    }
-}
-
-/// `set_bet_sizes` lines for the streets still to come. Player-specific settings
-/// (`bets.oop.flop.bet`) win over street ones (`bets.flop.bet`), which win over the defaults.
-fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>, String> {
-    let empty = json!({});
-    let bets = bets.as_ref().unwrap_or(&empty);
-    let Some(top) = bets.as_object() else { return Err("bets: an object".into()) };
-    for k in top.keys() {
-        if !matches!(k.as_str(), "oop" | "ip" | "flop" | "turn" | "river") {
-            return Err(format!("bets: unknown key \"{k}\" (oop, ip, flop, turn, river)"));
-        }
-    }
-    let first = board_cards - 3;
-    let mut out = Vec::new();
-    for player in ["oop", "ip"] {
-        for street in &STREETS[first..] {
-            for kind in ["bet", "raise", "donk"] {
-                if kind == "donk" && player == "ip" {
-                    continue;
-                }
-                let pick = |v: Option<&Value>| -> Result<Option<Value>, String> {
-                    match v {
-                        None => Ok(None),
-                        Some(Value::Object(m)) => {
-                            for k in m.keys() {
-                                if !matches!(k.as_str(), "bet" | "raise" | "donk") {
-                                    return Err(format!("bets: unknown kind \"{k}\" (bet, raise, donk)"));
-                                }
-                            }
-                            Ok(m.get(kind).cloned())
-                        }
-                        // A street given as sizes alone: its bets.
-                        Some(other) if kind == "bet" => Ok(Some(other.clone())),
-                        Some(_) => Ok(None),
-                    }
-                };
-                let chosen = match pick(bets.get(player).and_then(|p| p.get(*street)))? {
-                    Some(v) => Some(v),
-                    None => pick(bets.get(*street))?,
-                };
-                let chosen = match (chosen, kind) {
-                    (Some(v), _) => v,
-                    (None, "bet") => json!(crate::defaults::now().bet),
-                    (None, "raise") => json!(crate::defaults::now().raise),
-                    (None, _) => continue,
-                };
-                // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
-                if let Some(levels) = raise_levels(&chosen).filter(|_| kind == "raise") {
-                    if levels.len() > 16 {
-                        return Err(format!("bets {player} {street} raise: at most 16 raise levels"));
-                    }
-                    for (i, level) in levels.iter().enumerate() {
-                        let toks = size_tokens(level, &format!("bets {player} {street} raise level {}", i + 1))?;
-                        let k = if i == 0 { "raise".to_string() } else { format!("raise{}", i + 1) };
-                        out.push(format!("set_bet_sizes {player},{street},{k},{}", toks.join(",")));
-                    }
-                    continue;
-                }
-                let toks = size_tokens(&chosen, &format!("bets {player} {street} {kind}"))?;
-                out.push(format!("set_bet_sizes {player},{street},{kind},{}", toks.join(",")));
-            }
-        }
-    }
-    Ok(out)
 }
 
 // ---------------------------------------------------------------- solve
@@ -710,10 +598,6 @@ struct SolveArgs {
     ante: Option<f64>,
     #[serde(default)]
     ante_type: Option<crate::equity::AnteKind>,
-    /// This program's, or the call is refused (`crate::rules`).
-    #[serde(default, deserialize_with = "crate::rules::held_to")]
-    #[allow(dead_code)]
-    rules: (),
     /// How finely the table of an equity model is counted (`crate::equity::parts_given`).
     #[serde(default, deserialize_with = "crate::equity::parts_given")]
     parts_of_a_chip: Option<Grain>,
@@ -816,6 +700,17 @@ impl SolveArgs {
         self.pio().is_none()
     }
 
+    /// The first street that is played: 0 the flop, 1 the turn, 2 the river.
+    fn first_street(&self) -> usize {
+        crate::mode::board_cards(&self.board).clamp(3, 5) - 3
+    }
+
+    /// The bet sizes of `bets`: who acts first after the flop, then the other, by street.
+    fn menus(&self) -> Result<[[theta_postflop::tree::StreetSizes; 3]; 2], String> {
+        let all = bets::menus(self.bets.as_ref(), &bets::two_players(self.seats.as_ref()), self.first_street())?;
+        Ok(all.try_into().unwrap_or_else(|_| unreachable!("two players have two menus")))
+    }
+
     fn pio(&self) -> Option<Pio> {
         match self.algorithm {
             None | Some(Algorithm::Theta) => None,
@@ -837,7 +732,7 @@ use theta_postflop::method::{Algorithm, KeptIn, Pio};
 use theta_runtime::choice::{self, Asked, Choice};
 use theta_runtime::device::Wanted;
 use theta_runtime::stored::Precision;
-use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -876,25 +771,6 @@ impl CapsArgs {
     }
 }
 
-fn sizes_schema(what: &str) -> Value {
-    json!({"type": ["string", "array"], "items": {"type": ["number", "string"]},
-           "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\"; \"a\" adds an all-in; \"\" for none.")})
-}
-
-fn street_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "properties": {
-        "bet": sizes_schema("Bets in % of the pot"),
-        "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
-                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street."},
-        "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
-    }})
-}
-
-fn player_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false,
-           "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema()}})
-}
-
 pub fn solve_schema() -> Value {
     let mut s = json!({
         "type": "object",
@@ -909,25 +785,20 @@ pub fn solve_schema() -> Value {
                                     {"type": "object", "additionalProperties": false, "required": ["combos"], "properties": {"combos": {"type": "array", "items": {"type": "number"}}}}],
                           "description": "OOP's range: Pio (\"AA,KK:0.5,AhKh\", or 1326 weights in Pio's hand order) or HRC notation (\"22+, A2s+, KTo+, 76s:0.5\") as a string; or {\"gtow\": {text | combos | file, line, actor}} (GTO Wizard, see gtow_range); or {\"combos\": [1326 weights]}."},
             "ip_range": {"description": "IP's range, as oop_range."},
-            "bets": {"type": "object", "additionalProperties": false,
-                     "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then re-raises; the last level repeats). Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
-                     "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema(),
-                                    "oop": player_schema(), "ip": player_schema()}},
-            "cap": {"type": "integer", "minimum": 1, "description": "Bets and raises per street, the first bet included (engine default 4)."},
+            "bets": bets::schema(),
+            "cap": {"type": "integer", "minimum": 0, "description": "Bets and raises per street, the first bet included (engine default 4; 0: checked down)."},
             "allin_threshold": {"type": "number", "description": "A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0)."},
-            "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
-                             "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
-                             "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
+            "allin_commit": caps::allin_commit_schema(),
             "tree_preset": {"type": "string", "enum": preset::NAMES,
                             "description": "Whole tree settings by name, filled in where the call does not give them. \"gtow_library\": GTO Wizard's library trees for 2-way single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first."},
             "chip_unit": {"type": "number", "exclusiveMinimum": 0,
                           "description": "Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly."},
             "runout_bets": {"type": ["array", "object"],
-                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"spr\": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), \"oop\" / \"ip\": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
+                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"spr\": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), and a player's own {bet, raise, donk} as in bets, under the player's name there: \"oop\" / \"ip\", or the two seats where seats are given (\"BB\", \"BTN\"); kinds left out keep bets}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
                             "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
-                     "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
+                     "properties": {"fraction": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "e.g. 0.05"},
                                     "cap": {"type": "number", "description": "Largest rake per hand, in chips (default none)."},
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,
@@ -956,8 +827,8 @@ pub fn solve_schema() -> Value {
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
                         "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; takes no nodelocks: f32, low_memory or, for a player model, compact_avg). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (CPU only; auto chooses it only in a postflop_report with a villain_model, where f32 does not fit): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
-            "cfr_variant": {"anyOf": [{"type": "string", "enum": std::iter::once("auto").chain(theta_postflop::kernel::CfrVariant::SHOWN.iter().map(|v| v.name())).collect::<Vec<_>>()}, {"type": "string"}], "default": "auto",
-                            "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers, and on every flop in HRC mode (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr+ keeps regrets at or above 0. Research methods, none better on real spots, are taken by name too: docs/reference/research-methods.md."},
+            "cfr_variant": {"anyOf": [{"type": "string", "enum": std::iter::once("auto").chain(theta_postflop::support::shown(Solver::Cpu).map(CfrVariant::name)).collect::<Vec<_>>()}, {"type": "string"}], "default": "auto",
+                            "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr+ keeps regrets at or above 0. Research methods, none better on real spots, are taken by name too: docs/reference/research-methods.md."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with two of the research methods (docs/reference/research-methods.md; the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
@@ -984,7 +855,9 @@ pub fn solve_schema() -> Value {
 
 /// The arguments of a `postflop_solve` call as its solve reads them.
 fn read_call(args: &Value) -> Result<SolveArgs, String> {
-    Ok(crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?)
+    let call: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
+    call.who_sits().check().map_err(|e| e.context("seats"))?;
+    Ok(call)
 }
 
 fn check_amounts(a: &SolveArgs) -> Result<(), String> {
@@ -1033,6 +906,16 @@ fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::S
     Ok((tree, inputs))
 }
 
+/// Whether `postflop_solve` takes this call: everything it reads, before a tree is built.
+pub fn check(args: &Value) -> Result<(), theta_runtime::error::Error> {
+    let a = read_call(args)?;
+    check_amounts(&a)?;
+    let (seated, _) = seat_and_pay(&a)?;
+    let bunching = folded_of(&a)?;
+    read_inputs(&mut Engine::new(), &a, a.thetas(), seated.as_ref(), bunching)?;
+    Ok(())
+}
+
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Info), String> {
     check_amounts(a)?;
@@ -1064,7 +947,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     let (TreeSetup { board, isomorphic }, inputs) = read_inputs(&mut e, a, fast, seated.as_ref(), bunching)?;
     let (tree, ranges) = inputs.tree()?;
     e.set_tree_inputs(tree, ranges);
-    let board_len = board.split_whitespace().collect::<String>().len() / 2;
+    let board_len = crate::mode::board_cards(&board);
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| storage::default_limit_mb(available_mb));
@@ -1122,7 +1005,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         if !fast && kernel != Default::default() {
             return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
         }
-        let board_cards = board.split_whitespace().collect::<String>().len() / 2;
+        let board_cards = crate::mode::board_cards(&board);
         // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
         let theta_postflop::kernel::KernelOptions { variant, prune, last_iterate } = kernel;
         let made_of = Ask {
@@ -1133,7 +1016,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
                 Storage::CompactAvg => Rows::CompactSums,
             },
             sums: !last_iterate,
-            method: Method::Two(variant),
+            method: variant,
             prune: prune.is_some(),
             payoff: if payoffs.is_some() { Payoff::Tournament } else { Payoff::Chips },
             bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),
@@ -1255,7 +1138,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         estimate.method.push_str(&format!(" Time scaled by {x:.2}: this machine's measured speed (theta tune)."));
     }
     if let Some(b) = bunching {
-        let cards = board.split_whitespace().collect::<String>().len() / 2;
+        let cards = crate::mode::board_cards(&board);
         estimate.bunching = bunching::estimate(b, est.hands, cards)?;
         if let Some(n) = narrow.as_ref().filter(|_| a.estimate_only) {
             n.report(&mut estimate.bunching);
@@ -1310,6 +1193,18 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     device.strict |= gpu_only;
     estimate.device = Some(device.name().to_string());
     let _building = theta_runtime::control::building();
+    theta_runtime::interrupt::phase("tree")?;
+    // What the solve takes is known before the tree is there, which on a wide flop is seconds.
+    if let Some(told) = theta_runtime::control::current().and_then(|c| c.progress) {
+        let before = crate::progress::Solving {
+            iterations: 0, cap: max_iterations, from: 0, elapsed: std::time::Duration::ZERO, status: "Building the tree".into(), done: false, cancelled: false,
+        };
+        let mut report = before.report();
+        report["phase"] = json!("tree");
+        report["building"] = json!(true);
+        report["estimate"] = json!(estimate);
+        told(&report);
+    }
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
         tp_build_compact_with(levers, || e.cmd("build_tree"))?
@@ -1321,6 +1216,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     } else {
         e.cmd("build_tree")?
     };
+    theta_runtime::interrupt::check()?;
     // "build_tree ok! nodes N memory X MB"
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
@@ -1337,6 +1233,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if fast && kernel != Default::default() {
         e.set_kernel_options(kernel)?;
     }
+    theta_runtime::interrupt::check()?;
     drop(_building);
     theta_runtime::control::building_done();
     // The stack the tree was built with: exact on theta's kernel (`configure`); Pio's walks read `set_eff_stack` as a
@@ -1362,7 +1259,15 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if let Some(n) = &narrow {
         used.doubt = n.doubt();
     }
+    let stopped = || Err(theta_runtime::interrupt::STOPPED.to_string());
+    if theta_runtime::control::cancelled() {
+        return stopped();
+    }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+    if run.cancelled && run.iterations == 0 && limits.start_at == 0 {
+        // Nothing was solved: to read the tree's first decision would only take longer than the solve did.
+        return stopped();
+    }
     spot.aimed(accuracy, max_iterations, time_limit, run.iterations > 0);
     (run.bunching, run.head_start) = (Some(used), Some(head_start).filter(|h| !h.is_null()));
     let tree = Tree { nodes, memory_mb, isomorphic: spot.engine.is_isomorphic().unwrap_or(false), smallest_bet: a.caps.as_ref().and_then(CapsArgs::smallest_bet) };
@@ -1384,32 +1289,9 @@ fn tree_stack_of(stack: f64) -> f64 {
     if stack >= 1.0 { stack.trunc() } else { stack }
 }
 
-/// Sizes of the first street that whole chips would move by more than 3% of themselves; when
-/// there are any, the spot is built in hundredths of a chip so every size is exact.
-fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
-    let street = ["flop", "turn", "river"][cards.clamp(3, 5) - 3];
-    let mut out = Vec::new();
-    for line in bet_commands(&a.bets, cards.clamp(3, 5))? {
-        let parts: Vec<&str> = line.trim_start_matches("set_bet_sizes ").split(',').collect();
-        if parts.len() < 4 || parts[1] != street || parts[2] != "bet" {
-            continue;
-        }
-        for x in parts[3..].iter().filter_map(|t| t.parse::<f64>().ok()) {
-            let chips = x / 100.0 * a.pot;
-            let whole = chips.round().max(1.0);
-            if chips > 0.0 && ((whole - chips) / chips).abs() > 0.03 && chips < a.stack {
-                let w = format!(
-                    "a {x}% bet ({chips:.2} chips) is played as {whole} chips ({:.0}% of the pot): the engine bets whole chips; give amounts in smaller units (pot {} becomes {}) for exact sizes",
-                    whole / a.pot * 100.0, a.pot, a.pot * 100.0
-                );
-                if !out.contains(&w) {
-                    out.push(w);
-                }
-            }
-        }
-    }
-    Ok(out)
+/// The step of the bets of a spot's tree: the call's, else [`bets::chip_step`].
+fn chip_step(a: &SolveArgs) -> Result<f64, String> {
+    a.chip_unit.map_or_else(|| a.menus().map(|menus| bets::chip_step(&menus, a.first_street(), a.pot, a.stack)), Ok)
 }
 
 /// Fills in the smallest bet ([`min_bet::fill`]), then rake and caps from a cash preset (`cash`), where the arguments do not give them.
@@ -1474,6 +1356,7 @@ impl SolveArgs {
         // (The FGS depth as the number it is solved with, whatever is the default by the time a file is opened.)
         Box::new(SolveArgs {
             equity: crate::equity::with_fgs_depth(&self.equity, ("table", json!(self.table))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
             runout_bets: runout::as_saved(&self.runout_bets),
             prune: self.prune.map(|p| p && weight::asked_in_vain(self).is_none()),
@@ -1508,13 +1391,17 @@ impl SolveArgs {
                 return Err(format!("{k}: {} is below 0", x.unwrap_or_default()));
             }
         }
-        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &Default::default()).map(drop)))?;
-        in_words("bets", bet_commands(&self.bets, cards).map(drop))?;
-        in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
+        in_words("runout_bets", self.runout_bets.as_ref().map_or(Ok(()), |r| runout::parse(r, cards, &bets::two_players(self.seats.as_ref()), &Default::default()).map(drop)))?;
+        in_words("bets", self.menus().map(drop))?;
+        in_words("allin_commit", allin_commit(self.allin_commit.as_ref()).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
         self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
-        in_words("seats", self.seats.as_ref().map_or(Ok(()), bunching::Seats::check))?;
+        self.who_sits().check().map_err(|e| e.context("seats"))?;
         in_words("bunching", self.bunching.as_ref().map_or(Ok(()), bunching::check))
+    }
+
+    fn who_sits(&self) -> who_sits::WhoSits {
+        who_sits::WhoSits { seats: self.seats.clone(), table: self.table.clone(), equity: self.equity.clone(), bunching: self.bunching.clone() }
     }
 }
 
@@ -1526,7 +1413,7 @@ impl serde::Serialize for SolveArgs {
             accuracy, max_iterations, algorithm, isomorphic, equity, table, bunching, seats, cfr_variant, prune, low_memory, storage, mode, time_limit, spike_guard,
             spike_grace, settle, check_timing, check_every,
             // (The machine's, not the spot's: in no file, `SolveArgs::without_machine`.)
-            device: _, gpu_share: _, rules: _, parts_of_a_chip: _, accuracy_of: _, threads: _, memory_mb: _, estimate_only: _, save: _, save_precision: _, handle: _, hands: _,
+            device: _, gpu_share: _, parts_of_a_chip: _, accuracy_of: _, threads: _, memory_mb: _, estimate_only: _, save: _, save_precision: _, handle: _, hands: _,
             build_only: _, saved: _, dead_rivers: _, opened: _, inputs: _, again: _, held: _,
         } = self;
         json!({
@@ -1577,7 +1464,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let cost = bunching::expected_cost(a.bunching.as_ref(), &a.board, &mut e, est.hands, cards)?;
     Ok(cost.seconds + per * scale * cost.time_factor * est.iterations as f64)
 }
@@ -1596,17 +1483,16 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
     if budget <= 0.0 || full <= budget / 3.0 {
         return Ok((a.clone(), None));
     }
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
-    let streets = &STREETS[cards.clamp(3, 5) - 3..];
-    let default = json!({"bet": "33,75", "raise": "60"});
+    let streets = &bets::STREETS[a.first_street()..];
+    let players = bets::two_players(a.seats.as_ref());
     let mut last = None;
     for (i, level) in crate::mode::SIMPLIFY_LEVELS.iter().enumerate() {
         let mut b = a.clone();
-        b.bets = Some(crate::mode::simplify_bets(&a.bets, *level, streets, &default));
-        let cap = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1));
+        b.bets = Some(crate::mode::simplify_bets(&a.bets, *level, streets, &players));
+        let cap = caps::wagers_given(a.cap, a.caps.as_ref());
         b.cap = Some(cap.map_or(level.cap, |c| c.min(level.cap)));
         let secs = estimated_seconds(&b, accuracy)?;
-        let text = crate::mode::simplification_text(a.bets.as_ref().unwrap_or(&json!({})), b.bets.as_ref().unwrap(), cap, b.cap.unwrap());
+        let text = crate::mode::simplification_text(a.bets.as_ref().unwrap_or(&json!({})), b.bets.as_ref().unwrap(), &players, cap, b.cap.unwrap());
         // A level that leaves the tree as it is (the call's sizes are already that small) is no simplification.
         if text == "the same sizes" {
             continue;
@@ -1865,7 +1751,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
 /// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
 /// GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<(Answer, Output)>, String> {
-    let Some(found) = spots().get(handle) else { return Ok(None) };
+    let Some(found) = spots().get(handle).filter(|s| !s.is_poisoned()) else { return Ok(None) };
     let question = fast_question(a);
     {
         let s = found.lock().unwrap();
@@ -1958,11 +1844,16 @@ fn fmt_pct(pct: f64) -> String {
 /// the root (`b696` on the turn after a 198 flop bet: 498 on the turn).
 fn street_chips(path: &str) -> f64 {
     let toks: Vec<&str> = path.split(':').skip(2).collect();
-    let is_card = |t: &str| t.len() == 2 && theta_postflop::cards::parse_card(t).is_some();
-    match toks.iter().rposition(|t| is_card(t)) {
+    match toks.iter().rposition(|t| lock::is_card_name(t)) {
         Some(last) => toks[..last].iter().filter_map(|t| t.strip_prefix('b')?.parse::<f64>().ok()).fold(0.0, f64::max),
         None => 0.0,
     }
+}
+
+/// A card of a typed path as its node is named: "ah" is "Ah". Everything that keeps or reads a path goes by that name.
+fn named_cards(path: &str) -> String {
+    use theta_postflop::cards::{card_str, parse_card};
+    path.split(':').map(|t| if t.len() == 2 { parse_card(t).map_or(t.into(), card_str) } else { t.into() }).collect::<Vec<String>>().join(":")
 }
 
 /// Follows an action line ("check, bet 33, call, Ah, bet 75") or takes a Pio path ("r:0:c:b33").
@@ -1970,7 +1861,7 @@ fn street_chips(path: &str) -> f64 {
 fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String> {
     let line = line.trim();
     if line.starts_with("r:0") {
-        return Ok((line.to_string(), vec![]));
+        return Ok((named_cards(line), vec![]));
     }
     let mut path = "r:0".to_string();
     let mut labels = Vec::new();
@@ -2161,11 +2052,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
 /// including `path` (0 if he has not decided on it yet). Reads the decisions after the last dealt card.
 fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), String> {
     let tokens = theta_postflop::tree::path_tokens(path)?;
-    let is_card = |t: &str| {
-        let b = t.as_bytes();
-        b.len() == 2 && b"23456789TJQKA".contains(&b[0].to_ascii_uppercase()) && b"cdhs".contains(&b[1].to_ascii_lowercase())
-    };
-    let first = tokens.iter().rposition(|t| is_card(t)).map_or(0, |i| i + 1);
+    let first = tokens.iter().rposition(|t| lock::is_card_name(t)).map_or(0, |i| i + 1);
     let prefix = |k: usize| if k == 0 { "r:0".to_string() } else { format!("r:0:{}", tokens[..k].join(":")) };
     let (mut start, mut decided) = (None, [0.0; 2]);
     for k in first..=tokens.len() {
@@ -2545,6 +2432,23 @@ pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<O
     Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
 }
 
+/// The steps of `path` after the root: the path each is made at, and its token.
+fn steps(path: &str) -> Vec<(String, &str)> {
+    let tokens: Vec<&str> = path.split(':').collect();
+    (2..tokens.len()).map(|at| (tokens[..at].join(":"), tokens[at])).collect()
+}
+
+/// The decisions on the way to `path`, from the first; not `path` itself.
+fn decisions_before(spot: &mut Spot, path: &str) -> Result<Vec<String>, theta_runtime::error::Error> {
+    let mut decisions = Vec::new();
+    for (before, _) in steps(path) {
+        if matches!(spot.node(&before)?, NodeKind::Decision { .. }) {
+            decisions.push(before);
+        }
+    }
+    Ok(decisions)
+}
+
 /// "AhKd" and "KdAh" are one combo.
 pub(crate) fn same_combo(a: &str, b: &str) -> bool {
     a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
@@ -2660,9 +2564,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted
         let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
-        if !rounding_warnings(&a)?.is_empty() {
-            e.set_chip_unit(crate::defaults::now().fine_chip_unit);
-        }
+        e.set_chip_unit(chip_step(&a)?);
         apply_caps(&mut e, &a);
         runout::apply(&mut e, &a)?;
         let folds = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None)));
@@ -2764,3 +2666,7 @@ mod ways_in_tests;
 mod words_tests;
 #[cfg(test)]
 mod pio_lock_tests;
+#[cfg(test)]
+mod rare_bet_tests;
+#[cfg(test)]
+mod several_frequencies_tests;

@@ -21,6 +21,9 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/me
 gpu-cubecl = ["dep:cubecl", "theta-runtime/cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
 gpu-cubecl-metal = ["gpu-cubecl"]
+# What the tests and `mc_gpu_bench` hold the Monte Carlo kernels to (`mc_gpu::reference`): no crate turns it on for a program
+# (scripts/check-tests-only.sh).
+reference = []
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
@@ -33,16 +36,14 @@ brotli-decompressor = "6"
 # theta's own data files (src/native): zstd frames, a JSON description.
 zstd = "0.12"
 serde_json = "1"
-# SHA-256 of those files; uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
-sha2 = "0.10"
 # The decoded preflop tables memory-mapped from theta's cache directory and shared between
 # processes (src/native/mapped.rs): mmap on Unix, the file-mapping API on Windows.
 memmap2 = "0.9"
 # Checksum of those cache files (hardware CRC-32 where the CPU has it).
 crc32fast = "1"
-# Play's matrix DCFR (src/play_matrix.rs) and realization's flop solves (src/realize.rs) run in parallel.
+# Realization's flop solves (src/realize.rs) run in parallel.
 rayon = "1"
-# Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
+# Realization's settings and cache files (src/realize.rs).
 serde = { version = "1", features = ["derive"] }
 
 # CubeCL (feature `gpu-cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan) off
@@ -60,6 +61,10 @@ cubecl = { version = "=0.11.4", optional = true, default-features = false, featu
 objc2 = { version = "0.6", optional = true }
 objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSString", "NSError"] }
 objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes", "block2"] }
+
+[[example]]
+name = "mc_gpu_bench"
+required-features = ["reference"]
 
 [[example]]
 name = "nash_gpu_bench"

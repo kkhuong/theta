@@ -49,8 +49,9 @@ fn hand(d: &mut Dice, players: usize) -> Value {
     })
 }
 
+/// (-1: null, a hand without a strategy.)
 fn floats(v: &Value) -> Vec<f64> {
-    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
+    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(-1.0)).collect()
 }
 
 fn seeds(default: u64) -> u64 {
@@ -59,7 +60,6 @@ fn seeds(default: u64) -> u64 {
 
 #[test]
 fn a_saved_hand_is_the_same_hand() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let dir = TempDir::new("preflop-random");
     let (mut found, mut ran) = (Vec::new(), 0);
     for seed in 0..seeds(40) {
@@ -126,7 +126,6 @@ fn a_saved_hand_is_the_same_hand() {
 /// Two players left, all-in or fold: the sampled solve lands on the enumerated one's EVs.
 #[test]
 fn both_engines_agree() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let (mut found, mut ran) = (Vec::new(), 0);
     let count = seeds(40).min(400) / 2;
     for seed in 0..count {

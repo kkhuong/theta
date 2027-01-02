@@ -27,7 +27,8 @@ export default async function (t) {
   // ---- session: stack and antes ----
   const stack = $('input[aria-label="Stack in bb"]');
   input(stack, '5');
-  check('a stack under 10bb is refused', deal().disabled && /10 to 200bb/.test(text('.pl-problem')), text('.pl-problem'));
+  click(deal());
+  check('a stack under 10bb is refused', /Stack in bb: From 10 to 200/.test(text('.pl-problem')) && $('.pl-setup'), text('.pl-problem'));
   input(stack, '30');
   check('30bb is fine', !deal().disabled);
   segBtn('Online').click();
@@ -37,7 +38,7 @@ export default async function (t) {
   check('custom ante fields', anteBb && !anteBb.closest('[hidden]'));
   input(anteBb, '0.5');
   segBtn('BB ante').click();
-  check('custom BB ante 0.5bb: 100/200(100)', text('.pl-blinds') === '100/200(100)', text('.pl-blinds'));
+  check('custom BB ante 0.5bb: 100/200 BB ante 100', text('.pl-blinds') === '100/200 BB ante 100', text('.pl-blinds'));
   check('typing the ante kept the stack', $('input[aria-label="Stack in bb"]').value === '30');
   segBtn('Live (BB ante)').click();
   check('live: 100/200(200), custom fields hidden', text('.pl-blinds') === '100/200(200)' && !!anteBb.closest('[hidden]'), text('.pl-blinds'));
@@ -51,7 +52,7 @@ export default async function (t) {
   check('all 19 levels', rows().length === 19, rows().length);
   segBtn('Live (BB ante)').click();
   await sleep(50);
-  check('live preset: 100/200(200) first, 20,000 chips', text(rows()[0]).includes('100/200(200)') && $('input[aria-label="Starting stack in chips"]').value === '20,000', text(rows()[0]));
+  check('live preset: 100/200(200) first, 20,000 chips', text(rows()[0]).includes('100/200(200)') && $('input[aria-label="Starting stack in chips"]').value === '20000', text(rows()[0]));
   input($('input[aria-label="Starting stack in chips"]'), '3000');
   await sleep(50);
   check('stack in bb follows the stack', /= 15bb at level 1/.test(text('.pl-setup')) && text(rows()[0]).includes('15bb'), text(rows()[0]));
@@ -66,10 +67,11 @@ export default async function (t) {
   const blindInputs = () => $$('.pl-levels input');
   check('custom levels are editable', blindInputs().length >= 8, blindInputs().length);
   input(blindInputs()[1], '75/');
-  check('half-typed blinds: marked, Deal off', blindInputs()[1].classList.contains('bad') && deal().disabled);
+  deal().click();
+  check('half-typed blinds: marked, and Deal says so instead of dealing', blindInputs()[1].dataset.unread !== undefined && /Level 2 blinds/.test(text('.pl-problem')) && !!deal(), text('.pl-problem'));
   check('the other levels are kept', blindInputs()[0].value === '50/100(100)' && blindInputs()[2].value === '100/200(200)', blindInputs()[2].value);
   input(blindInputs()[1], '80/160(160)');
-  check('typed blinds read', !blindInputs()[1].classList.contains('bad') && !deal().disabled);
+  check('typed blinds read', blindInputs()[1].dataset.unread === undefined && !deal().disabled);
   if (t.button('Show all 10 levels')) click('Show all 10 levels');
   check('all 10 custom levels shown', blindInputs().length === 10, blindInputs().length);
   const before = blindInputs().length;

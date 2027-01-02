@@ -32,6 +32,12 @@
     "ip": 0
    },
    "to_call": 0,
+   "behind": {
+    "oop": 200,
+    "ip": 200
+   },
+   "pot_start": 100,
+   "spr": 2,
    "locked": false,
    "actions": [
     {

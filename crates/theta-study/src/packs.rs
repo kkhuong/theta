@@ -233,6 +233,9 @@ struct Stopped {
 }
 
 fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Output, String> {
+    for s in spots {
+        host::check(&s.operation, &s.args).map_err(|e| format!("spot {} ({}): {e}. Nothing was solved", s.id, s.label))?;
+    }
     let control = theta_runtime::control::current();
     let cancel = control.as_ref().map(|c| c.cancel.clone()).unwrap_or_default();
     let outer = control.as_ref().and_then(|c| c.progress.clone());
@@ -293,6 +296,10 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
                 }
                 solved.push(json!({"id": s.id, "label": s.label, "seconds": t0.elapsed().as_secs_f64(),
                                    "exploitability_pct": out.exploitability_pct, "worst_gain": out.worst_gain, "weaker_side": out.weaker_side, "cached": out.cached}));
+            }
+            Err(_) if cancel.load(Ordering::Relaxed) => {
+                cancelled = true;
+                break;
             }
             Err(e) => failed.push(json!({"id": s.id, "label": s.label, "error": e})),
         }

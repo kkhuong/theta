@@ -25,6 +25,7 @@
 
 use crate::flop_report::{round, ReportSpot, Report, Row, Texture};
 use crate::named::Named;
+use crate::report_summary::{short_key, verb};
 use crate::spots::action::{Kind, Node};
 use crate::spots::bunching::argument::Used;
 use crate::spots::faults::Skipped;
@@ -35,10 +36,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+use theta_postflop::cards::card_str;
 use theta_runtime::control;
 
-const RANKS: &str = "23456789TJQKA";
-const SUITS: &str = "cdhs";
+
 /// The class flops a drill-down solves when `max_flops` is not given (the heaviest first).
 pub const DEFAULT_MAX_FLOPS: usize = 12;
 /// A class needs this many flops for pattern rows when `min_flops` is not given.
@@ -114,59 +115,23 @@ pub fn schema() -> Value {
     })
 }
 
-/// "bet 33" -> "b33", "raise 55" -> "r55"; other keys as they are ("check", "call", "fold", "allin").
-fn short_key(key: &str) -> String {
-    if let Some(x) = key.strip_prefix("bet ") {
-        format!("b{x}")
-    } else if let Some(x) = key.strip_prefix("raise ") {
-        format!("r{x}")
-    } else {
-        key.to_string()
-    }
-}
-
 fn is_aggressive(key: &str) -> bool {
     key == "allin"
         || ((key.starts_with('b') || key.starts_with('r')) && key[1..].parse::<f64>().is_ok())
 }
 
-/// Display order: check, fold, call, bets small to large, raises, all-in.
-fn key_order(key: &str) -> (u8, u64) {
-    let size = key
-        .get(1..)
-        .and_then(|x| x.parse::<f64>().ok())
-        .map_or(0, |x| (x * 100.0) as u64);
-    match key {
-        "check" => (0, 0),
-        "fold" => (1, 0),
-        "call" => (2, 0),
-        "allin" => (5, 0),
-        k if k.starts_with('b') && is_aggressive(k) => (3, size),
-        k if k.starts_with('r') && is_aggressive(k) => (4, size),
-        _ => (6, 0),
-    }
-}
-
-/// The verb of a pattern sentence: "bets b33", "checks", "raises r55", "goes all-in".
-fn doing(key: &str) -> String {
-    match key {
-        "check" => "checks".into(),
-        "fold" => "folds".into(),
-        "call" => "calls".into(),
-        "allin" => "goes all-in".into(),
-        "bet" => "bets (any size)".into(),
-        k if k.starts_with('b') => format!("bets {k}"),
-        k if k.starts_with('r') => format!("raises {k}"),
-        k => k.to_string(),
-    }
-}
-
-fn card_name(c: u8) -> String {
-    format!(
-        "{}{}",
-        RANKS.as_bytes()[(c / 4) as usize] as char,
-        SUITS.as_bytes()[(c % 4) as usize] as char
-    )
+/// The order of every list and chart of Theta (js/actions.js `decorate`): most aggressive first, so all-in, raises and bets from the biggest,
+/// call or check, fold.
+fn key_order(key: &str) -> (u8, std::cmp::Reverse<u64>) {
+    let size = key.get(1..).and_then(|x| x.parse::<f64>().ok()).map_or(0, |x| (x * 100.0) as u64);
+    let rank = match key {
+        "allin" => 0,
+        k if is_aggressive(k) => 1,
+        "call" | "check" => 3,
+        "fold" => 4,
+        _ => 2,
+    };
+    (rank, std::cmp::Reverse(size))
 }
 
 /// A flop's texture classes ([`crate::postflop::texture`]): its high card ("A-high" .. "T-high", "low" = 9-high or
@@ -486,7 +451,7 @@ fn patterns(
                 let text = format!(
                     "{player}{} {} {:.0}% of the time on {named} {unit} ({:.0}% on all {unit}; {} flop{})",
                     if s == 1 { " (after OOP checks)" } else { "" },
-                    doing(key),
+                    verb(key),
                     f * 100.0,
                     all * 100.0,
                     r.flops,
@@ -838,7 +803,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let answer = op("postflop_solve", &s, crate::spots::solve).map_err(|e| theta_runtime::fault::within(flop, &e))?;
+        let answer = match op("postflop_solve", &s, crate::spots::solve) {
+            Err(_) if theta_runtime::control::cancelled() => {
+                cancelled = true;
+                break;
+            }
+            other => other.map_err(|e| theta_runtime::fault::within(flop, &e))?,
+        };
         let Solved { exploitability_pct, worst_gain, weaker_side, run } = Solved::deserialize(&answer).map_err(|e| format!("{flop}: the solve's answer: {e}"))?;
         if run.cancelled {
             let _ = crate::spots::close(&json!({"handle": handle}));
@@ -873,13 +844,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
-                let tn = card_name(t);
+                let tn = card_str(t);
                 let at_turn = join(pio, &[&line, &tn, turn_line.as_deref().unwrap_or("")]);
                 let mut b4 = board.clone();
                 b4.push(t);
                 for r in (0u8..52).filter(|c| !b4.contains(c)) {
                     read(
-                        &join(pio, &[&at_turn, &card_name(r)]),
+                        &join(pio, &[&at_turn, &card_str(r)]),
                         crate::turn_cards::classify(&b4, r),
                         &mut pts,
                     );
@@ -888,7 +859,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         } else {
             for t in turns {
                 read(
-                    &join(pio, &[&line, &card_name(t)]),
+                    &join(pio, &[&line, &card_str(t)]),
                     crate::turn_cards::classify(&board, t),
                     &mut pts,
                 );
@@ -1086,7 +1057,7 @@ mod tests {
             "r55".into(),
         ];
         k.sort_by_key(|x| key_order(x));
-        assert_eq!(k, ["check", "b33", "b75", "r55", "allin"]);
+        assert_eq!(k, ["allin", "b75", "r55", "b33", "check"]);
         assert_eq!(short_key("bet 33"), "b33");
         assert_eq!(short_key("raise 55"), "r55");
         assert_eq!(short_key("allin"), "allin");
@@ -1139,7 +1110,10 @@ mod tests {
         ];
         let (all, rows, keys) = aggregate(&pts, &CARD_KINDS);
         let (all, rows) = (json!(all), said(&rows));
-        assert_eq!(keys[0], ["check", "b50"]);
+        assert_eq!(keys[0], ["b50", "check"]);
+        let mut order = ["fold", "check", "b33", "allin", "b125", "b75"].map(String::from);
+        order.sort_by_key(|k| key_order(k));
+        assert_eq!(order, ["allin", "b125", "b75", "b33", "check", "fold"]);
         let x = rows.iter().find(|r| r["class"] == "x").unwrap();
         // (0.2 x 1 + 0.8 x 3) / 4
         assert_eq!(x["oop"]["b50"], json!(0.65));
