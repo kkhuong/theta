@@ -1,0 +1,38 @@
+size 125 | flop-turn | 10 cards | apart: EV 1.1 at the middle card, 1.9 at the worst, % of the pot; how often the size is bet 4.8 at the middle card, 7.4 at the worst, points
+size 125 | turn-river | 48 cards | apart: EV 0.7 at the middle card, 1.1 at the worst, % of the pot; how often the size is bet 1.1 at the middle card, 9.9 at the worst, points
+size 50 | turn-river | 48 cards | apart: EV 0.1 at the middle card, 0.5 at the worst, % of the pot; how often the size is bet 1.7 at the middle card, 4.6 at the worst, points
+size 125 | turn-river-flushes | 35 cards | apart: EV 0.1 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 0.9 at the middle card, 2.5 at the worst, points
+size 50 | turn-river-flushes | 35 cards | apart: EV 0.0 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 2.0 at the middle card, 4.8 at the worst, points
+size 125 | turn-river-icm | 48 cards | apart: EV 0.0 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 0.3 at the middle card, 1.5 at the worst, points
+size 50 | turn-river-icm | 48 cards | apart: EV 0.2 at the middle card, 0.6 at the worst, % of the pot; how often the size is bet 1.4 at the middle card, 16.5 at the worst, points
+size 125 | turn-river-low | 48 cards | apart: EV 0.2 at the middle card, 0.8 at the worst, % of the pot; how often the size is bet 1.4 at the middle card, 5.8 at the worst, points
+size 50 | turn-river-low | 48 cards | apart: EV 0.0 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 1.9 at the middle card, 6.1 at the worst, points
+size 125 | turn-river-paired | 36 cards | apart: EV 0.1 at the middle card, 0.9 at the worst, % of the pot; how often the size is bet 0.7 at the middle card, 4.8 at the worst, points
+size 50 | turn-river-paired | 36 cards | apart: EV 0.1 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 0.7 at the middle card, 2.5 at the worst, points
+size 50 | turn-river-short | 48 cards | apart: EV 0.0 at the middle card, 0.0 at the worst, % of the pot; how often the size is bet 1.8 at the middle card, 4.0 at the worst, points
+size 125 | turn-river-small | 37 cards | apart: EV 2.6 at the middle card, 9.8 at the worst, % of the pot; how often the size is bet 11.0 at the middle card, 18.8 at the worst, points
+size 50 | turn-river-small | 37 cards | apart: EV 1.0 at the middle card, 3.1 at the worst, % of the pot; how often the size is bet 11.7 at the middle card, 29.9 at the worst, points
+size 125 | turn-river-tight | 37 cards | apart: EV 0.1 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 0.5 at the middle card, 6.4 at the worst, points
+size 50 | turn-river-tight | 37 cards | apart: EV 0.0 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 0.1 at the middle card, 7.4 at the worst, points
+size 125 everywhere | turn-river | 48 cards | apart: EV 0.3 at the middle card, 1.0 at the worst, % of the pot; how often the size is bet 1.7 at the middle card, 10.2 at the worst, points
+size 50 everywhere | turn-river | 48 cards | apart: EV 0.2 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 1.9 at the middle card, 4.5 at the worst, points
+size 125 everywhere | turn-river-flushes | 35 cards | apart: EV 0.0 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 1.0 at the middle card, 3.6 at the worst, points
+size 50 everywhere | turn-river-flushes | 35 cards | apart: EV 0.0 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 1.6 at the middle card, 4.4 at the worst, points
+size 125 everywhere | turn-river-icm | 48 cards | apart: EV 0.1 at the middle card, 0.7 at the worst, % of the pot; how often the size is bet 0.3 at the middle card, 2.0 at the worst, points
+size 50 everywhere | turn-river-icm | 48 cards | apart: EV 0.4 at the middle card, 1.2 at the worst, % of the pot; how often the size is bet 3.9 at the middle card, 22.9 at the worst, points
+size 125 everywhere | turn-river-low | 48 cards | apart: EV 0.2 at the middle card, 1.0 at the worst, % of the pot; how often the size is bet 3.7 at the middle card, 9.1 at the worst, points
+size 50 everywhere | turn-river-low | 48 cards | apart: EV 0.1 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 2.0 at the middle card, 6.9 at the worst, points
+size 125 everywhere | turn-river-paired | 36 cards | apart: EV 0.2 at the middle card, 1.1 at the worst, % of the pot; how often the size is bet 0.9 at the middle card, 6.2 at the worst, points
+size 50 everywhere | turn-river-paired | 36 cards | apart: EV 0.0 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 0.5 at the middle card, 2.4 at the worst, points
+size 50 everywhere | turn-river-short | 48 cards | apart: EV 0.0 at the middle card, 0.1 at the worst, % of the pot; how often the size is bet 1.8 at the middle card, 3.9 at the worst, points
+size 125 everywhere | turn-river-small | 37 cards | apart: EV 3.0 at the middle card, 4.3 at the worst, % of the pot; how often the size is bet 6.1 at the middle card, 16.4 at the worst, points
+size 50 everywhere | turn-river-small | 37 cards | apart: EV 0.7 at the middle card, 3.2 at the worst, % of the pot; how often the size is bet 4.6 at the middle card, 38.6 at the worst, points
+size 125 everywhere | turn-river-tight | 37 cards | apart: EV 0.1 at the middle card, 0.3 at the worst, % of the pot; how often the size is bet 0.5 at the middle card, 6.3 at the worst, points
+size 50 everywhere | turn-river-tight | 37 cards | apart: EV 0.1 at the middle card, 0.2 at the worst, % of the pot; how often the size is bet 0.1 at the middle card, 7.4 at the worst, points
+size 125 everywhere one-size | turn-river | 48 cards | apart: EV 0.2 at the middle card, 1.5 at the worst, % of the pot; how often the size is bet 2.1 at the middle card, 16.8 at the worst, points
+size 125 everywhere one-size | turn-river-flushes | 35 cards | apart: EV 0.3 at the middle card, 0.7 at the worst, % of the pot; how often the size is bet 1.9 at the middle card, 6.7 at the worst, points
+size 125 everywhere one-size | turn-river-icm | 48 cards | apart: EV 0.5 at the middle card, 1.8 at the worst, % of the pot; how often the size is bet 1.7 at the middle card, 5.9 at the worst, points
+size 125 everywhere one-size | turn-river-low | 48 cards | apart: EV 0.9 at the middle card, 1.5 at the worst, % of the pot; how often the size is bet 7.0 at the middle card, 13.6 at the worst, points
+size 125 everywhere one-size | turn-river-paired | 36 cards | apart: EV 0.4 at the middle card, 1.6 at the worst, % of the pot; how often the size is bet 2.3 at the middle card, 11.5 at the worst, points
+size 125 everywhere one-size | turn-river-small | 37 cards | apart: EV 0.9 at the middle card, 10.5 at the worst, % of the pot; how often the size is bet 19.1 at the middle card, 31.8 at the worst, points
+size 125 everywhere one-size | turn-river-tight | 37 cards | apart: EV 0.0 at the middle card, 0.4 at the worst, % of the pot; how often the size is bet 0.9 at the middle card, 8.8 at the worst, points

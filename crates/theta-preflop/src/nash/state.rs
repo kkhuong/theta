@@ -9,11 +9,12 @@
 use super::rnr::{NodeRnr, Rnr};
 use super::*;
 use crate::mc::TreeNode;
+use theta_runtime::error::Error;
 
 /// Where the words go to, or come from: each call leaves in the slice what is in the file.
 pub trait Tape {
-    fn floats(&mut self, values: &mut [f64]) -> Result<(), String>;
-    fn word(&mut self, value: &mut u64) -> Result<(), String>;
+    fn floats(&mut self, values: &mut [f64]) -> Result<(), Error>;
+    fn word(&mut self, value: &mut u64) -> Result<(), Error>;
 }
 
 /// What a file says an end of the hand is worth and what it is worth here: the largest difference, as a share of the larger one.
@@ -44,11 +45,11 @@ fn flag(t: &mut dyn Tape, b: bool) -> Result<bool, String> {
 }
 
 fn number(t: &mut dyn Tape, v: &mut f64) -> Result<(), String> {
-    t.floats(std::slice::from_mut(v))
+    Ok(t.floats(std::slice::from_mut(v))?)
 }
 
 fn rows(t: &mut dyn Tape, v: &mut [Hands]) -> Result<(), String> {
-    v.iter_mut().try_for_each(|r| t.floats(r))
+    v.iter_mut().try_for_each(|r| Ok(t.floats(r)?))
 }
 
 fn maybe(t: &mut dyn Tape, v: &mut Option<f64>) -> Result<(), String> {
@@ -93,7 +94,7 @@ impl Algorithm {
             Algorithm::CfrPlus { iteration, decay, random } => {
                 small(t, iteration)?;
                 number(t, decay)?;
-                t.word(&mut random.0)
+                Ok(t.word(&mut random.0)?)
             }
         }
     }

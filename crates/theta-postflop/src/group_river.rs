@@ -92,8 +92,8 @@ impl Walk<'_> {
         pay: Pay<'_>,
         out: &mut [f32],
     ) {
-        let (g, n) = (self.g, self.g.hands[self.trav].len());
-        let (groups, all) = out.split_at_mut(self.cols.len() * n);
+        let (tables, our_count) = (self.g, self.g.hands[self.trav].len());
+        let (groups, all) = out.split_at_mut(self.cols.len() * our_count);
         let Some(table) = showdown_below(node) else {
             unreachable!("a river without a showdown")
         };
@@ -104,9 +104,9 @@ impl Walk<'_> {
         }
         let mut group = Group::default();
         let mut scratch: Vec<f32> = Vec::new();
-        for (at, out) in groups.chunks_exact_mut(n).enumerate() {
+        for (at, out) in groups.chunks_exact_mut(our_count).enumerate() {
             let (from, to) = self.cols.place(at);
-            group.meet(self.cols, from..to, reach, &ours, table, self.trav, g);
+            group.meet(self.cols, from..to, reach, &ours, table, self.trav, tables);
             let size = group.size(&ours);
             scratch.resize(
                 group.hands.len() + plan.depth() * (size + group.hands.len()),
@@ -116,7 +116,7 @@ impl Walk<'_> {
             coming
                 .iter_mut()
                 .zip(&group.hands)
-                .for_each(|(r, &(_, place))| *r = reach[place]);
+                .for_each(|(weight, &(_, place))| *weight = reach[place]);
             let (worth, rest) = rest.split_at_mut(size);
             let of = group.worth(&plan, &ours, coming, worth, rest);
             group.write(self, &ours, of, worth, out);
@@ -132,16 +132,21 @@ impl Walk<'_> {
         pay: Pay<'_>,
         worth: &mut [f32],
     ) -> Plan {
-        let Walk { g, trav, apart, .. } = *self;
-        let n = g.hands[trav].len();
+        let Walk {
+            g: tables,
+            trav,
+            apart,
+            ..
+        } = *self;
+        let our_count = tables.hands[trav].len();
         match node {
             Node::Fold { .. } | Node::Showdown { .. } => {
-                if let Some(w) = whole {
+                if let Some(range) = whole {
                     br_walk(
-                        g,
+                        tables,
                         node,
                         trav,
-                        w.reach,
+                        range.reach,
                         pay,
                         Measure { avg: false, apart },
                         worth,
@@ -161,58 +166,73 @@ impl Walk<'_> {
                     _ => unreachable!("a fold or a showdown"),
                 }
             }
-            Node::Action(a) => {
-                let (actions, size) = (a.children.len(), worth.len());
-                let acting = g.hands[a.player].len();
+            Node::Action(decision) => {
+                let (actions, size) = (decision.children.len(), worth.len());
+                let acting = tables.hands[decision.player].len();
                 let mut strategy = Buf::new(actions * acting);
-                average_of(a, acting, &mut strategy);
-                let his_reach = whole.filter(|_| a.player != trav).map(|w| {
+                average_of(decision, acting, &mut strategy);
+                let his_reach = whole.filter(|_| decision.player != trav).map(|range| {
                     let mut after = Buf::new(actions * acting);
-                    crate::street::come_after(w.reach, &strategy, &mut after);
+                    crate::street::come_after(range.reach, &strategy, &mut after);
                     after
                 });
                 let mut rows = Buf::new(actions * size);
-                let after = a
+                let after = decision
                     .children
                     .iter()
                     .enumerate()
-                    .map(|(i, child)| {
-                        let whole = whole.map(|w| {
-                            his_reach.as_ref().map_or(w, |after| Whole {
-                                reach: &after[i * acting..(i + 1) * acting],
-                                ..w
+                    .map(|(action, child)| {
+                        let whole = whole.map(|range| {
+                            his_reach.as_ref().map_or(range, |after| Whole {
+                                reach: &after[action * acting..(action + 1) * acting],
+                                ..range
                             })
                         });
-                        self.plan(child, ours, whole, pay, &mut rows[i * size..(i + 1) * size])
+                        self.plan(
+                            child,
+                            ours,
+                            whole,
+                            pay,
+                            &mut rows[action * size..(action + 1) * size],
+                        )
                     })
                     .collect();
-                if a.player != trav {
+                if decision.player != trav {
                     if whole.is_some() {
-                        add_up(rows.chunks_exact(n), worth);
+                        add_up(rows.chunks_exact(our_count), worth);
                     }
                     return Plan::His { strategy, after };
                 }
-                if let Some(w) = whole {
+                if let Some(range) = whole {
                     let solved = Buf::copy_of(&strategy);
-                    play_best(a, |i| &rows[i * n..(i + 1) * n], &mut strategy);
+                    play_best(
+                        decision,
+                        |action| &rows[action * our_count..(action + 1) * our_count],
+                        &mut strategy,
+                    );
                     // All his hands are met by the best reply, whoever plays on as solved.
                     worth.fill(0.0);
-                    for (row, play) in rows.chunks_exact(n).zip(strategy.chunks_exact(n)) {
+                    for (row, play) in rows
+                        .chunks_exact(our_count)
+                        .zip(strategy.chunks_exact(our_count))
+                    {
                         add_played(worth, row, play);
                     }
-                    for hand in (0..n).filter(|&hand| w.own[hand]) {
-                        (0..actions).for_each(|i| strategy[i * n + hand] = solved[i * n + hand]);
+                    for hand in (0..our_count).filter(|&hand| range.own[hand]) {
+                        (0..actions).for_each(|action| {
+                            strategy[action * our_count + hand] = solved[action * our_count + hand]
+                        });
                     }
                 }
                 let mut by_strength = Buf::new(actions * ours.by_strength.len());
                 for (sorted, row) in by_strength
                     .chunks_exact_mut(ours.by_strength.len().max(1))
-                    .zip(strategy.chunks_exact(n))
+                    .zip(strategy.chunks_exact(our_count))
                 {
                     sorted
                         .iter_mut()
                         .zip(ours.by_strength)
-                        .for_each(|(s, &hand)| *s = row[hand as usize]);
+                        .for_each(|(share, &hand)| *share = row[hand as usize]);
                 }
                 Plan::Ours {
                     strategy: by_strength,
@@ -240,29 +260,29 @@ impl Plan {
 fn showdown_below(node: &Node) -> Option<&Showdown> {
     match node {
         Node::Showdown { table, .. } => Some(table),
-        Node::Action(a) => a.children.iter().find_map(showdown_below),
+        Node::Action(decision) => decision.children.iter().find_map(showdown_below),
         _ => None,
     }
 }
 
 /// The cards of the other player's hand `his`, as a mask.
-fn cards_of(g: &Tables, trav: usize, his: usize) -> u64 {
-    let (a, b) = g.hands[1 - trav][his];
-    1 << a | 1 << b
+fn cards_of(tables: &Tables, trav: usize, his: usize) -> u64 {
+    let (first, second) = tables.hands[1 - trav][his];
+    1 << first | 1 << second
 }
 
 /// The hands of `trav` that share a card with the other player's hand `his` (one that shares both, twice).
-fn sharing(g: &Tables, trav: usize, his: usize) -> impl Iterator<Item = &u32> {
-    let (a, b) = g.hands[1 - trav][his];
-    [a, b]
+fn sharing(tables: &Tables, trav: usize, his: usize) -> impl Iterator<Item = &u32> {
+    let (first, second) = tables.hands[1 - trav][his];
+    [first, second]
         .into_iter()
-        .flat_map(move |card| &g.card_hands[trav][card as usize])
+        .flat_map(move |card| &tables.card_hands[trav][card as usize])
 }
 
 /// `out += worth x play`, hand by hand.
 fn add_played(out: &mut [f32], worth: &[f32], play: &[f32]) {
-    for ((o, &x), &s) in out.iter_mut().zip(worth).zip(play) {
-        *o += x * s;
+    for ((sum_here, &value_here), &share) in out.iter_mut().zip(worth).zip(play) {
+        *sum_here += value_here * share;
     }
 }
 
@@ -272,15 +292,17 @@ fn add_up<'r>(mut rows: impl Iterator<Item = &'r [f32]>, out: &mut [f32]) {
         out.copy_from_slice(first);
     }
     for row in rows {
-        out.iter_mut().zip(row).for_each(|(o, &x)| *o += x);
+        out.iter_mut()
+            .zip(row)
+            .for_each(|(sum_here, &value_here)| *sum_here += value_here);
     }
 }
 
 impl<'a> Ours<'a> {
     fn on(walk: &Walk<'a>, table: &'a Showdown, pay: Pay<'_>) -> Ours<'a> {
-        let (g, trav) = (walk.g, walk.trav);
+        let (tables, trav) = (walk.g, walk.trav);
         let by_strength = &table.order[trav][..];
-        let mut place = vec![u32::MAX; g.hands[trav].len()];
+        let mut place = vec![u32::MAX; tables.hands[trav].len()];
         for (at, &hand) in by_strength.iter().enumerate() {
             place[hand as usize] = at as u32;
         }
@@ -288,17 +310,17 @@ impl<'a> Ours<'a> {
             .iter()
             .map(|&hand| table.strength[trav][hand as usize])
             .collect();
-        let bunching = g
+        let bunching = tables
             .bunching
             .as_deref()
-            .and_then(|b| b.at(pay.board).marginal())
-            .map(|(board, q)| Weights {
+            .and_then(|weights| weights.at(pay.board).marginal())
+            .map(|(board, by_hand)| Weights {
                 board,
                 ours: by_strength
                     .iter()
-                    .map(|&hand| q[trav][hand as usize])
+                    .map(|&hand| by_hand[trav][hand as usize])
                     .collect(),
-                his: &q[1 - trav],
+                his: &by_hand[1 - trav],
             });
         Ours {
             by_strength,
@@ -320,7 +342,7 @@ impl Group {
         ours: &Ours,
         table: &Showdown,
         trav: usize,
-        g: &Tables,
+        tables: &Tables,
     ) {
         let Group {
             hands,
@@ -352,22 +374,26 @@ impl Group {
         while from < ours.strengths.len() {
             let strength = ours.strengths[from];
             let his = || hands.iter().map(|&(hand, _)| strength_of(hand));
-            let next = his().filter(|&s| s > strength).min().unwrap_or(u32::MAX);
-            let below = if his().any(|s| s == strength) {
+            let next = his()
+                .filter(|&his_strength| his_strength > strength)
+                .min()
+                .unwrap_or(u32::MAX);
+            let below = if his().any(|his_strength| his_strength == strength) {
                 strength + 1
             } else {
                 next
             };
-            let to = from + ours.strengths[from..].partition_point(|&s| s < below);
+            let to = from + ours.strengths[from..].partition_point(|&strength| strength < below);
             stretches.push((from, to, stretches.len()));
             meetings.extend(hands.iter().map(|&(hand, _)| stands(strength, hand)));
             from = to;
         }
-        let shares =
-            |hand: u32, his: usize| cols.cards_of_ours(hand as usize) & cards_of(g, trav, his) != 0;
+        let shares = |hand: u32, his: usize| {
+            cols.cards_of_ours(hand as usize) & cards_of(tables, trav, his) != 0
+        };
         // (Hands that share a card with a lone hand share one with all the group.)
         for (at, &(his, _)) in hands.iter().enumerate().filter(|_| hands.len() > 1) {
-            for &hand in sharing(g, trav, his) {
+            for &hand in sharing(tables, trav, his) {
                 let place = ours.place[hand as usize];
                 // (Here already, by an earlier hand of the group or by the other card.)
                 let here = || {
@@ -414,7 +440,7 @@ impl Group {
         worth: &mut [f32],
         scratch: &mut [f32],
     ) -> Worth {
-        if !reach.iter().any(|&r| r != 0.0) {
+        if !reach.iter().any(|&weight| weight != 0.0) {
             worth.fill(0.0);
             return Worth::Ways;
         }
@@ -435,10 +461,11 @@ impl Group {
                     .chunks_exact(strategy.len() / after.len())
                     .zip(after)
                 {
-                    for ((r, &(hand, _)), &before) in coming.iter_mut().zip(&self.hands).zip(reach)
+                    for ((weight, &(hand, _)), &before) in
+                        coming.iter_mut().zip(&self.hands).zip(reach)
                     {
-                        *r = play[hand];
-                        *r *= before;
+                        *weight = play[hand];
+                        *weight *= before;
                     }
                     of = Some(match of {
                         None => self.worth(plan, ours, coming, worth, rest),
@@ -458,16 +485,15 @@ impl Group {
                     match self.worth(plan, ours, reach, next, rest) {
                         Worth::Ways => {
                             for &(from, to, way) in &self.stretches {
-                                let x = next[way];
+                                let value_here = next[way];
                                 by_strength[from..to]
                                     .iter_mut()
                                     .zip(&play[from..to])
-                                    .for_each(|(o, &s)| *o += x * s);
+                                    .for_each(|(sum_here, &share)| *sum_here += value_here * share);
                             }
-                            apart
-                                .iter_mut()
-                                .zip(&self.apart)
-                                .for_each(|(o, &(place, way))| *o += next[way] * play[place]);
+                            apart.iter_mut().zip(&self.apart).for_each(
+                                |(sum_here, &(place, way))| *sum_here += next[way] * play[place],
+                            );
                         }
                         Worth::Hands => {
                             add_played(by_strength, next, play);
@@ -475,7 +501,9 @@ impl Group {
                                 .iter_mut()
                                 .zip(&next[count..])
                                 .zip(&self.apart)
-                                .for_each(|((o, &x), &(place, _))| *o += x * play[place]);
+                                .for_each(|((sum_here, &value_here), &(place, _))| {
+                                    *sum_here += value_here * play[place]
+                                });
                         }
                     }
                 }
@@ -497,18 +525,27 @@ impl Group {
             .zip(self.meetings.chunks_exact(reach.len()))
         {
             let (mut met, mut weaker, mut stronger) = (0.0f64, 0.0f64, 0.0f64);
-            for ((&r, &(hand, _)), &against) in reach.iter().zip(&self.hands).zip(way) {
-                let r = ours
+            for ((&weight, &(hand, _)), &against) in reach.iter().zip(&self.hands).zip(way) {
+                let weight = ours
                     .bunching
                     .as_ref()
-                    .map_or(r, |weights| r * weights.his[hand]) as f64;
+                    .map_or(weight, |weights| weight * weights.his[hand])
+                    as f64;
                 met += if against == Against::SharesCard {
                     0.0
                 } else {
-                    r
+                    weight
                 };
-                weaker += if against == Against::Beats { r } else { 0.0 };
-                stronger += if against == Against::Loses { r } else { 0.0 };
+                weaker += if against == Against::Beats {
+                    weight
+                } else {
+                    0.0
+                };
+                stronger += if against == Against::Loses {
+                    weight
+                } else {
+                    0.0
+                };
             }
             *out = value(met, weaker, stronger) as f32;
         }
@@ -519,9 +556,9 @@ impl Group {
         self.hand_by_hand(worth, ours.by_strength.len());
         let (by_strength, apart) = worth.split_at_mut(ours.by_strength.len());
         marginal_scale(by_strength, weights.board, &weights.ours);
-        for (o, &(place, _)) in apart.iter_mut().zip(&self.apart) {
+        for (sum_here, &(place, _)) in apart.iter_mut().zip(&self.apart) {
             marginal_scale(
-                std::slice::from_mut(o),
+                std::slice::from_mut(sum_here),
                 weights.board,
                 &weights.ours[place..=place],
             );
@@ -538,7 +575,7 @@ impl Group {
         worth[count..]
             .iter_mut()
             .zip(&self.apart)
-            .for_each(|(o, &(_, way))| *o = ways[way]);
+            .for_each(|(sum_here, &(_, way))| *sum_here = ways[way]);
     }
 
     /// `worth += more`, what the numbers of each stand for given; says what the sum's do.
@@ -563,18 +600,20 @@ impl Group {
                 worth
                     .iter_mut()
                     .zip(more.iter())
-                    .for_each(|(o, &x)| *o += x);
+                    .for_each(|(sum_here, &value_here)| *sum_here += value_here);
                 return of;
             }
         };
         for &(from, to, way) in &self.stretches {
-            let x = by_way[way];
-            by_hand[from..to].iter_mut().for_each(|o| *o += x);
+            let value_here = by_way[way];
+            by_hand[from..to]
+                .iter_mut()
+                .for_each(|sum_here| *sum_here += value_here);
         }
         by_hand[count..]
             .iter_mut()
             .zip(&self.apart)
-            .for_each(|(o, &(_, way))| *o += by_way[way]);
+            .for_each(|(sum_here, &(_, way))| *sum_here += by_way[way]);
         if of == Worth::Ways {
             worth.copy_from_slice(more);
         }
@@ -594,11 +633,13 @@ impl Group {
         ours.by_strength
             .iter()
             .zip(&*worth)
-            .for_each(|(&hand, &x)| out[hand as usize] = x);
+            .for_each(|(&hand, &value_here)| out[hand as usize] = value_here);
         apart
             .iter()
             .zip(&worth[count..])
-            .for_each(|(&(place, _), &x)| out[ours.by_strength[place] as usize] = x);
+            .for_each(|(&(place, _), &value_here)| {
+                out[ours.by_strength[place] as usize] = value_here
+            });
         let (first, others) = (self.hands[0].0, &self.hands[1..]);
         for &hand in sharing(walk.g, walk.trav, first) {
             let cards = walk.cols.cards_of_ours(hand as usize);

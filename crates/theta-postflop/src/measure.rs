@@ -1,6 +1,6 @@
 //! The f64 walks that measure a strategy (`Game::ev`, `exploitability`, `player_results`, node EVs; the f32 ones are
 //! `fast::br_walk`), and what every measuring walk checks of suit twins (`crate::twins`,
-//! results/suit_check_2026-12-24). Moved out of solver.rs on 2026-12-24; one walk for every question since 2027-01-01.
+//! results/suit_check_2026-12-24).
 
 use theta_runtime::error::Error;
 use std::sync::atomic::AtomicU64;
@@ -96,7 +96,7 @@ const RIVER_HANDS: usize = 100;
 
 /// What `trav` gets by hand against the opponent's average strategy, for each thing asked, in one walk.
 ///
-/// `par` splits the deals and, down to the first of them that is not the flop's, the actions over threads; the sums stay in the order of the cards and the actions.
+/// `par` splits the deals over threads, and the actions: until a river card is dealt, and on a river root from `RIVER_HANDS` hands on; the sums stay in the order of the cards and the actions.
 /// `apart` counts the left-out cards walked on their own (`twins::left_out`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn values<const K: usize>(
@@ -204,8 +204,7 @@ fn own_worth<'r>(a: &ActionNode, n: usize, avg: &[f32], mode: Mode, row: impl Fn
             *v = theta_runtime::gains::max64(*v, x);
         }
     }
-    // A best answer cannot deviate where the play is fixed. (Until 2026-12-22 a nodelock's hands took the best action in `exploitability`, until 2026-12-25
-    // in Pio's `calc_results`: 214.6 chips where 5.6 were to be won; until 2026-12-26 Pio's locks' did in `exploitability`.)
+    // A best answer cannot deviate where the play is fixed.
     if let (Mode::BestResponse, Some(held)) = (mode, a.plays_its_rows()) {
         for h in (0..n).filter(|&h| held(h)) {
             v[h] = played(avg, h);
@@ -258,7 +257,14 @@ mod tests {
             let [alone] = values(&g.t, &g.root, 0, &g.t.weights[1], [mode], rake, true, &AtomicU64::new(0));
             assert_eq!(&alone, answer);
         }
+        // A decision locked as a whole plays its average in every answer.
+        let Node::Action(a) = &mut g.root else { unreachable!("the first player acts") };
+        a.set_frozen(None);
+        a.locked = true;
+        let locked = all(&g, true);
+        assert_eq!(locked[1], locked[2], "both keep the play of a locked decision");
         let sum = |v: &[f64]| v.iter().sum::<f64>();
+        assert!(sum(&locked[1]) < sum(&free[1]), "and give up what it gives up");
         assert_eq!(together[2], free[2], "Pio's MES lets a frozen hand deviate");
         assert!(sum(&together[1]) < sum(&together[2]), "the best response does not");
     }

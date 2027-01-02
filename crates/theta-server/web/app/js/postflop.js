@@ -476,6 +476,15 @@ export function postflopPage() {
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
 
+  /** A turn or river of the open spot was solved on by itself (fromhere.js): its views are stale, its run is the one it had. */
+  function solvedFromHere(r) {
+    if (r.ending !== 'put_in') return;
+    solveTick++;
+    if (sims) sims.solveTick = solveTick; // (that screen reads itself again)
+    markTree(true);
+    solvedAgain({ run: solveInfo?.run });
+  }
+
   /** How the solve stopped: Settled (the early stop) or Target; the numbers in the tooltip (simsmodel.js stopLabel). */
   function stopBadge(r) {
     const s = stopLabel(r);
@@ -693,6 +702,8 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
+        noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
+        onSolvedOn: (r) => solvedFromHere(r),
         save: saveTree,
         lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
@@ -1134,7 +1145,8 @@ export function postflopPage() {
   }
 
   /** Why the open spot takes no nodelock ('' it does): one opened to study has nothing to go on from. */
-  const noLock = () => (solveInfo?.file_info?.contents === 'strategy' ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
+  const strategiesAlone = () => solveInfo?.file_info?.contents === 'strategy';
+  const noLock = () => (strategiesAlone() ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
 
   async function resolveAgain() {
     if (!handle || job) return;
@@ -1347,6 +1359,8 @@ export function postflopPage() {
     const bonus = h('p', { class: 'small', hidden: true });
     s.append(bonus);
     if (/^theta/.test(solveInfo?.algorithm || 'theta')) listBonuses(handle).then((l) => { bonus.textContent = l.length ? `${bonusText(l)}: not an equilibrium of the game itself.` : ''; bonus.hidden = !l.length; }, () => {});
+    const note = sharesNote();
+    if (note) s.append(note);
     if (node.locked && lockSays?.handle === handle && lockSays.path === path) for (const text of lockSays.texts) s.append(h('p', { class: 'small warn-text', role: 'status' }, `${text}.`));
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
@@ -1364,6 +1378,9 @@ export function postflopPage() {
     }
     return s;
   }
+
+  /** Another range gets to this nodelocked decision than the one its frequencies were set for: the server's sentence. */
+  const sharesNote = () => node.set_shares_note ? h('p', { class: 'small warn-text', role: 'status' }, `${node.set_shares_note}.`) : null;
 
   /** A nodelock's warnings (a number out of reach, a bet the solve hardly ever makes): said at once, and kept beside the decision. */
   function heedWarnings(r, lockedPath) {
@@ -1491,7 +1508,7 @@ export function postflopPage() {
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; fields.show(); }, { label: 'Which hands change', small: true });
     const shares = await askFrequencies(fields, {
       title: 'Nodelock overall frequencies',
-      body: [fields.el,
+      body: [sharesNote(), fields.el,
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
     });
     if (!shares) return;

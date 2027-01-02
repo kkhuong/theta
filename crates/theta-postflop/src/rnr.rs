@@ -233,10 +233,7 @@ impl Game {
         let d = self.next_discount(self.wanted_averaging());
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = fast::Pay::new(kind, &self.cfg.board);
         let mut trust = self.trust.take().expect("trust");
         let (hero, villain, p) = (trust.hero, 1 - trust.hero, trust.p);
@@ -362,22 +359,10 @@ impl Game {
         let opp = &v.reach[1 - player];
         let tree_board: Vec<_> = v.board.iter().map(|&c| v.map[c as usize]).collect();
         let pay = self.pay_at(&tree_board);
-        let n = self.t.hands[player].len();
         let m = self.match_weights(player, opp, &v.board);
         let mut rows = Vec::with_capacity(a.children.len());
         for child in &a.children {
-            let mut out = vec![0.0f32; n];
-            match &v.perm {
-                None => fast::br_walk(&self.t, child, player, opp, pay, self.measure(false), &mut out),
-                Some(q) => {
-                    let o = super::permute_in(opp, &q[1 - player]);
-                    let mut w = vec![0.0f32; n];
-                    fast::br_walk(&self.t, child, player, &o, pay, self.measure(false), &mut w);
-                    for (h, x) in out.iter_mut().enumerate() {
-                        *x = w[q[player][h] as usize];
-                    }
-                }
-            }
+            let out = self.raw_values_from(&v, child, player, false, pay);
             rows.push(out.iter().zip(&m).map(|(&x, &d)| self.in_payoff_units(player, x as f64 / d)).collect());
         }
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();

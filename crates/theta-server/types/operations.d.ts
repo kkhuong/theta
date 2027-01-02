@@ -1381,6 +1381,9 @@ export interface Arguments {
     steps?: Array<number>;
   };
   postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; overwrite?: boolean; remove?: boolean; };
+  postflop_accuracy_at: { file?: string; handle?: string; line: string; };
+  postflop_solve_on: { accuracy?: number; handle: string; line: string; max_iterations?: number; };
+  postflop_other_sizes: { accuracy?: number; file?: string; handle?: string; line: string; max_iterations?: number; sizes: Array<number>; };
   badugi_hand: { cards: string; };
   badugi_deal: { hands?: number; seed: number; };
   badugi_draw: { cards: string; discard: string; other?: string; other_discard?: string; seed: number; };
@@ -2132,20 +2135,44 @@ export interface Answers {
       }>;
       behind: { ip: number; oop: number; };
       board: string;
+      eqr_note?: string;
       eqr_pot: { ip: number; oop: number; };
+      ev_note?: string;
       ev_units: string;
-      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
+      grid: Record<string, {
+        action_ev: Array<number>;
+        chip_ev?: number;
+        combos: number;
+        eqr: null | number;
+        equity: number;
+        ev: number;
+        icm_units?: { cste: number; cste_pot: number; teq: number; usd: number; };
+        strategy: Array<number>;
+      }>;
+      icm_units?: {
+        chips_in_play: number;
+        chips_per_payout: number;
+        fold_value: { ip: number; oop: number; };
+        ip: { cste: number; cste_pot: number; teq: number; usd: number; };
+        note: string;
+        oop: { cste: number; cste_pot: number; teq: number; usd: number; };
+        per_payout: { cste: number; cste_pot: number; teq: number; usd: number; };
+        pot: number;
+        prizes_left: number;
+        table_ev: number;
+      };
       invested: { ip: number; oop: number; };
       line: Array<never>;
       locked: boolean;
       path: string;
       player: string;
       players: {
-        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: null | number; ev: number; }; };
-        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: number; ev: number; }; };
+        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: null | number; ev: number; }; };
+        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: number; ev: number; }; };
       };
       pot: number;
       pot_start: number;
+      pot_swing?: number;
       pot_value: number;
       spr: number;
       to_call: number;
@@ -2295,6 +2322,8 @@ export interface Answers {
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
+    set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+    set_shares_note?: string;
     spr?: number;
     to_call?: number;
     type: string;
@@ -2326,22 +2355,24 @@ export interface Answers {
       isomorphic: boolean;
       iterations: number;
       pot_value: number;
+      stale?: string;
       units: string;
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
-    compare: {
+    changed?: Array<string>;
+    compare?: {
       actions: Array<{ ev: { after: null | number; before: number; change: null | number; }; frequency: { after: number; before: number; change: number; }; label: string; }>;
       game_value: { ip: { after: number; before: number; change: number; }; oop: { after: number; before: number; change: number; }; };
       node_ev: { ip: { after: number; before: number; }; oop: { after: number; before: number; }; };
     };
     edits: number;
-    frozen: Array<string>;
+    frozen?: Array<string>;
     handle: string;
     held: Array<string>;
-    lock: string;
+    lock?: string;
     locked: Array<string>;
-    node: {
+    node?: {
       actions: Array<{
         action: string;
         allin?: boolean;
@@ -2372,13 +2403,15 @@ export interface Answers {
       pot: number;
       pot_start: number;
       pot_value: number;
+      set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+      set_shares_note?: string;
       spr: number;
       stale?: string;
       to_call: number;
       type: string;
     };
-    path: string;
-    paths: Array<string>;
+    path?: string;
+    paths?: Array<string>;
     run: {
       accuracy_of: string;
       cancelled: boolean;
@@ -4556,6 +4589,214 @@ export interface Answers {
     };
     ladders?: Array<{ cancelled: boolean; index: number; leak: string; line: string; name: string; path: string; player: string; steps: Array<number>; }>;
     removed?: number;
+  };
+  postflop_accuracy_at: {
+    can_solve_on: boolean;
+    handle: string;
+    here: {
+      comes: { ip: number; oop: number; };
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      mark: null;
+      mark_text: null;
+      pot: number;
+      pot_value: number;
+      reached: number;
+      reached_text: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    line: Array<string>;
+    path: string;
+    ranges_text: null;
+    whole: {
+      best_response: { ip: number; oop: number; };
+      exploitability_pct: number;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+  };
+  postflop_solve_on: {
+    accuracy: number;
+    after: {
+      comes: { ip: number; oop: number; };
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      mark: null;
+      mark_text: null;
+      pot: number;
+      pot_value: number;
+      reached: number;
+      reached_text: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    before: {
+      comes: { ip: number; oop: number; };
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      mark: null;
+      mark_text: null;
+      pot: number;
+      pot_value: number;
+      reached: number;
+      reached_text: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    compare: {
+      actions: Array<{ ev: { after: number; before: number; change: number; }; frequency: { after: number; before: number; change: number; }; label: string; }>;
+      game_value: { ip: { after: number; before: number; change: number; }; oop: { after: number; before: number; change: number; }; };
+      node_ev: { ip: { after: number; before: number; }; oop: { after: number; before: number; }; };
+    };
+    elapsed_ms: number;
+    ending: string;
+    guarded: boolean;
+    handle: string;
+    iterations: number;
+    line: Array<string>;
+    node: {
+      actions: Array<{
+        action: string;
+        allin?: boolean;
+        amount?: number;
+        ev: number;
+        frequency: number;
+        label: string;
+        pct_pot?: number;
+        size?: string;
+        street_to?: number;
+        to?: number;
+        token: string;
+      }>;
+      behind: { ip: number; oop: number; };
+      board: string;
+      eqr_pot: { ip: number; oop: number; };
+      ev_units: string;
+      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: number; equity: number; ev: number; strategy: Array<number>; }>;
+      invested: { ip: number; oop: number; };
+      line: Array<string>;
+      locked: boolean;
+      path: string;
+      player: string;
+      players: {
+        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: number; ev: number; }; };
+        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: number; ev: number; }; };
+      };
+      pot: number;
+      pot_start: number;
+      pot_value: number;
+      spr: number;
+      to_call: number;
+      type: string;
+    };
+    path: string;
+    ran_out: boolean;
+    ranges_text: string;
+    reached: boolean;
+    results: {
+      algorithm: string;
+      best_response: { ip: number; oop: number; };
+      exploitability: number;
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      game_value: { ip: number; oop: number; };
+      isomorphic: boolean;
+      iterations: number;
+      pot_value: number;
+      units: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    said: string;
+    whole_after: {
+      best_response: { ip: number; oop: number; };
+      exploitability_pct: number;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    whole_before: {
+      best_response: { ip: number; oop: number; };
+      exploitability_pct: number;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+  };
+  postflop_other_sizes: {
+    handle: string;
+    here: {
+      comes: { ip: number; oop: number; };
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      mark: null;
+      mark_text: null;
+      pot: number;
+      pot_value: number;
+      reached: number;
+      reached_text: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    in_tree: {
+      actions: Array<{
+        action: string;
+        allin?: boolean;
+        amount?: number;
+        ev: number;
+        frequency: number;
+        label: string;
+        new: boolean;
+        pct_pot?: number;
+        size?: string;
+        street_to?: number;
+        to?: number;
+        token: string;
+      }>;
+      ev: { ip: number; oop: number; };
+      iterations: number;
+      largest_gain_pct: number;
+      ran_out: boolean;
+    };
+    line: Array<string>;
+    notes: Array<string>;
+    path: string;
+    player: string;
+    pot: number;
+    pot_swing?: number;
+    pot_value: number;
+    ranges_off_pct: number;
+    read_as: Array<never>;
+    solved: Array<string>;
+    to_do: null | string;
+    verdict: string;
+    whole: {
+      best_response: { ip: number; oop: number; };
+      exploitability_pct: number;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
+    with_sizes: {
+      actions: Array<{
+        action: string;
+        allin?: boolean;
+        amount?: number;
+        ev: number;
+        frequency: number;
+        label: string;
+        new: boolean;
+        pct_pot?: number;
+        size?: string;
+        street_to?: number;
+        to?: number;
+        token: string;
+      }>;
+      ev: { ip: number; oop: number; };
+      iterations: number;
+      largest_gain_pct: number;
+      ran_out: boolean;
+    };
+    worth: number;
+    worth_pct: number;
   };
   badugi_hand: { cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; };
   badugi_deal: { hands: Array<{ cards: string; dead: string; key: number; live: string; name: string; pat: boolean; ranks: Array<number>; size: number; }>; };

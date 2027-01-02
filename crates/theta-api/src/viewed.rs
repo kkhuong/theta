@@ -16,6 +16,8 @@ use theta_preflop::nash::{EquityModel, Valuation};
 use theta_preflop::spot::SpotTree;
 use theta_library::archive::{BucketsOf, ExportTree};
 use theta_library::export::RangeTree;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_save::{Body, Save};
 
 pub(crate) struct ViewerTree<'a> {
@@ -98,12 +100,12 @@ impl RangeTree for ViewerTree<'_> {
     fn stored(&self, node: usize) -> Option<&Decision> {
         self.decisions.get(node)?.as_ref()
     }
-    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, String> {
-        saved_line::reach_classes(self.save, &saved_line::line_to(self.save, node)?, player)
+    fn class_reach(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
+        Ok(saved_line::reach_classes(self.save, &saved_line::line_to(self.save, node)?, player)?)
     }
-    fn combo_reach(&self, node: usize, player: usize, boards: &[CardSet], buckets: &mut BucketsOf) -> Result<Vec<f64>, String> {
+    fn combo_reach(&self, node: usize, player: usize, boards: &[CardSet], buckets: &mut BucketsOf) -> Result<Vec<f64>, Error> {
         let line = saved_line::line_to(self.save, node)?;
-        saved_line::reach_combos(self.save, &line, node, player, boards, self.own.as_ref(), buckets)
+        Ok(saved_line::reach_combos(self.save, &line, node, player, boards, self.own.as_ref(), buckets)?)
     }
 }
 
@@ -152,8 +154,8 @@ impl ExportTree for ViewerTree<'_> {
     fn played(&self, node: usize, bucket: usize) -> Vec<f64> {
         self.decisions[node].as_ref().expect("a decision with a record").shown(bucket)
     }
-    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
-        let d = self.decisions[node].as_ref().ok_or("the file has no strategies for this decision")?;
+    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error> {
+        let d = self.decisions[node].as_ref().ok_or_else(|| err!("the file has no strategies for this decision"))?;
         Ok((0..d.buckets()).map(|bucket| d.action_values(bucket)).collect())
     }
     fn node_average(&self, node: usize) -> Option<Vec<f64>> {
@@ -162,12 +164,11 @@ impl ExportTree for ViewerTree<'_> {
     fn filter_without_average(&self) -> bool {
         true
     }
-    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, String> {
-        saved_line::reach_classes(self.save, &saved_line::line_to(self.save, node)?, player)
+    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
+        RangeTree::class_reach(self, node, player)
     }
-    fn reach_combos(&self, node: usize, player: usize, boards: &[CardSet], buckets: &mut BucketsOf) -> Result<Vec<f64>, String> {
-        let line = saved_line::line_to(self.save, node)?;
-        saved_line::reach_combos(self.save, &line, node, player, boards, self.own.as_ref(), buckets)
+    fn reach_combos(&self, node: usize, player: usize, boards: &[CardSet], buckets: &mut BucketsOf) -> Result<Vec<f64>, Error> {
+        RangeTree::combo_reach(self, node, player, boards, buckets)
     }
 }
 

@@ -12,6 +12,7 @@
 //! The idea (a "Turn cards" view of a turn decision) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
+use crate::postflop::PerPlayer;
 use crate::Output;
 use crate::spots::{while_held, Held, NodeKind};
 use serde::{Deserialize, Serialize};
@@ -176,21 +177,9 @@ struct Decision {
     other_ev: Option<f64>,
     equity: Option<f64>,
     pot: f64,
-    behind: Chips,
-    invested: Chips,
+    behind: PerPlayer,
+    invested: PerPlayer,
     actions: Vec<TakenOnCards>,
-}
-
-#[derive(Serialize)]
-struct Chips {
-    oop: f64,
-    ip: f64,
-}
-
-impl From<[f64; 2]> for Chips {
-    fn from([oop, ip]: [f64; 2]) -> Chips {
-        Chips { oop, ip }
-    }
 }
 
 /// Of one card its EV too.
@@ -246,7 +235,7 @@ fn report(street: Street, a: &Args, mut spot: Held) -> Result<Output, Error> {
         let card = card_str(c);
         let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
         let read = match spot.node(&at, true) {
-            Err(error) => Read::Failed { error },
+            Err(error) => Read::Failed { error: error.into() },
             Ok(n) => match n.kind {
                 NodeKind::Decision { player: p, pot, invested, .. } => {
                     actor.get_or_insert(p);

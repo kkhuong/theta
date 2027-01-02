@@ -11,6 +11,8 @@
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run as runNow } from './api.js';
+import { createFromHere } from './fromhere.js';
+import { tryOtherSizes } from './othersizes.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { slowQuestions, isGivenUp } from './slowquestions.js';
@@ -23,7 +25,7 @@ import { foldModel, potOdds, eqrNeeded, eqrOfCall } from './foldmodel.js';
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lock, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lock, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {} }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -35,6 +37,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
   const slow = slowQuestions();
   /** @type {typeof runNow} */
   const run = (...question) => slow.before(() => runNow(...question));
+  const fromHere = createFromHere({
+    handle, off: noSolveOn, before: slow.before,
+    onSolved: async (r) => {
+      if (r.ending === 'put_in') { slow.forget(); for (const c of [runoutCache, studyCache, bestCache]) c.clear(); }
+      onSolvedOn(r);
+      await screen.reread();
+    },
+  });
 
   const adapter = {
     root: () => 'r:0',
@@ -67,10 +77,12 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       bunching: bunching(), used,
     }),
     edit,
+    note: (n) => fromHere.note(n),
     save,
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Give this decision a strategy of your own, and solve the rest again', run: () => lock(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
+      { label: 'Try a size', title: 'Other bet sizes at this decision, without solving the hand again', run: () => tryOtherSizes({ handle, node: n, amount: ev2, before: slow.before }), off: noSolveOn() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
     ] : []),
     streetTools: (c) => (c.street === 'FLOP' && c.first && flopReport ? [{ label: 'Report', title: 'Every flop after this preflop line', run: () => flopReport() }]
@@ -360,6 +372,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
   }
 
   const screen = createSimScreen(adapter);
+  const { dispose } = screen;
+  screen.dispose = () => { fromHere.dispose(); slow.forget(); dispose(); };
   return screen;
 }
 

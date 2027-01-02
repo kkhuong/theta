@@ -15,10 +15,11 @@ use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::{is_one_number, Route, Terminal};
-use super::solver::{chance_factor, chance_sum, learn, terminal_refs, Ctx, Disc, PAR_WORK};
+use super::solver::{chance_factor, chance_sum, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
 use crate::solver::Discount;
+use crate::street::learn::{update, Memory};
 use crate::street::measure::{deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
@@ -249,15 +250,41 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         self.walk.runouts(&ends, rows, vals, split);
         street::deal_apart(self, open, rows, vals, split);
     }
-    fn update(&self, a: &mut ActionNode, reach: street::Reaches<'_, N>, down: street::DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
-        let d = self.d.expect("a walk that learns");
-        if d.is_plain() {
-            street::learn(a, Discount { pos: d.step.pos, neg: d.step.neg, strat: d.step.strat }, down, cfv, out);
-            a.tie();
+    fn update(
+        &self,
+        decision: &mut ActionNode,
+        _reach: street::Reaches<'_, N>,
+        down: street::DownRows<'_>,
+        action_values: &mut [f32],
+        hand_values: &mut [f32],
+    ) {
+        let rule = self.d.expect("a walk that learns");
+        let step = rule.step;
+        if rule.is_plain() {
+            street::learn(decision, Discount { pos: step.pos, neg: step.neg, strat: step.strat }, down, action_values, hand_values);
+            decision.tie();
         } else {
+            let (strategy, unpacked, reach) = down;
+            street::played_value(action_values, strategy, hand_values);
+            let (entries, hands) = (action_values.len(), hand_values.len());
+            let (mut prediction, mut misses_and_moves) = (std::mem::take(&mut decision.pred), std::mem::take(&mut decision.acc));
+            if step.predictive && prediction.len() != entries {
+                prediction = vec![0.0; entries];
+            }
+            if step.adaptive.is_some() && misses_and_moves.len() != 2 * hands {
+                misses_and_moves = vec![0.0; 2 * hands];
+            }
+            // The first round counts, against a prediction of 0, as with two players and in the
+            // paper (arXiv 2503.12770, eq. 10: the sums start at round 1, with r^0 = 0).
+            let memory = step.predictive.then(|| Memory {
+                prediction: &mut prediction,
+                misses_and_moves: step.adaptive.is_some().then_some(&mut misses_and_moves[..]),
+            });
             // (A rule that predicts has decoded nothing: `plays`.)
-            let (strat, decoded, _) = down;
-            learn(a, strat, decoded.filter(|_| !d.step.predictive), cfv, reach[self.walk.trav], out, d);
+            let unpacked = unpacked.filter(|_| !step.predictive);
+            update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
+            (decision.pred, decision.acc) = (prediction, misses_and_moves);
+            decision.tie();
         }
     }
 }

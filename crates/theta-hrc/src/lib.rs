@@ -18,31 +18,38 @@
 //!
 //! The examples are the port's side of the comparisons with HRC (`re/harness`), the tests replay HRC's recorded answers.
 
+theta_runtime::as_text!(
+    edit::EditError, fgsdepth::DepthRuleError, files::NoSettings, format::FormatError, resume_error::ResumeError, settings::SettingsError
+);
+
 mod compare;
 pub mod data;
 pub mod edit;
 pub mod fgsdepth;
 pub mod files;
 pub mod format;
+mod resume_error;
 pub mod settings;
 pub mod viewer;
 
 use edit::PostflopData;
+pub use resume_error::ResumeError;
 use std::io::{Read, Seek, Write};
 use theta_preflop::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling};
+use theta_runtime::error::{Context, Error};
 use theta_save::{Body, Save};
 
 /// HRC's side of a [`Save`]: its files, its viewer saves, its edits and a solver from a saved hand.
 /// `use theta_hrc::HrcSave` and call them on a `Save` (`Save::read_file(path)`, `save.solver(..)`).
 pub trait HrcSave: Sized {
     /// Reads a `.hrcz` (or `.hrcv`) file, or theta's `.theta`, told apart by their first bytes.
-    fn read<R: Read + Seek>(reader: R) -> Result<Save, String>;
-    fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, String>;
+    fn read<R: Read + Seek>(reader: R) -> Result<Save, Error>;
+    fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, Error>;
     /// Writes HRC's `.hrcz`: uncompressed, with 64-bit sizes.
-    fn write<W: Write + Seek>(&self, writer: W) -> Result<(), String>;
+    fn write<W: Write + Seek>(&self, writer: W) -> Result<(), Error>;
     /// Writes through a temporary file next to `path`: `.theta` for a path ending in `.theta` or
     /// without an extension ([`theta_save::native::wants_theta`]), `.hrcz` otherwise.
-    fn write_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), String>;
+    fn write_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error>;
     /// What HRC writes as a viewer save of this hand ([`viewer`]).
     fn viewer(&self) -> Save;
     /// A solver that continues where the file left off: the hand and equity model from the settings, the
@@ -52,7 +59,7 @@ pub trait HrcSave: Sized {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<McSolver, String>;
+    ) -> Result<McSolver, Error>;
     /// [`HrcSave::solver`], and what this Theta values otherwise than the file says: the starting values and the values of the hand's ends, with both numbers.
     /// The file's are kept. Nothing is said of an `.hrcz`: HRC computes some of them otherwise.
     fn solver_told(
@@ -60,28 +67,28 @@ pub trait HrcSave: Sized {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<(McSolver, Vec<String>), String>;
+    ) -> Result<(McSolver, Vec<String>), Error>;
     /// Counts for [`HrcSave::add_postflop_data`], without changing anything.
     fn postflop_data(&self) -> PostflopData;
     /// HRC's "Add Postflop Strategy Data" ([`edit`]); the number of nodes converted.
-    fn add_postflop_data(&mut self) -> Result<usize, String>;
+    fn add_postflop_data(&mut self) -> Result<usize, Error>;
     /// The abstraction entries of the settings for flop, turn and river: `(buckets, id)`.
     fn abstractions(&self) -> Option<Vec<(i64, Option<String>)>>;
     /// HRC's "Change Postflop Abstraction" ([`edit`]); the decisions reset per street.
-    fn change_abstraction(&mut self, new: &[(usize, String); 3]) -> Result<[usize; 4], String>;
+    fn change_abstraction(&mut self, new: &[(usize, String); 3]) -> Result<[usize; 4], Error>;
 }
 
 impl HrcSave for Save {
-    fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
+    fn read<R: Read + Seek>(reader: R) -> Result<Save, Error> {
         files::read(reader)
     }
-    fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
+    fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, Error> {
         files::read_file(path)
     }
-    fn write<W: Write + Seek>(&self, writer: W) -> Result<(), String> {
+    fn write<W: Write + Seek>(&self, writer: W) -> Result<(), Error> {
         format::write(self, writer)
     }
-    fn write_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), String> {
+    fn write_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
         files::write_file(self, path)
     }
     fn viewer(&self) -> Save {
@@ -92,7 +99,7 @@ impl HrcSave for Save {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<McSolver, String> {
+    ) -> Result<McSolver, Error> {
         solver(self, abstraction, sampling, rng).map(|(s, _)| s)
     }
     fn solver_told(
@@ -100,19 +107,19 @@ impl HrcSave for Save {
         abstraction: Box<dyn Buckets>,
         sampling: Sampling,
         rng: Rng,
-    ) -> Result<(McSolver, Vec<String>), String> {
+    ) -> Result<(McSolver, Vec<String>), Error> {
         solver(self, abstraction, sampling, rng)
     }
     fn postflop_data(&self) -> PostflopData {
         edit::postflop_data(self)
     }
-    fn add_postflop_data(&mut self) -> Result<usize, String> {
+    fn add_postflop_data(&mut self) -> Result<usize, Error> {
         edit::add_postflop_data(self)
     }
     fn abstractions(&self) -> Option<Vec<(i64, Option<String>)>> {
         edit::abstractions(self)
     }
-    fn change_abstraction(&mut self, new: &[(usize, String); 3]) -> Result<[usize; 4], String> {
+    fn change_abstraction(&mut self, new: &[(usize, String); 3]) -> Result<[usize; 4], Error> {
         edit::change_abstraction(self, new)
     }
 }
@@ -131,7 +138,7 @@ fn solver(
     abstraction: Box<dyn Buckets>,
     sampling: Sampling,
     rng: Rng,
-) -> Result<(McSolver, Vec<String>), String> {
+) -> Result<(McSolver, Vec<String>), Error> {
     let (setup, model) = settings::hand_of(&save.settings)?;
     save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
@@ -140,8 +147,8 @@ fn solver(
     let tree = save.tree()?;
     let (mut solver, map) =
         theta_preflop::fgs::known::with_known(known, || McSolver::from_tree(setup, model, &tree, abstraction, sampling, rng)).map_err(|e| match theta_save::inputs::listed(&save.settings) {
-            true => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
-            false => e,
+            true => Error::from(e).context("the file's tree cannot be played with the stacks, blinds and ante it names"),
+            false => Error::from(e),
         })?;
     let mut ends = compare::Ends::default();
     for (id, saved) in save.nodes.iter().enumerate() {
@@ -149,7 +156,7 @@ fn solver(
             theta_preflop::interrupt::check()?;
         }
         let Some(index) = map[id] else {
-            return Err(format!("node {id} of the file is not part of its tree"));
+            return Err(ResumeError::NotInTheTree(id).into());
         };
         let node = &mut solver.nodes[index];
         let path = node.path_string();
@@ -164,29 +171,24 @@ fn solver(
                 },
             ) => {
                 if (d.street, d.actor) != (usize::from(*street), usize::from(*player)) {
-                    return Err(format!(
-                        "after [{path}] the file has player {player} on street {street} to act"
-                    ));
+                    return Err(ResumeError::OtherActor { path, player: *player, street: *street }.into());
                 }
                 let Some(data) = data else { continue };
                 let actions = d.children.len();
                 match buckets_of(data.kind, actions, data.values.len()) {
                     Some(buckets) if buckets == d.buckets() => {}
                     Some(buckets) => {
-                        return Err(format!(
-                            "the node after [{path}] was solved with {buckets} buckets, the abstraction given has {}",
-                            d.buckets()
-                        ))
+                        return Err(ResumeError::OtherBuckets { path, solved: buckets, given: d.buckets() }.into())
                     }
-                    None => return Err(format!("the node after [{path}] has data of the unsupported type {}", data.kind)),
+                    None => return Err(ResumeError::DataType { path, kind: data.kind }.into()),
                 }
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
                 d.restore(data.kind, &values)
-                    .map_err(|e| format!("after [{path}]: {e}"))?;
+                    .context(format_args!("after [{path}]"))?;
                 for (action, frequencies) in &data.locked {
                     let frequencies: Vec<f64> = frequencies.iter().map(|&f| f64::from(f)).collect();
                     d.lock(*action, &frequencies)
-                        .map_err(|e| format!("after [{path}]: {e}"))?;
+                        .context(format_args!("after [{path}]"))?;
                 }
             }
             (NodeKind::End(end), Body::End { data, .. }) => {
@@ -197,12 +199,10 @@ fn solver(
                     ends.see(&path, end, &values);
                 }
                 end.restore(&values)
-                    .map_err(|e| format!("after [{path}]: {e}"))?;
+                    .context(format_args!("after [{path}]"))?;
             }
             _ => {
-                return Err(format!(
-                    "the node after [{path}] is not what the file says it is"
-                ))
+                return Err(ResumeError::OtherNode(path).into())
             }
         }
     }
@@ -213,7 +213,7 @@ fn solver(
     if let Some(built) = theta_save::inputs::built_as(&save.settings) {
         let here = theta_save::of_its_settings(&solver, &save.settings);
         if here != built {
-            return Err(theta_runtime::answers::another("hand", &here, &built.into()));
+            return Err(Error::new(theta_runtime::answers::another("hand", &here, &built.into())));
         }
     }
     solver.notes = save.notes.clone();

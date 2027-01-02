@@ -28,6 +28,7 @@
 //! table can need; one table's equities then cost a product of at most ten short polynomials
 //! per node. No deconvolution is needed: every product has non-negative terms.
 
+use crate::icm_error::{IcmError, IcmModel};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -86,9 +87,9 @@ impl MttMethod {
     }
 
     /// [`Self::names`] read back.
-    pub fn named(method: &str, chosen: &str) -> Result<MttMethod, String> {
+    pub fn named(method: &str, chosen: &str) -> Result<MttMethod, IcmError> {
         let all = [MttMethod::Auto, MttMethod::Hrc, MttMethod::De, MttMethod::AutoHrc, MttMethod::AutoDe];
-        all.into_iter().find(|m| m.names() == (method, chosen)).ok_or_else(|| format!("no method of tournament ICM: method {method}, method_chosen {chosen}"))
+        all.into_iter().find(|m| m.names() == (method, chosen)).ok_or_else(|| IcmError::UnknownMethod { method: method.into(), chosen: chosen.into() })
     }
 }
 
@@ -101,7 +102,7 @@ const X_RIGHT: f64 = 27.5;
 /// Stack ratios the window is made for (the paper's `rho`).
 const MAX_RATIO: f64 = 1e9;
 /// Most players at one table.
-const MAX_TABLE: usize = 10;
+pub(crate) const MAX_TABLE: usize = 10;
 /// So many times all smaller stacks together, a stack counts as finishing above them ([`whole_field`], beyond [`MAX_RATIO`] only).
 const CLEAR_GAP: f64 = 1e6;
 
@@ -405,9 +406,6 @@ fn field(payouts: &[f64], others: &[f64], scale: f64, grid: Grid, count: usize) 
     if entry.nodes.len() >= count { entry.clone() } else { made }
 }
 
-/// What [`equities`] says to stacks it does not take ([`too_far_apart`]).
-const TOO_FAR_APART: &str = "stacks differ by more than a factor of 1e9; DE-ICM is not made for that";
-
 /// Whether the smallest stack is under a billionth of the largest (of the table's total, if that is more).
 pub fn too_far_apart(table: &[f64], others: &[f64]) -> bool {
     let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
@@ -427,16 +425,16 @@ pub fn too_small(stacks: &[f64], largest: usize) -> Option<(usize, f64)> {
 
 /// Equity of each player at the table, as [`crate::mtt::equities`]: stacks in chips, prizes
 /// from first place down.
-pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, String> {
+pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, IcmError> {
     if payouts.is_empty() {
-        return Err("at least one prize is required".into());
+        return Err(IcmError::NoPrizes);
     }
     let k = table.len();
     if k > MAX_TABLE {
-        return Err(format!("at most {MAX_TABLE} players at a table"));
+        return Err(IcmError::TableTooLarge);
     }
     if table.iter().chain(others).any(|&s| !(s > 0.0 && s.is_finite())) {
-        return Err("stacks must be positive".into());
+        return Err(IcmError::StackNotPositive);
     }
     let n = k + others.len();
     // Chips at the table do not change during a hand, so this scale, and with it the
@@ -445,7 +443,7 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
     let scale = others.iter().copied().fold(table_total, f64::max);
     let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
     if scale / smallest > MAX_RATIO {
-        return Err(TOO_FAR_APART.into());
+        return Err(IcmError::TooFarApart);
     }
     let grid = Grid::of(n);
     let count = window_nodes(grid.step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
@@ -458,16 +456,16 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
 /// on side by side, one per lane of [`LANES`]: every step of the integration is then one vector
 /// operation across the lanes, each lane doing the operations of [`equities`] in the same order
 /// (the exponentials are the same scalar function, called per lane).
-pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, IcmError> {
     equities_many_on(payouts, tables, others, None)
 }
 
 /// [`equities_many`] with every table on one `scale` (at least the largest of the other stacks and of the tables' totals),
 /// so on one field; None: each table's own, as [`equities`]. The scale places the quadrature's nodes: the equities differ
 /// in their last digits only.
-fn equities_many_on(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], scale: Option<f64>) -> Result<Vec<Vec<f64>>, String> {
+fn equities_many_on(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], scale: Option<f64>) -> Result<Vec<Vec<f64>>, IcmError> {
     if payouts.is_empty() {
-        return Err("at least one prize is required".into());
+        return Err(IcmError::NoPrizes);
     }
     let mut out: Vec<Option<Vec<f64>>> = vec![None; tables.len()];
     // Groups of tables sharing their number of players and their field.
@@ -476,16 +474,16 @@ fn equities_many_on(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], scale:
     for (index, table) in tables.iter().enumerate() {
         let k = table.len();
         if k > MAX_TABLE {
-            return Err(format!("at most {MAX_TABLE} players at a table"));
+            return Err(IcmError::TableTooLarge);
         }
         if table.iter().chain(others).any(|&s| !(s > 0.0 && s.is_finite())) {
-            return Err("stacks must be positive".into());
+            return Err(IcmError::StackNotPositive);
         }
         let table_total: f64 = table.iter().sum();
         let scale = scale.unwrap_or_else(|| others.iter().copied().fold(table_total, f64::max));
         let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
         if scale / smallest > MAX_RATIO {
-            return Err(TOO_FAR_APART.into());
+            return Err(IcmError::TooFarApart);
         }
         let count = window_nodes(Grid::of(k + others.len()).step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
         match groups.iter_mut().find(|g| g.0 == k && g.1.to_bits() == scale.to_bits()) {
@@ -519,7 +517,7 @@ pub const LANES: usize = 4;
 
 /// [`on_field`] for up to [`LANES`] tables with the same number of players, each over its own
 /// first `counts[l]` nodes (`counts[0]` the most).
-fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]], counts: &[usize]) -> Vec<Result<Vec<f64>, String>> {
+fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]], counts: &[usize]) -> Vec<Result<Vec<f64>, IcmError>> {
     let k = tables[0].len();
     // norm[j][l]; lanes beyond the tables repeat the first one.
     let norm: Vec<[f64; L]> = (0..k)
@@ -589,7 +587,7 @@ fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]], counts: &[us
         .map(|l| {
             let e: Vec<f64> = out.iter().map(|o| o[l]).collect();
             if e.iter().any(|v| !v.is_finite()) {
-                Err("DE-ICM equity is not a number; check the stacks".to_string())
+                Err(IcmError::NoNumber(IcmModel::De))
             } else {
                 Ok(e)
             }
@@ -598,7 +596,7 @@ fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]], counts: &[us
 }
 
 /// The equities of the table players on a field worked out beforehand, over its first `count` nodes.
-fn on_field(field: &Field, table: &[f64], count: usize) -> Result<Vec<f64>, String> {
+fn on_field(field: &Field, table: &[f64], count: usize) -> Result<Vec<f64>, IcmError> {
     let k = table.len();
     let norm: Vec<f64> = table.iter().map(|&s| s / (C * field.scale)).collect();
     let mut out = vec![0.0; k];
@@ -641,7 +639,7 @@ fn on_field(field: &Field, table: &[f64], count: usize) -> Result<Vec<f64>, Stri
         }
     }
     if out.iter().any(|v| !v.is_finite()) {
-        return Err("DE-ICM equity is not a number; check the stacks".into());
+        return Err(IcmError::NoNumber(IcmModel::De));
     }
     Ok(out)
 }
@@ -724,12 +722,12 @@ pub const SUBSETS_UP_TO: usize = 10;
 /// are, to the last bit, up to [`SUBSETS_UP_TO`] players. Above that a table player with less than a billionth of the
 /// largest stack (or of the most chips one of the tables holds together) counts as busted: DE-ICM's window is made for stacks
 /// up to that far apart ([`equities_many`] refuses the rest), and such a stack is chips left over by rounding.
-pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, IcmError> {
     if payouts.is_empty() {
-        return Err("at least one prize is required".into());
+        return Err(IcmError::NoPrizes);
     }
     if tables.iter().flatten().chain(others).any(|s| !s.is_finite()) || payouts.iter().any(|p| !p.is_finite()) {
-        return Err("stacks and prizes must be finite".into());
+        return Err(IcmError::NotFinite);
     }
     let small = |t: &Vec<f64>| t.len() + others.len() <= SUBSETS_UP_TO;
     // One scale for every table: rake takes different amounts at different ends, and where the two players hold the most
@@ -741,7 +739,7 @@ pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]
     // The live stacks of each table above the size limit.
     let asked: Vec<Vec<f64>> = tables.iter().filter(|t| !small(t)).map(|t| t.iter().copied().filter(|&s| live(s)).collect()).collect();
     if !asked.is_empty() && others.iter().any(|&s| s > 0.0 && !live(s)) {
-        return Err("a player outside the pot has less than a billionth of the largest stack: check the stacks".into());
+        return Err(IcmError::OutsiderTooShort);
     }
     let field: Vec<f64> = others.iter().copied().filter(|&s| s > 0.0).collect();
     let mut solved = equities_many_on(payouts, &asked, &field, Some(scale))?.into_iter();
@@ -765,12 +763,12 @@ pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]
 /// (unpaid ones too) paying `base` less. Every player finishes somewhere, so each equity is lower by exactly `base`, but it
 /// is computed without cancellation: a player almost sure of a prize keeps every digit of the small difference from it
 /// (a big stack in a satellite: `base` a seat, the value minus the chance of missing it).
-pub fn equities_less(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], base: f64) -> Result<Vec<Vec<f64>>, String> {
+pub fn equities_less(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], base: f64) -> Result<Vec<Vec<f64>>, IcmError> {
     if base == 0.0 || payouts.is_empty() {
         return equities_with_busted(payouts, tables, others);
     }
     if !base.is_finite() {
-        return Err("stacks and prizes must be finite".into());
+        return Err(IcmError::NotFinite);
     }
     let places = tables.iter().map(|t| t.len()).max().unwrap_or(0) + others.len();
     let less: Vec<f64> = (0..places).map(|k| payouts.get(k).copied().unwrap_or(0.0) - base).collect();
@@ -796,13 +794,13 @@ const PLAIN_SHARE: f64 = 1e-6;
 /// What the pot is worth to each of the two players in it, with `behind` left behind and `others` everyone else still in
 /// the tournament. The swing keeps its digits however safe a player is ([`equities_less`]; measured against the subset
 /// recursion on satellites of 11 to 14 players down to swings of 1e-33 of a seat: within 3e-12 of the swing).
-pub fn pot_worth(payouts: &[f64], behind: [f64; 2], pot: f64, others: &[f64]) -> Result<[PotWorth; 2], String> {
+pub fn pot_worth(payouts: &[f64], behind: [f64; 2], pot: f64, others: &[f64]) -> Result<[PotWorth; 2], IcmError> {
     let ends = [vec![behind[0] + pot, behind[1]], vec![behind[0], behind[1] + pot]];
-    let at = |base: f64, p: usize| -> Result<PotWorth, String> {
+    let at = |base: f64, p: usize| -> Result<PotWorth, IcmError> {
         let e = equities_less(payouts, &ends, others, base)?;
         Ok(PotWorth { base, lose: e[1 - p][p], swing: e[p][p] - e[1 - p][p] })
     };
-    let one = |p: usize| -> Result<PotWorth, String> {
+    let one = |p: usize| -> Result<PotWorth, IcmError> {
         let plain = at(0.0, p)?;
         if plain.swing > PLAIN_SHARE * plain.lose.abs() {
             return Ok(plain);

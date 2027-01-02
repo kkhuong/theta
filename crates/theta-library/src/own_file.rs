@@ -1,14 +1,16 @@
 //! A person's library file (ranges, or structures) as it is changed: one change at a time, and only a file that is one. A file of the other kind or of
 //! another program has names this library would not write back, so it is refused before anything is written.
 
+use crate::library_file::json;
 use crate::organize::Folder;
 use serde_json::Value;
 use std::path::Path;
-use theta_runtime::error::Error;
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 
 /// Has `edit` change the library at `path` (an empty one where there is no file) and writes it when `edit` says that it changed. Nobody else changes the
 /// file meanwhile ([`theta_runtime::files::change`]). Returns the library as it is now, and what `edit` gave.
-pub fn change<F: Folder, R>(path: &Path, edit: impl FnOnce(&mut F) -> Result<(bool, R), String>) -> Result<(F, R), String> {
+pub fn change<F: Folder, R>(path: &Path, edit: impl FnOnce(&mut F) -> Result<(bool, R), Error>) -> Result<(F, R), Error> {
     theta_runtime::files::change(path, |old| {
         let mut root = library(path, old)?;
         let (changed, out) = edit(&mut root)?;
@@ -23,18 +25,18 @@ pub fn read<F: Folder>(path: &Path) -> Result<F, Error> {
 
 /// The library a file holds; an empty one where there is no file.
 fn library<F: Folder>(path: &Path, held: Option<&[u8]>) -> Result<F, Error> {
-    held.map_or_else(|| Ok(F::named("Custom")), |held| own(held).map_err(|e| Error::from(e).context(path.display())))
+    held.map_or_else(|| Ok(F::named("Custom")), |held| own(held).context(path.display()))
 }
 
 /// The library a file holds, if it holds nothing else.
-fn own<F: Folder>(held: &[u8]) -> Result<F, String> {
-    let refused = |why: String| format!("this is no file of {}, and it is left as it is ({why})", F::KIND);
-    let text = std::str::from_utf8(held).map_err(|e| refused(e.to_string()))?;
-    let v: Value = serde_json::from_str(text).map_err(|e| refused(format!("not JSON: {e}")))?;
-    if let Some(name) = unknown::<F>(&v) {
-        return Err(refused(format!("it has \"{name}\"")));
+fn own<F: Folder>(held: &[u8]) -> Result<F, Error> {
+    let refused = |why: &dyn std::fmt::Display| err!("this is no file of {}, and it is left as it is ({why})", F::KIND);
+    let text = std::str::from_utf8(held).map_err(|e| refused(&e))?;
+    let folder = json(text).map_err(|e| refused(&e))?;
+    if let Some(name) = unknown::<F>(&folder) {
+        return Err(refused(&format_args!("it has \"{name}\"")));
     }
-    F::parse(text).map_err(refused)
+    F::parse(text).map_err(|e| refused(&e))
 }
 
 /// The first name in a folder, or below it, that a library of this kind does not have.
@@ -52,7 +54,7 @@ mod tests {
     use crate::ranges::{add_custom_range, RangeFolder, SavedRange};
     use crate::structure::StructureFolder;
 
-    fn add(path: &Path, name: &str) -> Result<(), String> {
+    fn add(path: &Path, name: &str) -> Result<(), Error> {
         change(path, |root: &mut RangeFolder| {
             add_custom_range(root, SavedRange { name: Some(name.into()), range: Some("22+".into()) })?;
             Ok((true, ()))
@@ -85,7 +87,7 @@ mod tests {
         let structures = r#"{"name": "Custom", "folders": [{"name": "MTT", "folders": [], "structures": []}], "structures": []}"#;
         for held in [structures, r#"{"name": "app", "version": "1.0.0"}"#, r#"{"name": "a", "ranges": [{"name": "b", "range": "AA", "note": "mine"}]}"#, "[1, 2]", "no JSON", ""] {
             std::fs::write(&path, held).unwrap();
-            let why = add(&path, "open").unwrap_err();
+            let why = add(&path, "open").unwrap_err().to_string();
             assert!(why.contains("this is no file of ranges"), "{why}");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), held);
         }

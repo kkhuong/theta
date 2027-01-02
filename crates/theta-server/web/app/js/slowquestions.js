@@ -7,6 +7,7 @@
 //                                               same operation gives it up: it rejects with an AbortError (isGivenUp), and the next ask starts again.
 //   slow.before(() => run(...))              every other question to the spot: what runs is given up at once, and asked again PAUSE after the last of them
 //                                               is answered.
+//   slow.forget()                            the spot is another one now: what was answered is dropped, and what is asked given up.
 
 import { run } from './api.js';
 
@@ -86,6 +87,11 @@ export function slowQuestions({ send = (operation, args, signal) => run(operatio
       answers.set(name, answer);
       startAfterPause();
       return answer;
+    },
+    forget() {
+      stop();
+      open.forEach(giveUp);
+      answers.clear();
     },
     /** @template Answer @param {() => Promise<Answer>} question @returns {Promise<Answer>} */
     async before(question) {

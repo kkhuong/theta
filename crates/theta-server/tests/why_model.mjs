@@ -72,6 +72,13 @@ eq('a flop bet may deny equity', M.partWords('denial', { base: 'check' }).label,
   slow.before(async () => {});
   eq('both answered', await Promise.all(both), ['cards', 'd']);
   eq('in their turn', sent, ['cards', 'cards given up', 'cards', 'd']);
+  // The spot is solved on from here: no old answer stays, and none comes late.
+  sent = [];
+  const late = outcome(ask('e', () => true));
+  await sleep(40);
+  slow.forget();
+  eq('a count of the old spot is given up', [await late, [...sent]], ['given up', ['e', 'e given up']]);
+  eq('an old answer is not shown', [await outcome(ask('d', () => true)), sent.slice(2)], ['d', ['d']]);
 }
 
 // ---------- Best (My Hands) ----------
