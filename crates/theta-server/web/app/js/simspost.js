@@ -35,9 +35,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
   const whyCache = new Map();
   const fromHere = createFromHere({
     handle, off: noSolveOn,
-    onSolved: async (r) => {
-      if (r.ending === 'put_in') for (const c of [runoutCache, studyCache, whyCache]) c.clear();
-      onSolvedOn(r);
+    onSolved: async (answer) => {
+      if (answer.ending === 'put_in') for (const cache of [runoutCache, studyCache, whyCache]) cache.clear();
+      onSolvedOn(answer);
       await screen.reread();
     },
   });
@@ -73,7 +73,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       bunching: bunching(), used,
     }),
     edit,
-    note: (n) => fromHere.note(n),
+    note: fromHere.note,
     save,
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Give this decision a strategy of your own, and solve the rest again', run: () => lock(n.path), off: noLock() },

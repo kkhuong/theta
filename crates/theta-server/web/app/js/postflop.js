@@ -475,8 +475,8 @@ export function postflopPage() {
   }
 
   /** A turn or river of the open spot was solved on by itself (fromhere.js): its views are stale, its run is the one it had. */
-  function solvedFromHere(r) {
-    if (r.ending !== 'put_in') return;
+  function solvedFromHere(answer) {
+    if (answer.ending !== 'put_in') return;
     solveTick++;
     if (sims) sims.solveTick = solveTick; // (that screen reads itself again)
     markTree(true);
@@ -701,7 +701,7 @@ export function postflopPage() {
         edit: () => showSetup(),
         noLock: () => noLock(),
         noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
-        onSolvedOn: (r) => solvedFromHere(r),
+        onSolvedOn: solvedFromHere,
         save: saveTree,
         lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),

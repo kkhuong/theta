@@ -91,8 +91,8 @@ theta-script copied 19
 theta-server copied 80
 theta-study copied 489
 theta-update copied 38
-app one-letter 5720
-theta-api one-letter 3498
+app one-letter 5686
+theta-api one-letter 3496
 theta-cards one-letter 552
 theta-check one-letter 123
 theta-cli one-letter 118

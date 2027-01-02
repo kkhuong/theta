@@ -21,26 +21,26 @@ export async function tryOtherSizes({ handle, node, amount }) {
   const go = h('button', { type: 'submit', class: 'btn primary' }, 'Try');
   const out = h('div', { class: 'os-out', role: 'status' });
 
-  /** @param {import('./othersizesmodel.js').Tried} r */
-  function show(r) {
-    const cells = (/** @type {{ freq: number, ev: number } | null} */ x) => [h('td', null, x ? pct(x.freq) : '–'), h('td', null, x ? amount(x.ev) : '–')];
+  /** @param {import('./othersizesmodel.js').Tried} answer */
+  function show(answer) {
+    const cells = (/** @type {{ freq: number, ev: number } | null} */ played) => [h('td', null, played ? pct(played.freq) : '–'), h('td', null, played ? amount(played.ev) : '–')];
     clear(out,
-      r.read_as.map((t) => h('p', null, t)),
-      h('p', null, worthText(r, node.actor, amount)),
+      answer.read_as.map((sentence) => h('p', null, sentence)),
+      h('p', null, worthText(answer, node.actor, amount)),
       h('table', { class: 'sm-tbl' },
         h('thead', null,
           h('tr', null, h('th', null), h('th', { colspan: 2 }, 'In the tree'), h('th', { colspan: 2 }, 'With new sizes')),
           h('tr', null, h('th', null, 'Action'), h('th', null, 'Freq'), h('th', null, 'EV'), h('th', null, 'Freq'), h('th', null, 'EV'))),
-        h('tbody', null, sizeRows(r, node.behind[node.actorKey]).map((a) => h('tr', { class: a.isNew ? 'os-new' : '' },
-          h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label, a.isNew ? ' (new)' : ''), cells(a.tree), cells(a.tried))))),
-      markLine(markHere(r.here)),
-      r.solved.map((t) => h('p', null, t)),
-      r.notes.map((t) => h('p', null, t)));
+        h('tbody', null, sizeRows(answer, node.behind[node.actorKey]).map((row) => h('tr', { class: row.isNew ? 'os-new' : '' },
+          h('td', null, h('i', { class: 'sm-dot', style: { background: row.color } }), row.label, row.isNew ? ' (new)' : ''), cells(row.tree), cells(row.tried))))),
+      markLine(markHere(answer.here)),
+      answer.solved.map((sentence) => h('p', null, sentence)),
+      answer.notes.map((sentence) => h('p', null, sentence)));
   }
 
-  /** @param {Event} e */
-  async function run(e) {
-    e.preventDefault();
+  /** @param {Event} event */
+  async function run(event) {
+    event.preventDefault();
     if (job) { job.cancel(); return; }
     const typed = typedSizes(input.value);
     if (!typed.sizes) { clear(out, h('p', { class: 'warn-text' }, typed.problem)); return; }
