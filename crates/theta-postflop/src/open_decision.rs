@@ -222,17 +222,13 @@ impl<'g> OpenDecision<'g> {
                     members.iter().map(|&hand| reach[hand as usize]).collect();
                 let columns = group_walk::Cols::new(&game.t, player, members, &offsets, &masks);
                 let mut out = vec![0f32; (batch.len() + usize::from(whole.is_some())) * hands];
-                group_walk::walk(
-                    &game.t,
-                    node,
-                    player,
-                    &columns,
-                    &group_reach,
-                    whole,
-                    pay,
-                    &game.apart,
-                    &mut out,
-                );
+                let walk = group_walk::Walk {
+                    g: &game.t,
+                    trav: player,
+                    cols: &columns,
+                    apart: &game.apart,
+                };
+                walk.walk(node, &group_reach, whole, pay, &mut out);
                 out.chunks_exact(hands)
                     .take(batch.len())
                     .map(<[f32]>::to_vec)
