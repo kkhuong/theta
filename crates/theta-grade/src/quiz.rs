@@ -72,7 +72,7 @@ pub fn judge(choice: &Choice) -> Graded {
     };
     let best = (0..choice.evs.len())
         .filter_map(|action| Some((action, ev(action)?)))
-        .reduce(|x, y| if y.1 > x.1 { y } else { x });
+        .reduce(|most, next| if next.1 > most.1 { next } else { most });
     let pot = choice.pot.filter(|pot| *pot > 0.0 && pot.is_finite());
     let loss = ev(choice.chosen).zip(best).map(|(own, best)| best.1 - own);
     let costs_less_than = |share: f64| loss.zip(pot).is_some_and(|(loss, pot)| loss < share * pot);
@@ -81,7 +81,7 @@ pub fn judge(choice: &Choice) -> Graded {
         .strategy
         .get(choice.chosen)
         .copied()
-        .filter(|x| x.is_finite())
+        .filter(|share| share.is_finite())
         .unwrap_or(0.0);
     let played = |often: f64| !choice.fixed && frequency >= often;
     let verdict = if top && (choice.fixed || played(0.05)) || played(0.5) {

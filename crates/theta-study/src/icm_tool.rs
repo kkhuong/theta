@@ -44,26 +44,33 @@ fn check(stacks: &[f64], payouts: &[f64]) -> Result<(), Error> {
     if stacks.is_empty() || stacks.len() > TABLES_MOST {
         return Err(err!("between 1 and {TABLES_MOST} stacks are supported"));
     }
-    if stacks.iter().any(|&s| !(s > 0.0 && s < CHIPS_LIMIT)) {
+    if stacks
+        .iter()
+        .any(|&stack| !(stack > 0.0 && stack < CHIPS_LIMIT))
+    {
         return Err(said::seat_stacks().error("stacks must be positive numbers below 1e15"));
     }
-    if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
+    if payouts.is_empty()
+        || payouts
+            .iter()
+            .any(|prize| !prize.is_finite() || *prize < 0.0)
+    {
         return Err(said::payouts("payouts").error("payouts must be non-negative numbers"));
     }
     Ok(())
 }
 
 pub fn equities(args: &Value) -> Result<Output, Error> {
-    let a: IcmArgs = crate::parse(args)?;
-    check(&a.stacks, &a.payouts)?;
-    let equities = icm_equities(&a.stacks, &a.payouts);
-    let rows = equities.iter().zip(&a.stacks);
+    let asked: IcmArgs = crate::parse(args)?;
+    check(&asked.stacks, &asked.payouts)?;
+    let equities = icm_equities(&asked.stacks, &asked.payouts);
+    let rows = equities.iter().zip(&asked.stacks);
     let mut text = rows
         .map(|(equity, stack)| format!("{stack:>12} -> {equity:.4}"))
         .collect::<Vec<_>>()
         .join("\n");
     let mut json = json!({ "equities": equities });
-    if let Some(method) = icm_method(a.stacks.len()) {
+    if let Some(method) = icm_method(asked.stacks.len()) {
         json["icm_method"] = json!(method);
         text.push_str("\n(by DE-ICM: the same values as the exact count, to about 1e-13)");
     }
@@ -149,21 +156,21 @@ struct Field<'a> {
 
 impl Field<'_> {
     /// The seat of a stack of the table; None: at another table.
-    fn seat(&self, i: usize) -> Option<String> {
-        our_names(self.at_table, false)?.get(i).cloned()
+    fn seat(&self, who: usize) -> Option<String> {
+        our_names(self.at_table, false)?.get(who).cloned()
     }
 
     /// A player as a person names him.
-    fn name(&self, i: usize) -> String {
-        self.seat(i).unwrap_or_else(|| format!("stack {i}"))
+    fn name(&self, who: usize) -> String {
+        self.seat(who).unwrap_or_else(|| format!("stack {who}"))
     }
 
     /// Who can win the chips of `out`: those who sit with him, but not `player`, who folds; `player` where nobody else sits there. The
     /// other tables where nobody at all does (a field of which one stack was given).
     fn beside(&self, out: usize) -> Vec<usize> {
-        let others = || (0..self.stacks.len()).filter(|&i| i != out && i != self.player);
-        let with_him = |i: usize| (i < self.at_table) == (out < self.at_table);
-        let here: Vec<usize> = others().filter(|&i| with_him(i)).collect();
+        let others = || (0..self.stacks.len()).filter(|&who| who != out && who != self.player);
+        let with_him = |who: usize| (who < self.at_table) == (out < self.at_table);
+        let here: Vec<usize> = others().filter(|&who| with_him(who)).collect();
         if !here.is_empty() {
             return here;
         }
@@ -178,13 +185,13 @@ impl Field<'_> {
     /// Who gets the chips of `out`, in proportion to their stacks.
     fn winners(&self, out: usize, chips_to: ChipsTo) -> Vec<usize> {
         match chips_to {
-            ChipsTo::Stack(i) => vec![i],
+            ChipsTo::Stack(who) => vec![who],
             ChipsTo::Rule(Rule::Player) => vec![self.player],
             ChipsTo::Rule(Rule::Others) => self.beside(out),
             ChipsTo::Rule(Rule::Biggest) => {
-                let bigger = |most: usize, i: usize| {
-                    if self.stacks[i] > self.stacks[most] {
-                        i
+                let bigger = |most: usize, who: usize| {
+                    if self.stacks[who] > self.stacks[most] {
+                        who
                     } else {
                         most
                     }
@@ -202,9 +209,9 @@ impl Field<'_> {
     fn worth_without(&self, out: usize, winners: &[usize]) -> f64 {
         let mut after = self.stacks.to_vec();
         let won = std::mem::take(&mut after[out]);
-        let had: f64 = winners.iter().map(|&i| self.stacks[i]).sum();
-        for &i in winners {
-            after[i] += won * self.stacks[i] / had;
+        let had: f64 = winners.iter().map(|&who| self.stacks[who]).sum();
+        for &who in winners {
+            after[who] += won * self.stacks[who] / had;
         }
         icm_with_busted(&after, self.payouts)[self.player]
     }
@@ -212,13 +219,15 @@ impl Field<'_> {
     fn bust_out(&self, out: usize, chips_to: ChipsTo, now: f64) -> BustOut {
         let winners = self.winners(out, chips_to);
         let equity = self.worth_without(out, &winners);
-        let in_one_hand = winners.iter().any(|&i| self.stacks[i] >= self.stacks[out]);
+        let in_one_hand = winners
+            .iter()
+            .any(|&who| self.stacks[who] >= self.stacks[out]);
         let winner = <[usize; 1]>::try_from(winners).ok().map(|[only]| only);
         BustOut {
             player: out,
             seat: self.seat(out),
             chips_to: winner,
-            chips_to_seat: winner.and_then(|i| self.seat(i)),
+            chips_to_seat: winner.and_then(|who| self.seat(who)),
             in_one_hand,
             equity,
             gain: equity - now,
@@ -227,36 +236,39 @@ impl Field<'_> {
 }
 
 pub fn bust_outs(args: &Value) -> Result<Output, Error> {
-    let a: BustOutArgs = crate::parse(args)?;
-    check(&a.stacks, &a.payouts)?;
-    let players = a.stacks.len();
-    let place = |name: &str, i: usize| {
-        if i < players {
+    let asked: BustOutArgs = crate::parse(args)?;
+    check(&asked.stacks, &asked.payouts)?;
+    let players = asked.stacks.len();
+    let place = |name: &str, who: usize| {
+        if who < players {
             Ok(())
         } else {
-            Err(err!("{name} {i}: a place in stacks, 0 to {}", players - 1))
+            Err(err!(
+                "{name} {who}: a place in stacks, 0 to {}",
+                players - 1
+            ))
         }
     };
-    place("player", a.player)?;
-    if let ChipsTo::Stack(i) = a.chips_to {
-        place("chips_to", i)?;
+    place("player", asked.player)?;
+    if let ChipsTo::Stack(who) = asked.chips_to {
+        place("chips_to", who)?;
     }
     let field = Field {
-        stacks: &a.stacks,
-        payouts: &a.payouts,
-        player: a.player,
-        at_table: a.at_table.unwrap_or(players).min(players),
+        stacks: &asked.stacks,
+        payouts: &asked.payouts,
+        player: asked.player,
+        at_table: asked.at_table.unwrap_or(players).min(players),
     };
-    let now = icm_equities(&a.stacks, &a.payouts)[a.player];
+    let now = icm_equities(&asked.stacks, &asked.payouts)[asked.player];
     let busts: Vec<BustOut> = (0..players)
-        .filter(|&out| out != a.player && a.chips_to != ChipsTo::Stack(out))
-        .map(|out| field.bust_out(out, a.chips_to, now))
+        .filter(|&out| out != asked.player && asked.chips_to != ChipsTo::Stack(out))
+        .map(|out| field.bust_out(out, asked.chips_to, now))
         .collect();
-    let mut text = format!("{} is worth {now:.4} now", field.name(a.player));
+    let mut text = format!("{} is worth {now:.4} now", field.name(asked.player));
     for bust in &busts {
         let winner = bust
             .chips_to
-            .map_or("the others".to_string(), |i| field.name(i));
+            .map_or("the others".to_string(), |who| field.name(who));
         text.push_str(&format!(
             "\n{} out, the chips to {winner}: {:.4} ({:+.4})",
             field.name(bust.player),
@@ -264,8 +276,8 @@ pub fn bust_outs(args: &Value) -> Result<Output, Error> {
             bust.gain
         ));
     }
-    let mut json = json!({"player": a.player, "equity": now, "busts": busts});
-    if let Some(seat) = field.seat(a.player) {
+    let mut json = json!({"player": asked.player, "equity": now, "busts": busts});
+    if let Some(seat) = field.seat(asked.player) {
         json["seat"] = json!(seat);
     }
     Ok(Output { json, text })

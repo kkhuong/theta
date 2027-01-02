@@ -34,22 +34,26 @@ pub fn grade_schema() -> Value {
 }
 
 pub fn grade(args: &Value) -> Result<Output, Error> {
-    let a: GradeArgs = parse(args)?;
-    let actions = a.evs.len();
-    if a.strategy.len() != actions || a.action >= actions {
+    let asked: GradeArgs = parse(args)?;
+    let actions = asked.evs.len();
+    if asked.strategy.len() != actions || asked.action >= actions {
         return Err(err!(
             "{} frequencies and {actions} EVs for action {}: one of each per action",
-            a.strategy.len(),
-            a.action
+            asked.strategy.len(),
+            asked.action
         ));
     }
-    let strategy: Vec<f64> = a.strategy.iter().map(|x| x.unwrap_or(0.0)).collect();
+    let strategy: Vec<f64> = asked
+        .strategy
+        .iter()
+        .map(|share| share.unwrap_or(0.0))
+        .collect();
     let graded = judge(&Choice {
         strategy: &strategy,
-        evs: &a.evs,
-        chosen: a.action,
-        pot: a.pot_value,
-        fixed: a.fixed,
+        evs: &asked.evs,
+        chosen: asked.action,
+        pot: asked.pot_value,
+        fixed: asked.fixed,
     });
     let cost = match (graded.ev_loss, graded.ev_loss_pct_pot) {
         (Some(loss), Some(pct)) => format!("EV loss {loss:.4} ({pct:.2}% of the pot)"),
