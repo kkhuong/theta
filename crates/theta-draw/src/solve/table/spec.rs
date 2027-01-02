@@ -171,9 +171,13 @@ impl TableSpec {
 
     /// Whether no line of play puts anyone all in: two rounds of small bets and two of big ones, all raised to the most.
     pub fn never_all_in(&self) -> bool {
+        self.setup.stacks.iter().all(|&x| x > self.most_bet())
+    }
+
+    /// The most chips a player can put in. Every stack above it plays alike.
+    pub fn most_bet(&self) -> u32 {
         let s = &self.setup.stakes;
-        let most = 2 * u32::from(self.max_bets) * (s.small_bet() + s.big_bet());
-        self.setup.stacks.iter().all(|&x| x > most)
+        2 * u32::from(self.max_bets) * (s.small_bet() + s.big_bet())
     }
 
     /// [`Self::kept`] with other stacks, in big blinds, everyone the same.

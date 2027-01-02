@@ -82,7 +82,7 @@ pub(super) struct Net {
     layers: Vec<Layer>,
     last: Linear,
     #[cfg(feature = "gpu-cubecl")]
-    card: Option<card::Card>,
+    card: Option<card::Products>,
 }
 
 /// How the buckets of one player stand in a spot.
@@ -358,7 +358,7 @@ impl Net {
     pub fn on_card(self) -> Result<Net, Error> {
         #[cfg(feature = "gpu-cubecl")]
         return Ok(Net {
-            card: Some(card::Card::new(&self)?),
+            card: Some(card::Products::new(&self)?),
             ..self
         });
         #[cfg(not(feature = "gpu-cubecl"))]

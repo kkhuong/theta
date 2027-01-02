@@ -233,7 +233,7 @@ impl Level {
     }
 }
 
-pub(super) struct Card {
+pub(super) struct Products {
     client: Client,
     width: u32,
     first: Matrix,
@@ -245,9 +245,9 @@ pub(super) struct Card {
     last: Matrix,
 }
 
-impl Card {
+impl Products {
     /// The products of `net` on the card of this computer.
-    pub fn new(net: &Net) -> Result<Card, Error> {
+    pub fn new(net: &Net) -> Result<Products, Error> {
         let width = net.told.shift.len();
         if width > WIDE {
             return Err(err!("a net {width} wide, and the card takes {WIDE}"));
@@ -257,7 +257,7 @@ impl Card {
         let (matrix, norm) = (|x| Matrix::new(c, x), |x| Level::new(c, x));
         let middle = net.middle.iter();
         let layers = net.layers.iter();
-        Ok(Card {
+        Ok(Products {
             width: width as u32,
             first: matrix(&net.first),
             middle: middle

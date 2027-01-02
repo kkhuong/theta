@@ -35,19 +35,21 @@ export function badugiStudy() {
   const listEl = h('div', { class: 'bs-list' });
   const holdsEl = h('div', { class: 'bs-list' });
   const mineEl = h('div');
-  const tablesEl = h('div');
+  const tablesEl = h('div', { class: 'bs-tables' });
   const body = h('div', { class: 'bs-body', hidden: true });
   const hand = text('As2h3dKd', { mono: true, label: 'Your hand', onInput: lookUp });
   /** @type {import('./badugimodel.js').Walked | null} */
   let walked = null;
   let openFolds = new Set();
   let players = 2;
+  /** Big blinds each; null: the table's usual stack. @type {number | null} */
+  let stack = null;
   let spot = null;
   let boxes = new Map();
   let box = 'main,5,7';
   let asked = 0;
   let poll = null;
-  /** @type {{ table: number, before: string[] } | null} */
+  /** @type {{ table: string, before: string[] } | null} */
   let solved = null;
   let target = remembered();
 
@@ -57,14 +59,14 @@ export function badugiStudy() {
   const share = (w) => `${(100 * w).toFixed(w < 0.001 ? 2 : 1)}%`;
 
   /** Whether an answer to `line` is ready: it goes on from the solved round, and no later one begins on the way. */
-  const isSolved = (line, table) => solved != null && solved.table === table && solved.before.every((a, i) => a === line[i])
+  const isSolved = (line, n, each) => solved != null && solved.table === `${n} ${each}` && solved.before.every((a, i) => a === line[i])
     && line.slice(solved.before.length).filter((a) => a.startsWith('draw ')).length < 2;
 
   /** From draw 2 on the trained answer is shown at once and makes room for the exact one. */
   async function solveRest(next, mine) {
     exactEl.textContent = 'The trained answer. Solving the rest of the hand for these two ranges…';
     try {
-      const r = await run('badugi_study', { line: next, players, exact: true, exact_target_pct: Number(target) });
+      const r = await run('badugi_study', { line: next, players, stack_bb: stack ?? undefined, exact: true, exact_target_pct: Number(target) });
       if (mine !== asked) return;
       show(r);
     } catch (e) {
@@ -72,18 +74,19 @@ export function badugiStudy() {
     }
   }
 
-  async function load(next, table = players) {
+  async function load(next, table = players, each = table === players ? stack : null) {
     clearTimeout(poll);
     clearProblem(errEl);
     const mine = ++asked;
     try {
-      const r = await run('badugi_study', { line: next, players: table, exact: isSolved(next, table), exact_target_pct: Number(target) });
+      const r = await run('badugi_study', { line: next, players: table, stack_bb: each ?? undefined, exact: isSolved(next, table, each), exact_target_pct: Number(target) });
       if (mine !== asked) return;
-      if (table !== players) { walked = null; openFolds = new Set(); }
+      if (table !== players || each !== stack) { walked = null; openFolds = new Set(); }
       players = table;
+      stack = r.stack_bb ?? each;
       status.textContent = r.status;
       if (!r.ready) {
-        poll = setTimeout(() => { if (el.isConnected) load(next, table); }, WAIT_MS);
+        poll = setTimeout(() => { if (el.isConnected) load(next, table, each); }, WAIT_MS);
         return;
       }
       show(r);
@@ -95,12 +98,16 @@ export function badugiStudy() {
 
   function show(r) {
     walked = walk(walked, r);
-    clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), `${n}-max`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
+    const deep = (x) => x > r.deep_above_bb;
+    clear(tablesEl, [
+      r.tables.length > 1 && segmented(r.tables.map((n) => [String(n), `${n}-max`]), String(players), (n) => load([], Number(n)), { label: 'Table' }),
+      r.stacks_bb.length > 1 && segmented(r.stacks_bb.map((x) => [String(x), deep(x) ? `Over ${r.deep_above_bb}bb` : `${x}bb`]), String(r.stack_bb), (x) => load([], players, Number(x)), { label: 'Stacks' }),
+    ].filter(Boolean));
     body.hidden = false;
     paintStrip(r.big_blind);
     colsEl.hidden = r.over;
     targetEl.hidden = !r.exact_possible;
-    if (r.exact_off != null) solved = { table: players, before: r.line.slice(0, r.exact_after) };
+    if (r.exact_off != null) solved = { table: `${players} ${stack}`, before: r.line.slice(0, r.exact_after) };
     const off = r.exact_off == null ? '' : `${(100 * r.exact_off).toFixed(2)}% of the pot, for the two ranges the earlier play brings.`;
     exactEl.textContent = !off ? '' : r.exact_by_net ? `Draw 1 solved with a neural net for what follows, by its own count to ${off}` : `Solved from ${r.exact_from} on, to ${off}`;
     if (r.over) {

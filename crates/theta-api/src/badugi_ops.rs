@@ -87,11 +87,13 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "badugi_study",
             description: "One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three \
-                          draws), heads-up with 200 chips, or with players for a larger table in which nobody is ever all in: who acts, the range that gets there, and what each hand does. hands has one \
+                          draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one \
                           entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of \
                           the range (weight) and a chance for each of choices. The first use trains the strategy in the \
                           background for a few minutes to half an hour, depending on the computer, and keeps it; until then \
-                          ready is false and status says how far it is. Larger tables are only read: tables lists the sizes this computer has. \
+                          ready is false and status says how far it is. All else is only read: tables lists the table sizes this computer has, stacks_bb the stacks \
+                          of this size in big blinds, everyone the same, and stack_bb is the one shown. Above deep_above_bb nobody can be all in, so every \
+                          stack above it, equal or not, is the same game and has one strategy. \
                           seats are the players still in, in the order they act after a draw. \
                           history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
                           choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
@@ -108,6 +110,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
                     "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
+                    "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables."},
                 }),
                 &[],
             ),
@@ -411,6 +414,7 @@ struct BadugiStudyArgs {
     line: Vec<String>,
     #[serde(default = "two")]
     players: usize,
+    stack_bb: Option<u32>,
     #[serde(default)]
     exact: bool,
     exact_target_pct: Option<f64>,
@@ -465,11 +469,45 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         .iter()
         .map(|s| parse_choice(s))
         .collect::<Result<_, _>>()?;
-    let mut tables = library::sizes();
+    let usual = library::Table::usual(a.players);
+    let mut known = library::tables();
     // Of two players there is always one: this computer trains a quick one if it has to.
-    if !tables.contains(&two()) {
-        tables.insert(0, two());
+    let quick = library::Table::usual(two());
+    if !known.contains(&quick) {
+        known.push(quick);
+        known.sort_unstable_by_key(|t| (t.players, t.big_blinds));
     }
+    let mut tables: Vec<usize> = known.iter().map(|t| t.players).collect();
+    tables.dedup();
+    let stacks: Vec<u32> = known
+        .iter()
+        .filter(|t| t.players == a.players)
+        .map(|t| t.big_blinds)
+        .collect();
+    // Without a word about it the usual stack, or whatever there is.
+    let asked = match (a.stack_bb, &stacks[..]) {
+        (Some(x), _) => x,
+        (None, all) if all.contains(&usual.big_blinds) => usual.big_blinds,
+        (None, all) => all.first().copied().unwrap_or(usual.big_blinds),
+    };
+    let asked = library::Table {
+        players: a.players,
+        big_blinds: asked,
+    };
+    let Some(table) = library::played_like(asked, &known) else {
+        return Err(if stacks.is_empty() {
+            err!(
+                "players: this computer has no strategy for {}; it has {tables:?}",
+                a.players
+            )
+        } else {
+            err!(
+                "stack_bb: this computer has no strategy for {} big blinds at {}-max; it has {stacks:?}",
+                asked.big_blinds,
+                a.players
+            )
+        });
+    };
     let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
     if !TARGETS.contains(&target) {
         return Err(err!(
@@ -480,11 +518,9 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     }
     // Between two players: whether the rest can be solved, and from where and how well it was.
     let (mut exact_possible, mut exact) = (false, None);
-    let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
-        exact_possible = library::can_solve(a.players, &b, &line);
-        let solved = a
-            .exact
-            .then(|| library::exact(a.players, &b, &line, target));
+    let (walked, passes, deep) = if let Some(b) = library::strategy(table) {
+        exact_possible = library::can_solve(table, &b, &line);
+        let solved = a.exact.then(|| library::exact(table, &b, &line, target));
         let walked = match solved.flatten() {
             Some(solved) => solved.map(|x| {
                 exact = Some((
@@ -498,7 +534,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
             None => b.line(&line),
         };
         (walked, b.passes(), b.spec().never_all_in())
-    } else if a.players == two() {
+    } else if table == quick {
         let waiting = |status: String| {
             Ok(Output {
                 json: json!({"ready": false, "status": status, "tables": tables}),
@@ -520,22 +556,24 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         (b.line(&line), b.passes(), false)
     } else {
         return Err(err!(
-            "players: this computer has no strategy for {}; it has {tables:?}",
-            a.players
+            "the strategy of {} on this computer cannot be read",
+            table.file()
         ));
     };
     let walked = walked.map_err(|e| err!("line: {e}"))?;
-    let stacks = if deep {
-        "24 big blinds or more each"
+    // Above this many big blinds every stack is played alike.
+    let deep_above = table.spec().most_bet() / BIG_BLIND;
+    let each = if deep {
+        format!("more than {deep_above} big blinds each")
     } else {
-        "20 big blinds each"
+        format!("{} big blinds each", table.big_blinds)
     };
     let status = format!(
-        "{}-max, {stacks}, limit 10/20, no ante. {passes} training passes.",
+        "{}-max, {each}, limit 10/20, no ante. {passes} training passes.",
         a.players
     );
     let json = json!({
-        "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "passes": passes, "big_blind": BIG_BLIND,
+        "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
         "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1), "exact_by_net": exact.is_some_and(|x| x.3),
         "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
         "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },

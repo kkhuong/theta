@@ -349,6 +349,13 @@ One round alone, the rest played as trained (120 lines each):
    A file of lessons now has one source, its settings beside it, and is never added to by another; a run stops at the first wrong or torn lesson; the made-up ranges hold more pat hands, a quarter of the lessons being the trained strategy's own play up to draw 2.
 4. **Speed, spots solved to some 0.4% of the pot (60 passes):** an RTX 4090 41,000 an hour ($0.89), an M3 Pro beside a training some 2,400, four cores some 3,000. Four fifths of the card's time go to small steps between the products, so a native kernel that joins them has most to win; `torch.compile` made it slower, 16-bit products were not tried.
 
+## Think-through, other stacks in Study (2027-01-02)
+
+1. **Who else uses this?** `library::Table` (players and big blinds each) is the key of everything read or solved and kept, in place of the number of players, so an answer of one depth cannot be shown at another. `badugi_study` is the only caller. The old names stay: `3max.bin` is the usual stack, `2max-12bb.bin` another.
+2. **Silent mistakes:** a file under the wrong name, which its own description refuses (it holds the stacks); a depth answered by its neighbour, so `played_like` gives another file only where nobody can be all in (above 24 big blinds with four bets a round, above 48 at 2-max), and says which stacks there are otherwise.
+3. **Checked:** random lines at 5, 8, 12, 20 and 60 big blinds, 2,420 decisions, 388 with someone all in, 43 solved on from where they stood: no error, every mix adds up.
+4. **Not yet:** stacks that differ below that limit. Rules, side pots, views and trainer take a stack for each seat; `Table`, the file names and `train_table` take one for all.
+
 ## Think-through, draw 1 in Study (2027-01-01)
 
 1. **Who else uses this?** `library::exact` is the one door, for `badugi_study`. `rounds.rs` (was `draw_two.rs`) holds what two solvers share: a solved part, how it was reached, and how a line is told through it. Draw 2 and draw 3 take the ranges of whatever was solved before them, and the trained ones where nothing was.

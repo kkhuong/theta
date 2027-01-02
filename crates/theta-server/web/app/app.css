@@ -2698,6 +2698,7 @@ dd.im-v-mistake { color: var(--danger); }
 .bs-cell .bs-bar { position: absolute; inset: 0; height: 100%; border-radius: 0; }
 .bs-bar { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: #f0f2f6; } .bs-bar i { height: 100%; }
 .bs-tool h3 { margin: 22px 0 8px; } .bs-tool .bd-cards { margin: 10px 0; }
+.bs-tables { display: flex; flex-wrap: wrap; gap: 8px; }
 .bs-list { display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
 .bs-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; } .bs-row > span:last-child { text-align: right; }
 @media (max-width: 760px) { .bs-cols { grid-template-columns: minmax(0, 1fr); } .bs-grid { font-size: 10px; } .bs-list { max-height: none; } }

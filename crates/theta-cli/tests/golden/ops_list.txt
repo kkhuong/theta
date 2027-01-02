@@ -82,7 +82,7 @@ badugi_deal                Deal one or two non-overlapping 4-card Badugi hands f
 badugi_draw                Replace named cards of a 4-card Badugi hand.
 badugi_showdown            Compare two 4-card Badugi hands.
 badugi_solve_last_round    Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands.
-badugi_study               One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 200 chips, or with players for a larger table in which nobody is ever all in: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices.
+badugi_study               One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices.
 badugi_play_new            Start heads-up Badugi Play vs a bot.
 badugi_play_act            Heads-up Badugi Play: fold, check, call, bet or raise.
 badugi_play_draw           Heads-up Badugi Play: draw. discard lists the cards to throw, in any order.
