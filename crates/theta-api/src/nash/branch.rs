@@ -89,6 +89,14 @@ impl MoreOptions {
         self.solve_branch.as_ref().is_some_and(|b| b.iterations > 0)
     }
 
+    /// When a sampling of `deals` deals ends: then, or under the call's `target_ci` before.
+    pub(super) fn until(&self, deals: u64) -> Until {
+        match self.target_ci {
+            Some(target) => Until::Indicator { target, interval: self.ci_interval, most: deals },
+            None => Until::Deals(deals),
+        }
+    }
+
     pub(super) fn new(
         add: Option<AddBranchArgs>,
         solve: Option<SolveBranchArgs>,
@@ -208,32 +216,54 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
     Ok(())
 }
 
-/// Samples up to `total` deals below `root` ([`McSolver::sample_until`]),
+/// Deals over the whole tree until it is enough: the one way a call deals, before and after its nodelocks, with a new branch, in a step and in
+/// the rounds before exact flop values. Who stops the call
+/// stops it here within a chunk. Returns what [`sample_until`] does.
+pub(super) fn deal(call: &McOptions, solver: &mut McSolver, until: Until, seed: u64) -> Result<(f64, bool), Error> {
+    if !until.deals() {
+        return Ok((f64::NAN, false));
+    }
+    // One sampling, whoever ends it: a hand that stops by itself after some deals is the one of a call for as many.
+    let mut stretch = theta_preflop::mc::Stretch::new(until.most(), mc_threads(call), seed);
+    let mut step = |solver: &mut McSolver, deals: u64| {
+        let dealt = solver.deal_part(&mut stretch, deals)?;
+        crate::control::chunk_done(solver);
+        Ok(dealt)
+    };
+    sample_until(solver, 0, until, mc_threads(call), "tree", &mut step)
+}
+
+/// Samples below `root` until it is enough ([`McSolver::sample_until`]),
 /// watched by the caller's [`crate::control::Control`] if there is one.
 /// Returns the convergence indicator and whether the run was stopped; a failed step (a gpu_only run's) ends it.
 fn sample_until(
     solver: &mut McSolver,
     root: usize,
-    total: u64,
-    target: Option<f64>,
-    interval: u64,
+    until: Until,
+    threads: Option<usize>,
     phase: &str,
-    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
-) -> Result<(f64, bool), String> {
+    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, Error>,
+) -> Result<(f64, bool), Error> {
     let control = crate::control::current();
-    let mut tell = |p: &theta_preflop::mc::Progress| {
-        if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
-            progress(&crate::control::progress_json(p, phase));
+    let (setup, learnt_before) = (solver.setup.clone(), theta_preflop::mc::live::deals(solver));
+    let mut tell = |stand: &theta_preflop::mc::Progress| {
+        if let Some(progress) = control.as_ref().and_then(|control| control.progress.as_ref()) {
+            let mut said = crate::control::progress_json(stand, phase);
+            if until == Until::Settled {
+                said["until_settled"] = json!(true);
+                said["status"] = json!(super::quality::settling(stand, learnt_before, &setup));
+            }
+            progress(&said);
         }
     };
-    let mut run = theta_preflop::mc::RunControl::default();
+    let mut run = theta_preflop::mc::RunControl { threads: threads.unwrap_or(1), ..Default::default() };
     if let Some(control) = &control {
-        run.cancel = Some(&control.cancel);
+        run.cancel = Some(control.cancel.clone());
         if control.progress.is_some() {
             run.progress = Some(&mut tell);
         }
     }
-    let report = solver.sample_until(root, total, target, interval, step, &mut run)?;
+    let report = solver.sample_until(root, until, step, &mut run)?;
     Ok((report.ci, report.cancelled))
 }
 
@@ -245,19 +275,12 @@ fn sample_until(
 pub(super) fn sample_more(
     a: &McOptions,
     solver: &mut McSolver,
-    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), Error>,
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
     let mut ci = None;
-    if more.target_ci.is_some() || a.iterations > 0 {
-        let mut stretch = theta_preflop::mc::Stretch::new(a.iterations, mc_threads(a), a.seed);
-        let mut step = |solver: &mut McSolver, deals: u64| {
-            let dealt = solver.deal_part(&mut stretch, deals)?;
-            crate::control::chunk_done(solver);
-            Ok(dealt)
-        };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &mut step)?;
+    if a.until.deals() {
+        let (found, cancelled) = deal(a, solver, a.until, a.seed)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
@@ -265,7 +288,9 @@ pub(super) fn sample_more(
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
-        sample(solver, add.iterations)?;
+        if deal(a, solver, Until::Deals(add.iterations), a.seed)?.1 {
+            return Ok((ci, true, warnings));
+        }
     }
     if let Some(branch) = &more.solve_branch {
         let node = selection::decision(solver, &branch.node)?;
@@ -299,7 +324,7 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &mut step)?;
+            sample_until(solver, node, more.until(branch.iterations), mc_threads(a), "branch", &mut step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }
@@ -317,11 +342,11 @@ pub(super) fn sample_more(
 /// over all hands is below 0.0001 the line is "never reached" and refused.
 pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Value>, String> {
     let n = solver.setup.players();
-    let line = solver.line_to(node);
+    let line = solver.nodes.line_to(node);
     if line.iter().any(|&(parent, _)| solver.nodes[parent].decision().is_some_and(|d| d.street > 0)) {
         return Ok(None);
     }
-    let reach: Vec<Vec<f64>> = (0..n).map(|p| solver.reach_classes(node, p)).collect();
+    let reach: Vec<Vec<f64>> = (0..n).map(|player| solver.reach_classes(node, player)).collect();
     let rare: Vec<usize> = (0..n).filter(|&p| reach[p].iter().cloned().fold(f64::NEG_INFINITY, f64::max) < 0.005).collect();
     if rare.is_empty() {
         return Ok(None);
@@ -329,7 +354,7 @@ pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Va
     let seats = seats_of(&solver.setup);
     let names: Vec<&str> = rare.iter().map(|&p| seats[p].as_str()).collect();
     let players = names.join(", ");
-    if reach.iter().any(|r| theta_library::structure::stream_sum(r) < 1.0e-4) {
+    if reach.iter().any(|weights| theta_library::structure::stream_sum(weights) < 1.0e-4) {
         return Err(format!(
             "The selected decision is never reached when applying the current strategies of {players}. If this line is of \
              interest then override previous actions such that this spot is reached."
@@ -590,9 +615,10 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     }
     let max_active =
         a.max_active.or(theta_hrc::settings::players_in_a_pot(&save.settings)?).unwrap_or(n).clamp(2, n);
+    let more = MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?;
     let options = McOptions {
         device: None,
-        iterations: a.iterations.unwrap_or(theta_study::mode::MC_DEALS),
+        until: more.until(a.iterations.unwrap_or(theta_study::mode::MC_DEALS)),
         threads: a.threads,
         memory_mb: None,
         sampling: a.sampling,
@@ -609,7 +635,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         lock_after: 0,
         reset: ResetArg::None,
         subtree: None,
-        more: MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?,
+        more,
         rare_spots: None,
         export: None,
         estimate_only: None,
@@ -631,7 +657,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
 pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, String> {
     use theta_save::Body;
     let more = &a.more;
-    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() || a.rare_spots.is_some() {
+    if a.until.deals() || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() || a.rare_spots.is_some() {
         return Err("this is a viewer save: it lacks part of the tree and the equities at its ends, \
                     so it can be looked at but not sampled, changed or saved again"
             .into());

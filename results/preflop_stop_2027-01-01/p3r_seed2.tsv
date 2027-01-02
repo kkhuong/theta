@@ -1,0 +1,8 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled	worth_bb
+p3r	2	4	35000000	22	1	20000	0.0066	0.0019	0.0271	1.55	[R4600]	false	NaN
+p3r	2	4	70000000	44	1	20000	0.0061	0.0011	0.0303	2.06	[R4600]	false	0.1067
+p3r	2	4	140000000	88	12	320000	0.0023	0.0003	0.0044	1.15	[R4600]	true	0.0689
+spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
+p3r	2	35000000	560000000	11	4.50	1.05	11.84	3.81
+p3r	2	70000000	560000000	11	2.51	0.76	8.82	2.93
+p3r	2	140000000	560000000	11	1.48	0.60	6.75	2.44

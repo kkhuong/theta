@@ -355,7 +355,7 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, heard:
                         Ok(Some(theta_preflop::range::parse_whole(range)?.iter().map(|&often| f64::from(often)).collect()))
                     };
                     let given = s.ranges.iter().map(read).collect::<Result<Vec<_>, _>>()?;
-                    let set = set_together(&solver.nodes[node].decision().unwrap().strategy, &before, &given)?;
+                    let set = set_together(&solver.nodes[node].decision().unwrap().own.strategy, &before, &given)?;
                     solver.set_strategy(node, &set)?;
                     for action in (0..n).filter(|&action| given[action].is_some()) {
                         solver.set_locked(node, action, true)?;
@@ -466,10 +466,9 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
     }
 }
 
-/// Runs the steps on a hand of the Monte Carlo engine. `sample` samples
-/// deals over the whole tree; `sampled` says whether the call has sampled
-/// any before the steps.
-pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), Error>, mut sampled: bool) -> Result<(), Error> {
+/// Runs the steps on a hand of the Monte Carlo engine. `deal` deals over the whole tree and says whether it was stopped: the steps after it are then left
+/// out, and this says so too. `sampled`: whether the call has dealt any before the steps.
+pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, deal: &dyn Fn(&mut McSolver, u64) -> Result<bool, Error>, mut sampled: bool) -> Result<bool, Error> {
     for step in steps {
         if !matches!(step, Step::Iterate(_) | Step::Reset(_)) {
             solver.changed_without_deals(NODELOCKED);
@@ -484,7 +483,9 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     ResetValue::Kind(kind) => reset_all(solver, kind),
                     ResetValue::Flag(true) => return Err(err!("iterate.reset is \"sums\" or \"all\" for the monte_carlo engine")),
                 }
-                sample(solver, s.iterations)?;
+                if deal(solver, s.iterations)? {
+                    return Ok(true);
+                }
                 sampled |= s.iterations > 0;
             }
             Step::Lock(s) => {
@@ -581,5 +582,5 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
             }
         }
     }
-    Ok(())
+    Ok(false)
 }

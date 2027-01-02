@@ -56,7 +56,7 @@ impl SpotTree for Solver {
         self.nodes[node].decision().map(|decision| (decision.actor, 0, &decision.children[..]))
     }
     fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
-        Ok(self.nodes[node].decision().expect("a decision").strategy[action].clone())
+        Ok(self.nodes[node].decision().expect("a decision").own.strategy[action].clone())
     }
 }
 

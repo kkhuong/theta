@@ -121,6 +121,9 @@ enum Command {
         /// Deals to sample (enumerated engine: iterations to run) on top of what the file has.
         #[arg(long, default_value_t = 0)]
         iterations: u64,
+        /// Deal until the hand has settled, as `nash --engine mc` does without --iterations.
+        #[arg(long, conflicts_with = "iterations")]
+        until_settled: bool,
         /// 1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
@@ -906,6 +909,9 @@ fn call(name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     Ok(theta_api::call(name, args)?)
 }
 
+/// Between two lines of progress.
+const BETWEEN_TWO_LINES: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Puts the arguments that were given into a call's.
 fn put_given<'a>(arguments: &mut Value, given: impl IntoIterator<Item = (&'a str, Option<Value>)>) {
     for (name, value) in given {
@@ -927,27 +933,30 @@ enum Told {
 /// How a long operation is run.
 struct Watch {
     told: Told,
-    /// It ends with deals aimed at rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
-    aims: bool,
+    /// It solves before the flop, sampled or counted, perhaps without an end of its own: Ctrl-C stops it as the app's Stop does, and what was solved until
+    /// then is written and shown.
+    keeps_when_stopped: bool,
 }
 
 impl Watch {
     fn told(progress: bool) -> Self {
-        Watch { told: if progress { Told::Everything } else { Told::Nothing }, aims: false }
+        Watch { told: if progress { Told::Everything } else { Told::Nothing }, keeps_when_stopped: false }
     }
 
-    fn of(more: &MoreArgs) -> Self {
+    /// `solves`: the call deals or iterates by its own arguments (a branch or the rare spots in `more` do so as well).
+    fn of(more: &MoreArgs, solves: bool) -> Self {
         let aims = more.rare_spots || more.rare_spot.is_some();
+        let keeps_when_stopped = solves || aims || more.add_branch.is_some() || more.solve_branch.is_some();
         match aims {
-            true if !more.progress => Watch { told: Told::TimeOfRareSpots, aims },
-            _ => Watch { aims, ..Watch::told(more.progress) },
+            true if !more.progress => Watch { told: Told::TimeOfRareSpots, keeps_when_stopped },
+            _ => Watch { keeps_when_stopped, ..Watch::told(more.progress) },
         }
     }
 }
 
 /// Runs an operation, with its progress on standard error as far as it is asked for.
-fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
-    if told == Told::Nothing {
+fn call_watched(Watch { told, keeps_when_stopped }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+    if told == Told::Nothing && !keeps_when_stopped {
         return call(name, args);
     }
     /// What any operation may say of itself while it runs.
@@ -961,8 +970,9 @@ fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result
         elapsed_ms: f64,
         fraction: f64,
         deals_per_second: Option<f64>,
+        done: bool,
     }
-    let said = std::sync::atomic::AtomicBool::new(false);
+    let (said, last) = (std::sync::atomic::AtomicBool::new(false), std::sync::Mutex::new(None::<std::time::Instant>));
     let tell = move |p: &Value| {
         let p: Progress = match theta_runtime::words::part(p) {
             Ok(p) => p,
@@ -972,14 +982,20 @@ fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result
         if !is_wanted {
             return;
         }
+        // (A long run tells of every chunk of its deals, several times a second.)
+        let mut last = last.lock().expect("no panic while it is held");
+        if !p.done && last.is_some_and(|at| at.elapsed() < BETWEEN_TWO_LINES) {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
         let seconds = p.elapsed_ms / 1000.0;
         match p.status.filter(|s| !s.is_empty()) {
             Some(status) => eprintln!("{seconds:7.1}s  {status}"),
             None => eprintln!("{seconds:7.1}s  {} / {} deals, {:.0}%, {:.3} mio/s", p.deals, p.total, p.fraction * 100.0, p.deals_per_second.unwrap_or(0.0) / 1e6),
         }
     };
-    let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
-    if let Some(stopped) = aims.then(|| control.cancel.clone()) {
+    let control = theta_api::control::Control { progress: (told != Told::Nothing).then(|| std::sync::Arc::new(tell) as _), ..Default::default() };
+    if let Some(stopped) = keeps_when_stopped.then(|| control.cancel.clone()) {
         // (A second one ends the program at once.)
         let stop = move |_| {
             stopped.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1157,7 +1173,7 @@ struct NashArgs {
     /// Which pots without a showdown are raked.
     #[arg(long, value_parser = ["nfnd", "gg", "full"], default_value = "full")]
     rake_type: String,
-    /// Solver iterations (default 300), or dealt hands with --engine mc (default 1000000).
+    /// Solver iterations (default 300), or dealt hands with --engine mc (left out: until the hand has settled).
     #[arg(long)]
     iterations: Option<usize>,
     /// Study mode: default (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;
@@ -1662,7 +1678,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Icm { stacks, payouts } => call("icm", &json!({"stacks": stacks, "payouts": payouts})),
         Command::Eval { cards } => call("eval", &json!({"cards": cards})),
-        Command::Nash(args) => call_watched(Watch::of(&args.more), "nash", &nash_arguments(args)?),
+        Command::Nash(args) => call_watched(Watch::of(&args.more, true), "nash", &nash_arguments(args)?),
         Command::Structures { file } => {
             call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
         }
@@ -1687,10 +1703,13 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             }
             last.map_or_else(|| call("saved_ranges", &json!({"file": file})), Ok)
         }
-        Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
+        Command::Load { file, iterations, until_settled, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
                 "path": file, "iterations": iterations, "threads": threads, "full": full, "raw": raw,
             });
+            if *until_settled {
+                args["until_settled"] = json!(true);
+            }
             if let Some(seed) = seed {
                 args["seed"] = json!(seed);
             }
@@ -1710,7 +1729,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 args["node"] = json!(node);
             }
             more_arguments(more, &mut args)?;
-            call_watched(Watch::of(more), "load", &args)
+            call_watched(Watch::of(more, *iterations > 0 || *until_settled), "load", &args)
         }
         Command::SubtreeFrom {
             file,

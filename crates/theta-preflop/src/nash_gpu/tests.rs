@@ -615,7 +615,7 @@ pub(crate) fn gaps(a: &Solver, b: &Solver) -> (f64, f64, f64) {
     let mut strat = 0.0f64;
     for (x, y) in a.nodes.iter().zip(&b.nodes) {
         if let (Some(dx), Some(dy)) = (x.decision(), y.decision()) {
-            for (sx, sy) in dx.strategy.iter().zip(&dy.strategy) {
+            for (sx, sy) in dx.own.strategy.iter().zip(&dy.own.strategy) {
                 for h in 0..N {
                     strat = strat.max((sx[h] - sy[h]).abs());
                 }
@@ -676,7 +676,7 @@ fn locked_solves_match_the_cpu() {
             let last = setup.players() - 1;
             let steps = if last > 3 { 3 } else { 10 };
             let per_hand: Vec<f64> = (0..N).map(|h| [1.0, 0.4, 0.0][h % 3]).collect();
-            let of = |s: &Solver, node: usize| s.nodes[node].decision().unwrap().strategy.clone();
+            let of = |s: &Solver, node: usize| s.nodes[node].decision().unwrap().own.strategy.clone();
             let own: Vec<usize> = (1..cpu.nodes.len())
                 .filter(|&i| {
                     cpu.nodes[i]

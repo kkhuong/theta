@@ -111,7 +111,7 @@ impl RangeEv {
         if reached {
             let mut steps = Vec::new();
             let mut at = node;
-            while let Some((parent, child)) = solver.nodes[at].parent {
+            while let Some((parent, child)) = solver.nodes[at].parent() {
                 steps.push((parent, child));
                 at = parent;
             }
@@ -119,7 +119,7 @@ impl RangeEv {
                 if let NodeKind::Decision(p) = &solver.nodes[parent].kind {
                     if p.actor == d.actor {
                         for (h, r) in reach.iter_mut().enumerate() {
-                            *r *= p.strategy[child][h];
+                            *r *= p.own.strategy[child][h];
                         }
                     }
                 }
@@ -130,7 +130,7 @@ impl RangeEv {
             ev: [0.0; NUM_CLASSES],
         };
         for h in 0..NUM_CLASSES {
-            out.played[h] = (reach[h] * d.strategy[action][h]) as f32;
+            out.played[h] = (reach[h] * d.own.strategy[action][h]) as f32;
             out.ev[h] = (evs[h] - base[h]) as f32;
         }
         Ok(out)

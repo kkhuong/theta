@@ -56,20 +56,20 @@ impl Decision {
     /// Counts all updates so far as `most`, where there were more: what was learnt stays as it is, but counts no more than that beside what comes.
     /// (The sums grow with the square of the count: an update counts as often as there were updates before it.)
     pub(super) fn count_at_most(&mut self, most: u64) {
-        let updates = self.store.visits.load(Ordering::Relaxed);
+        let updates = self.own.store.visits.load(Ordering::Relaxed);
         // (What a frequency lock keeps are no such sums.)
-        if updates <= most || self.store.target.is_some() {
+        if updates <= most || self.own.store.target.is_some() {
             return;
         }
         let share = most as f64 / updates as f64;
-        let sums = self.store.data[1..].iter().chain(&self.store.written);
+        let sums = self.own.store.data[1..].iter().chain(&self.own.store.written);
         sums.for_each(|cell| cell.set(cell.get() * share * share));
-        self.warm_values
+        self.own.warm_values
             .iter_mut()
             .for_each(|value| *value *= share * share);
-        self.warm_up = (f64::from(self.warm_up) * share) as u32;
-        self.store.data[0].set(most as f64);
-        self.store.visits.store(most, Ordering::Relaxed);
+        self.own.warm_up = (f64::from(self.own.warm_up) * share) as u32;
+        self.own.store.data[0].set(most as f64);
+        self.own.store.visits.store(most, Ordering::Relaxed);
     }
 }
 
@@ -84,9 +84,9 @@ impl McSolver {
             open.extend(&decision.children);
             learnt.push(Learnt {
                 node,
-                store: decision.store.copy(),
-                warm_up: decision.warm_up,
-                warm_values: decision.warm_values.clone(),
+                store: decision.own.store.copy(),
+                warm_up: decision.own.warm_up,
+                warm_values: decision.own.warm_values.clone(),
             });
         }
         LearntBelow(learnt)
@@ -96,9 +96,9 @@ impl McSolver {
     pub(super) fn put_back(&mut self, before: LearntBelow) {
         for learnt in before.0 {
             if let NodeKind::Decision(decision) = &mut self.nodes[learnt.node].kind {
-                decision.store = learnt.store;
-                decision.warm_up = learnt.warm_up;
-                decision.warm_values = learnt.warm_values;
+                decision.own.store = learnt.store;
+                decision.own.warm_up = learnt.warm_up;
+                decision.own.warm_values = learnt.warm_values;
             }
         }
     }

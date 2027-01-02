@@ -68,12 +68,12 @@ fn check(name: &str) {
                 }
                 for (i, row) in want["strategy"].as_array().unwrap().iter().enumerate() {
                     for (class, w) in floats(row).into_iter().enumerate() {
-                        assert!(close(d.strategy[i][class], w), "{name} {path}: action {i} class {class}: {} vs {w}", d.strategy[i][class]);
+                        assert!(close(d.own.strategy[i][class], w), "{name} {path}: action {i} class {class}: {} vs {w}", d.own.strategy[i][class]);
                     }
                 }
             }
             NodeKind::End(end) => {
-                let kind = match (end.kind, want["type"].as_str().unwrap()) {
+                let kind = match (end.own.kind, want["type"].as_str().unwrap()) {
                     (EndKind::Uncontested, "UncontestedEndNode") => true,
                     (EndKind::UncontestedPair, "FoldedEndNode2Way") => true,
                     (EndKind::UncontestedTriple, "FoldedEndNode3Way") => true,
@@ -81,13 +81,13 @@ fn check(name: &str) {
                     (EndKind::Showdown3, "ShowdownEndNode3Way") => true,
                     _ => false,
                 };
-                assert!(kind, "{name} {path}: {:?} vs {}", end.kind, want["type"]);
-                let players: Vec<i64> = node.players.iter().map(|&p| p as i64).collect();
+                assert!(kind, "{name} {path}: {:?} vs {}", end.own.kind, want["type"]);
+                let players: Vec<i64> = node.players().iter().map(|&p| p as i64).collect();
                 assert_eq!(players, ints(&want["players"]), "{name} {path}: players");
-                for (state, w) in end.states.iter().zip(want["stacks"].as_array().unwrap()) {
+                for (state, w) in end.own.states.iter().zip(want["stacks"].as_array().unwrap()) {
                     assert_eq!(state.stacks, ints(w), "{name} {path}: final stacks");
                 }
-                for (row, w) in end.equity.iter().zip(want["equity"].as_array().unwrap()) {
+                for (row, w) in end.own.equity.iter().zip(want["equity"].as_array().unwrap()) {
                     for (a, b) in row.iter().zip(floats(w)) {
                         assert!(close(*a, b), "{name} {path}: end equity {a} vs {b}");
                     }
@@ -207,7 +207,7 @@ fn locking_fixes_a_range() {
     solver.restart();
     solver.iterate(200).unwrap();
     let d = solver.nodes[0].decision().unwrap();
-    assert!(d.strategy[1].iter().all(|&x| x == 1.0) && d.strategy[0].iter().all(|&x| x == 0.0));
+    assert!(d.own.strategy[1].iter().all(|&x| x == 1.0) && d.own.strategy[0].iter().all(|&x| x == 0.0));
     assert!(solver.ev(1).unwrap() > free + 5.0, "the big blind gains from the forced shoves");
     // Exploitability treats a locked action as given, as in HRC.
     assert!(solver.exploitability(0).unwrap().abs() < 1e-9);

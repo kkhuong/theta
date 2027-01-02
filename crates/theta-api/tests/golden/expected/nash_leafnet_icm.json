@@ -52,21 +52,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 1.38695886,
+                "pp": 2.20290772,
                 "target_pp": 1.5,
-                "line": "[]"
+                "still": false,
+                "line": "[]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 3.30077386,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -118,21 +117,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 5.75787681,
+                "pp": 5.64705419,
                 "target_pp": 1.5,
-                "line": "[F]"
+                "still": false,
+                "line": "[F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 3.52129753,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -180,21 +178,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 0.946295903,
+                "pp": 0.945026316,
                 "target_pp": 1.5,
-                "line": "[F, C0.5]"
+                "still": true,
+                "line": "[F, C0.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 2.67668118,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -256,21 +253,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 23.2845162,
+                "pp": 20.1687856,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3]"
+                "still": false,
+                "line": "[F, C0.5, R3]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 16.1074703,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -319,21 +315,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 0.977031872,
+                "pp": 2.97745452,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R7.8]"
+                "still": false,
+                "line": "[F, C0.5, R3, R7.8]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -377,21 +372,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 16.3622654,
+                "pp": 19.0887963,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R7.8, R20]"
+                "still": false,
+                "line": "[F, C0.5, R3, R7.8, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -435,21 +429,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 2.27670474,
+                "pp": 3.32463001,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R20]"
+                "still": false,
+                "line": "[F, C0.5, R3, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -487,21 +480,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 1.59617829,
+                "pp": 1.47220268,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R20]"
+                "still": true,
+                "line": "[F, C0.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 11.8122338,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -548,21 +540,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 0.716025254,
+                "pp": 2.66715799,
                 "target_pp": 1.5,
-                "line": "[F, R3.5]"
+                "still": false,
+                "line": "[F, R3.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -600,21 +591,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.02351895,
+                "pp": 9.04000248,
                 "target_pp": 1.5,
-                "line": "[F, R3.5, R20]"
+                "still": false,
+                "line": "[F, R3.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 29.5890251,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -652,21 +642,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.98780178,
+                "pp": 9.65097979,
                 "target_pp": 1.5,
-                "line": "[F, R20]"
+                "still": false,
+                "line": "[F, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 6.75184872,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -714,21 +703,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 12.7159613,
+                "pp": 13.2778104,
                 "target_pp": 1.5,
-                "line": "[R2.3]"
+                "still": false,
+                "line": "[R2.3]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 9.3903996,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -775,21 +763,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 8.16475901,
+                "pp": 10.6826919,
                 "target_pp": 1.5,
-                "line": "[R2.3, F]"
+                "still": false,
+                "line": "[R2.3, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 4.47218373,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -827,21 +814,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 6.91694269,
+                "pp": 6.50385156,
                 "target_pp": 1.5,
-                "line": "[R2.3, F, R15]"
+                "still": false,
+                "line": "[R2.3, F, R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -890,21 +876,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 2.7266278,
+                "pp": 2.92266987,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8]"
+                "still": false,
+                "line": "[R2.3, C1.8]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -948,21 +933,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 15.7651898,
+                "pp": 19.3094574,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20]"
+                "still": false,
+                "line": "[R2.3, C1.8, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1006,21 +990,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 2.49317422,
+                "pp": 0.0112144718,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20, F]"
+                "still": true,
+                "line": "[R2.3, C1.8, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 35.4806739,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1064,21 +1047,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 4.69273073,
+                "pp": 4.68118216,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20, C12.7]"
+                "still": false,
+                "line": "[R2.3, C1.8, R20, C12.7]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1122,21 +1104,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 11.2882634,
+                "pp": 10.898024,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59]"
+                "still": false,
+                "line": "[R2.3, R7.59]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1185,21 +1166,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 10.6591497,
+                "pp": 7.00055939,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, F]"
+                "still": false,
+                "line": "[R2.3, R7.59, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1243,21 +1223,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 18.3028327,
+                "pp": 18.4538689,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, F, R15]"
+                "still": false,
+                "line": "[R2.3, R7.59, F, R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 22.6628213,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1301,21 +1280,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 16.6109485,
+                "pp": 18.3297939,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, R20]"
+                "still": false,
+                "line": "[R2.3, R7.59, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1359,21 +1337,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.65766626,
+                "pp": 9.42173726,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, R20, F]"
+                "still": false,
+                "line": "[R2.3, R7.59, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1439,16 +1416,13 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
-              "about_equal_ev": 0.474781569,
+              "gain": null,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1492,21 +1466,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 10.5408225,
+                "pp": 10.7956395,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20]"
+                "still": false,
+                "line": "[R2.3, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1544,21 +1517,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 4.95579737,
+                "pp": 7.65286244,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20, F]"
+                "still": false,
+                "line": "[R2.3, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1602,21 +1574,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.92573059,
+                "pp": 8.34041897,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20, C19]"
+                "still": false,
+                "line": "[R2.3, R20, C19]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1659,21 +1630,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 8.45180668,
+                "pp": 10.0557996,
                 "target_pp": 1.5,
-                "line": "[R15]"
+                "still": false,
+                "line": "[R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 9.64383864,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1711,21 +1681,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.64294001,
+                "pp": 9.89042753,
                 "target_pp": 1.5,
-                "line": "[R15, F]"
+                "still": false,
+                "line": "[R15, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 5.99230151,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1774,21 +1743,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 16.3958053,
+                "pp": 18.5197955,
                 "target_pp": 1.5,
-                "line": "[R15, C14.5]"
+                "still": false,
+                "line": "[R15, C14.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1832,21 +1800,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 16.7316394,
+                "pp": 20.483922,
                 "target_pp": 1.5,
-                "line": "[R15, C14.5, R20]"
+                "still": false,
+                "line": "[R15, C14.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1890,21 +1857,20 @@
             "quality": {
               "verdict": "not_converged",
               "text": "<masked>",
-              "gain": {
-                "of": "all_seats",
-                "pct": 6.13805931,
-                "good_pct": 0.4,
-                "rough_pct": 1.6,
-                "bb": 0.153451483,
-                "bound": "at_least"
-              },
+              "gain": null,
               "moved": {
-                "pp": 7.57381663,
+                "pp": 8.4605889,
                 "target_pp": 1.5,
-                "line": "[R15, R20]"
+                "still": false,
+                "line": "[R15, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.474781569,
+              "about_equal_ev": null,
               "not_good": [
+                {
+                  "what": "measured_briefly",
+                  "text": "<masked>"
+                },
                 {
                   "what": "decision",
                   "text": "<masked>",
@@ -1951,11 +1917,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 297912,
-            "size": "291 KB",
+            "bytes": 299856,
+            "size": "293 KB",
             "streets": {
               "preflop": {
-                "bytes": 274000,
+                "bytes": 274768,
                 "size": "268 KB"
               },
               "flop": {
@@ -1972,8 +1938,8 @@
               }
             },
             "ends": {
-              "bytes": 23912,
-              "size": "23.4 KB"
+              "bytes": 25088,
+              "size": "24.5 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -1995,10 +1961,10 @@
             ]
           },
           "total": {
-            "bytes": 844200,
-            "size": "824 KB"
+            "bytes": 846144,
+            "size": "826 KB"
           },
-          "allocated_bytes": 297912
+          "allocated_bytes": 299856
         },
         "icm_units": {
           "chips_in_play": 60.0,
@@ -2015,21 +1981,31 @@
         "quality": {
           "verdict": "not_converged",
           "text": "<masked>",
-          "gain": {
-            "of": "all_seats",
-            "pct": 6.13805931,
-            "good_pct": 0.4,
-            "rough_pct": 1.6,
-            "bb": 0.153451483,
-            "bound": "at_least"
-          },
+          "gain": null,
           "moved": {
-            "pp": 23.2845162,
+            "pp": 20.1687856,
             "target_pp": 1.5,
-            "line": "[F, C0.5, R3]"
+            "still": false,
+            "line": "[F, C0.5, R3]",
+            "doubled_at": 34179
           },
-          "about_equal_ev": 3.30077386,
+          "settled": {
+            "settled": false,
+            "deals": 40000,
+            "gain_at_least_bb": 0.0554209543,
+            "gain_at_most_bb": 0.332660719,
+            "missing": [
+              "fewer than 35 million hands",
+              "all seats together can still gain 0.055 to 0.33bb",
+              "SB after SB limp, BB iso to 3bb moved 20.2 points"
+            ]
+          },
+          "about_equal_ev": null,
           "not_good": [
+            {
+              "what": "measured_briefly",
+              "text": "<masked>"
+            },
             {
               "what": "decision",
               "text": "<masked>",
@@ -2302,10 +2278,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "0b2acc17fc812f7e",
+        "$sha": "c7fb523db6dfe30f",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.15bb, 6.1% of the pot by playing otherwise; frequencies moved up to 23 points over the second half of the deals; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
+          "quality: not converged: frequencies moved up to 20 points from 17090 to 34179 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.055 to 0.33bb, SB after SB limp, BB iso to 3bb moved 20.2 points; the solve is short, and too few new hands were dealt to tell how much the players could still win; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
           "BTN   start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -2374,18 +2350,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.37399015,
+                "pp": 4.4240562,
                 "target_pp": 1.5,
-                "line": "[]"
+                "still": false,
+                "line": "[]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 3.83701847,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2440,18 +2418,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.41324727,
+                "pp": 6.97566919,
                 "target_pp": 1.5,
-                "line": "[F]"
+                "still": false,
+                "line": "[F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 3.48320196,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2510,18 +2490,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.45735529,
+                "pp": 8.14990203,
                 "target_pp": 1.5,
-                "line": "[F, C0.5]"
+                "still": false,
+                "line": "[F, C0.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 3.38951432,
+              "about_equal_ev": 14.709777,
               "not_good": [
                 {
                   "what": "decision",
@@ -2580,18 +2562,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.2760562,
+                "pp": 10.4073201,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3]"
+                "still": false,
+                "line": "[F, C0.5, R3]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2643,18 +2627,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.54756818,
+                "pp": 8.70028101,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R7.8]"
+                "still": false,
+                "line": "[F, C0.5, R3, R7.8]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2701,18 +2687,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.0872939,
+                "pp": 11.950438,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R7.8, R20]"
+                "still": false,
+                "line": "[F, C0.5, R3, R7.8, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2759,18 +2747,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 1.51118099,
+                "pp": 0.785374432,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R3, R20]"
+                "still": true,
+                "line": "[F, C0.5, R3, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2811,18 +2801,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 0.382722495,
+                "pp": 0.00736259335,
                 "target_pp": 1.5,
-                "line": "[F, C0.5, R20]"
+                "still": true,
+                "line": "[F, C0.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 11.3424413,
+              "about_equal_ev": 59.3459499,
               "not_good": [
                 {
                   "what": "decision",
@@ -2868,18 +2860,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.05442394,
+                "pp": 10.4370276,
                 "target_pp": 1.5,
-                "line": "[F, R3.5]"
+                "still": false,
+                "line": "[F, R3.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2920,18 +2914,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.96086836,
+                "pp": 10.6923289,
                 "target_pp": 1.5,
-                "line": "[F, R3.5, R20]"
+                "still": false,
+                "line": "[F, R3.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -2972,18 +2968,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.24331053,
+                "pp": 6.09147827,
                 "target_pp": 1.5,
-                "line": "[F, R20]"
+                "still": false,
+                "line": "[F, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3034,18 +3032,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 15.2937039,
+                "pp": 16.923831,
                 "target_pp": 1.5,
-                "line": "[R2.3]"
+                "still": false,
+                "line": "[R2.3]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 5.40868509,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3095,18 +3095,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.4026799,
+                "pp": 13.1978823,
                 "target_pp": 1.5,
-                "line": "[R2.3, F]"
+                "still": false,
+                "line": "[R2.3, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 4.28786012,
+              "about_equal_ev": 5.12729905,
               "not_good": [
                 {
                   "what": "decision",
@@ -3147,18 +3149,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.41135434,
+                "pp": 5.40433277,
                 "target_pp": 1.5,
-                "line": "[R2.3, F, R15]"
+                "still": false,
+                "line": "[R2.3, F, R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3210,18 +3214,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.20714738,
+                "pp": 4.86219798,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8]"
+                "still": false,
+                "line": "[R2.3, C1.8]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3268,18 +3274,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 2.79499672,
+                "pp": 2.5997662,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20]"
+                "still": false,
+                "line": "[R2.3, C1.8, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3326,18 +3334,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 8.41980088,
+                "pp": 2.82113031,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20, F]"
+                "still": false,
+                "line": "[R2.3, C1.8, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 21.8974512,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3384,18 +3394,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 2.19415374,
+                "pp": 1.81589824,
                 "target_pp": 1.5,
-                "line": "[R2.3, C1.8, R20, C12.7]"
+                "still": false,
+                "line": "[R2.3, C1.8, R20, C12.7]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 33.0121059,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3442,18 +3454,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.4821917,
+                "pp": 9.34563969,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59]"
+                "still": false,
+                "line": "[R2.3, R7.59]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3505,18 +3519,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.58138265,
+                "pp": 4.87145122,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, F]"
+                "still": false,
+                "line": "[R2.3, R7.59, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 20.3619663,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3563,18 +3579,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 17.7935712,
+                "pp": 20.556103,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, F, R15]"
+                "still": false,
+                "line": "[R2.3, R7.59, F, R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 10.9127349,
+              "about_equal_ev": 41.5981161,
               "not_good": [
                 {
                   "what": "decision",
@@ -3621,18 +3639,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 7.2353956,
+                "pp": 9.40430562,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, R20]"
+                "still": false,
+                "line": "[R2.3, R7.59, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3679,18 +3699,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.5953718,
+                "pp": 8.89037377,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, R20, F]"
+                "still": false,
+                "line": "[R2.3, R7.59, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 36.8109064,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3737,18 +3759,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 14.7801121,
+                "pp": 14.2114775,
                 "target_pp": 1.5,
-                "line": "[R2.3, R7.59, R20, C12.7]"
+                "still": false,
+                "line": "[R2.3, R7.59, R20, C12.7]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3795,18 +3819,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.0487116,
+                "pp": 8.91305946,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20]"
+                "still": false,
+                "line": "[R2.3, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3853,18 +3879,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.96475935,
+                "pp": 8.72008367,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20, F]"
+                "still": false,
+                "line": "[R2.3, R20, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3911,18 +3939,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 9.52866598,
+                "pp": 11.1583967,
                 "target_pp": 1.5,
-                "line": "[R2.3, R20, C19]"
+                "still": false,
+                "line": "[R2.3, R20, C19]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -3968,18 +3998,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 5.93978407,
+                "pp": 6.86065123,
                 "target_pp": 1.5,
-                "line": "[R15]"
+                "still": false,
+                "line": "[R15]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 8.87753309,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -4020,18 +4052,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 6.39212341,
+                "pp": 8.04631818,
                 "target_pp": 1.5,
-                "line": "[R15, F]"
+                "still": false,
+                "line": "[R15, F]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 8.45668593,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -4083,18 +4117,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 16.1108055,
+                "pp": 17.8827132,
                 "target_pp": 1.5,
-                "line": "[R15, C14.5]"
+                "still": false,
+                "line": "[R15, C14.5]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 158.860109,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -4141,18 +4177,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 11.10293,
+                "pp": 11.1492636,
                 "target_pp": 1.5,
-                "line": "[R15, C14.5, R20]"
+                "still": false,
+                "line": "[R15, C14.5, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -4199,18 +4237,20 @@
               "text": "<masked>",
               "gain": {
                 "of": "all_seats",
-                "pct": 6.52156594,
+                "pct": 1.93647851,
                 "good_pct": 0.4,
                 "rough_pct": 1.6,
-                "bb": 0.163039149,
+                "bb": 0.0484119626,
                 "bound": "at_least"
               },
               "moved": {
-                "pp": 10.2481638,
+                "pp": 12.4286986,
                 "target_pp": 1.5,
-                "line": "[R15, R20]"
+                "still": false,
+                "line": "[R15, R20]",
+                "doubled_at": 34179
               },
-              "about_equal_ev": 0.492864956,
+              "about_equal_ev": 0.657809632,
               "not_good": [
                 {
                   "what": "decision",
@@ -4258,11 +4298,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 297912,
-            "size": "291 KB",
+            "bytes": 299856,
+            "size": "293 KB",
             "streets": {
               "preflop": {
-                "bytes": 274000,
+                "bytes": 274768,
                 "size": "268 KB"
               },
               "flop": {
@@ -4279,8 +4319,8 @@
               }
             },
             "ends": {
-              "bytes": 23912,
-              "size": "23.4 KB"
+              "bytes": 25088,
+              "size": "24.5 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -4317,10 +4357,10 @@
             ]
           },
           "total": {
-            "bytes": 178629259,
+            "bytes": 178631203,
             "size": "170 MB"
           },
-          "allocated_bytes": 297912
+          "allocated_bytes": 299856
         },
         "icm_units": {
           "chips_in_play": 60.0,
@@ -4339,18 +4379,31 @@
           "text": "<masked>",
           "gain": {
             "of": "all_seats",
-            "pct": 6.52156594,
+            "pct": 1.93647851,
             "good_pct": 0.4,
             "rough_pct": 1.6,
-            "bb": 0.163039149,
+            "bb": 0.0484119626,
             "bound": "at_least"
           },
           "moved": {
-            "pp": 16.1108055,
+            "pp": 17.8827132,
             "target_pp": 1.5,
-            "line": "[R15, C14.5]"
+            "still": false,
+            "line": "[R15, C14.5]",
+            "doubled_at": 34179
           },
-          "about_equal_ev": 3.83701847,
+          "settled": {
+            "settled": false,
+            "deals": 40000,
+            "gain_at_least_bb": 0.077207245,
+            "gain_at_most_bb": 0.293275827,
+            "missing": [
+              "fewer than 35 million hands",
+              "all seats together can still gain 0.077 to 0.29bb",
+              "BB after BTN open all-in 15bb, SB call moved 17.9 points"
+            ]
+          },
+          "about_equal_ev": 0.657809632,
           "not_good": [
             {
               "what": "decision",
@@ -4624,10 +4677,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "0df175d4debb08d6",
+        "$sha": "6b857cd22b944e5a",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.16bb, 6.5% of the pot by playing otherwise; frequencies moved up to 16 points over the second half of the deals; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
+          "quality: not converged: all players together could still win at least 0.048bb, 1.9% of the pot by playing otherwise; frequencies moved up to 18 points from 17090 to 34179 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.077 to 0.29bb, BB after BTN open all-in 15bb, SB call moved 17.9 points; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
           "BTN   start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",

@@ -70,18 +70,18 @@ fn general() {
         let NodeKind::End(end) = &node.kind else {
             continue;
         };
-        if end.kind != EndKind::Showdown2 {
+        if end.own.kind != EndKind::Showdown2 {
             continue;
         }
         // A third player who put chips in and then folded.
         let third = node
             .path
             .iter()
-            .any(|a| !node.players.contains(&(a.player as usize)) && a.amount > 0);
+            .any(|a| !node.players().contains(&(a.player as usize)) && a.amount > 0);
         if !third {
             continue;
         }
-        for &p in &node.players {
+        for &p in node.players() {
             let (a, b) = (
                 none.hand_evs_at(i, p).unwrap(),
                 folded.hand_evs_at(i, p).unwrap(),

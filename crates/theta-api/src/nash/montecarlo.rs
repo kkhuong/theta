@@ -5,11 +5,13 @@ use theta_runtime::device::Wanted;
 use theta_runtime::error::{Context, Error};
 use super::called::Called;
 use super::*;
+use theta_preflop::mc::Care;
 
 pub(super) struct McOptions {
     /// `device`: auto, cpu, gpu, gpu_only (the deals on the GPU: class `preflop.mc`).
     pub(super) device: Option<Wanted>,
-    pub(super) iterations: u64,
+    /// When the sampling of the whole tree ends.
+    pub(super) until: Until,
     pub(super) threads: usize,
     /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
     pub(super) memory_mb: Option<u64>,
@@ -409,7 +411,7 @@ pub(super) fn subtree_nodes(
             if full && shown {
                 let n = seats.len();
                 let equity: Vec<Vec<f64>> = (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
-                nodes.push(json!({"path": path, "type": "end", "players": e.players, "equity": equity}));
+                nodes.push(json!({"path": path, "type": "end", "players": e.own.players, "equity": equity}));
             }
             return Ok(());
         }
@@ -616,19 +618,21 @@ fn estimated(a: &McOptions, players: usize, size: &theta_preflop::mc::TreeSize, 
     let limit = theta_preflop::resources::memory_limit(a.memory_mb);
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, a.threads);
     let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
-    let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
+    // (A solve that stops by itself: the least it takes.)
+    let (deals, at_least) = (a.until.least(), if a.until == Until::Settled { "at least " } else { "" });
+    let cpu = deals as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
     // This machine's measured speed against the model's (theta tune), within 4x either way.
     let scale = theta_preflop::tuning::speed("mc_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
     let secs = cpu / speedup * scale;
     out.json["estimate"] = json!({
         "memory_bytes": bytes, "ram_bytes": ram, "memory_limit": limit, "fits_in_memory": limit.is_none_or(|l| bytes <= l),
-        "threads": threads, "iterations": a.iterations, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
+        "threads": threads, "iterations": deals, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
         "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), \
                    x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); \
                    rough: a third to three times",
         "speed_scale": scale,
     });
-    out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {} hands on {} threads (rough)", secs, secs / 3.0, secs * 3.0, a.iterations, threads));
+    out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {at_least}{deals} hands on {threads} threads (rough)", secs, secs / 3.0, secs * 3.0));
     out
 }
 
@@ -703,19 +707,13 @@ impl McOptions {
 
     /// Whether the run deals any hands.
     pub(crate) fn samples(&self) -> bool {
-        self.iterations > 0 || self.more.has_branch() || self.rare_spots.is_some() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
+        self.until.deals() || self.more.has_branch() || self.rare_spots.is_some() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
     }
 }
 
 /// Boards a Monte Carlo showdown is valued over when the call does not say
 /// (`results/mc_cache_2026-12-14.md`).
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
-
-/// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
-/// chose it ([`choose_device`]), else on the CPU.
-fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) -> Result<(), Error> {
-    solver.sample_deals(deals, mc_threads(a), a.seed)
-}
 
 /// The call's CPU threads as the sampling takes them: `None` for `threads: 1` (the hand's own generator, which
 /// `rng_state` sets), else the threads that share the regrets (a machine may resolve them to one).
@@ -750,7 +748,7 @@ fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<s
 fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), Error> {
     let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
     let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    let deals = a.iterations > 0 || a.more.deals() > 0 || a.rare_spots.is_some() || steps || (nodelocks && a.lock_after > 0);
+    let deals = a.until.deals() || a.more.deals() > 0 || a.rare_spots.is_some() || steps || (nodelocks && a.lock_after > 0);
     let asked = a.device.is_some_and(|d| d != Wanted::Auto);
     if !deals && !asked {
         solver.forget_device();
@@ -772,13 +770,13 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
-/// nodelock.
-pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+/// nodelock. Returns whether its deals were stopped: the nodelocks are on all the same.
+pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<bool, String> {
     use theta_preflop::mc::NodeKind as McNode;
     if a.locks.is_empty() && a.frequency_locks.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
-    mc_sample(a, solver, a.lock_after)?;
+    let (_, stopped) = branch::deal(a, solver, Until::Deals(a.lock_after), a.seed)?;
     solver.changed_without_deals(session::NODELOCKED);
     for lock in &a.frequency_locks {
         apply_frequency_lock(solver, lock)?;
@@ -796,11 +794,11 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
     // The deals before the locks were played in another game: the seats' EVs and the deal count start again here
     // (as the enumerated engine's count after its locks); the nodes keep their updates. A call that deals
     // nothing more over the whole tree keeps them (its EVs are then the last ones there are; a branch run adds none).
-    let deals_more = a.iterations > 0 || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    if a.lock_after > 0 && deals_more {
+    let deals_more = a.until.deals() || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+    if a.lock_after > 0 && deals_more && !stopped {
         solver.count_evs_from_here();
     }
-    Ok(())
+    Ok(stopped)
 }
 
 pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
@@ -818,13 +816,17 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
-    if !nodelocks_on {
-        apply_nodelocks(a, &mut *solver)?;
+    // (Whoever is stopped leaves out all that comes after it.)
+    let (mut ci, mut warnings) = (None, vec![]);
+    let mut cancelled = !nodelocks_on && apply_nodelocks(a, &mut *solver)?;
+    if !cancelled {
+        (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver)?;
     }
-    let (ci, mut cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
-    let sampled = solver.iterations > 0;
-    session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    if !cancelled {
+        let deal = |solver: &mut theta_preflop::mc::McSolver, deals: u64| Ok(branch::deal(a, solver, Until::Deals(deals), a.seed)?.1);
+        let sampled = solver.iterations > 0;
+        cancelled = session::run_mc(&a.view.steps, &mut *solver, &deal, sampled)?;
+    }
     let mut rare_spots = None;
     if let (Some(path), true, false) = (&a.save, a.rare_spots.is_some(), cancelled) {
         // (A pass can take longer than the solve, and somebody may end the program in it. Whether the file can be written is said at the end.)
@@ -840,7 +842,9 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     }
     // (A measure that is there is of these strategies as they are, a file's too.)
     if solver.accuracy.is_none() {
-        solver.measure(mc_threads(a).unwrap_or(1))?;
+        // (Who stopped it waits for the answer.)
+        let care = if cancelled { Care::Quick } else { Care::UntilDecided };
+        solver.measure(mc_threads(a).unwrap_or(1), care)?;
     }
     // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
     // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's
@@ -996,7 +1000,7 @@ pub(super) fn report_monte_carlo(
             McNode::End(e) if full => {
                 let equity: Vec<Vec<f64>> =
                     (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
-                Some(json!({"path": path, "type": "end", "players": e.players, "equity": equity}))
+                Some(json!({"path": path, "type": "end", "players": e.own.players, "equity": equity}))
             }
             McNode::End(_) => None,
         };

@@ -28,7 +28,7 @@ fn error(mc: &McSolver, exact: &Solver) -> f64 {
         let (e, s) = (other.decision().unwrap(), node.decision().unwrap());
         for c in 0..NUM_CLASSES {
             let w = class_weight(c) as f64 / 1326.0;
-            total += w * (e.strategy[1][c] - s.average(c)[1]).abs() / 2.0;
+            total += w * (e.own.strategy[1][c] - s.average(c)[1]).abs() / 2.0;
         }
     }
     total

@@ -406,7 +406,7 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
             Some(line::Act::Fold) => first(ActionKind::Fold),
             Some(line::Act::Check) => first(ActionKind::Check),
             Some(line::Act::Call) => first(ActionKind::Call).or_else(|| first(ActionKind::Check)),
-            Some(line::Act::Raise(to)) => {
+            Some(line::Act::Raise(to) | line::Act::AllIn(to)) => {
                 let jam = to >= pack.depth - 1.0;
                 edges
                     .iter()

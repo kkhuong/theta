@@ -366,6 +366,53 @@ fn runs_operations() {
     );
 }
 
+/// However it is asked for, a sampled solve that stops by itself is the one of a call for as many hands: a plain request, a job somebody watches, and a hand kept
+/// in memory as the app does. (On one thread: several never deal alike.)
+#[test]
+fn a_solve_that_stops_by_itself_is_the_one_asked_for_as_many_hands() {
+    let server = start();
+    let addr = server.addr();
+    let hand = |more: Value| {
+        let mut args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 0, "engine": "monte_carlo", "threads": 1, "cache": false});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        args
+    };
+    let until_idle = |path: String, busy: &[&str]| loop {
+        let status = get(addr, &path).json();
+        if !busy.iter().any(|b| status["state"] == *b) {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let asked = || theta_api::call("nash", &hand(json!({"iterations": theta_preflop::mc::settled::MIN_DEALS}))).unwrap().json;
+    let plain = || post(addr, "/api/nash", &hand(json!({}))).json()["result"].clone();
+    let watched = || {
+        let job = post(addr, "/api/jobs/nash", &hand(json!({}))).json()["job"].as_u64().unwrap();
+        until_idle(format!("/api/jobs/{job}"), &["running"])["result"].clone()
+    };
+    let in_memory = || {
+        let mut built = hand(json!({"iterations": 0}));
+        built.as_object_mut().unwrap().remove("cache");
+        let made = post(addr, "/api/live", &built);
+        let id = made.json()["session"].as_str().unwrap_or_else(|| panic!("{}", made.text())).to_string();
+        until_idle(format!("/api/live/{id}"), &["building", "running"]);
+        let run = post(addr, &format!("/api/live/{id}/run"), &json!({"until_settled": true, "threads": 1, "wait": true}));
+        assert_eq!(run.status, 200, "{}", run.text());
+        run.json()["result"].clone()
+    };
+    let [asked, plain, watched, in_memory] = std::thread::scope(|s| {
+        let ways: [Box<dyn Fn() -> Value + Send>; 4] = [Box::new(asked), Box::new(plain), Box::new(watched), Box::new(in_memory)];
+        ways.map(|way| s.spawn(way)).map(|way| way.join().unwrap())
+    });
+    let asked = reparsed(&asked);
+    assert_eq!(asked["quality"]["settled"]["settled"], true);
+    for (way, answer) in [("plain", plain), ("a job", watched), ("in memory", in_memory)] {
+        for part in ["nodes", "ev", "quality"] {
+            assert_eq!(answer[part].to_string(), asked[part].to_string(), "{way}: {part}");
+        }
+    }
+}
+
 /// A long calculation as a job: started, watched, stopped, forgotten.
 #[test]
 fn jobs_report_progress_and_can_be_cancelled() {

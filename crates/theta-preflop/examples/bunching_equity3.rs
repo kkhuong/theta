@@ -226,17 +226,17 @@ fn main() {
     let mut folds: Vec<Vec<f64>> = Vec::new();
     for seat in 0..4 {
         assert_eq!(dec(node).actor, seat);
-        folds.push(dec(node).strategy[0].clone());
+        folds.push(dec(node).own.strategy[0].clone());
         node = dec(node).children[0];
     }
     assert_eq!(dec(node).actor, 4);
-    let co = dec(node).strategy[1].clone();
+    let co = dec(node).own.strategy[1].clone();
     node = dec(node).children[1];
     assert_eq!(dec(node).actor, 5);
-    let btn = dec(node).strategy[1].clone();
+    let btn = dec(node).own.strategy[1].clone();
     node = dec(node).children[1];
     assert_eq!(dec(node).actor, 6);
-    folds.push(dec(node).strategy[0].clone());
+    folds.push(dec(node).own.strategy[0].clone());
     node = dec(node).children[0];
     assert_eq!(dec(node).actor, 7);
     let pct = |r: &[f64]| {

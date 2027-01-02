@@ -126,9 +126,9 @@ pub fn exact_decisions(solver: &theta_preflop::nash::Solver) -> HashMap<String, 
 pub fn exact_line(solver: &theta_preflop::nash::Solver, at: usize) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut i = at;
-    while let Some((parent, k)) = solver.nodes[i].parent {
+    while let Some((parent, k)) = solver.nodes[i].parent() {
         let d = solver.nodes[parent].decision().expect("a parent decides");
-        steps.push(Step { parent, actor: d.actor, label: step_label(&solver.nodes[i].edge), strategy: d.strategy[k].to_vec() });
+        steps.push(Step { parent, actor: d.actor, label: step_label(&solver.nodes[i].edge), strategy: d.own.strategy[k].to_vec() });
         i = parent;
     }
     steps.reverse();
@@ -139,7 +139,6 @@ pub fn exact_line(solver: &theta_preflop::nash::Solver, at: usize) -> Vec<Step> 
 /// hand; a postflop calculation has no preflop decision).
 pub struct McLines<'a> {
     solver: &'a theta_preflop::mc::McSolver,
-    parents: Vec<Option<usize>>,
     /// The preflop decisions by their path.
     pub decisions: HashMap<String, usize>,
 }
@@ -151,14 +150,13 @@ impl<'a> McLines<'a> {
         if solver.subtree().is_some() || !solver.buckets_are_classes(0) {
             return None;
         }
-        let parents = solver.parents();
         let mut decisions: HashMap<String, usize> = HashMap::new();
         for (i, n) in solver.nodes.iter().enumerate() {
             if matches!(&n.kind, NodeKind::Decision(d) if d.street == 0) {
                 decisions.insert(n.path_string(), i);
             }
         }
-        Some(McLines { solver, parents, decisions })
+        Some(McLines { solver, decisions })
     }
 
     /// The line from the root to decision `at`; `None` when a decision on the way is not by hand
@@ -175,13 +173,12 @@ impl<'a> McLines<'a> {
         way.into_iter().map(step).collect()
     }
 
-    /// [`theta_preflop::mc::McSolver::line_to`] decision `at`.
+    /// The way to decision `at` ([`theta_preflop::tree::hand::HandTree::line_to`]).
     pub fn way(&self, at: usize) -> Vec<(usize, usize)> {
-        self.solver.line_by(&self.parents, at)
+        self.solver.nodes.line_to(at)
     }
 
-    /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`theta_preflop::mc::McSolver::reach_classes`]
-    /// for one decision; here the parents are known, for all of them.)
+    /// The range the player to act has at decision `at`, every hand where its line is not by hand class.
     pub fn range_at(&self, at: usize) -> Vec<f64> {
         match self.solver.nodes[at].decision() {
             Some(d) if self.by_class(&self.way(at)) => self.solver.reach_along(&self.way(at), d.actor),

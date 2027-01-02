@@ -103,8 +103,10 @@
             "rough_pct": "number"
           },
           "moved": {
+            "doubled_at": "number",
             "line": "string",
             "pp": "number",
+            "still": "boolean",
             "target_pp": "number"
           },
           "not_good": {
@@ -141,8 +143,10 @@
         "rough_pct": "number"
       },
       "moved": {
+        "doubled_at": "number",
         "line": "string",
         "pp": "number",
+        "still": "boolean",
         "target_pp": "number"
       },
       "not_good": {
@@ -151,6 +155,15 @@
           "text": "string",
           "what": "string"
         }
+      },
+      "settled": {
+        "deals": "number",
+        "gain_at_least_bb": "number",
+        "gain_at_most_bb": "number",
+        "missing": {
+          "[]": "string"
+        },
+        "settled": "boolean"
       },
       "text": "string",
       "to_do": {

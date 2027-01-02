@@ -40,7 +40,7 @@ fn of_game(solver: &McSolver, game: &[u8]) -> String {
         let node = &solver.nodes[id];
         let part = match &node.kind {
             NodeKind::Decision(d) => Part::Decision { street: d.street as u64, actor: d.actor as u64, groups: d.buckets() as u64, children: &d.children },
-            NodeKind::End(e) => Part::End(&e.players, e.street),
+            NodeKind::End(e) => Part::End(&e.own.players, e.street),
         };
         (&node.edge[..], part)
     };
@@ -53,7 +53,7 @@ pub fn of_enumerated(solver: &Solver, list: &serde_json::Value) -> String {
         let node = &solver.nodes[id];
         let part = match node.decision() {
             Some(d) => Part::Decision { street: 0, actor: d.actor as u64, groups: NUM_CLASSES as u64, children: &d.children },
-            None => Part::End(&node.players, node.end().map(|e| e.street)),
+            None => Part::End(node.players(), node.end().and_then(|e| e.street)),
         };
         (&node.edge[..], part)
     };

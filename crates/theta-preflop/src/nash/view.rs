@@ -12,19 +12,13 @@ impl Solver {
     /// (`TreeNode.m1709_f`): all ones at the root, times the strategy of the
     /// action taken at each of the player's own decisions on the way.
     pub fn reach_classes(&self, node: usize, player: usize) -> Hands {
-        let mut steps = Vec::new();
-        let mut at = node;
-        while let Some((parent, child)) = self.nodes[at].parent {
-            steps.push((parent, child));
-            at = parent;
-        }
         let mut reach = vec![1.0; N];
         // From the root down, as HRC multiplies.
-        for &(parent, child) in steps.iter().rev() {
+        for (parent, child) in self.nodes.line_to(node) {
             if let NodeKind::Decision(decision) = &self.nodes[parent].kind {
                 if decision.actor == player {
                     for h in 0..N {
-                        reach[h] *= decision.strategy[child][h];
+                        reach[h] *= decision.own.strategy[child][h];
                     }
                 }
             }
@@ -81,7 +75,7 @@ impl Solver {
         if d.actor == of {
             Ok(own_evs(d, &refs))
         } else {
-            combine_for_other_player(&refs, d.rest_first, self.reading_check(), &node.path_string(), d.tilt.as_deref())
+            combine_for_other_player(&refs, d.own.rest_first, self.reading_check(), &node.path_string(), d.own.tilt.as_deref())
         }
     }
 
@@ -123,13 +117,13 @@ impl Solver {
             let mut best = usize::MAX;
             let mut locked_share = 0.0;
             for action in 0..shown.len() {
-                if !decision.locked[action] {
+                if !decision.own.locked[action] {
                     if best == usize::MAX || super::better(own[action].ev[class], own[best].ev[class]) {
                         best = action;
                     }
-                } else if decision.strategy[action][class] != 0.0 {
-                    locked_share += decision.strategy[action][class];
-                    ev[class] += decision.strategy[action][class] * shown[action].ev[class];
+                } else if decision.own.strategy[action][class] != 0.0 {
+                    locked_share += decision.own.strategy[action][class];
+                    ev[class] += decision.own.strategy[action][class] * shown[action].ev[class];
                 }
             }
             if best != usize::MAX && locked_share < 1.0 {
@@ -146,8 +140,8 @@ impl Solver {
     /// strategy (`DecisionNode.m1549_a`).
     pub fn set_locked(&mut self, node: usize, action: usize, locked: bool) -> Result<(), Error> {
         match self.nodes.get_mut(node).map(|node| &mut node.kind) {
-            Some(NodeKind::Decision(decision)) if action < decision.locked.len() => {
-                decision.locked[action] = locked;
+            Some(NodeKind::Decision(decision)) if action < decision.own.locked.len() => {
+                decision.own.locked[action] = locked;
                 Ok(())
             }
             _ => Err(NodeError::NoActionAt { node, action }.into()),
@@ -200,7 +194,7 @@ impl Solver {
         let reach = self.reach_classes(node, actor)[class];
         let NodeKind::Decision(decision) = &mut self.nodes[node].kind else { unreachable!() };
         let moved = decision.first_moved();
-        let before: Vec<f64> = decision.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
+        let before: Vec<f64> = decision.own.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
         for i in moved..children.len() {
             let mut delta = vec![0.0; N];
             delta[class] = reach * (strategy[i] - before[i]);
@@ -211,6 +205,6 @@ impl Solver {
 
     /// Whether an action of a decision is locked (`DecisionNode.m1547_a`).
     pub fn is_locked(&self, node: usize, action: usize) -> bool {
-        self.nodes.get(node).and_then(|node| node.decision()).is_some_and(|decision| decision.locked.get(action).copied().unwrap_or(false))
+        self.nodes.get(node).and_then(|node| node.decision()).is_some_and(|decision| decision.own.locked.get(action).copied().unwrap_or(false))
     }
 }

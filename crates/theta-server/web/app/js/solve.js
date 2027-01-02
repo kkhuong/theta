@@ -15,7 +15,7 @@
 //                      enumerated hand, a live run on a Monte Carlo one
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
-import { SOLVER } from './defaults.js';
+import { SOLVER, APP, UNTIL_SETTLED } from './defaults.js';
 import { CLASS_NAMES } from './range.js';
 import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
@@ -299,11 +299,13 @@ async function solveMc(run) {
     run.state = 'idle';
     return;
   }
-  const deals = await defaultDeals(spot);
+  const deals = await dealsOf(spot);
   await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
   run.saved = false;
 }
 
+/** How many hands a sampled solve deals: the spot's own number, Fast mode's, else UNTIL_SETTLED. (A CI to stop at goes with a number: the most.) @param {any} spot */
+const dealsOf = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : spot.targetCi ? APP.deals : UNTIL_SETTLED);
 /** Begins the session of a run and waits until it has done what it was created for. Resolves to its status. */
 async function begin(run, create) {
   run.session = await live.create(create);
@@ -314,17 +316,18 @@ async function begin(run, create) {
   return waitIdle(run.session, run, { onTick: () => emit('progress') });
 }
 
-const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : SOLVER.deals);
 
 /** A hand with exact flop values (or the leaf net's): the rounds and every deal in one go, as nash does it (the values are not kept). */
 async function solveValued(run, work) {
   const { spot } = run;
-  const iterations = await defaultDeals(spot);
+  const iterations = await dealsOf(spot);
   run.target = iterations;
+  const { postflop } = spot.args;
   run.userTarget = !!spot.targetCi;
   run.valuing = true;
   const status = await begin(run, {
-    ...spot.args, engine: 'monte_carlo', iterations, threads: Number(settings.get('threads')) || 0, work, autosave_seconds: 0, mode: spot.mode || studyMode(),
+    ...spot.args, engine: 'monte_carlo', threads: Number(settings.get('threads')) || 0, work, autosave_seconds: 0, mode: spot.mode || studyMode(),
+    ...(iterations === UNTIL_SETTLED ? { postflop: { round_iterations: APP.deals, ...postflop } } : { iterations }),
     ...(spot.targetCi ? { target_ci: spot.targetCi, ci_interval: Math.max(500_000, Math.round(iterations / 20)) } : {}),
   });
   run.revision = status.revision;
@@ -359,7 +362,8 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.state = 'running';
   run.cancelled = false;
   emit('state');
-  const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
+  const untilSettled = iterations === UNTIL_SETTLED && !branch;
+  const body = { ...(untilSettled ? { until_settled: true } : { iterations }), wait: true, nodes: { open: [], depth: 0 } };
   if (reset && reset !== 'none') body.reset = reset;
   // The hand's own Advanced settings, unless this run says otherwise: the server keeps none of them between runs.
   if (sampling || run.spot.args?.sampling) body.sampling = sampling || run.spot.args.sampling;
@@ -370,8 +374,10 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.target = iterations;
   // The convergence indicator is only estimated towards a target: without one of the user's a
   // target that is never reached keeps it measured, about twenty times a run.
-  body.target_ci = targetCi || 0.001;
-  body.ci_interval = Math.max(500_000, Math.round(iterations / 20));
+  if (!untilSettled) {
+    body.target_ci = targetCi || 0.001;
+    body.ci_interval = Math.max(500_000, Math.round(iterations / 20));
+  }
   run.userTarget = !!targetCi;
   run.stopAt = null;
   run.trimmed = false;
@@ -384,7 +390,7 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
       live.cancel(run.session).catch(() => {});
     }
     // A few seconds of sampling tell how long the rest takes.
-    if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
+    if (planner && !untilSettled && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
       run.planned = true;
       try {
         planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
@@ -393,7 +399,7 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   } });
   run.revision = answer.revision;
   run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
-  run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
+  run.ci = untilSettled ? null : answer.result?.ci ?? answer.last?.ci ?? run.ci;
   run.deals = answer.deals ?? answer.result?.iterations;
   if (!branch && !run.cancelled) await finishRareSpots(run, body);
 }
@@ -590,7 +596,7 @@ export async function startCompare() {
     if (spot.engine === 'monte_carlo') {
       const info = await fs.info();
       const work = joinPath(info.work, `preflop-cmp-${unique()}.theta`, info.separator);
-      const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || SOLVER.deals, 50_000_000));
+      const samples = Math.max(200_000, Math.min(run.deals || spot.iterations || APP.deals, 50_000_000));
       const whole = !!notSampledOn(args);
       cmp.session = await live.create({ ...(whole ? args : toBuild(args)), engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
       const built = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
@@ -723,7 +729,7 @@ export async function restore() {
       emit('state');
     }
     // (Reloaded between the building of the tree and its first sample.)
-    if (run.spot.engine === 'monte_carlo' && !run.spot.open && !run.deals && !run.cancelled) await cont(await defaultDeals(run.spot), run.spot.targetCi);
+    if (run.spot.engine === 'monte_carlo' && !run.spot.open && !run.deals && !run.cancelled) await cont(await dealsOf(run.spot), run.spot.targetCi);
     emit('result');
     return true;
   } catch (why) {

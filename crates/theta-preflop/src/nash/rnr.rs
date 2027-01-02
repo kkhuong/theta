@@ -56,10 +56,10 @@ impl NodeRnr {
     /// Exchanges the free type's strategy and learning state with the decision's own (twice
     /// puts everything back).
     pub(crate) fn swap_into(&mut self, d: &mut Decision) {
-        std::mem::swap(&mut d.strategy, &mut self.free);
-        std::mem::swap(&mut d.child_evs, &mut self.free_evs);
-        std::mem::swap(&mut d.fp_active, &mut self.fp_active);
-        std::mem::swap(&mut d.regrets, &mut self.regrets);
+        std::mem::swap(&mut d.own.strategy, &mut self.free);
+        std::mem::swap(&mut d.own.child_evs, &mut self.free_evs);
+        std::mem::swap(&mut d.own.fp_active, &mut self.fp_active);
+        std::mem::swap(&mut d.own.regrets, &mut self.regrets);
     }
 
     /// The strategy the others face: each class's two types weighted by their reach (`None`: 1).
@@ -127,13 +127,13 @@ impl Solver {
     /// The decision's acting player's own reach of it: the product of their strategies above.
     pub fn own_reach(&self, node: usize) -> Result<Hands, Error> {
         let actor = self.find_decision(node)?.actor;
-        Ok(self.reach_by(node, actor, |d| &d.strategy))
+        Ok(self.reach_by(node, actor, |d| &d.own.strategy))
     }
 
     fn reach_by(&self, node: usize, player: usize, rows: impl Fn(&Decision) -> &Vec<Hands>) -> Hands {
         let mut reach = vec![1.0; N];
         let mut at = node;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 if d.actor == player {
                     let row = &rows(d)[position];
@@ -158,9 +158,9 @@ impl Solver {
             let total: f64 = (0..n).map(|i| rows[i][h]).sum();
             ensure!(rows.iter().all(|r| r[h] >= 0.0 && r[h].is_finite()) && (total - 1.0).abs() < 1e-9, "node {node}: class {h} does not add up to 1 ({total})");
         }
-        let reach = self.reach_by(node, actor, |d| &d.strategy);
+        let reach = self.reach_by(node, actor, |d| &d.own.strategy);
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        let old = std::mem::replace(&mut d.strategy, rows.to_vec());
+        let old = std::mem::replace(&mut d.own.strategy, rows.to_vec());
         let moved = d.first_moved();
         // The first child carries the player's whole reach and needs no update. A two-way showdown
         // reached by a closing check (the big blind's check after a limp) starts the checker, on a
@@ -171,7 +171,7 @@ impl Solver {
             let child = &self.nodes[children[i]];
             let closing_check = child.edge.first().is_some_and(|a| a.kind == ActionKind::Check || (a.kind == ActionKind::Call && a.amount == 0));
             let held = match (&child.kind, child.local(actor)) {
-                (NodeKind::End(e), Some(local)) if closing_check && e.kind == EndKind::Showdown2 => Some(e.reach[local].clone()),
+                (NodeKind::End(e), Some(local)) if closing_check && e.own.kind == EndKind::Showdown2 => Some(e.own.reach[local].clone()),
                 _ => None,
             };
             let delta: Hands = match held {
@@ -191,7 +191,7 @@ impl Solver {
     pub fn lock_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), Error> {
         self.set_strategy(node, rows)?;
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        d.locked = vec![true; d.children.len()];
+        d.own.locked = vec![true; d.children.len()];
         Ok(())
     }
 
@@ -218,12 +218,12 @@ impl Solver {
         }
         for (node, rows) in reads {
             let NodeKind::Decision(d) = &mut self.nodes[*node].kind else { unreachable!() };
-            d.rnr = Some(Box::new(NodeRnr {
+            d.own.rnr = Some(Box::new(NodeRnr {
                 read: rows.clone(),
-                free: d.strategy.clone(),
+                free: d.own.strategy.clone(),
                 free_evs: Vec::new(),
-                fp_active: d.fp_active,
-                regrets: d.regrets.clone(),
+                fp_active: d.own.fp_active,
+                regrets: d.own.regrets.clone(),
             }));
         }
         self.rnr = Some(Rnr { p, seats });
@@ -248,7 +248,7 @@ impl Solver {
         self.rnr = None;
         for node in &mut self.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.rnr = None;
+                d.own.rnr = None;
             }
         }
     }
@@ -256,7 +256,7 @@ impl Solver {
     /// The read and the free type's strategy of a ruled decision.
     pub fn trust_rows(&self, node: usize) -> Option<(&[Hands], &[Hands])> {
         match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => d.rnr.as_ref().map(|r| (r.read.as_slice(), r.free.as_slice())),
+            Some(NodeKind::Decision(d)) => d.own.rnr.as_ref().map(|r| (r.read.as_slice(), r.free.as_slice())),
             _ => None,
         }
     }
@@ -267,10 +267,10 @@ impl Solver {
         let Some(r) = self.rnr.clone() else { return Ok(()) };
         for i in 0..self.nodes.len() {
             let NodeKind::Decision(d) = &self.nodes[i].kind else { continue };
-            let Some(nr) = &d.rnr else { continue };
+            let Some(nr) = &d.own.rnr else { continue };
             let actor = d.actor;
-            let rr = self.reach_by(i, actor, |d| &d.rnr.as_ref().expect("ruled seat's decision").read);
-            let rf = self.reach_by(i, actor, |d| &d.rnr.as_ref().expect("ruled seat's decision").free);
+            let rr = self.reach_by(i, actor, |d| &d.own.rnr.as_ref().expect("ruled seat's decision").read);
+            let rf = self.reach_by(i, actor, |d| &d.own.rnr.as_ref().expect("ruled seat's decision").free);
             let mix = nr.mixture(r.p, Some(&rr), Some(&rf));
             self.set_strategy(i, &mix)?;
         }
@@ -336,7 +336,7 @@ mod tests {
     }
 
     fn strategies(s: &Solver) -> Vec<Vec<Hands>> {
-        s.nodes.iter().filter_map(|n| n.decision().map(|d| d.strategy.clone())).collect()
+        s.nodes.iter().filter_map(|n| n.decision().map(|d| d.own.strategy.clone())).collect()
     }
 
     fn max_diff(a: &[Vec<Hands>], b: &[Vec<Hands>]) -> f64 {

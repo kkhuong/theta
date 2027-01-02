@@ -121,7 +121,7 @@ fn main() {
             let on = seats.contains(&d.actor);
             let is = |c: usize| s.nodes[d.children[c]].edge.iter().find(|a| a.player as usize == d.actor).is_some_and(|a| (a.kind == ActionKind::Fold) != on);
             let c = (0..d.children.len()).find(|&c| is(c)).expect("that action");
-            if on { &mut ranges } else { &mut folds }.push(d.strategy[c].clone());
+            if on { &mut ranges } else { &mut folds }.push(d.own.strategy[c].clone());
             node = d.children[c];
         }
         assert_eq!(ranges.len(), 3, "{name}");

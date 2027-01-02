@@ -640,6 +640,47 @@ to 13 digits (HRC adds it up over a hash map, in no fixed order). That includes 
 on a decision with locked actions (the locks go, as in HRC) and the indicator while one or two
 of the watched decisions have a frequency lock.
 
+**Until the hand has settled.** A hand before the flop that is given no number of deals (`nash` without `iterations`, `load` with
+`"until_settled": true`, `theta load --until-settled`) is dealt until all three hold (`theta_preflop::mc::settled`, decided 2027-01-01):
+
+1. enough hands are dealt (`MIN_DEALS`);
+2. all seats together can gain little by playing otherwise (`SETTLED_GAIN_BB`, and `SETTLED_GAIN_PLAYED_ON_BB` for a hand with play after the flop). The gain is
+   measured on new deals and lies between two bounds; the upper one, with a margin of three of its standard errors, must be small enough, since the lower one reads too small (up to a third without play
+   after the flop, five times with it). Once the other two parts hold, and while the limit lies between the bounds, more and more new deals are taken, for each
+   player up to 3 % of the hands dealt; a seat that is known well enough is not measured again. **With play after the flop this is
+   only what can be won by playing otherwise before the flop**: the play after it stays as it is, and the rule says nothing of how good that is;
+3. no decision the hand comes to at least 1 % of the time still moved (`SETTLED_MOVE_POINTS`) the last time the number of hands doubled: how often the whole
+   range takes an action, the largest change. One that did still passes when the move is worth little there (`SETTLED_MOVE_WORTH_BB`): what its earlier play
+   loses against the newer one by the newer EVs, a hand on average. A hand whose earlier play was the better one counts as 0, so gains make up for no loss.
+   Where that EV is not known, the decision does not pass. (Weak offsuit hands of the BB against an open and a call stay between fold and call for a very long time, and it costs next to nothing.)
+
+The numbers are in [`nash`, `iterations`](../operations.md), written there from the program.
+
+It looks when enough hands are dealt and at every doubling (a hand out of its file also where its own hands have doubled), and **only there can a hand be settled**: between two looks nobody knows
+how far the play moves over a whole doubling. An answer in between (69 million hands) is `settled: false` and says how far the play moved when the hands last doubled, and when that was.
+A decision the hand comes to less than 1 % of the time has no say: it may still move in a settled hand, though above 0.1 % nothing marks it as rare. Its own `quality.moved` says how far it did. What is missing is in `quality.settled.missing`, by which part the play stands still in `quality.settled.still` (`frequencies` or `worth`); the text says both, and the progress what is missing
+("At the look at 35 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points, worth 0.03bb there"). The time left is an estimate: a gain falls
+about as the hands grow, a movement about as their square root. With play after
+the flop the gain falls slowly (four times the hands halve it), which is why it has a limit of its own. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. On the command line Ctrl-C does: once, and what is solved so far
+is shown and saved; twice, and the program ends at once. Under
+prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt
+nothing more. A given number is dealt exactly and measured the same way (with fewer than `MIN_DEALS` only briefly), so a solve that stopped at 70 million on one thread has the answer of one asked for 70 million.
+Counted (enumerated) solves, Fast mode, calculations that begin after the flop and the rounds that find the ranges for exact flop values keep their numbers.
+
+**The same solve can stop one doubling earlier or later.** Several threads share what they learn and never deal alike, so a hand near a limit at a look passes it one time and not the next:
+8 players with one seed stopped once at 560 million hands and once at 1,120 million. Both are answers of the same rule. With `threads: 1` and a seed the solve repeats exactly.
+
+**How good is a settled chart?** Solve the hand again with as many hands from another seed, and see how far the two charts lie apart (how often a range takes an action, at
+decisions the hand comes to at least 1 % of the time):
+
+| Hand | Hands dealt | On average | At worst |
+|---|---|---|---|
+| 8 players 20bb, one bet size after the flop | 1,120 million | 0.3 points | 1.6 points |
+| 6 players 30bb, checked down after the flop | 280 million | 0.4 | 2.5 |
+
+One pair of solves each. It says how far chance moves a chart, not how far the chart is from the right play. Other tables, the decisions that differ most and the times:
+`results/preflop_stop_2027-01-01`.
+
 **Time left and progress.** While it samples towards a target HRC's job shows a status line, a
 progress bar and, once it can, when it expects to arrive:
 
@@ -670,10 +711,10 @@ indicator, the progress bar, the time left in milliseconds and as HRC's text, an
 line. Through the API: `theta_api::control::call_with(operation, arguments, Control { cancel,
 progress })` runs an operation with an `Arc<AtomicBool>` that stops it and a function that
 receives each progress as JSON (`phase`, `deals`, `total`, `elapsed_ms`, `deals_per_second`,
-`fraction`, `ci`, `target_ci`, `time_left_ms`, `eta`, `status`, `done`, `cancelled`);
+`fraction`, `ci`, `target_ci`, `time_left_ms`, `eta`, `status`, `done`, `cancelled`; `until_settled` where it is);
 `control::start`, `status`, `cancel` and `forget` do the same for a job on a thread of its own,
 which is what the HTTP server's `/api/jobs` offers. A stopped run returns everything as usual
-for the deals it has sampled, with `"cancelled": true`. A run without a target reports deals
+for the deals it has sampled, with `"cancelled": true`. A run with a number of deals reports deals
 and speed but no time left: HRC shows none there either. `theta nash --progress` prints the
 reports.
 

@@ -12,14 +12,14 @@ fn solve(setup: &HandSetup, model: &EquityModel, mode: FgsMode) -> (Vec<u64>, Ve
     let mut ends = Vec::new();
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
-            ends.extend(end.equity.iter().flatten().map(|e| e.to_bits()));
+            ends.extend(end.own.equity.iter().flatten().map(|e| e.to_bits()));
         }
     }
     solver.iterate(60).unwrap();
     let mut strategy = Vec::new();
     for node in &solver.nodes {
         if let NodeKind::Decision(d) = &node.kind {
-            strategy.extend(d.strategy.iter().flatten().map(|s| s.to_bits()));
+            strategy.extend(d.own.strategy.iter().flatten().map(|s| s.to_bits()));
         }
     }
     (ends, strategy)

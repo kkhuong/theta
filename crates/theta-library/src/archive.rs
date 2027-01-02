@@ -183,7 +183,7 @@ impl ExportTree for Solver {
         self.nodes[node]
             .decision()
             .expect("a decision")
-            .strategy
+            .own.strategy
             .iter()
             .map(|s| s[bucket])
             .collect()
@@ -207,7 +207,7 @@ impl ExportTree for Solver {
     fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
         let mut steps = Vec::new();
         let mut at = node;
-        while let Some((parent, child)) = self.nodes[at].parent {
+        while let Some((parent, child)) = self.nodes[at].parent() {
             steps.push((parent, child));
             at = parent;
         }
@@ -217,7 +217,7 @@ impl ExportTree for Solver {
                 .decision()
                 .ok_or(NodeError::NotADecision(parent))?;
             if p.actor == player {
-                for (r, s) in reach.iter_mut().zip(&p.strategy[child]) {
+                for (r, s) in reach.iter_mut().zip(&p.own.strategy[child]) {
                     *r *= s;
                 }
             }

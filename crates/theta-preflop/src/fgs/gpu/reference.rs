@@ -453,7 +453,7 @@ fn random_trees_match_the_cpu() {
                 .nodes
                 .iter()
                 .filter_map(|n| match &n.kind {
-                    NodeKind::End(e) => Some(e.equity.concat()),
+                    NodeKind::End(e) => Some(e.own.equity.concat()),
                     _ => None,
                 })
                 .flatten()

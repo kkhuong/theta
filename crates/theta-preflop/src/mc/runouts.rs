@@ -165,11 +165,11 @@ impl McSolver {
         let first = end.equity(outcome)[player];
         let Some(runouts) = deal.runouts.as_deref_mut() else { return first };
         let street = self.end_street.get(index).copied().unwrap_or(u8::MAX) as usize;
-        if street >= 3 || end.players.len() < 2 {
+        if street >= 3 || end.own.players.len() < 2 {
             return first;
         }
         let n = deal.hands.len();
-        let strengths = runouts.strengths(street, &deal.hands, &deal.boards, &end.players);
+        let strengths = runouts.strengths(street, &deal.hands, &deal.boards, &end.own.players);
         let boards = strengths.len() / n;
         let mut sum = first;
         for k in 0..boards {

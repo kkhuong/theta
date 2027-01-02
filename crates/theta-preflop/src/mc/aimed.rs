@@ -114,7 +114,7 @@ impl Spots {
         let learners_of = |group: &Vec<usize>| {
             let members: HashSet<usize> = group.iter().copied().collect();
             let learner = |&at: &usize| {
-                let line = solver.line_to(at);
+                let line = solver.nodes.line_to(at);
                 let first = line.iter().position(|(above, _)| members.contains(above));
                 let top_step = first.unwrap_or(line.len());
                 Learner::new(at, line, top_step, before)
@@ -417,17 +417,17 @@ mod tests {
     /// All a decision keeps, to the last bit.
     fn bits(hand: &McSolver, node: usize) -> Vec<u64> {
         let decision = hand.nodes[node].decision().unwrap();
-        let store = &decision.store;
+        let store = &decision.own.store;
         let target = store.target.iter().flat_map(|target| {
             let cells = target.edge.iter().chain(&target.edge_played);
             cells.chain([&target.low, &target.high])
         });
         let cells = store.data.iter().chain(&store.written).chain(target);
-        let warm = decision.warm_values.iter().copied();
+        let warm = decision.own.warm_values.iter().copied();
         let numbers = cells.map(|cell| cell.get()).chain(warm);
         let counts = [
             store.visits.load(Ordering::Relaxed),
-            decision.warm_up.into(),
+            decision.own.warm_up.into(),
         ];
         numbers.map(f64::to_bits).chain(counts).collect()
     }

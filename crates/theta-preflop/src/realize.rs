@@ -275,12 +275,12 @@ fn to_end_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
         let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
         hi - lo
     };
-    let first = swing(end.players[0]);
+    let first = swing(end.own.players[0]);
     if first <= 0.0 {
         return;
     }
     for (i, d) in solved.delta.iter_mut().enumerate() {
-        let k = swing(end.players[i]) / first;
+        let k = swing(end.own.players[i]) / first;
         d.iter_mut().for_each(|x| *x *= k);
     }
 }
@@ -493,7 +493,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, Error> {
                 }
             }
             NodeKind::End(end) => {
-                if end.players.len() < 2 {
+                if end.own.players.len() < 2 {
                     continue;
                 }
                 let node = &solver.nodes[index];
@@ -502,21 +502,21 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, Error> {
                     pos = pos.replay(action)?;
                 }
                 let state = &pos.state;
-                if end.players.iter().any(|&p| state.is_all_in(p)) {
+                if end.own.players.iter().any(|&p| state.is_all_in(p)) {
                     continue;
                 }
                 let frequency: f64 =
                     reach.iter().map(|r| r.iter().zip(&share).map(|(x, s)| x * s).sum::<f64>()).product();
-                let mut order: Vec<usize> = (0..end.players.len()).collect();
-                order.sort_by_key(|&i| solver.setup.postflop_place(end.players[i]));
+                let mut order: Vec<usize> = (0..end.own.players.len()).collect();
+                order.sort_by_key(|&i| solver.setup.postflop_place(end.own.players[i]));
                 out.push(Spot {
                     node: index,
                     path: node.path_string(),
-                    players: end.players.clone(),
+                    players: end.own.players.clone(),
                     order,
                     pot: state.pot() as f64 / bb,
-                    behind: end.players.iter().map(|&p| state.stacks[p] as f64 / bb).collect(),
-                    reach: end.players.iter().map(|&p| reach[p].clone()).collect(),
+                    behind: end.own.players.iter().map(|&p| state.stacks[p] as f64 / bb).collect(),
+                    reach: end.own.players.iter().map(|&p| reach[p].clone()).collect(),
                     frequency,
                 });
             }

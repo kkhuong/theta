@@ -62,7 +62,7 @@ pub fn saved_has_played(kind: u32, actions: usize, values: &[f64], bucket: usize
 impl Decision {
     /// Whether the decision has a strategy for the bucket: it has played what it learnt here, or nodelocks say all it does.
     pub fn solved(&self, bucket: usize) -> bool {
-        self.decided_by_locks(bucket) || has_played(self.store.kind, self.store.actions, bucket, |i| self.store.data[i].get())
+        self.decided_by_locks(bucket) || has_played(self.own.store.kind, self.own.store.actions, bucket, |i| self.own.store.data[i].get())
     }
 
     /// Whether a rare decision counts as solved: enough updates came by, or nodelocks say all it does.
@@ -86,7 +86,7 @@ impl Decision {
     /// [`Self::node_average`] as it is shown: [`NOT_SOLVED`] at a decision no deal has reached.
     pub fn node_shown(&self) -> Option<Vec<f64>> {
         let average = self.node_average()?;
-        let reached = (1..=self.store.actions).any(|i| self.store.data[i].get() != 0.0);
+        let reached = (1..=self.own.store.actions).any(|i| self.own.store.data[i].get() != 0.0);
         Some(if reached { average } else { vec![NOT_SOLVED; self.children.len()] })
     }
 
@@ -94,7 +94,7 @@ impl Decision {
     /// engine's unit: by the EVs the decision learnt ([`Self::action_values`]) against the strategy it shows. None where it keeps no EVs,
     /// no hand has one, or nodelocks choose.
     pub fn gain(&self, range: &[f64]) -> Option<f64> {
-        if self.is_locked() || !self.store.kind.weight() {
+        if self.is_locked() || !self.own.store.kind.weight() {
             return None;
         }
         let gains: Vec<f64> = (0..self.buckets()).map(|bucket| {
@@ -114,14 +114,14 @@ impl Decision {
     /// `None` for a node whose store keeps no weights (types 25 and 27);
     /// HRC's range view fails on those.
     pub fn action_values(&self, bucket: usize) -> Option<Vec<f64>> {
-        let store = &self.store;
+        let store = &self.own.store;
         if !store.kind.weight() {
             return None;
         }
         let n = store.actions;
         let base = store.regrets(bucket);
         // What the warm-up rounds added was at other flop values.
-        let warm = self.warm_values.get(bucket * (n + 1)..(bucket + 1) * (n + 1));
+        let warm = self.own.warm_values.get(bucket * (n + 1)..(bucket + 1) * (n + 1));
         let at = |a: usize| store.data[base + a].get() - warm.map_or(0.0, |w| w[a]);
         let weight = at(n);
         // Not `weight > 0`: HRC tests `<= 0`, so a NaN weight gives NaNs by division.

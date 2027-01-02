@@ -19,6 +19,7 @@ use crate::jmath;
 
 pub mod caps;
 pub mod custom;
+pub mod hand;
 pub mod notation;
 pub mod preview;
 

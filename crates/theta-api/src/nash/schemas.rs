@@ -1,5 +1,6 @@
 //! The JSON schemas of `nash` (with its tree arguments) and `load`.
 
+use theta_preflop::mc::settled as rule;
 use super::*;
 
 pub(super) fn tree_schema() -> Value {
@@ -202,7 +203,10 @@ pub(super) fn nash_schema() -> Value {
             },
             "iterations": {
                 "type": "integer", "minimum": 0,
-                "description": "Enumerated: solver iterations (default 300). Monte Carlo: dealt hands (default 1000000)."
+                "description": format!("Enumerated: solver iterations (default 300). Monte Carlo: dealt hands, exactly this many; left out, it deals until the hand has settled: at least {} million hands, all seats together can gain \
+                                less than {}bb by playing otherwise before the flop ({}bb with play after the flop, which stays as it is), and no common decision's frequencies moved by {} points or more the last time the hands doubled, unless the move is worth less than {}bb there. It looks at that many hands and at every doubling, \
+                                and has no limit of its own: stop it, or give a number. With subtree or target_ci: {} if left out. What is missing is in quality.settled.",
+                                rule::MIN_DEALS / 1_000_000, rule::SETTLED_GAIN_BB, rule::SETTLED_GAIN_PLAYED_ON_BB, rule::SETTLED_MOVE_POINTS, rule::SETTLED_MOVE_WORTH_BB, theta_study::mode::MC_DEALS)
             },
             "threads": {
                 "type": "integer", "default": 0, "minimum": 0,
@@ -403,6 +407,10 @@ pub(super) fn saved_schema() -> Value {
         "properties": {
             "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand), a .theta file (the same in theta's format, or a hand of the enumerated engine, shown as nash showed it) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
             "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has; for a hand of the enumerated engine, iterations to run from where it stopped."},
+            "until_settled": {
+                "type": "boolean", "default": false,
+                "description": "Monte Carlo, a hand before the flop: deal on until the hand has settled, as nash does without iterations (see there), instead of a number of deals. A hand that has settled is dealt nothing more."
+            },
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
             "sampling": {"enum": ["plain", "explore", "pruned"], "description": "Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned."},
             "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8."},

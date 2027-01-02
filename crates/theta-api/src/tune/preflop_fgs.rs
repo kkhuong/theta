@@ -92,7 +92,7 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
         .iter()
         .filter_map(|n| {
             if let NodeKind::End(e) = &n.kind {
-                Some(e.equity.iter().flatten().copied())
+                Some(e.own.equity.iter().flatten().copied())
             } else {
                 None
             }

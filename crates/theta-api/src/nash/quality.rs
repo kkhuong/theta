@@ -4,13 +4,17 @@
 //! still moved (`theta_preflop::mc::Accuracy`), in memory and in its file.
 
 use super::*;
-use theta_preflop::betting::Position;
-use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, MIN_DEALS, SETTLED_MOVE_POINTS};
-use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
+use theta_preflop::betting::{ActionKind, Position};
+use theta_preflop::mc::settled::{
+    gain_limit_bb, value_of_chips, AllSeats, Farthest, Look, ERRORS_TO_BE_SURE, MIN_DEALS,
+    SETTLED_MOVE_POINTS,
+};
+use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver};
 use theta_preflop::pot::PotScales;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     self, Bounds, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled,
+    Still, StillBy, StopRule,
     ToDo, Verdict,
 };
 use theta_study::rare_words::{self, TooLittle};
@@ -25,6 +29,8 @@ const MORE_WHEN_NOT_CONVERGED: u64 = 9;
 pub(super) struct Pot {
     value: f64,
     big_blind: f64,
+    /// The hand begins before the flop: only such a one is dealt until it has settled.
+    before_the_flop: bool,
 }
 
 impl Pot {
@@ -44,10 +50,11 @@ impl Pot {
                 .state
                 .pot(),
         };
-        let a_chip = start.iter().sum::<f64>() / setup.stacks.iter().sum::<i64>() as f64 * factor;
+        let worth = |chips| value_of_chips(setup, start, chips) * factor;
         Ok(Pot {
-            value: pot as f64 * a_chip,
-            big_blind: setup.big_blind as f64 * a_chip,
+            value: worth(pot),
+            big_blind: worth(setup.big_blind),
+            before_the_flop: strip(root).is_empty(),
         })
     }
 
@@ -58,6 +65,7 @@ impl Pot {
 
 /// A hand of the sampling engine.
 pub(super) struct Sampled<'a> {
+    pub setup: &'a HandSetup,
     pub accuracy: Option<&'a Accuracy>,
     pub pot: Pot,
     pub factor: f64,
@@ -132,9 +140,7 @@ fn only_new_deals_would_tell(
     gain: &Known,
     not_good: &[NotGood],
 ) -> bool {
-    let settled = moved
-        .as_ref()
-        .is_some_and(|moved| moved.pp <= moved.target_pp);
+    let settled = moved.as_ref().is_some_and(|moved| moved.still);
     settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
 }
 
@@ -173,7 +179,8 @@ fn what_is_proven(
     in_pct: impl Fn(f64) -> f64,
     big_blind: f64,
 ) -> (Known, f64) {
-    let (at_least, at_most) = AllSeats::of(&measured.gains).surely_between(ERRORS_TO_BE_SURE);
+    let (at_least, at_most) = 
+        AllSeats::of(&measured.gains, big_blind).surely_between(ERRORS_TO_BE_SURE);
     let of = if measured.plays_on {
         GainOf::AllSeatsBeforeTheFlop
     } else {
@@ -181,9 +188,9 @@ fn what_is_proven(
     };
     let bounds = Bounds {
         of,
-        at_least_bb: at_least / big_blind,
-        at_most_bb: at_most / big_blind,
-        settled_bb: measured.settled_gain_bb(),
+        at_least_bb: at_least,
+        at_most_bb: at_most,
+        settled_bb: gain_limit_bb(measured.plays_on),
         big_blind_pct: in_pct(big_blind),
         players: measured.gains.len(),
     };
@@ -192,9 +199,12 @@ fn what_is_proven(
     let one = measured.gains.iter().map(at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
         || {
-            Known::NotMeasured(
-                "too few new hands were dealt to tell how much the players could still win".into(),
-            )
+            let why = "too few new hands were dealt to tell how much the players could still win";
+            if measured.learnt_from < MIN_DEALS {
+                Known::MeasuredBriefly(format!("the solve is short, and {why}"))
+            } else {
+                Known::NotMeasured(why.into())
+            }
         },
         Known::Gain,
     );
@@ -211,7 +221,7 @@ impl Sampled<'_> {
             return (Known::NotMeasured(quality::NOBODY_MEASURED.into()), None);
         };
         let in_pct = |won: f64| self.pot.pct(won * self.factor);
-        let (known, one) = what_is_proven(measured, in_pct, self.pot.big_blind / self.factor);
+        let (known, one) = what_is_proven(measured, in_pct, self.big_blind());
         (known, Some(one))
     }
 
@@ -219,6 +229,7 @@ impl Sampled<'_> {
         &self,
         decision: Option<&Learnt>,
         moved: Option<quality::Moved>,
+        stop_rule: Option<StopRule>,
         rare: Option<Rare>,
         not_good: Vec<NotGood>,
     ) -> Quality {
@@ -236,6 +247,7 @@ impl Sampled<'_> {
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
         not_good.extend(self.accuracy.and_then(fewer_hands));
         let known = Measured {
+            stop_rule,
             gain,
             one_player_pct,
             settled: match (&rare, moved) {
@@ -269,21 +281,23 @@ impl Sampled<'_> {
         Quality::of(Measured { to_do, ..known })
     }
 
+    /// One, in the unit of the engine's EVs.
+    fn big_blind(&self) -> f64 {
+        self.pot.big_blind / self.factor
+    }
+
+    /// By the rule a solve stops by itself with.
+    fn stop_rule(&self) -> Option<StopRule> {
+        let look = Look::of(self.accuracy.filter(|_| self.pot.before_the_flop)?, self.big_blind());
+        Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.surely_at_most(), still: still(&look, self.setup), missing: missing(&look, self.setup) })
+    }
+
     /// Of the whole hand.
     pub(super) fn hand(&self) -> Quality {
-        let common = || {
-            self.accuracy
-                .iter()
-                .flat_map(|accuracy| &accuracy.decisions)
-                .filter(|learnt| learnt.reached >= COMMON)
-        };
-        let farthest = common()
-            .filter_map(|learnt| Some((learnt, learnt.moved?.points)))
-            .max_by(|one, other| one.1.total_cmp(&other.1));
-        let all_moved = common().all(|learnt| learnt.moved.is_some());
-        let moved = farthest
-            .filter(|_| all_moved)
-            .map(|(learnt, pp)| quality::Moved::at(&learnt.line, pp, SETTLED_MOVE_POINTS));
+        let common = || self.accuracy.iter().flat_map(|accuracy| accuracy.common());
+        let moved = self
+            .accuracy
+            .and_then(|accuracy| Some(told_of(Look::of(accuracy, self.big_blind()).farthest?, accuracy)));
         let few: Vec<&Learnt> = common().filter(|learnt| !learnt.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
@@ -303,7 +317,7 @@ impl Sampled<'_> {
         if self.stopped {
             not_good.push(stopped());
         }
-        self.of(common().next(), moved, None, not_good)
+        self.of(common().next(), moved, self.stop_rule(), None, not_good)
     }
 
     /// Of one decision on the hand's first street; `solved`: enough deals came by. Without a measure of it (it is a rare one) the mark of the rare spots says it.
@@ -314,9 +328,7 @@ impl Sampled<'_> {
             .and_then(|accuracy| accuracy.decisions.iter().find(|learnt| learnt.line == line));
         let (mut not_good, mut rare) = (vec![], None);
         let moved = match here {
-            Some(learnt) => learnt
-                .moved
-                .map(|moved| quality::Moved::at(line, moved.points, SETTLED_MOVE_POINTS)),
+            Some(learnt) => self.accuracy.and_then(|accuracy| Some(told_of(Farthest::at(learnt, self.big_blind())?, accuracy))),
             None if self.accuracy.is_some() => {
                 let by_its_deals = if solved {
                     Mark::RareLine
@@ -339,7 +351,7 @@ impl Sampled<'_> {
                 ..NotGood::new(Problem::Decision, "too few deals came by here")
             });
         }
-        self.of(here, moved, rare, not_good)
+        self.of(here, moved, None, rare, not_good)
     }
 
     /// Into the entries of decisions. `solved`: whether enough deals came by at one, by its path; None: it is not on the hand's first street.
@@ -348,6 +360,7 @@ impl Sampled<'_> {
             let quality = match solved(&entry.path) {
                 Some(solved) => self.decision(&entry, solved),
                 None => self.of(
+                    None,
                     None,
                     None,
                     None,
@@ -360,6 +373,96 @@ impl Sampled<'_> {
             node["quality"] = json!(quality);
         }
     }
+}
+
+/// How far a decision moved, for the verdict: what stands still is the stop rule's to say.
+fn told_of(farthest: Farthest, accuracy: &Accuracy) -> quality::Moved {
+    quality::Moved::at(&farthest.line, farthest.points, SETTLED_MOVE_POINTS, farthest.stands_still(), accuracy.doubled_at)
+}
+
+/// How far the decision moved that is farthest from standing still, and for how much, in words.
+fn moved(farthest: &Farthest, setup: &HandSetup) -> String {
+    let worth = match farthest.worth_bb {
+        _ if farthest.points < SETTLED_MOVE_POINTS => String::new(),
+        Some(worth) if farthest.only_its_worth_is_small() => format!(", worth only {}bb there", two_digits(worth)),
+        Some(worth) => format!(", worth {}bb there", two_digits(worth)),
+        None => String::new(),
+    };
+    format!("{} moved {:.1} points{worth}", spot_in_words(&farthest.line, setup), farthest.points)
+}
+
+/// By which part of the rule the play stands still.
+fn still(look: &Look, setup: &HandSetup) -> Option<Still> {
+    let farthest = look.farthest.as_ref().filter(|farthest| farthest.stands_still())?;
+    let by = if farthest.only_its_worth_is_small() { StillBy::Worth } else { StillBy::Frequencies };
+    Some(Still { by, text: moved(farthest, setup) })
+}
+
+/// Between two looks: when the hands last doubled. What is known of how far the play moves is of then. (With fewer hands than the first look they are too few.)
+fn between_looks(look: &Look) -> Option<u64> {
+    look.doubled_at.filter(|_| look.enough_deals() && !look.just_doubled())
+}
+
+/// What keeps a hand from being settled, in words.
+fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
+    let too_few = || format!("fewer than {} hands", rounded(MIN_DEALS));
+    let to_gain = || {
+        let (least, most) = (two_digits(look.gain.at_least.max(0.0)), two_digits(look.gain.surely_at_most()));
+        format!("all seats together can still gain {least} to {most}bb{}", if look.plays_on { " before the flop" } else { "" })
+    };
+    let moves = || match &look.farthest {
+        Some(farthest) => moved(farthest, setup),
+        None => "nobody knows yet how far the play still moves".into(),
+    };
+    let wait = |at: u64| format!("how far the play moves is known only up to {} hands, where they last doubled", rounded(at));
+    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moves), between_looks(look).map(wait)].into_iter().flatten().collect()
+}
+
+/// Where a solve that goes on until its hand has settled stands: how many hands, what its last look missed, and about how long it will take.
+pub(super) fn settling(p: &theta_preflop::mc::Progress, learnt_before: u64, setup: &HandSetup) -> String {
+    let mut said = vec![format!("{} hands", rounded(learnt_before + p.deals))];
+    let settled = p.look.as_ref().is_some_and(Look::settled);
+    said.extend(p.look.as_ref().filter(|look| !look.settled()).map(|look| format!("At the look at {}: {}", rounded(look.deals), missing(look, setup).join("; "))));
+    match p.time_left_ms {
+        _ if p.measuring => said.push("Measuring what can still be gained".into()),
+        _ if settled => said.push("Settled".into()),
+        _ if p.cancelled => said.push("Stopped before it had settled".into()),
+        Some(ms) => {
+            // (The first look is the earliest end there is; a later one is an estimate from how far the play still moves.)
+            let how = if p.look.is_some() { "About" } else { "At least" };
+            said.push(format!("{how} {} more", theta_study::report_queue::duration(ms as f64 / 1000.0)));
+        }
+        None => {}
+    }
+    said.join(". ")
+}
+
+/// A small number with the two digits that count; next to nothing is 0.
+fn two_digits(x: f64) -> String {
+    if x.abs() < 1e-5 {
+        return "0".into();
+    }
+    let places = (1.0 - x.abs().max(1e-9).log10().floor()).max(0.0) as usize;
+    format!("{x:.places$}")
+}
+
+/// A decision before the flop as people name it: who acts after what ("BB after BTN open to 2.3bb").
+fn spot_in_words(line: &str, setup: &HandSetup) -> String {
+    use theta_library::sims::line::{name_of, Act};
+    let words = || -> Option<String> {
+        let at = theta_preflop::table::Line::new(setup).follow(strip(line)).ok()?.at;
+        let big_blinds = |amount: i64| amount as f64 / setup.big_blind as f64;
+        let acts: Vec<(usize, Act)> = at.actions.iter().map(|action| (usize::from(action.player), match action.kind {
+            ActionKind::Fold => Act::Fold,
+            ActionKind::Check => Act::Check,
+            ActionKind::Call => Act::Call,
+            ActionKind::Raise if action.all_in => Act::AllIn(big_blinds(action.amount)),
+            ActionKind::Raise => Act::Raise(big_blinds(action.amount)),
+        })).collect();
+        let spot = name_of(&acts, setup.players(), at.actor?);
+        Some(if acts.iter().all(|(_, act)| *act == Act::Fold) { spot.sub } else { format!("{} after {}", spot.hero, spot.sub) })
+    };
+    words().unwrap_or_else(|| named(line).into())
 }
 
 fn named(line: &str) -> &str {
@@ -401,6 +504,7 @@ pub(super) fn of_mc(
     nodes: &mut [Value],
 ) -> Quality {
     let hand = Sampled {
+        setup: &solver.setup,
         accuracy: solver.accuracy.as_ref(),
         pot,
         factor,
@@ -448,6 +552,7 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, Error> {
         .map(|node| format_path(&node.actions))
         .unwrap_or_default();
     Ok(Sampled {
+        setup: &setup,
         accuracy: accuracy.as_ref(),
         pot: Pot::of(&setup, &save.before(), &root, 1.0)?,
         factor: 1.0,
@@ -549,6 +654,73 @@ mod tests {
     use super::*;
     use theta_runtime::quality::Bound::{AtLeast, AtMost};
 
+    #[test]
+    fn a_small_number_shows_the_digits_that_count() {
+        assert_eq!([0.0, 0.00212, 0.057, 3.41].map(two_digits), ["0", "0.0021", "0.057", "3.4"]);
+    }
+
+    /// The decision that lets a hand settle, or keeps it from it, is named with what its move is worth.
+    #[test]
+    fn the_answer_says_which_part_of_the_rule_it_stands_still_by() {
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+        let look = |points: f64, worth_bb: f64| Look {
+            deals: MIN_DEALS,
+            doubled_at: Some(MIN_DEALS),
+            gain: theta_preflop::mc::settled::AllSeats { at_least: 0.0, error: 0.0, at_most: 0.0 },
+            plays_on: false,
+            farthest: Some(Farthest { line: "[]".into(), points, worth_bb: Some(worth_bb) }),
+        };
+        let by = |look: &Look| still(look, &setup).map(|s| (s.by, s.text));
+        let (by_points, text) = by(&look(1.0, 1.0)).unwrap();
+        assert!(by_points == StillBy::Frequencies && text.ends_with("moved 1.0 points"), "{text}");
+        let (by_worth, text) = by(&look(5.3, 0.006)).unwrap();
+        assert!(by_worth == StillBy::Worth && text.ends_with("moved 5.3 points, worth only 0.0060bb there"), "{text}");
+        let moves = look(5.3, 0.06);
+        assert!(by(&moves).is_none() && missing(&moves, &setup)[0].ends_with("moved 5.3 points, worth 0.060bb there"));
+        let between = Look { deals: 2 * MIN_DEALS - 1, ..look(1.0, 1.0) };
+        assert_eq!(missing(&between, &setup), ["how far the play moves is known only up to 35 million hands, where they last doubled"]);
+        // (A short stack's all-in is called one, whatever the others have.)
+        let unequal = HandSetup::new(vec![100_000, 30_000, 100_000, 100_000], 10_000, 5_000, 0);
+        assert_eq!(spot_in_words("F, R300", &unequal), "SB after BTN open all-in 3bb");
+    }
+
+    /// What lets a solve stop does not make its answer rough: a decision that moved far for next to nothing is good, of the hand and at the decision.
+    #[test]
+    fn a_move_that_is_worth_next_to_nothing_is_no_fault() {
+        let setup = HandSetup::new(vec![1_000, 1_000], 100, 50, 0);
+        let told = |worth_bb: f64| {
+            let gain = Won { at_least: 1e-4, error: 0.0, at_most: 1e-4 };
+            let decision = Learnt {
+                line: "[F]".into(),
+                reached: 1.0,
+                visited_enough: true,
+                moved: Some(theta_preflop::mc::Moved { points: 5.3, worth: Some(worth_bb), ev_noise: None }),
+            };
+            let measured = Accuracy {
+                learnt_from: MIN_DEALS,
+                deals_each: 1,
+                doubled_at: Some(MIN_DEALS),
+                plays_on: false,
+                holds_a_frequency: false,
+                gains: vec![gain, gain],
+                decisions: vec![decision],
+            };
+            let hand = Sampled {
+                setup: &setup,
+                accuracy: Some(&measured),
+                pot: Pot { value: 1.5, big_blind: 1.0, before_the_flop: true },
+                factor: 1.0,
+                stopped: false,
+                unsolved: false,
+                measured_when: AT_THE_END,
+            };
+            let entry = Entry { kind: Kind::Decision, path: "[F]".into(), mark: None, solvable: false };
+            [hand.hand(), hand.decision(&entry, true)].map(|q| (q.verdict, q.to_do.is_some(), q.moved.unwrap().pp))
+        };
+        assert_eq!(told(0.006), [(Verdict::Good, false, 5.3); 2], "the points are still shown");
+        assert_eq!(told(0.06), [(Verdict::Rough, true, 5.3); 2]);
+    }
+
     /// At a rare decision of a good hand the mark says it all: a solved one is as good as its ranges and nothing helps, one that is not solved takes deals of
     /// its own where somebody gets there. More deals of the whole hand help where that is not good.
     #[test]
@@ -562,16 +734,20 @@ mod tests {
             let measured = Accuracy {
                 learnt_from: MIN_DEALS,
                 deals_each: 1,
+                doubled_at: Some(MIN_DEALS),
                 plays_on: false,
                 holds_a_frequency: false,
                 gains: vec![gain, gain],
                 decisions: vec![],
             };
+            let setup = HandSetup::new(vec![1_000, 1_000], 100, 50, 0);
             let hand = Sampled {
+                setup: &setup,
                 accuracy: Some(&measured),
                 pot: Pot {
                     value: 1.5,
                     big_blind: 1.0,
+                    before_the_flop: true,
                 },
                 factor: 1.0,
                 stopped: false,
@@ -616,6 +792,7 @@ mod tests {
         let measured = Accuracy {
             learnt_from: 1,
             deals_each: 1,
+            doubled_at: None,
             plays_on,
             holds_a_frequency: false,
             gains,
@@ -623,7 +800,7 @@ mod tests {
         };
         match what_is_proven(&measured, |won| won, 40.0).0 {
             Known::Gain(g) => Some(((g.pct * 1e6).round() / 1e6, g.bound?)),
-            Known::NotMeasured(_) => None,
+            Known::NotMeasured(_) | Known::MeasuredBriefly(_) => None,
         }
     }
 

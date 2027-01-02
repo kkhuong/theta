@@ -65,7 +65,7 @@ impl Realization {
             let Some(NodeKind::End(end)) = solver.nodes.get(*index).map(|node| &node.kind) else {
                 return Err(err!("node {index} is not an end"));
             };
-            if end.players != realized.players || realized.delta.len() != realized.players.len() || realized.mean.len() != realized.players.len() {
+            if end.own.players != realized.players || realized.delta.len() != realized.players.len() || realized.mean.len() != realized.players.len() {
                 return Err(err!("the realization of node {index} has other players than the end"));
             }
             if realized.delta.iter().any(|row| row.len() != NUM_CLASSES) {
@@ -115,7 +115,7 @@ impl Realization {
 
 /// What winning the whole pot is worth over losing it at `end`, for its first player.
 pub fn swing(end: &super::End) -> f64 {
-    let p = end.players[0];
+    let p = end.own.players[0];
     let values = (0..end.outcome_count()).map(|o| end.equity(o)[p]);
     let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), value| (lo.min(value), hi.max(value)));
     hi - lo
@@ -143,7 +143,7 @@ mod tests {
             .iter()
             .enumerate()
             .filter_map(|(i, n)| match &n.kind {
-                NodeKind::End(e) if e.players.len() > 1 => Some((i, table(&e.players))),
+                NodeKind::End(e) if e.own.players.len() > 1 => Some((i, table(&e.own.players))),
                 _ => None,
             })
             .collect()

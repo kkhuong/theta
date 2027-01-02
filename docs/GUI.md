@@ -218,13 +218,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, a splash pot (bb; $ on the cash form; what it is in the tooltip), dead small blind, moving button, FGS depth
   (auto from the Settings' rules, manual, 3-way, blinds up), satellite valued by FGS, structures (pick, load, save,
   typical curve), the PKO share, MTT stacks (typed, pasted, generated, with the server's summary and a distribution
-  chart), the engine (Monte Carlo or enumerated for any tree, samples, stop at a CI, play after the flop) and the
+  chart), the engine (Monte Carlo or enumerated for any tree, hands dealt: until it has settled or a number, stop at a CI, play after the flop) and the
   betting tree (quick, HRC simple, advanced by position or scripted preflop; postflop off / simple / advanced;
   abstraction; check nodes; players per pot; HRC settings files; Preview of the tree with counts and memory per
   street). Sizes are checked as they are typed (`sizing_notation`); "?" beside a section opens its Help topic.
   The browser has a **Grid / Tree** switch (the decision tree as a treegrid with a strategy column), a ▾ on each past
   step of the line, the unit of a tournament (prize money, table equity, regular prizes), grid displays EV vs fold,
-  EV vs best and Continuation, run options (more samples to a CI, reset, sampling, CFR+ / fictitious play, seed),
+  EV vs best and Continuation, run options (more hands: until it has settled, a number or to a CI, reset, sampling, CFR+ / fictitious play, seed),
   the CI and convergence, a live refresh while sampling and a planner with a smaller sample target. Node commands
   work on push/fold and full (Monte Carlo) trees alike, from the node menu (right-click a cell, an action, a line
   step or a tree row): copy / paste range and strategy, edit range, lock / unlock as played, set strategy, frequency

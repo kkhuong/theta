@@ -120,7 +120,7 @@ fn save(s: &Solver, file: &str) {
         .nodes
         .iter()
         .filter_map(|n| n.decision())
-        .flat_map(|d| d.strategy.iter().flatten());
+        .flat_map(|d| d.own.strategy.iter().flatten());
     std::fs::write(
         file,
         rows.flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
@@ -287,7 +287,7 @@ fn main() {
                     .iter()
                     .filter(|a| a.kind == ActionKind::Fold)
                     .count();
-                let in_pot = s.nodes[i].players.len();
+                let in_pot = s.nodes[i].players().len();
                 let pot = pot(&s, i);
                 let v = |p: usize| (s.node_ev(i, p).unwrap() - val[p]) / unit / pot;
                 rows.push(format!("{{\"hand\":{seed},\"what\":\"node\",\"form\":\"{form}\",\"kind\":\"{kind}\",\"players\":{n},\"acted\":{},\"in_pot\":{in_pot},\"folds\":{folds},\"reach\":{:.6},\"path\":\"{}\",\"pot\":{pot:.2},\"share\":{e:.5?},\"dealt\":{share:.5?},\"share_err\":{share_err:.5?},\"raiser_off\":{:.5},\"actor_off\":{:.5},\"value_err\":{:.5}}}", acted[i], visits[i] as f64 / hands as f64, s.nodes[i].path_string(), v(raiser), v(d.actor), val_err[raiser] / unit / pot));

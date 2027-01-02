@@ -418,7 +418,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
             action["ev_vs_best"] = json!(best);
         }
         if detail.reach {
-            reached(action, &reach, &d.strategy[a]);
+            reached(action, &reach, &d.own.strategy[a]);
         }
         if detail.locks {
             action["locked"] = json!(solver.is_locked(index, a));
@@ -430,7 +430,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
     if detail.eq {
         let evs = solver.action_evs(index)?;
         let vs_first: Vec<Vec<f64>> = evs.iter().map(|row| row.iter().zip(&evs[0]).map(|(x, f)| x - f).collect()).collect();
-        node["eq"] = eq_json(solver, index, &d.strategy, Some(&vs_first), detail)?;
+        node["eq"] = eq_json(solver, index, &d.own.strategy, Some(&vs_first), detail)?;
     }
     Ok(())
 }

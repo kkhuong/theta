@@ -18,6 +18,7 @@
 //! What it does not see: play after the flop of a hand with betting there. Only the decisions of the street the hand begins on are played otherwise; later
 //! ones are as the solve has them. Nor whether the values at the ends (check-down, flop values, a leaf net, ICM) are right.
 
+use super::settled::{gain_limit_bb, AllSeats, Look};
 use super::*;
 use serde::{Deserialize, Serialize};
 use theta_runtime::error::Error;
@@ -49,7 +50,7 @@ pub struct Gain {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accuracy {
-    /// The deals the strategies were learnt from, and the new ones they were measured with, for each player.
+    /// The deals the strategies were learnt from, and the new ones they were measured with: for each player, and fewer for one who was known sooner.
     pub learnt_from: u64,
     pub deals_each: u64,
     /// Whether the hand is played on after its first street: then the gains are not all that could be won. And the deals are far too few: with [`MOST`] of them
@@ -61,17 +62,51 @@ pub struct Accuracy {
     pub holds_a_frequency: bool,
     /// By player.
     pub gains: Vec<Gain>,
+    /// The deals at which the hands had last doubled: how far the decisions moved is what they moved until then. None: not yet, and nobody knows.
+    pub doubled_at: Option<u64>,
     pub decisions: Vec<Learnt>,
 }
 
-/// One new deal for each player measures this many the solve learnt from: a few % of its time.
+/// One new deal for each player measures this many the solve learnt from: at most about 5 % of its time.
 const SOLVED_PER_DEAL: u64 = 1000;
-/// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
-const FEWEST: u64 = 5_000;
+/// The same with betting after the flop: a new deal shows fewer hands there, and a deal of the solve takes longer.
+const SOLVED_PER_DEAL_PLAYING_ON: u64 = 60;
+/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]).
+const SOLVED_PER_DEAL_TO_DECIDE: u64 = 33;
+/// A seat whose two bounds lie nearer than this share of the limit, divided by the seats, is known well enough: it is not measured again.
+const KNOWN_WELL_ENOUGH: f64 = 0.1;
+/// A hundred in each part: a moment, whatever the table. (5,000 find half of what can be won; after a shorter solve the bounds often prove nothing, and the
+/// answer says so.)
+const FEWEST: u64 = 800;
+/// As many as are worth their time: they find three quarters of it (results/answer_quality_2027-01-01).
 const MOST: u64 = 20_000;
+
+/// How much time a measure may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Care {
+    /// A few % of the solve's time.
+    Quick,
+    /// More new deals where they may tell whether the hand has settled.
+    UntilDecided,
+}
 
 /// What one part of the deals gave: the values summed by place, and the weight they came with.
 type Part = (Vec<f64>, f64);
+
+/// What `work` gives for each part of the deals, in their order, on so many threads.
+fn of_each_fold<T: Send>(threads: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let of_a_thread = || {
+        let folds = std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&fold| fold < FOLDS));
+        folds.map(|fold| (fold, work(fold))).collect::<Vec<_>>()
+    };
+    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads.clamp(1, FOLDS)).map(|_| scope.spawn(of_a_thread)).collect();
+        handles.into_iter().flat_map(|handle| handle.join().expect("worker panicked")).collect()
+    });
+    done.sort_by_key(|(fold, _)| *fold);
+    done.into_iter().map(|(_, given)| given).collect()
+}
 
 /// The decisions of one player on the hand's first street, and where each keeps its numbers.
 struct Own {
@@ -121,41 +156,58 @@ struct Walk<'a> {
 
 impl McSolver {
     /// Measures the strategies as they are ([`Self::accuracy`]); none where nothing is learnt yet or a number is none. An error when it was stopped.
-    pub fn measure(&mut self, threads: usize) -> Result<(), Error> {
+    pub fn measure(&mut self, threads: usize, care: Care) -> Result<(), Error> {
         let learnt = self.learnt_from();
         self.accuracy = None;
         if learnt > 0 {
-            // (With betting after the flop a deal shows fewer hands, and the solve itself takes longer.)
-            let deals_each = if self.plays_on() {
-                MOST
-            } else {
-                (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST)
-            };
-            let gains = self.gains(
-                deals_each,
-                threads,
-                Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure),
-            )?;
-            let whole = gains.iter().all(|gain| {
-                [gain.at_least, gain.error, gain.at_most]
-                    .iter()
-                    .all(|number| number.is_finite())
-            });
-            self.accuracy = whole.then(|| Accuracy {
-                learnt_from: learnt,
-                deals_each,
-                plays_on: self.plays_on(),
-                holds_a_frequency: self.holds_a_frequency(),
-                gains,
-                decisions: self.learnt(),
-            });
+            let solved_per_deal = if self.plays_on() { SOLVED_PER_DEAL_PLAYING_ON } else { SOLVED_PER_DEAL };
+            let deals_each = (learnt / solved_per_deal).clamp(FEWEST, MOST);
+            let seed = Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure);
+            let gains = self.gains(deals_each, threads, seed)?;
+            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), holds_a_frequency: self.holds_a_frequency(), gains, doubled_at: self.doubled_at(), decisions: self.learnt() };
+            if care == Care::UntilDecided {
+                self.measure_until_decided(&mut accuracy, threads, seed)?;
+            }
+            let whole = accuracy.gains.iter().all(|gain| [gain.at_least, gain.error, gain.at_most].iter().all(|number| number.is_finite()));
+            self.accuracy = whole.then_some(accuracy);
         }
         Ok(())
+    }
+
+    /// More and more new deals while the limit of the gain lies between the two bounds. Most of a large table's measuring is here, so a hand whose play still
+    /// moves is spared it, and one with too few hands to settle: neither has settled whatever its gain.
+    fn measure_until_decided(&self, accuracy: &mut Accuracy, threads: usize, seed: u64) -> Result<(), Error> {
+        let big_blind = self.big_blind_value()?;
+        let look = Look::of(accuracy, big_blind);
+        if !look.stands_still() || !look.enough_deals() {
+            return Ok(());
+        }
+        let limit_bb = gain_limit_bb(accuracy.plays_on);
+        let near_enough = KNOWN_WELL_ENOUGH * limit_bb * big_blind / accuracy.gains.len() as f64;
+        let most = accuracy.learnt_from / SOLVED_PER_DEAL_TO_DECIDE;
+        loop {
+            let all_seats = AllSeats::of(&accuracy.gains, big_blind);
+            if accuracy.deals_each >= most || !all_seats.undecided(limit_bb) {
+                return Ok(());
+            }
+            accuracy.deals_each = (accuracy.deals_each * all_seats.times_the_deals(limit_bb)).min(most);
+            let open = |gain: &Gain| gain.at_most - gain.at_least > near_enough;
+            let seats: Vec<usize> = (0..accuracy.gains.len()).filter(|&seat| open(&accuracy.gains[seat])).collect();
+            for (&seat, gain) in seats.iter().zip(self.gains_of(&seats, accuracy.deals_each, threads, seed)?) {
+                accuracy.gains[seat] = gain;
+            }
+        }
     }
 
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.
     /// The result depends on `seed` and `deals`, not on `threads`. An error when it was stopped.
     pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
+        let everybody: Vec<usize> = (0..self.setup.players()).collect();
+        self.gains_of(&everybody, deals, threads, seed)
+    }
+
+    /// [`Self::gains`] of some of the players.
+    fn gains_of(&self, players: &[usize], deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
         let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let plays: Vec<Vec<f64>> = self
             .nodes
@@ -167,8 +219,9 @@ impl McSolver {
                 _ => Vec::new(),
             })
             .collect();
-        (0..self.setup.players())
-            .map(|player| self.gain_of(player, street, &plays, deals, threads, seed))
+        players
+            .iter()
+            .map(|&player| self.gain_of(player, street, &plays, deals, threads, seed))
             .collect()
     }
 
@@ -190,35 +243,13 @@ impl McSolver {
             });
         }
         let each = deals.div_ceil(FOLDS as u64).max(1);
-        let next = std::sync::atomic::AtomicUsize::new(0);
         let stop = crate::interrupt::flag();
-        let work = || {
-            let mut done = Vec::new();
-            loop {
-                let fold = next.fetch_add(1, Ordering::Relaxed);
-                if fold >= FOLDS {
-                    return done;
-                }
-                let rng = Rng::for_worker(seed, (player * FOLDS + fold) as u64);
-                done.push((
-                    fold,
-                    self.deal_out(player, &own, plays, each, rng, stop.as_deref()),
-                ));
-            }
-        };
-        let mut parts: Vec<(usize, Option<Part>)> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..threads.clamp(1, FOLDS))
-                .map(|_| scope.spawn(work))
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|handle| handle.join().expect("worker panicked"))
-                .collect()
+        let parts = of_each_fold(threads, |fold| {
+            let rng = Rng::for_worker(seed, (player * FOLDS + fold) as u64);
+            self.deal_out(player, &own, plays, each, rng, stop.as_deref())
         });
-        parts.sort_by_key(|part| part.0);
         let parts: Vec<Part> = parts
             .into_iter()
-            .map(|part| part.1)
             .collect::<Option<_>>()
             .ok_or_else(|| {
                 theta_runtime::fault::said::stopped().error(crate::interrupt::STOPPED)
@@ -236,13 +267,11 @@ impl McSolver {
             (self.value(&own, plays, sums, Some(reply)) - self.value(&own, plays, sums, None))
                 / weight
         };
-        let judged: Vec<f64> = parts
-            .iter()
-            .map(|(sums, weight)| {
-                let others: Vec<f64> = (0..own.len).map(|i| all[i] - sums[i] + learnt[i]).collect();
-                won(&self.best_reply(&own, plays, &others), sums, *weight)
-            })
-            .collect();
+        let judged = of_each_fold(threads, |fold| {
+            let (sums, weight) = &parts[fold];
+            let others: Vec<f64> = (0..own.len).map(|i| all[i] - sums[i] + learnt[i]).collect();
+            won(&self.best_reply(&own, plays, &others), sums, *weight)
+        });
         let mean = judged.iter().sum::<f64>() / FOLDS as f64;
         let variance =
             judged.iter().map(|gain| (gain - mean).powi(2)).sum::<f64>() / (FOLDS - 1) as f64;
@@ -256,7 +285,7 @@ impl McSolver {
     fn holds_a_frequency(&self) -> bool {
         let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let mut decisions = self.nodes.iter().filter_map(Node::decision);
-        decisions.any(|decision| decision.street == street && decision.store.target.is_some())
+        decisions.any(|decision| decision.street == street && decision.own.store.target.is_some())
     }
 
     /// Whether there is betting on a street after the first.
@@ -324,7 +353,7 @@ impl McSolver {
             let store = &self.nodes[own_decision.node]
                 .decision()
                 .expect("one of his")
-                .store;
+                .own.store;
             let visits = store.data[0].get();
             if visits <= 0.0 || !store.kind.weight() || store.kind == StoreKind::Target {
                 continue;
@@ -387,13 +416,13 @@ impl McSolver {
                 .decision()
                 .expect("one of his");
             let free = |action: usize| {
-                decision.locks[action].is_none() && !(action == 0 && decision.fold_despite_check)
+                decision.own.locks[action].is_none() && !(action == 0 && decision.own.fold_despite_check)
             };
             let best = (0..brings.len())
                 .filter(|&action| free(action))
                 .max_by(|&one, &other| brings[one].total_cmp(&brings[other]));
             if let Some(best) =
-                best.filter(|_| !decision.holds(bucket) && decision.store.target.is_none())
+                best.filter(|_| !decision.holds(bucket) && decision.own.store.target.is_none())
             {
                 reply[index][bucket] = best as u8;
             }
@@ -423,7 +452,7 @@ impl McSolver {
 
     /// The locked part of a strategy stays as it is; `action` gets the rest.
     fn replied(action: u8, decision: &Decision, plays: &[f64], brings: &[f64]) -> f64 {
-        let locked = |place: usize| action == AS_PLAYED || decision.locks[place].is_some();
+        let locked = |place: usize| action == AS_PLAYED || decision.own.locks[place].is_some();
         let (mut value, mut left) = (0.0, 1.0);
         for place in (0..brings.len()).filter(|&place| locked(place)) {
             value += plays[place] * brings[place];
@@ -623,8 +652,8 @@ impl McSolver {
         let Some((own, action)) = from else { return };
         let (player, own_decision) = (walk.player, &walk.own.decisions[own]);
         let table = &mut walk.sums[own_decision.at..];
-        if !end.players.contains(&player) || end.players.len() < 2 {
-            let value = end.equity(if end.players.len() < 2 {
+        if !end.own.players.contains(&player) || end.own.players.len() < 2 {
+            let value = end.equity(if end.own.players.len() < 2 {
                 0
             } else {
                 end.outcome(&walk.deal.strength)
@@ -637,7 +666,7 @@ impl McSolver {
         }
         // His strength counts only by whom it beats: a value for every place between the others' (strengths are doubled, [`doubled`]).
         let mut others: Vec<i16> = end
-            .players
+            .own.players
             .iter()
             .filter(|&&seat| seat != player)
             .map(|&seat| walk.deal.strength[seat])
@@ -833,7 +862,7 @@ mod tests {
             mc.gains(4_000, 1, 1).unwrap(),
             mc.gains(4_000, 4, 1).unwrap()
         );
-        mc.measure(2).unwrap();
+        mc.measure(2, Care::UntilDecided).unwrap();
         assert!(
             before
                 == mc
@@ -871,5 +900,46 @@ mod tests {
         assert!(largest(&mc.learnt()) < largest(&early) / 2.0);
         mc.changed_without_deals("a lock");
         assert!(mc.learnt().iter().all(|l| l.moved.is_none()));
+    }
+
+    /// The worth of a move is what the earlier play loses by the newer EVs, counted here from the two plays themselves.
+    #[test]
+    fn a_move_is_worth_what_the_earlier_play_loses() {
+        let remembered = super::super::settled::MIN_DEALS >> 5;
+        let (mut mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, remembered, None);
+        let plays = |mc: &McSolver| -> Vec<Vec<f64>> {
+            let first = mc.nodes[0].decision().unwrap();
+            (0..first.buckets()).map(|b| first.average(b)).collect()
+        };
+        let earlier = plays(&mc);
+        mc.run(remembered);
+        let (newer, first) = (plays(&mc), mc.nodes[0].decision().unwrap());
+        let (mut lost, mut hands) = (0.0, 0.0);
+        for (b, (new, old)) in newer.iter().zip(&earlier).enumerate() {
+            let values = first.action_values(b).unwrap();
+            let ev = |play: &[f64]| play.iter().zip(&values).map(|(p, v)| p * v).sum::<f64>();
+            lost += crate::hands::class_weight(b) as f64 * (ev(new) - ev(old)).max(0.0);
+            hands += crate::hands::class_weight(b) as f64;
+        }
+        let worth = mc.learnt()[0].moved.unwrap().worth.unwrap();
+        assert!(lost > 0.0 && (worth - lost / hands).abs() < 1e-3 * worth, "{worth} {}", lost / hands);
+    }
+
+    /// A short run is measured only as long as befits it, whoever asks; one that may settle, until the limit of the gain is decided.
+    #[test]
+    fn only_a_hand_that_may_settle_is_measured_until_its_gain_is_decided() {
+        let (mut mc, _) = both(&[20.0, 20.0, 20.0], &[], &TreeRules::PushFold, 8_000_000, None);
+        let measured = |mc: &mut McSolver, care| {
+            mc.measure(4, care).unwrap();
+            let accuracy = mc.accuracy.clone().unwrap();
+            let look = Look::of(&accuracy, mc.big_blind_value().unwrap());
+            assert!(look.stands_still(), "{look:?}");
+            (accuracy.deals_each, look.gain.undecided(gain_limit_bb(false)))
+        };
+        assert_eq!(measured(&mut mc, Care::UntilDecided), (8_000, true));
+        // (As if its strategies came from as many hands as the rule asks for.)
+        mc.nodes[0].decision().unwrap().own.store.visits.store(super::super::settled::MIN_DEALS, Ordering::Relaxed);
+        let (quick, decided) = (measured(&mut mc, Care::Quick), measured(&mut mc, Care::UntilDecided));
+        assert!(quick.1 && decided.0 > quick.0 && !decided.1, "{quick:?} {decided:?}");
     }
 }

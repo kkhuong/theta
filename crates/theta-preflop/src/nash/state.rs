@@ -105,16 +105,16 @@ impl Decision {
     fn state(&mut self, t: &mut dyn Tape) -> Result<(), Error> {
         let n = self.children.len();
         count(t, n)?;
-        rows(t, &mut self.strategy)?;
-        frequencies(&self.strategy)?;
-        for l in &mut self.locked {
+        rows(t, &mut self.own.strategy)?;
+        frequencies(&self.own.strategy)?;
+        for l in &mut self.own.locked {
             *l = flag(t, *l)?;
         }
-        maybe(t, &mut self.fp_active)?;
-        maybe_rows(t, &mut self.regrets, n)?;
-        if flag(t, self.rnr.is_some())? {
+        maybe(t, &mut self.own.fp_active)?;
+        maybe_rows(t, &mut self.own.regrets, n)?;
+        if flag(t, self.own.rnr.is_some())? {
             let none = || vec![vec![0.0; N]; n];
-            let r = self.rnr.get_or_insert_with(|| Box::new(NodeRnr { read: none(), free: none(), free_evs: Vec::new(), fp_active: None, regrets: None }));
+            let r = self.own.rnr.get_or_insert_with(|| Box::new(NodeRnr { read: none(), free: none(), free_evs: Vec::new(), fp_active: None, regrets: None }));
             rows(t, &mut r.read)?;
             rows(t, &mut r.free)?;
             frequencies(&r.read)?;
@@ -122,29 +122,29 @@ impl Decision {
             maybe(t, &mut r.fp_active)?;
             maybe_rows(t, &mut r.regrets, n)?;
         } else {
-            self.rnr = None;
+            self.own.rnr = None;
         }
-        tilt::Tilt::state(&mut self.tilt, t, n)
+        tilt::Tilt::state(&mut self.own.tilt, t, n)
     }
 }
 
 impl End {
     /// What the end is worth here and in the file, where that differs most.
     fn state(&mut self, t: &mut dyn Tape) -> Result<Option<(f64, f64)>, Error> {
-        count(t, self.states.len())?;
-        let here = self.equity.clone();
-        rows(t, &mut self.equity)?;
-        ensure!(self.equity.iter().flatten().all(|v| v.is_finite()), "an end of the hand has no value");
-        number(t, &mut self.total)?;
-        rows(t, &mut self.reach)?;
-        rows(t, &mut self.table)?;
-        t.floats(&mut self.outcome_total)?;
-        if let Some(three) = &mut self.triple {
+        count(t, self.own.states.len())?;
+        let here = self.own.equity.clone();
+        rows(t, &mut self.own.equity)?;
+        ensure!(self.own.equity.iter().flatten().all(|v| v.is_finite()), "an end of the hand has no value");
+        number(t, &mut self.own.total)?;
+        rows(t, &mut self.own.reach)?;
+        rows(t, &mut self.own.table)?;
+        t.floats(&mut self.own.outcome_total)?;
+        if let Some(three) = &mut self.own.triple {
             rows(t, &mut three.reach)?;
             rows(t, &mut three.weight)?;
             number(t, &mut three.total)?;
         }
-        if let Some(b) = &mut self.bunch {
+        if let Some(b) = &mut self.own.bunch {
             let n = length(t, b.folds.len(), b.folders.len())?;
             ensure!(n == 0 || n == b.folders.len(), "the numbers of the solve are damaged (folded ranges)");
             b.folds.resize(n, vec![0.0; N]);
@@ -152,10 +152,10 @@ impl End {
             rows(t, &mut b.weight)?;
             number(t, &mut b.total)?;
         }
-        if let Some(s) = &mut self.shift {
+        if let Some(s) = &mut self.own.shift {
             s.state(t)?;
         }
-        let pairs = self.equity.iter().flatten().copied().zip(here.iter().flatten().copied());
+        let pairs = self.own.equity.iter().flatten().copied().zip(here.iter().flatten().copied());
         Ok(pairs.max_by(|a, b| share(*a).total_cmp(&share(*b))))
     }
 }
@@ -176,7 +176,7 @@ impl Solver {
         let root = tree.first().ok_or_else(|| err!("the file has no tree"))?;
         let pos = follow(&Position::new(&setup), root)?;
         ensure!(pos.actor.is_some(), crate::faults::no_decision());
-        build(&mut nodes, &pos, None, 0, &setup, &valuation, true, &Source::Given(tree, 0), defer)?;
+        build(&mut nodes, &pos, 0, &setup, &valuation, true, &Source::Given(tree, 0), defer)?;
         ensure!(nodes.len() == tree.len(), "the tree has {} nodes, {} of them after its first", tree.len(), nodes.len());
         if defer {
             fill_end_equities(&mut nodes, &setup, &valuation)?;
@@ -189,7 +189,7 @@ impl Solver {
 
     /// The tree in the form [`Self::from_tree`] takes.
     pub fn tree(&self) -> Vec<TreeNode> {
-        self.nodes.iter().map(|n| TreeNode { actions: n.edge.clone(), children: n.decision().map_or(vec![], |d| d.children.clone()), ends_on: n.end().map(|e| e.street) }).collect()
+        self.nodes.iter().map(|n| TreeNode { actions: n.edge.clone(), children: n.decision().map_or(vec![], |d| d.children.clone()), ends_on: n.end().and_then(|e| e.street) }).collect()
     }
 
     /// Every number of the solve, onto `t` or from it (`reading`). Read into a solver of [`Self::from_tree`]; the hand must not be used after an error.
@@ -239,7 +239,7 @@ impl Solver {
         let seats = self.rnr.as_ref().map_or(vec![], |r| r.seats.clone());
         for node in &self.nodes {
             let Some(d) = node.decision() else { continue };
-            ensure!(d.rnr.is_some() == seats.contains(&d.actor), "after {}: a trusted read where none belongs, or none where one does", node.path_string());
+            ensure!(d.own.rnr.is_some() == seats.contains(&d.actor), "after {}: a trusted read where none belongs, or none where one does", node.path_string());
         }
         self.tables_of_the_folded()?;
         self.shifts_of_the_folded()?;

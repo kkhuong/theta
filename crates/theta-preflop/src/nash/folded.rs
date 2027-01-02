@@ -31,7 +31,7 @@ impl End {
     /// How often each outcome (tie, win, loss of the player at `local`) comes for their class `h` by the plain table.
     fn plain_row(&self, b: &EndBunch, local: usize, h: usize) -> [f64; 3] {
         let mut row = [0.0; 3];
-        for (o, reach) in self.reach[1 - local].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
+        for (o, reach) in self.own.reach[1 - local].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
             for k in 0..3 {
                 row[k] += reach * b.plain[(h * N + o) * 3 + k];
             }
@@ -42,9 +42,9 @@ impl End {
     /// The outcomes of a bunched two-way showdown over all hands by the plain table, as [`End::outcome_total`] has them by the folders', and
     /// their sum, where the folders' table has none. `None`: it has, or it is no bunched showdown, or nobody gets here.
     pub(super) fn blocked_outcomes(&self) -> Option<([f64; 3], f64)> {
-        let b = self.bunch.as_ref().filter(|_| self.total <= EPS)?;
+        let b = self.own.bunch.as_ref().filter(|_| self.own.total <= EPS)?;
         let mut outcomes = [0.0; 3];
-        for (h, reach) in self.reach[0].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
+        for (h, reach) in self.own.reach[0].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
             for (sum, row) in outcomes.iter_mut().zip(self.plain_row(b, 0, h)) {
                 *sum += reach * row;
             }
@@ -55,7 +55,7 @@ impl End {
 
     /// The plain table's value for each class that counts and has none.
     pub(super) fn fill_blocked(&self, local: usize, equity: &[f64], evs: &mut HandEvs) {
-        let Some(b) = &self.bunch else { return };
+        let Some(b) = &self.own.bunch else { return };
         for h in 0..N {
             if evs.weight[h] <= EPS || !evs.ev[h].is_nan() {
                 continue;
@@ -163,15 +163,15 @@ impl Solver {
             let end = match &mut self.nodes[index].kind {
                 NodeKind::End(end) => end,
                 NodeKind::Decision(d) => {
-                    d.tilt = None;
+                    d.own.tilt = None;
                     continue;
                 }
             };
-            let had = end.bunch.take().is_some();
-            end.shift = None;
+            let had = end.own.bunch.take().is_some();
+            end.own.shift = None;
             match folders {
-                Some(folders) if !folders.is_empty() && end.kind == EndKind::Showdown3 => {
-                    end.shift = Some(Box::new(three_way::EndShift::new(folders)));
+                Some(folders) if !folders.is_empty() && end.own.kind == EndKind::Showdown3 => {
+                    end.own.shift = Some(Box::new(three_way::EndShift::new(folders)));
                 }
                 Some(folders) if !folders.is_empty() => {
                     let mut b = EndBunch {
@@ -182,11 +182,11 @@ impl Solver {
                         weight: [vec![0.0; N], vec![0.0; N]],
                         total: 0.0,
                     };
-                    if end.triple.is_none() {
-                        b.add_plain(1, &end.reach[1], &[0.0; N]);
-                        b.add_plain(0, &end.reach[0], &end.reach[1]);
+                    if end.own.triple.is_none() {
+                        b.add_plain(1, &end.own.reach[1], &[0.0; N]);
+                        b.add_plain(0, &end.own.reach[0], &end.own.reach[1]);
                     }
-                    end.bunch = Some(Box::new(b));
+                    end.own.bunch = Some(Box::new(b));
                 }
                 _ if had => end.rebuild_two_way()?,
                 _ => {}
@@ -201,7 +201,7 @@ impl Solver {
         let mut jobs: Vec<Vec<Hands>> = Vec::new();
         let mut ends = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
-            let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else { continue };
+            let NodeKind::End(End { own: Showdown { bunch: Some(b), .. }, .. }) = &node.kind else { continue };
             if b.folds.is_empty() {
                 continue;
             }
@@ -217,7 +217,7 @@ impl Solver {
         }
         let built = built_tables(&jobs)?;
         for (index, j) in ends {
-            if let NodeKind::End(End { bunch: Some(b), .. }) = &mut self.nodes[index].kind {
+            if let NodeKind::End(End { own: Showdown { bunch: Some(b), .. }, .. }) = &mut self.nodes[index].kind {
                 b.table = Arc::clone(&built[j]);
             }
         }
@@ -240,13 +240,13 @@ impl Solver {
         let NodeKind::End(end) = &node.kind else {
             return None;
         };
-        if !matches!(end.kind, EndKind::Showdown2 | EndKind::Showdown3) {
+        if !matches!(end.own.kind, EndKind::Showdown2 | EndKind::Showdown3) {
             return None;
         }
         // The decisions on the path, from the root down.
         let mut path = Vec::new();
         let mut at = index;
-        while let Some((parent, position)) = self.nodes[at].parent {
+        while let Some((parent, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 path.push((parent, position, d.actor, self.folds_at(parent, position)));
             }
@@ -255,7 +255,7 @@ impl Solver {
         path.reverse();
         let mut folders = Vec::new();
         for (i, &(parent, position, actor, fold)) in path.iter().enumerate() {
-            if fold && !node.players.contains(&actor) {
+            if fold && !node.players().contains(&actor) {
                 let mut actions: Vec<(usize, usize)> = path[..i]
                     .iter()
                     .filter(|p| p.2 == actor)
@@ -284,7 +284,7 @@ impl Solver {
     /// the fold frequencies themselves).
     pub(super) fn folded_range(&self, actions: &[(usize, usize)]) -> Hands {
         let strategy = |&(d, child): &(usize, usize)| match &self.nodes[d].kind {
-            NodeKind::Decision(d) => &d.strategy[child],
+            NodeKind::Decision(d) => &d.own.strategy[child],
             NodeKind::End(_) => unreachable!("a folder's node is a decision"),
         };
         let mut range = strategy(actions.last().expect("a folder folded")).clone();
@@ -306,7 +306,7 @@ impl Solver {
         let mut ends: Vec<(usize, usize)> = Vec::new();
         let mut job_of: HashMap<Folders, usize> = HashMap::new();
         for (index, node) in self.nodes.iter().enumerate() {
-            let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else {
+            let NodeKind::End(End { own: Showdown { bunch: Some(b), .. }, .. }) = &node.kind else {
                 continue;
             };
             if let Some(&j) = job_of.get(&b.folders) {
@@ -341,7 +341,7 @@ impl Solver {
             let NodeKind::End(end) = &mut self.nodes[index].kind else {
                 unreachable!()
             };
-            let b = end.bunch.as_mut().expect("job for a bunched end");
+            let b = end.own.bunch.as_mut().expect("job for a bunched end");
             b.folds.clone_from(&jobs[j].1);
             b.table = Arc::clone(&built[j]);
             end.rebuild_two_way()?;

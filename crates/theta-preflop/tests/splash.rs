@@ -77,7 +77,7 @@ fn nash_bits(solver: &Solver) -> Vec<u64> {
         .nodes
         .iter()
         .filter_map(|n| n.decision())
-        .flat_map(|d| d.strategy.iter().flat_map(|h| h.iter().map(|x| x.to_bits())).collect::<Vec<_>>())
+        .flat_map(|d| d.own.strategy.iter().flat_map(|h| h.iter().map(|x| x.to_bits())).collect::<Vec<_>>())
         .collect()
 }
 
@@ -154,7 +154,7 @@ fn root_continue(solver: &Solver) -> f64 {
         .iter()
         .position(|&c| solver.nodes[c].edge.last().is_some_and(|a| a.kind == theta_preflop::betting::ActionKind::Fold))
         .unwrap();
-    1.0 - root.strategy[fold].iter().sum::<f64>() / NUM_CLASSES as f64
+    1.0 - root.own.strategy[fold].iter().sum::<f64>() / NUM_CLASSES as f64
 }
 
 #[test]

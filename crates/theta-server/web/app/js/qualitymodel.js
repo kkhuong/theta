@@ -7,7 +7,7 @@ import { potPct as pct } from './problem.js';
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
  * @typedef {{ verdict: 'good' | 'good_before_the_flop' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bb?: number | null, bound?: 'at_most' | 'at_least' | null } | null,
- *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
+ *   moved?: { pp: number, target_pp: number, still: boolean, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
 const WORDS = {
@@ -37,7 +37,7 @@ export const goodText = (quality) => (quality?.verdict === 'good' ? `${quality.m
 export function measuredText(quality) {
   const parts = [];
   if (quality.gain) parts.push(gainText(quality.gain));
-  if (quality.moved && quality.moved.pp > quality.moved.target_pp) parts.push(`some actions were still changing by ${Math.round(quality.moved.pp)} points`);
+  if (quality.moved && !quality.moved.still) parts.push(`some actions were still changing by ${Math.round(quality.moved.pp)} points`);
   const text = parts.join(', and ');
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
@@ -56,7 +56,7 @@ const OF_THE_HAND = ['later_streets', 'fewer_hands'];
 export function qualityWords(quality, { marked = false, gain = true, later = false } = {}) {
   if (!quality || quality.verdict === 'good') return null;
   const others = (quality.not_good || []).filter((problem) => !(marked && OF_THE_MARK.includes(problem.what)));
-  const measured = quality.gain && quality.gain.pct <= quality.gain.good_pct && !(quality.moved && quality.moved.pp > quality.moved.target_pp);
+  const measured = quality.gain && quality.gain.pct <= quality.gain.good_pct && !(quality.moved && !quality.moved.still);
   if (marked && measured && others.every((problem) => OF_THE_HAND.includes(problem.what))) return null;
   const [title, lead] = WORDS[quality.verdict];
   const more = others.map((problem) => `${problem.text[0].toUpperCase()}${problem.text.slice(1)}.`);

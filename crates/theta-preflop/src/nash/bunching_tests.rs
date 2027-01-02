@@ -64,17 +64,17 @@ fn third_player_who_folded_is_a_folder() {
         let NodeKind::End(end) = &node.kind else {
             continue;
         };
-        let Some(triple) = &end.triple else { continue };
-        if end.kind != EndKind::Showdown2 {
+        let Some(triple) = &end.own.triple else { continue };
+        if end.own.kind != EndKind::Showdown2 {
             continue;
         }
         let third = *triple
             .players
             .iter()
-            .find(|p| !node.players.contains(p))
+            .find(|p| !node.players().contains(p))
             .expect("a third player");
         let b = end
-            .bunch
+            .own.bunch
             .as_ref()
             .unwrap_or_else(|| panic!("{}: no bunching", node.path_string()));
         let i = b
@@ -93,7 +93,7 @@ fn third_player_who_folded_is_a_folder() {
         for &(d, child) in actions {
             let d = s.nodes[d].decision().unwrap();
             assert_eq!(d.actor, third);
-            for (w, f) in want.iter_mut().zip(&d.strategy[child]) {
+            for (w, f) in want.iter_mut().zip(&d.own.strategy[child]) {
                 *w *= f;
             }
         }
@@ -242,10 +242,10 @@ fn a_fold_and_a_call_know_the_same_folders() {
             let node = &s.nodes[i];
             let Some(d) = node.decision() else { continue };
             // One raiser (or limper) against the actor, who has a range or not; all the others have folded, none after a raise.
-            if node.players.len() > 2 {
+            if node.players().len() > 2 {
                 continue;
             }
-            let Some(&other) = node.players.iter().find(|&&p| p != d.actor) else { continue };
+            let Some(&other) = node.players().iter().find(|&&p| p != d.actor) else { continue };
             let folders: Vec<bunch::FolderModel> = node
                 .path
                 .iter()
@@ -253,17 +253,17 @@ fn a_fold_and_a_call_know_the_same_folders() {
                 .map(|a| {
                     // Folders here never put chips in: their fold is their only action.
                     let (mut at, mut range) = (i, None);
-                    while let Some((parent, position)) = s.nodes[at].parent {
+                    while let Some((parent, position)) = s.nodes[at].parent() {
                         if s.nodes[parent].decision().unwrap().actor == a.player as usize {
                             assert!(range.is_none());
-                            range = Some(s.nodes[parent].decision().unwrap().strategy[position].clone());
+                            range = Some(s.nodes[parent].decision().unwrap().own.strategy[position].clone());
                         }
                         at = parent;
                     }
                     bunch::FolderModel::new(&range.unwrap())
                 })
                 .collect();
-            if folders.len() + 2 != s.setup.players() || node.players.len() + folders.len() < s.setup.players() - 1 {
+            if folders.len() + 2 != s.setup.players() || node.players().len() + folders.len() < s.setup.players() - 1 {
                 continue;
             }
             let w = s.node_weight(i, other).unwrap();
@@ -280,9 +280,9 @@ fn a_fold_and_a_call_know_the_same_folders() {
                         let co: f64 = results[(x * N + h) * 3..(x * N + h) * 3 + 3].iter().sum::<f64>() * mine[x] * theirs[h];
                         let m = co * pairs[x.max(h) * (x.max(h) + 1) / 2 + x.min(h)];
                         all += m;
-                        taken += m * d.strategy[c][x];
+                        taken += m * d.own.strategy[c][x];
                         plain += co;
-                        plain_taken += co * d.strategy[c][x];
+                        plain_taken += co * d.own.strategy[c][x];
                     }
                 }
                 let share = s.node_weight(d.children[c], other).unwrap() / w;
@@ -312,15 +312,15 @@ fn a_class_the_folder_blocks_has_a_value() {
         s.iterate(1).unwrap();
         for node in &s.nodes {
             let NodeKind::End(end) = &node.kind else { continue };
-            if end.kind != EndKind::Showdown2 || end.triple.is_none() {
+            if end.own.kind != EndKind::Showdown2 || end.own.triple.is_none() {
                 continue;
             }
-            for (local, &p) in node.players.iter().enumerate() {
+            for (local, &p) in node.players().iter().enumerate() {
                 let evs = end.hand_evs(p, Some(local));
-                let (low, high) = end.equity[p].iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+                let (low, high) = end.own.equity[p].iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
                 for h in (0..N).filter(|&h| evs.weight[h] > EPS) {
                     assert!(evs.ev[h] >= low - 1e-9 && evs.ev[h] <= high + 1e-9, "{}: {}", node.path_string(), evs.ev[h]);
-                    blocked += usize::from(end.table[local][h * 3..h * 3 + 3].iter().sum::<f64>() <= EPS);
+                    blocked += usize::from(end.own.table[local][h * 3..h * 3 + 3].iter().sum::<f64>() <= EPS);
                 }
             }
         }
@@ -339,9 +339,9 @@ fn a_showdown_the_folder_blocks_has_a_value() {
     let mut s = raise_tree(Bunching::Folded);
     let aces = crate::hands::class_index("AA").unwrap();
     let target = (0..s.nodes.len())
-        .find(|&i| s.nodes[i].end().is_some_and(|e| e.kind == EndKind::Showdown2 && e.triple.is_some()))
+        .find(|&i| s.nodes[i].end().is_some_and(|e| e.own.kind == EndKind::Showdown2 && e.own.triple.is_some()))
         .expect("a showdown after a third player folded");
-    let live = s.nodes[target].players.clone();
+    let live = s.nodes[target].players().to_vec();
     // Plays towards the showdown with these frequencies, and any other action with the rest.
     let play = |s: &mut Solver, node: usize, towards: usize, often: &dyn Fn(usize) -> f64| {
         let n = s.nodes[node].decision().unwrap().children.len();
@@ -350,7 +350,7 @@ fn a_showdown_the_folder_blocks_has_a_value() {
         s.set_class_strategies(node, &(0..N).map(row).collect::<Vec<Vec<f64>>>()).unwrap();
     };
     let (mut at, mut fold) = (target, None);
-    while let Some((parent, position)) = s.nodes[at].parent {
+    while let Some((parent, position)) = s.nodes[at].parent() {
         let actor = s.nodes[parent].decision().unwrap().actor;
         let folds = s.folds_at(parent, position);
         if folds {
@@ -364,7 +364,7 @@ fn a_showdown_the_folder_blocks_has_a_value() {
     play(&mut s, parent, position, &|h| if h == aces { 1.0 } else { 0.001 });
 
     let end = s.nodes[target].end().unwrap();
-    assert!(end.total <= EPS && end.weight() > EPS, "the showdown is no longer one of these: {} {}", end.total, end.weight());
+    assert!(end.own.total <= EPS && end.weight() > EPS, "the showdown is no longer one of these: {} {}", end.own.total, end.weight());
     for p in 0..3 {
         let even = live.iter().position(|&l| l == p).map(|local| end.hand_evs(p, Some(local)).ev[aces]);
         let all = end.ev(p).ev;
@@ -386,7 +386,7 @@ fn values_at_every_node_agree() {
     for s in many_folders() {
         let chips = s.setup.stacks.iter().sum::<i64>() as f64 / 100.0;
         for i in 0..s.nodes.len() {
-            for &p in &s.nodes[i].players {
+            for &p in s.nodes[i].players() {
                 // A fold's weight stands for everything that did not go on, not for the hands folded.
                 let folded = s.nodes[i].path.iter().any(|a| a.kind == ActionKind::Fold && a.player as usize == p);
                 let weight = s.node_weight(i, p).unwrap();
@@ -447,17 +447,17 @@ fn the_tilt_knows_the_tables_folders() {
     for s in many_folders() {
         for node in &s.nodes {
             let Some(end) = node.end() else { continue };
-            let (Some(b), Some((parent, position))) = (&end.bunch, node.parent) else { continue };
+            let (Some(b), Some((parent, position))) = (&end.own.bunch, node.parent()) else { continue };
             if s.folds_at(parent, position) {
                 continue;
             }
             let in_pot = |f: &&Vec<(usize, usize)>| {
                 let folder = s.nodes[f[0].0].decision().unwrap().actor;
-                end.triple.as_ref().is_some_and(|t| t.players.contains(&folder))
+                end.own.triple.as_ref().is_some_and(|t| t.players.contains(&folder))
             };
             let models: Vec<bunch::FolderModel> =
                 b.folders.iter().zip(&b.folds).filter(|(f, _)| !in_pot(f)).map(|(_, r)| bunch::FolderModel::new(r)).collect();
-            let tilt = &s.nodes[parent].decision().unwrap().tilt;
+            let tilt = &s.nodes[parent].decision().unwrap().own.tilt;
             if models.is_empty() {
                 assert!(tilt.is_none(), "{}", node.path_string());
                 continue;
@@ -482,16 +482,16 @@ fn a_lock_moves_the_tilt() {
     // The first player opens every hand they have an ace or a pair with, and nothing else.
     let strong: Vec<f64> = (0..N).map(|h| f64::from(h % 14 == 0 || h / 13 == 12 || h % 13 == 12)).collect();
     let next = s.nodes[0].decision().unwrap().children[0];
-    let before = s.nodes[next].decision().unwrap().tilt.clone().unwrap();
+    let before = s.nodes[next].decision().unwrap().own.tilt.clone().unwrap();
     s.lock(0, s.nodes[0].decision().unwrap().children.len() - 1, &strong).unwrap();
-    let after = s.nodes[next].decision().unwrap().tilt.clone().unwrap();
+    let after = s.nodes[next].decision().unwrap().own.tilt.clone().unwrap();
     assert!(before.moved(&after.single, &[]), "the first player folds other hands now");
     let mut fresh = s.clone();
     for node in &mut fresh.nodes {
         match &mut node.kind {
-            NodeKind::Decision(d) => d.tilt = None,
+            NodeKind::Decision(d) => d.own.tilt = None,
             NodeKind::End(e) => {
-                if let Some(b) = &mut e.bunch {
+                if let Some(b) = &mut e.own.bunch {
                     b.table = Arc::new(Vec::new());
                 }
             }
@@ -500,7 +500,7 @@ fn a_lock_moves_the_tilt() {
     fresh.refresh_bunching().unwrap();
     // How far the showdowns' tables are from the fresh ones, at most.
     let off = |s: &Solver| {
-        let tables = |s: &Solver| s.nodes.iter().filter_map(Node::end).filter_map(|e| e.bunch.as_ref()).map(|b| b.table.clone()).collect::<Vec<_>>();
+        let tables = |s: &Solver| s.nodes.iter().filter_map(Node::end).filter_map(|e| e.own.bunch.as_ref()).map(|b| b.table.clone()).collect::<Vec<_>>();
         let pairs = tables(s).into_iter().zip(tables(&fresh));
         pairs.flat_map(|(a, b)| a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs() / y.abs().max(1e-6)).collect::<Vec<_>>()).fold(0.0, f64::max)
     };
@@ -543,7 +543,7 @@ fn a_whole_strategy_refreshes_the_tilts_once() {
 }
 
 fn bits(s: &Solver) -> Vec<u64> {
-    let mut out: Vec<u64> = s.nodes.iter().filter_map(Node::decision).flat_map(|d| d.strategy.iter().flatten()).map(|x| x.to_bits()).collect();
+    let mut out: Vec<u64> = s.nodes.iter().filter_map(Node::decision).flat_map(|d| d.own.strategy.iter().flatten()).map(|x| x.to_bits()).collect();
     out.extend((0..s.setup.players()).flat_map(|p| [s.ev(p).unwrap().to_bits(), s.exploitability(p).unwrap().to_bits()]));
     out
 }
@@ -572,7 +572,7 @@ fn the_gpu_is_handed_plain_work() {
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(12).unwrap();
-    assert!(s.gpu_refusal().is_none() && s.nodes.iter().any(|n| n.decision().is_some_and(|d| d.tilt.is_some())));
+    assert!(s.gpu_refusal().is_none() && s.nodes.iter().any(|n| n.decision().is_some_and(|d| d.own.tilt.is_some())));
     let mut plain = s.clone();
     plain.set_bunching(Bunching::None).unwrap();
     let mut tasks = Vec::new();
@@ -580,14 +580,14 @@ fn the_gpu_is_handed_plain_work() {
         // One step to other strategies, the same for both.
         for node in &mut s.nodes {
             let NodeKind::Decision(d) = &mut node.kind else { continue };
-            if d.strategy.len() < 2 {
+            if d.own.strategy.len() < 2 {
                 continue;
             }
-            d.locked.iter_mut().for_each(|l| *l = true);
+            d.own.locked.iter_mut().for_each(|l| *l = true);
             for h in 0..N {
-                let moved = 0.1 * d.strategy[0][h];
-                d.strategy[0][h] -= moved;
-                d.strategy[1][h] += moved;
+                let moved = 0.1 * d.own.strategy[0][h];
+                d.own.strategy[0][h] -= moved;
+                d.own.strategy[1][h] += moved;
             }
         }
         let slots = s.reach_slots();
@@ -607,7 +607,7 @@ fn the_gpu_is_handed_plain_work() {
     }
     for (a, b) in s.nodes.iter().zip(&plain.nodes) {
         if let (Some(a), Some(b)) = (a.end(), b.end()) {
-            assert!(a.kind != EndKind::Showdown3 || a.table == b.table && a.total == b.total);
+            assert!(a.own.kind != EndKind::Showdown3 || a.own.table == b.own.table && a.own.total == b.own.total);
         }
     }
 }
@@ -623,9 +623,9 @@ fn four_handed(iterations: usize) -> Solver {
 /// Per three-way showdown: `None` without folders to count, else whether each side is shifted. (Behind three all-ins the last player must fold every
 /// hand, which says nothing of the cards: those ends are left out.)
 fn shifts(s: &Solver) -> Vec<Option<bool>> {
-    let three = s.nodes.iter().filter_map(Node::end).filter(|e| e.kind == EndKind::Showdown3);
-    let three = three.filter(|e| !e.shift.as_ref().is_some_and(|x| !x.ranges.is_empty() && x.ranges[..x.folders.len()].iter().flatten().all(|&f| f == 1.0)));
-    three.map(|e| e.shift.as_ref().map(|_| (0..3).all(|l| (0..N).any(|h| e.shifted(l, h, &(0..13).map(f64::from).collect::<Vec<_>>()) != 0.0)))).collect()
+    let three = s.nodes.iter().filter_map(Node::end).filter(|e| e.own.kind == EndKind::Showdown3);
+    let three = three.filter(|e| !e.own.shift.as_ref().is_some_and(|x| !x.ranges.is_empty() && x.ranges[..x.folders.len()].iter().flatten().all(|&f| f == 1.0)));
+    three.map(|e| e.own.shift.as_ref().map(|_| (0..3).all(|l| (0..N).any(|h| e.shifted(l, h, &(0..13).map(f64::from).collect::<Vec<_>>()) != 0.0)))).collect()
 }
 
 /// Three-way showdowns: with a folder on the way all three sides are measured; nobody folded, or no bunching effect: the plain table, to the bit.
@@ -641,7 +641,7 @@ fn three_way_showdowns_count_who_folded() {
         let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
         s.set_bunching(b).unwrap();
         s.iterate(8).unwrap();
-        let end = s.nodes.iter().position(|n| n.end().is_some_and(|e| e.kind == EndKind::Showdown3)).unwrap();
+        let end = s.nodes.iter().position(|n| n.end().is_some_and(|e| e.own.kind == EndKind::Showdown3)).unwrap();
         assert!(shifts(&s).iter().all(Option::is_none));
         // (The strategies differ by the two-way showdowns: the end of the same ranges.)
         s.set_bunching(Bunching::Folded).unwrap();

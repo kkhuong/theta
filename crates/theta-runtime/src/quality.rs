@@ -212,11 +212,13 @@ pub const NOBODY_MEASURED: &str = "nobody has measured how much a player could s
 pub const POT_WORTH_NOTHING: &str =
     "the pot is worth nothing to the players here, so what they could still win is no share of it";
 
-/// How much a player could still win: measured, or not, and then why not. There is no third state, and no number in the second.
+/// How much a player could still win: a number, or why there is none.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Known {
     Gain(Gain),
     NotMeasured(String),
+    /// Measured after a short solve, and so briefly that nothing is proven: the solve is rough at best, by how far its frequencies moved.
+    MeasuredBriefly(String),
 }
 
 impl Known {
@@ -231,7 +233,7 @@ impl Known {
         match self {
             Known::Gain(gain) if gain.pct.is_finite() => Ok(*gain),
             Known::Gain(_) => Err("what a player could still win came out as no number"),
-            Known::NotMeasured(why) => Err(why),
+            Known::NotMeasured(why) | Known::MeasuredBriefly(why) => Err(why),
         }
     }
 }
@@ -246,24 +248,81 @@ pub enum Settled {
     NotMeasured,
 }
 
-/// How far a sampled solve's frequencies still moved over the second half of its deals: the largest at a common decision.
+/// Whether a sampled solve before the flop has settled, by the rule it stops by itself with (theta-preflop's `mc::settled`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StopRule {
+    /// Only where the hands have just doubled: between two doublings nobody knows how far the play moves over one (`missing` says so).
+    pub settled: bool,
+    /// The hands dealt so far.
+    pub deals: u64,
+    /// What all seats together can still gain by playing otherwise before the flop lies between these two (the upper one has a margin for the noise of the
+    /// measure); big blinds. The play after the flop stays as it is: how good that is, this does not say.
+    pub gain_at_least_bb: f64,
+    pub gain_at_most_bb: f64,
+    /// By which part of the rule the play stood still when the hands last doubled. None: it still moves, or nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still: Option<Still>,
+    /// What keeps it from being settled, each in a few words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
+}
+
+/// Why a sampled hand's play counts as standing still.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Still {
+    pub by: StillBy,
+    /// The same in words.
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StillBy {
+    /// No common decision moved far.
+    Frequencies,
+    /// Some did, but the move is worth next to nothing there.
+    Worth,
+}
+
+/// How far a sampled solve's frequencies moved the last time its deals doubled: the largest at a common decision. While some decision does not stand
+/// still it is the largest of those: a move that is worth next to nothing does not count beside one that is worth something.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Moved {
     /// Points of a range's frequency.
     pub pp: f64,
-    /// Up to here it is good.
+    /// Under this it stands still, whatever the move is worth.
     pub target_pp: f64,
+    /// It counts as standing still: it moved less than that, or for next to nothing (the rule a sampled solve stops by itself with).
+    #[serde(default)]
+    pub still: bool,
     /// The decision.
     pub line: String,
+    /// It moved while the hands doubled to so many: later ones are not in it. None: nobody knows (a file from before this was kept).
+    #[serde(default)]
+    pub doubled_at: Option<u64>,
 }
 
 impl Moved {
+    /// Over which hands it moved (" from 17.5 to 35 million hands").
+    fn over(&self) -> String {
+        let Some(end) = self.doubled_at else { return String::new() };
+        let digits = |hands: f64| format!("{}", (hands * 10.0).round() / 10.0);
+        let (from, to) = (end as f64 / 2.0, end as f64);
+        if to >= 2e6 {
+            format!(" from {} to {} million hands", digits(from / 1e6), digits(to / 1e6))
+        } else {
+            format!(" from {:.0} to {to:.0} hands", from)
+        }
+    }
+
     /// `target_pp`: that of a settled hand.
-    pub fn at(line: &str, pp: f64, target_pp: f64) -> Moved {
+    pub fn at(line: &str, pp: f64, target_pp: f64, still: bool, doubled_at: Option<u64>) -> Moved {
         Moved {
             pp,
             target_pp,
+            still,
             line: line.into(),
+            doubled_at,
         }
     }
 }
@@ -288,6 +347,8 @@ pub enum Problem {
     Stopped,
     /// How well the play after the flop is solved, where only the gain before it was measured.
     LaterStreets,
+    /// A sampled hand was solved and measured too briefly to prove how much the players could still win.
+    MeasuredBriefly,
     /// A sampled hand that is good before the flop after fewer hands than a solve deals that stops by itself: it is not finished.
     FewerHands,
     /// Nobody can measure it there, and the text says why.
@@ -337,7 +398,7 @@ impl NotGood {
             Problem::Stale | Problem::Unknown | Problem::LaterStreets | Problem::Model => {
                 Verdict::NotMeasured
             }
-            Problem::Hands | Problem::RareLine => Verdict::Rough,
+            Problem::Hands | Problem::RareLine | Problem::MeasuredBriefly => Verdict::Rough,
             Problem::Stopped | Problem::FewerHands => Verdict::Good,
         }
     }
@@ -387,6 +448,8 @@ pub struct Measured {
     /// What one player could still win at most, % of the pot, where `gain` is of all together.
     pub one_player_pct: Option<f64>,
     pub settled: Settled,
+    /// Of a whole hand that was sampled before the flop.
+    pub stop_rule: Option<StopRule>,
     /// What the pot of the gain is worth in the unit of the EVs.
     pub pot_value: Option<f64>,
     /// How far the gap between two EVs of a hand can be off by the deals it had, in the unit of the EVs.
@@ -402,6 +465,7 @@ impl From<Known> for Measured {
             gain,
             one_player_pct: None,
             settled: Settled::ByTheGain,
+            stop_rule: None,
             pot_value: None,
             ev_noise: None,
             not_good: vec![],
@@ -430,6 +494,8 @@ pub struct Quality {
     pub gain: Option<Gain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved: Option<Moved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<StopRule>,
     /// Two actions of a hand whose EVs are nearer than this are about equal; in the unit of the EVs. None: not measured, which is not "any two are".
     pub about_equal_ev: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -472,14 +538,19 @@ impl Quality {
     pub fn of(measured: Measured) -> Quality {
         let gain = measured.gain.gain();
         // (Why it is not measured is the first thing that is not good.)
-        let why = gain.err().map(|why| NotGood::new(Problem::Unknown, why));
+        let (without, problem) = match &measured.gain {
+            Known::MeasuredBriefly(_) => (Verdict::Rough, Problem::MeasuredBriefly),
+            _ => (Verdict::NotMeasured, Problem::Unknown),
+        };
+        let why = gain.err().map(|why| NotGood::new(problem, why));
         let not_good: Vec<NotGood> = why.into_iter().chain(measured.not_good).collect();
-        let of_gain = gain.map_or(Verdict::NotMeasured, |gain| {
+        let of_gain = gain.map_or(without, |gain| {
             Verdict::within(gain.pct, gain.good_pct, gain.rough_pct)
         });
         let of_moved = match &measured.settled {
             Settled::ByTheGain => Verdict::Good,
-            Settled::Moved(moved) => Verdict::within(moved.pp, moved.target_pp, ROUGH_MOVED_PP),
+            Settled::Moved(moved) if moved.still => Verdict::Good,
+            Settled::Moved(moved) => Verdict::within(moved.pp, moved.target_pp, ROUGH_MOVED_PP).max(Verdict::Rough),
             Settled::NotMeasured => Verdict::NotMeasured,
         };
         let parts: Vec<Verdict> = not_good
@@ -519,12 +590,19 @@ impl Quality {
         match &measured.settled {
             Settled::ByTheGain => {}
             Settled::Moved(moved) => said.push(format!(
-                "frequencies moved up to {:.0} points over the second half of the deals",
-                moved.pp
+                "frequencies moved up to {:.0} points{}",
+                moved.pp,
+                moved.over()
             )),
             Settled::NotMeasured => {
                 said.push("how far the frequencies still move is not measured".into())
             }
+        }
+        if let Some(rule) = measured.stop_rule.as_ref().filter(|rule| !rule.settled) {
+            said.push(format!("not settled yet: {}", rule.missing.join(", ")));
+        }
+        if let Some(rule) = measured.stop_rule.as_ref().filter(|rule| rule.settled) {
+            said.extend(rule.still.iter().filter(|still| still.by == StillBy::Worth).map(|still| format!("settled: {}", still.text)));
         }
         said.extend(not_good.iter().map(|problem| problem.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));
@@ -540,6 +618,7 @@ impl Quality {
             text,
             gain: gain.ok(),
             moved,
+            settled: measured.stop_rule,
             about_equal_ev,
             not_good,
             to_do,
@@ -700,6 +779,27 @@ mod tests {
 
     /// The one rule that must not break: what nobody measured, and what is no number, is not good.
     #[test]
+    fn what_was_measured_briefly_is_rough_at_best() {
+        let said = |settled| {
+            Quality::of(Measured {
+                gain: Known::MeasuredBriefly("too few".into()),
+                one_player_pct: None,
+                settled,
+                pot_value: None,
+                ev_noise: None,
+                not_good: vec![],
+                to_do: None,
+                stop_rule: None,
+            })
+            .verdict
+        };
+        let moved = |pp: f64| Settled::Moved(Moved::at("", pp, 1.5, pp <= 1.5, None));
+        assert_eq!(said(moved(1.0)), Verdict::Rough);
+        assert_eq!(said(moved(2.0 * ROUGH_MOVED_PP)), Verdict::NotConverged);
+        assert_eq!(said(Settled::NotMeasured), Verdict::NotMeasured);
+    }
+
+    #[test]
     fn what_was_not_measured_is_never_good() {
         let unknown = Quality::not_measured("nobody did");
         assert_eq!(
@@ -715,7 +815,7 @@ mod tests {
         }
         let sampled = |moved: Option<f64>| {
             let settled = moved.map_or(Settled::NotMeasured, |pp| {
-                Settled::Moved(Moved::at("", pp, 3.0))
+                Settled::Moved(Moved::at("", pp, 3.0, pp <= 3.0, None))
             });
             Quality::of(Measured {
                 settled,
@@ -851,7 +951,7 @@ mod tests {
     fn good_before_the_flop_is_a_verdict_of_its_own() {
         let played_on = |gain: f64, moved: f64| {
             Quality::of(Measured {
-                settled: Settled::Moved(Moved::at("", moved, 1.5)),
+                settled: Settled::Moved(Moved::at("", moved, 1.5, moved <= 1.5, None)),
                 not_good: vec![NotGood::new(Problem::LaterStreets, "so it is")],
                 to_do: Some(ToDo::solve_on_to(0.2)),
                 ..measured(gain)

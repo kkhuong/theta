@@ -15,6 +15,9 @@
 //! What the measure says of one solve with more and more new deals, up to MOST (500,000): how many are enough. Spots that end in `post` have one bet size after
 //! the flop, hands grouped by class.
 //!
+//!   ... --example mc_accuracy -- settles SPOT [TIMES] [SEED] [MOST_DEALS]
+//!
+//! A solve that stops by itself: what it finds at each look, and how far its play then is from TIMES as many deals with another seed (4; 0: no such solve). MOST_DEALS: it ends there, settled or not.
 //!   ... --example mc_accuracy -- bounds SPOT SOLVE_DEALS MEASURE_DEALS
 //!
 //! How often the truth is above the upper bound of a seat, and of all seats together, in 40 measures: the bound as it is, and with errors added to it.
@@ -26,6 +29,7 @@ use theta_preflop::bunching::Bunching;
 use theta_preflop::hands::class_weight;
 use theta_preflop::mc::settled::AllSeats;
 use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
+use theta_preflop::mc::settled::Look;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{BasicPostflop, CheckRules, GeneralRules, PostflopRules, TreeRules};
 use theta_study::rarespots::lines as rare;
@@ -38,6 +42,9 @@ fn main() {
     };
     if a[0] == "moves" {
         return moves(&a[1], number(2, 100_000_000));
+    }
+    if a[0] == "settles" {
+        return settles(&a[1], number(2, 4), number(3, 1), number(4, u64::MAX));
     }
     if a[0] == "hands" {
         return hands(&a[1], number(2, 100_000_000));
@@ -116,7 +123,7 @@ fn bounds(name: &str, solve: u64, measure: u64) {
             .map(|p| exact.exploitability(p).unwrap())
             .collect();
         let gains = mc.gains(measure, threads(), seed + 1000).unwrap();
-        let together = AllSeats::of(&gains);
+        let together = AllSeats::of(&gains, 1.0);
         for (i, errors) in ERRORS.into_iter().enumerate() {
             let below = |truth: f64, at_most: f64, error: f64| truth - at_most - errors * error;
             seats_over[i] += gains
@@ -250,7 +257,7 @@ fn seen(mc: &McSolver, pot: f64) -> Vec<Option<Seen>> {
         .iter()
         .enumerate()
         .map(|(i, n)| {
-            let d = n.decision()?;
+            let d = n.decision().filter(|d| d.street == 0)?;
             let steps = lines.line(i).unwrap();
             if rare::line_reach(&steps, mc.setup.players()).reached < 0.01 {
                 return None;
@@ -482,5 +489,64 @@ fn moves(name: &str, reference: u64) {
                 .collect::<String>()
                 + &format!("\t{:.2}\t{:.2}\t{under_visited}", points, noise)
         );
+    }
+}
+
+/// How much the plays are apart that changed places between two looks at a decision: the gap between a hand's two best actions (% of the pot), averaged over
+/// the hands by how much of the range changed its play.
+fn apart_where_it_changed(before: &Seen, now: &Seen) -> f64 {
+    let (mut gaps, mut changed) = (0.0, 0.0);
+    for class in 0..169 {
+        let moved: f64 = now.plays[class].iter().zip(&before.plays[class]).map(|(a, b)| (a - b).abs()).sum::<f64>() * now.reach[class];
+        let mut values = now.values[class].clone();
+        values.sort_by(|a, b| b.total_cmp(a));
+        gaps += moved * (values[0] - values[1]);
+        changed += moved;
+    }
+    gaps / changed
+}
+
+/// Solves until the hand has settled, as a call without a number of deals does, and holds the play at every look against `times` as many deals with
+/// another seed.
+fn settles(name: &str, times: u64, seed: u64, most: u64) {
+    let of = spot(name);
+    let (pot, threads) = (of.pot, threads());
+    let players = if of.postflop == PostflopRules::Off { MAX_ACTIVE } else { of.setup.players() };
+    let mut mc = of.solved(0, seed, players);
+    let started = std::time::Instant::now();
+    let mut dealing = 0.0;
+    let mut at_looks = vec![];
+    println!("spot\tseed\tthreads\tdeals\tdealing_s\tlooking_s\tnew_deals\tgain_at_least_bb\terror_bb\tgain_at_most_bb\tmoved_pp\tline\tsettled\tworth_bb");
+    let mut dealt = 0;
+    while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled() && look.deals < most) {
+        let begun = std::time::Instant::now();
+        let next = mc.next_look(dealt);
+        mc.run_parallel(next - dealt, threads, seed);
+        dealing += begun.elapsed().as_secs_f64();
+        dealt = next;
+        let look = mc.look(threads).unwrap().expect("something is measured");
+        let farthest = look.farthest.clone().expect("remembered at half the deals");
+        let now = seen(&mc, pot);
+        println!("{name}\t{seed}\t{threads}\t{dealt}\t{dealing:.0}\t{:.0}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.2}\t{}\t{}\t{:.4}", started.elapsed().as_secs_f64() - dealing, mc.accuracy.as_ref().unwrap().deals_each,
+            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled(), farthest.worth_bb.unwrap_or(f64::NAN));
+        at_looks.push((look, now));
+    }
+    if times == 0 {
+        return;
+    }
+    let best = seen(&of.solved(times * dealt, seed + 98, players), pot);
+    println!("spot\tseed\tdeals\treference_deals\tdecisions\tworst_range_pp\tmean_range_pp\tworst_hand_pp\tmean_hand_pp");
+    for (look, now) in at_looks {
+        let pairs: Vec<[f64; 6]> = now.iter().zip(&best).filter_map(|(n, b)| Some(apart(n.as_ref()?, b.as_ref()?))).collect();
+        let worst = |k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
+        let mean = |k: usize| pairs.iter().map(|p| p[k]).sum::<f64>() / pairs.len() as f64;
+        println!("{name}\t{seed}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}", look.deals, times * dealt, pairs.len(), worst(0), mean(0), worst(1), mean(1));
+        let mut spots: Vec<(f64, f64, String)> = now.iter().zip(&best).zip(&mc.nodes)
+            .filter_map(|((now, best), node)| Some((apart(now.as_ref()?, best.as_ref()?)[0], apart_where_it_changed(now.as_ref()?, best.as_ref()?), node.path_string())))
+            .collect();
+        spots.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (points, worth_pct, line) in spots.iter().take(5) {
+            println!("#\t{name}\t{seed}\t{}\t{points:.2} points\t{:.4}bb\t{line}", look.deals, worth_pct / 100.0 * pot / mc.big_blind_value().unwrap());
+        }
     }
 }

@@ -44,7 +44,7 @@ pub(crate) mod quality;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
 use serde_json::{json, Value};
-use theta_preflop::mc::{mean_of_the_solved, or_nothing};
+use theta_preflop::mc::{mean_of_the_solved, or_nothing, Until};
 
 // The operation itself, split in refactor phase 6: arguments, schemas, the Monte Carlo engine's run, `load`.
 pub(crate) mod amounts;
@@ -52,6 +52,8 @@ mod args;
 mod load;
 mod montecarlo;
 mod schemas;
+#[cfg(test)]
+mod hrc_words_tests;
 pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;
@@ -376,9 +378,22 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         if !a.plots.is_empty() {
             return Err("plots need the enumerated engine; HRC has them for enumerated hands only".into());
         }
+        let more = branch::MoreOptions::new(
+            a.add_branch,
+            a.solve_branch,
+            a.target_ci,
+            a.ci_interval,
+            a.save_viewer,
+            Some((&called.rules.before, &called.rules.after, a.max_active, called.rules.check)),
+        )?;
         let options = McOptions {
             device: a.device,
-            iterations: a.iterations.map_or(theta_study::mode::MC_DEALS, |n| n as u64),
+            until: match a.iterations {
+                Some(n) => more.until(n as u64),
+                // A hand before the flop goes on until it has settled; a calculation that begins later, or has a target of its own, has a number.
+                None if a.target_ci.is_none() && a.subtree.is_none() => Until::Settled,
+                None => more.until(theta_study::mode::MC_DEALS),
+            },
             threads: a.threads,
             memory_mb: a.memory_mb,
             sampling: a.sampling,
@@ -395,14 +410,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             lock_after: a.lock_after as u64,
             reset: a.lock_reset,
             subtree: a.subtree.clone(),
-            more: branch::MoreOptions::new(
-                a.add_branch,
-                a.solve_branch,
-                a.target_ci,
-                a.ci_interval,
-                a.save_viewer,
-                Some((&called.rules.before, &called.rules.after, a.max_active, called.rules.check)),
-            )?,
+            more,
             rare_spots: a.rare_spots,
             export: a.export.clone(),
             estimate_only: a.estimate_only.then_some(a.estimate_limit),
@@ -476,7 +484,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let traced = if a.full { a.trace.min(iterations) } else { 0 };
     for _ in 0..traced {
         solver.iterate(1)?;
-        let step: Vec<Value> = solver.nodes.iter().filter_map(|n| n.decision()).map(|d| json!(d.strategy)).collect();
+        let step: Vec<Value> = solver.nodes.iter().filter_map(|n| n.decision()).map(|d| json!(d.own.strategy)).collect();
         trace.push(Value::Array(step));
     }
     crate::control::building_done();
@@ -551,14 +559,14 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
                 text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
                 let mut actions = Vec::new();
                 for (i, &child) in d.children.iter().enumerate() {
-                    actions.push(describe_action(&solver.nodes[child].edge, &d.strategy[i], a.full, &mut text));
+                    actions.push(describe_action(&solver.nodes[child].edge, &d.own.strategy[i], a.full, &mut text));
                 }
                 let mut value = json!({"path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor], "actions": actions});
                 detail::nash_node(solver, index, &detail, &mut value)?;
                 nodes.push(value);
             }
             NodeKind::End(e) if a.full => {
-                let kind = match e.kind {
+                let kind = match e.own.kind {
                     EndKind::Uncontested => "uncontested",
                     EndKind::UncontestedPair => "uncontested_pair",
                     EndKind::UncontestedTriple => "uncontested_triple",
@@ -566,8 +574,8 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
                     EndKind::Showdown3 => "showdown3",
                 };
                 let stacks: Vec<Vec<f64>> =
-                    e.states.iter().map(|s| s.stacks.iter().map(|&x| solver.setup.grain.chips(x)).collect()).collect();
-                nodes.push(json!({"path": path, "type": kind, "players": node.players, "stacks": stacks, "equity": e.equity.iter().map(|v| detail.in_chips(v)).collect::<Vec<_>>()}));
+                    e.own.states.iter().map(|s| s.stacks.iter().map(|&x| solver.setup.grain.chips(x)).collect()).collect();
+                nodes.push(json!({"path": path, "type": kind, "players": node.players(), "stacks": stacks, "equity": e.own.equity.iter().map(|v| detail.in_chips(v)).collect::<Vec<_>>()}));
             }
             NodeKind::End(_) => {}
         }

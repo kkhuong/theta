@@ -213,7 +213,7 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
         // The read's own reach of the decision.
         let mut reach = vec![1.0; N];
         let mut at = i;
-        while let Some((parent, pos)) = solver.nodes[at].parent {
+        while let Some((parent, pos)) = solver.nodes[at].parent() {
             if let Some(rows) = by_node.get(&parent) {
                 for h in 0..N {
                     reach[h] *= rows[pos][h];
@@ -290,7 +290,7 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Profile, reach
     let Some((pos_key, spot_key, entry)) = entry else {
         let mut v = base;
         v["evidence"] = json!("equilibrium");
-        return Ok((d.strategy.clone(), v, false));
+        return Ok((d.own.strategy.clone(), v, false));
     };
 
     let w: Vec<f64> = {
@@ -302,7 +302,7 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Profile, reach
     let mut eq_share = [0.0; 4];
     for i in 0..k {
         for h in 0..N {
-            eq_share[group[i]] += w[h] * d.strategy[i][h] / total_w;
+            eq_share[group[i]] += w[h] * d.own.strategy[i][h] / total_w;
         }
     }
     // The model's numbers, moved onto the groups this tree has.

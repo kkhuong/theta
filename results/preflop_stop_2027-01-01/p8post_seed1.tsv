@@ -1,0 +1,44 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled	worth_bb
+p8post	1	4	35000000	116	1	20000	0.0399	0.0087	2.3135	2.65	[F, F, F, F, F, R4600]	false	NaN
+p8post	1	4	70000000	237	3	20000	0.0348	0.0058	1.8616	2.77	[F, F, F, F, R4600, F]	false	0.0635
+p8post	1	4	140000000	467	4	20000	0.0193	0.0047	1.5638	2.26	[F, R4600]	false	0.0721
+p8post	1	4	280000000	907	5	20000	0.0151	0.0036	1.2527	1.76	[F, R4600, F, F, F, F]	false	0.0466
+p8post	1	4	560000000	1790	6	20000	0.0109	0.0033	1.0174	1.60	[F, F, F, F, F, R4600, F]	false	0.0067
+p8post	1	4	1120000000	3480	79	2880000	0.0331	0.0003	0.0742	1.11	[F, F, F, R4600, F, F]	true	0.0365
+spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
+p8post	1	35000000	1120000000	41	8.05	3.64	17.35	6.84
+#	p8post	1	35000000	8.05 points	0.0612bb	[F, F, F, F, F, R4600]
+#	p8post	1	35000000	7.59 points	0.0644bb	[F, F, F, F, R4600, F]
+#	p8post	1	35000000	7.32 points	0.0613bb	[F, R4600, F, F, F, F]
+#	p8post	1	35000000	7.25 points	0.0690bb	[F, F, F, R4600, F, F]
+#	p8post	1	35000000	6.76 points	0.0595bb	[F, F, F, F, R4600]
+p8post	1	70000000	1120000000	56	5.82	1.96	13.05	4.50
+#	p8post	1	70000000	5.82 points	0.0576bb	[F, F, F, F, F, R4600]
+#	p8post	1	70000000	5.65 points	0.0551bb	[F, F, F, R4600, F, F]
+#	p8post	1	70000000	5.57 points	0.0535bb	[F, R4600, F, F, F, F]
+#	p8post	1	70000000	4.82 points	0.0596bb	[F, F, F, F, R4600, F]
+#	p8post	1	70000000	4.55 points	0.0533bb	[F, F, F, F, R4600]
+p8post	1	140000000	1120000000	84	3.91	0.96	10.94	2.79
+#	p8post	1	140000000	3.91 points	0.0480bb	[F, F, F, R4600, F, F]
+#	p8post	1	140000000	3.65 points	0.0547bb	[F, F, F, F, F, R4600]
+#	p8post	1	140000000	3.50 points	0.0431bb	[F, R4600, F, F, F, F]
+#	p8post	1	140000000	3.45 points	0.0473bb	[F, F, F, F, R4600, F]
+#	p8post	1	140000000	3.12 points	0.0567bb	[F, F, F, F, R4600]
+p8post	1	280000000	1120000000	91	3.16	0.61	9.33	2.18
+#	p8post	1	280000000	3.16 points	0.0072bb	[F, F, R4600, F, F, F, F]
+#	p8post	1	280000000	2.22 points	0.0492bb	[F, F, F, R4600, F, F]
+#	p8post	1	280000000	2.07 points	0.0344bb	[F, F, F, F, F, R4600, C3600]
+#	p8post	1	280000000	2.00 points	0.0464bb	[F, F, F, F, R4600, F]
+#	p8post	1	280000000	1.93 points	0.0465bb	[F, F, F, F, F, R4600]
+p8post	1	560000000	1120000000	91	1.71	0.38	9.43	1.75
+#	p8post	1	560000000	1.71 points	0.0059bb	[F, F, R4600, F, F, F, F]
+#	p8post	1	560000000	1.53 points	0.0891bb	[R4600, F, C4600, F, F, F, F]
+#	p8post	1	560000000	1.38 points	0.0435bb	[F, F, F, R4600, F, F]
+#	p8post	1	560000000	1.28 points	0.0662bb	[F, R4600, F, F, F, C4600, F]
+#	p8post	1	560000000	1.16 points	0.0358bb	[F, F, F, R4600, F, F, C3600]
+p8post	1	1120000000	1120000000	91	1.56	0.28	9.85	1.49
+#	p8post	1	1120000000	1.56 points	0.0620bb	[R4600, F, C4600, F, F, F, F]
+#	p8post	1	1120000000	1.55 points	0.0029bb	[F, F, F, F, F, R4600, F]
+#	p8post	1	1120000000	1.23 points	0.0052bb	[F, F, F, R4600, F, F, F]
+#	p8post	1	1120000000	1.03 points	0.0384bb	[F, R4600, F, F, C4600, F, F]
+#	p8post	1	1120000000	0.97 points	0.0061bb	[F, F, R4600, F, F, F, F]

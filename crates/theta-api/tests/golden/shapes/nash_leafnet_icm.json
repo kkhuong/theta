@@ -110,23 +110,31 @@
         "path": "string",
         "player": "number",
         "quality": {
-          "about_equal_ev": "number",
-          "gain": {
-            "bb": "number",
-            "bound": "string",
-            "good_pct": "number",
-            "of": "string",
-            "pct": "number",
-            "rough_pct": "number"
-          },
+          "about_equal_ev": [
+            "null",
+            "number"
+          ],
+          "gain": [
+            "null",
+            {
+              "bb": "number",
+              "bound": "string",
+              "good_pct": "number",
+              "of": "string",
+              "pct": "number",
+              "rough_pct": "number"
+            }
+          ],
           "moved?": {
+            "doubled_at": "number",
             "line": "string",
             "pp": "number",
+            "still": "boolean",
             "target_pp": "number"
           },
           "not_good": {
             "[]": {
-              "line": "string",
+              "line?": "string",
               "text": "string",
               "what": "string"
             }
@@ -165,26 +173,43 @@
       }
     },
     "quality": {
-      "about_equal_ev": "number",
-      "gain": {
-        "bb": "number",
-        "bound": "string",
-        "good_pct": "number",
-        "of": "string",
-        "pct": "number",
-        "rough_pct": "number"
-      },
+      "about_equal_ev": [
+        "null",
+        "number"
+      ],
+      "gain": [
+        "null",
+        {
+          "bb": "number",
+          "bound": "string",
+          "good_pct": "number",
+          "of": "string",
+          "pct": "number",
+          "rough_pct": "number"
+        }
+      ],
       "moved": {
+        "doubled_at": "number",
         "line": "string",
         "pp": "number",
+        "still": "boolean",
         "target_pp": "number"
       },
       "not_good": {
         "[]": {
-          "line": "string",
+          "line?": "string",
           "text": "string",
           "what": "string"
         }
+      },
+      "settled": {
+        "deals": "number",
+        "gain_at_least_bb": "number",
+        "gain_at_most_bb": "number",
+        "missing": {
+          "[]": "string"
+        },
+        "settled": "boolean"
       },
       "text": "string",
       "to_do": {

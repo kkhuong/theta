@@ -28,11 +28,10 @@ fn reach_ranges_never_hold_blocked_hands() {
     )
     .unwrap();
     // A turn decision right after the same player's flop decision.
-    let parents = mc.parents();
     let (node, player) = (0..mc.nodes.len())
         .find_map(|i| {
             let d = mc.nodes[i].decision()?;
-            let p = mc.nodes[parents[i]?].decision()?;
+            let p = mc.nodes[mc.nodes[i].parent()?.0].decision()?;
             (d.street == 2 && p.street == 1).then_some((i, p.actor))
         })
         .expect("a turn decision below a flop decision");

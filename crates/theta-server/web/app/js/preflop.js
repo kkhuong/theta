@@ -14,7 +14,7 @@
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
-import { APP, SOLVER } from './defaults.js';
+import { SOLVER, UNTIL_SETTLED, UNTIL_SETTLED_HELP } from './defaults.js';
 import { handTree, joinPath as childPath } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
@@ -62,6 +62,8 @@ import { seatValueOf } from './payouts.js';
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 const DISPLAYS = [['table_equity', 'Table equity', 'Percent of the players\' equity before the hand'], ['regular_prizes', 'Regular prizes', 'Percent of the prizes'], ['base', 'Prizes ($)', 'The prizes\' own unit']];
+/** In the menu of hands to deal: a number of one's own. */
+const OTHER_DEALS = -1;
 const MC_RESAMPLE = [[0, 'nothing'], [200_000, '200k'], [1_000_000, '1M'], [5_000_000, '5M']];
 
 export function preflopPage() {
@@ -216,9 +218,9 @@ export function preflopPage() {
     if (!run || solver.busy()) return;
     if (notSampledOn(run.spot.args)) { toast(notSampledOn(run.spot.args)); return; }
     if (run.spot.engine === 'monte_carlo') {
-      const o = { samples: APP.deals, custom: '', targetCi: '', reset: 'none', ...store.get('preflop.runOpts', {}), sampling: run.spot.args.sampling || 'pruned' };
-      const samplesSel = select([[2_000_000, '+2 million'], [10_000_000, '+10 million'], [50_000_000, '+50 million'], [0, 'Other…']], o.samples, null, { label: 'Samples' });
-      const custom = num(o.custom, { min: 1000, step: 1000, label: 'Samples (other)' });
+      const o = { deals: UNTIL_SETTLED, custom: '', targetCi: '', reset: 'none', ...store.get('preflop.runOpts', {}), sampling: run.spot.args.sampling || 'pruned' };
+      const dealsSel = select([[UNTIL_SETTLED, 'Until it has settled'], [2_000_000, '+2 million'], [10_000_000, '+10 million'], [50_000_000, '+50 million'], [OTHER_DEALS, 'Other…']], o.deals, null, { label: 'Hands' });
+      const custom = num(o.custom, { min: 1000, step: 1000, label: 'Hands (other)' });
       const ci = num(o.targetCi, { min: 0, step: 0.1, label: 'Target CI' });
       const reset = select([['none', 'Continue (keep everything)'], ['sums', 'Reset strategies (keep EVs)'], ['all', 'Reset regret (start over)']], o.reset, null, { label: 'Before sampling' });
       const sampling = select([['pruned', 'Pruned (HRC\'s default)'], ['explore', 'Explore'], ['plain', 'Plain']], o.sampling, null, { label: 'Sampling' });
@@ -228,8 +230,8 @@ export function preflopPage() {
         title: 'Run options (full tree)',
         body: [
           h('p', { class: 'small muted' }, `${run.deals != null ? `${fmt.num(run.deals / 1e6, 1)} million samples so far` : 'Samples so far: unknown'}${run.ci != null ? `, CI ${fmt.num(run.ci, 2)}` : ''}.`),
-          h('div', { class: 'grid2' }, field('Sample more', samplesSel), field('Other number', custom)),
-          field('Until the CI is below', ci, 'Optional (HRC suggests 1 to 10); the samples above are then the most'),
+          h('div', { class: 'grid2' }, field('Deal more hands', dealsSel, UNTIL_SETTLED_HELP), field('Other number', custom)),
+          field('Until the CI is below', ci, 'Optional, with a number of hands (HRC suggests 1 to 10): that number is then the most'),
           field('Before sampling', reset), field('Sampling', sampling, 'Pruned skips some of the updating player\'s alternatives; Explore adds random actions; Plain follows the strategy'),
           field('After a lock or other node change, sample', resample, 'So the other players adapt to it'),
           h('p', { class: 'small faint' }, `Threads: ${Number(store.get('settings.threads', 0)) || 'all cores'} (Settings).`),
@@ -238,9 +240,10 @@ export function preflopPage() {
       });
       store.set('preflop.mcResample', Number(resample.value));
       if (!ok) return;
-      const samples = Number(samplesSel.value) || Math.round(Number(custom.value)) || SOLVER.deals;
-      store.set('preflop.runOpts', { samples: Number(samplesSel.value), custom: custom.value, targetCi: ci.value, reset: reset.value, sampling: sampling.value });
-      solver.cont(samples, Number(ci.value) > 0 ? Number(ci.value) : null, { reset: reset.value, sampling: sampling.value });
+      const chosen = Number(dealsSel.value);
+      const deals = chosen === OTHER_DEALS ? Math.round(Number(custom.value)) || SOLVER.deals : chosen;
+      store.set('preflop.runOpts', { deals: chosen, custom: custom.value, targetCi: ci.value, reset: reset.value, sampling: sampling.value });
+      solver.cont(deals, Number(ci.value) > 0 ? Number(ci.value) : null, { reset: reset.value, sampling: sampling.value });
       return;
     }
     const o = { iterations: SOLVER.iterations, ...store.get('preflop.enumOpts', {}), algorithm: run.spot.args.algorithm || 'fictitious_play', seed: run.spot.args.seed ?? 1 };
@@ -338,6 +341,8 @@ export function preflopPage() {
     }
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
+    // (Until it has settled: how many hands, what is still missing and about how long, in the solver's words.)
+    if (p.until_settled) return { f: p.fraction, t: `${p.status}. ${secs((Date.now() - (run.started || Date.now())) / 1000)} so far` };
     if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
@@ -363,6 +368,8 @@ export function preflopPage() {
       const parts = [];
       if (deals != null) parts.push(`${fmt.num(deals / 1e6, deals < 1e6 ? 2 : 1)} million samples`);
       if (ci != null && Number.isFinite(ci)) parts.push(`CI ${fmt.num(ci, 2)}`);
+      const settled = r.quality?.settled;
+      if (settled) parts.push(settled.settled ? `settled${settled.still?.by === 'worth' ? ` (${settled.still.text})` : ''}` : `not settled yet (${settled.missing.join('; ')})`);
       if (run.cancelled) parts.push('stopped early');
       if (r.rare_pass) parts.push(passText(r.rare_pass));
       if (run.file && !run.session) parts.push('shown from its file');

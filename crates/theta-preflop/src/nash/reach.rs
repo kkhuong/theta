@@ -12,10 +12,10 @@ impl Solver {
     fn settle_delta(&self, index: usize, player: usize, held: &[f64], delta: &[f64]) -> Hands {
         let mut want = vec![1.0; N];
         let mut at = index;
-        while let Some((above, position)) = self.nodes[at].parent {
+        while let Some((above, position)) = self.nodes[at].parent() {
             if let NodeKind::Decision(d) = &self.nodes[above].kind {
                 if d.actor == player && position >= d.first_moved() {
-                    crate::reach::play_on(&mut want, &d.strategy[position]);
+                    crate::reach::play_on(&mut want, &d.own.strategy[position]);
                 }
             }
             at = above;
@@ -34,9 +34,9 @@ impl Solver {
         let (own, third) = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let node = &self.nodes[index];
-                let own = node.local(player).filter(|_| end.kind != EndKind::UncontestedTriple);
-                let third = end.triple.as_ref().and_then(|t| t.players.iter().position(|&p| p == player).map(|l| &t.reach[l]));
-                (own.map(|l| self.settle_delta(index, player, &end.reach[l], delta)), third.map(|held| self.settle_delta(index, player, held, delta)))
+                let own = node.local(player).filter(|_| end.own.kind != EndKind::UncontestedTriple);
+                let third = end.own.triple.as_ref().and_then(|t| t.players.iter().position(|&p| p == player).map(|l| &t.reach[l]));
+                (own.map(|l| self.settle_delta(index, player, &end.own.reach[l], delta)), third.map(|held| self.settle_delta(index, player, held, delta)))
             }
             NodeKind::Decision(_) => (None, None),
         };
@@ -48,7 +48,7 @@ impl Solver {
                 if d.actor == player {
                     let moved = d.first_moved();
                     let scaled: Vec<Hands> =
-                        (moved..children.len()).map(|i| (0..N).map(|h| delta[h] * d.strategy[i][h]).collect()).collect();
+                        (moved..children.len()).map(|i| (0..N).map(|h| delta[h] * d.own.strategy[i][h]).collect()).collect();
                     for &child in &children[..moved] {
                         self.push_reach(child, player, delta)?;
                     }
@@ -63,7 +63,7 @@ impl Solver {
             }
             NodeKind::End(end) => {
                 if let (Some(local), Some(delta)) = (local, &own) {
-                    match end.kind {
+                    match end.own.kind {
                         EndKind::Uncontested => end.update_uncontested(local, delta),
                         EndKind::UncontestedPair => end.update_uncontested_pair(local, delta),
                         EndKind::Showdown2 => end.update_two_way(local, delta)?,
@@ -71,7 +71,7 @@ impl Solver {
                         EndKind::UncontestedTriple => {}
                     }
                 }
-                if let (Some(triple), Some(delta)) = (&mut end.triple, &third) {
+                if let (Some(triple), Some(delta)) = (&mut end.own.triple, &third) {
                     if let Some(local) = triple.players.iter().position(|&p| p == player) {
                         triple.update(local, delta)?;
                     }

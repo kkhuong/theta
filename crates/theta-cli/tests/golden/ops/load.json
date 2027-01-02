@@ -18,6 +18,11 @@
         "description": "Deals to sample on top of what the file has; for a hand of the enumerated engine, iterations to run from where it stopped.",
         "minimum": 0
       },
+      "until_settled": {
+        "type": "boolean",
+        "default": false,
+        "description": "Monte Carlo, a hand before the flop: deal on until the hand has settled, as nash does without iterations (see there), instead of a number of deals. A hand that has settled is dealt nothing more."
+      },
       "threads": {
         "type": "integer",
         "default": 0,

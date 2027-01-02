@@ -42,7 +42,7 @@ impl Convergence {
         let mut stack = vec![root];
         while let Some(index) = stack.pop() {
             let NodeKind::Decision(d) = &solver.nodes[index].kind else { continue };
-            if d.street != street || (street > 0 && !d.store.kind.bucket_sums()) {
+            if d.street != street || (street > 0 && !d.own.store.kind.bucket_sums()) {
                 continue;
             }
             nodes.push(index);
@@ -55,8 +55,8 @@ impl Convergence {
 
     fn snapshot(solver: &McSolver, index: usize) -> Snapshot {
         let d = solver.nodes[index].decision().unwrap();
-        d.store.write_out();
-        Snapshot { strategy: (0..d.buckets()).map(|bucket| d.average(bucket)).collect(), visits: d.store.data[0].get() }
+        d.own.store.write_out();
+        Snapshot { strategy: (0..d.buckets()).map(|bucket| d.average(bucket)).collect(), visits: d.own.store.data[0].get() }
     }
 
     /// Estimates made so far; [`Self::update`] makes one when the watched

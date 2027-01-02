@@ -28,7 +28,7 @@ impl<'a> Values<'a> {
             if let NodeKind::Decision(d) = &s.nodes[at].kind {
                 for (i, &child) in d.children.iter().enumerate() {
                     let mut r = reach[at].clone();
-                    for (r, s) in r[d.actor].iter_mut().zip(&d.strategy[i]) {
+                    for (r, s) in r[d.actor].iter_mut().zip(&d.own.strategy[i]) {
                         *r *= s;
                     }
                     reach[child] = r;
@@ -108,9 +108,9 @@ impl<'a> Values<'a> {
     fn work_out_end(&self, node: usize, p: usize) -> Vec<f64> {
         let NodeKind::End(e) = &self.s.nodes[node].kind else { unreachable!() };
         let r = &self.reach[node];
-        let eq = &e.equity[p];
-        let who = &self.s.nodes[node].players;
-        match e.kind {
+        let eq = &e.own.equity[p];
+        let who = self.s.nodes[node].players();
+        match e.own.kind {
             EndKind::Showdown2 => {
                 let (a, b) = (who[0], who[1]);
                 let of = |x: usize, y: usize| {
@@ -190,12 +190,12 @@ impl<'a> Values<'a> {
                 if best {
                     // Nodelocked actions keep their share; the rest goes to the best of the others.
                     let locked = |i: usize| self.s.is_locked(node, i);
-                    let fixed: f64 = (0..kids.len()).filter(|&i| locked(i)).map(|i| d.strategy[i][h]).sum();
-                    let kept: f64 = (0..kids.len()).filter(|&i| locked(i)).map(|i| d.strategy[i][h] * kids[i].0[h]).sum();
+                    let fixed: f64 = (0..kids.len()).filter(|&i| locked(i)).map(|i| d.own.strategy[i][h]).sum();
+                    let kept: f64 = (0..kids.len()).filter(|&i| locked(i)).map(|i| d.own.strategy[i][h] * kids[i].0[h]).sum();
                     let top = (0..kids.len()).filter(|&i| !locked(i)).map(|i| kids[i].0[h]).fold(f64::NEG_INFINITY, f64::max);
                     kept + if top.is_finite() { (1.0 - fixed) * top } else { 0.0 }
                 } else {
-                    kids.iter().zip(&d.strategy).map(|(k, s)| k.0[h] * s[h]).sum()
+                    kids.iter().zip(&d.own.strategy).map(|(k, s)| k.0[h] * s[h]).sum()
                 }
             } else {
                 let taken: f64 = kids[1..].iter().map(|k| k.1[h]).sum();
@@ -221,10 +221,10 @@ impl<'a> Values<'a> {
         };
         let NodeKind::Decision(d) = &self.s.nodes[node].kind else {
             let NodeKind::End(e) = &self.s.nodes[node].kind else { unreachable!() };
-            if e.states.len() == 1 {
-                return (e.equity[p][0], total);
+            if e.own.states.len() == 1 {
+                return (e.own.equity[p][0], total);
             }
-            let v = if !self.s.nodes[node].players.contains(&p) {
+            let v = if !self.s.nodes[node].players().contains(&p) {
                 self.end(node, p)[0]
             } else {
                 // `p`'s own value for each class, weighted by how often the class is in this showdown.
@@ -248,7 +248,7 @@ impl<'a> Values<'a> {
 
     /// How often each class of `p` is in the showdown `node`, only the showdown's players counted.
     fn showdown_weights(&self, node: usize, p: usize) -> Vec<f64> {
-        let who = &self.s.nodes[node].players;
+        let who = self.s.nodes[node].players();
         let r = &self.reach[node];
         let o: Vec<usize> = who.iter().copied().filter(|&q| q != p).collect();
         (0..N)

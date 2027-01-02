@@ -70,7 +70,7 @@ fn values_and_folds_are_those_of_dealt_cards() {
             };
             folds == 6
                 && node.decision().is_some_and(|d| {
-                    node.players.contains(&d.actor)
+                    node.players().contains(&d.actor)
                         && s.nodes[d.children[0]].decision().is_none()
                         && mixed(d)
                 })
@@ -91,7 +91,7 @@ fn values_and_folds_are_those_of_dealt_cards() {
                 shares.mean[c]
             );
         }
-        for &p in &s.nodes[i].players {
+        for &p in s.nodes[i].players() {
             let off = s.node_ev(i, p).unwrap() - values.mean[p];
             assert!(
                 off.abs() < 1.0 + 4.0 * values.error[p],
