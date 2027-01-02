@@ -41,7 +41,7 @@ crates/theta-study/src/spots/aside.rs | game | 2 | setup | an empty engine while
 crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded players of the list
 crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
 crates/theta-study/src/spots/icm.rs | payoffs | 1 | setup | what the ends of the list pay
-crates/theta-study/src/spots/lock/door.rs | game | 1 | pio | the names of the UPI commands that put another tree there; none is built here
+crates/theta-study/src/spots/lock/door.rs | game | 2 | pio | the names of the UPI commands that put another tree there; none is built here
 crates/theta-study/src/spots/resolved.rs | bunching | 1 | setup | the game of the list, for programs
 crates/theta-study/src/spots/resolved.rs | game | 2 | setup | the game of the list, for programs; the list of a call: an empty engine reads it as a solve does
 crates/theta-study/src/spots/resolved.rs | rake | 1 | setup | the game of the list, for programs: the prizes put on
