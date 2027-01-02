@@ -23,9 +23,9 @@ use std::sync::atomic::AtomicU64;
 
 use rayon::prelude::*;
 
-use super::{br_reach, br_walk, chance_sum_into, iso_reps, opponent_swap, Buf, Buf64, Measure, Pay};
+use super::{br_walk, dealt, from_twins, iso_reps, opponent_swap, sum_of_cards, take_out, walked_cards, Buf, Buf64, Measure, Pay};
 use crate::solver::Tables;
-use crate::tree::{ActionNode, Mirror, Node};
+use crate::tree::{ActionNode, Node};
 use crate::twins::left_out;
 
 /// Most columns a walk takes.
@@ -147,46 +147,21 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
                         *r = 0.0;
                     }
                 }
-                let dealt = whole.map(|w| {
-                    let mut reach = Buf::copy_of(w.reach);
-                    for &h in &g.card_hands[1 - trav][card as usize] {
-                        reach[h as usize] = 0.0;
-                    }
-                    reach
-                });
+                let dealt = whole.map(|w| dealt(g, 1 - trav, card, w.reach));
                 let whole = whole.zip(dealt.as_deref()).map(|(w, reach)| Whole { reach, ..w });
                 child.with(|child| walk(g, child, trav, cols, &ro, whole, pay.deal(card), apart, row));
-                for col in row.chunks_exact_mut(n) {
-                    for &h in &g.card_hands[trav][card as usize] {
-                        col[h as usize] = 0.0;
-                    }
-                }
+                take_out(g, trav, card, row);
             };
-            ch.par_children(rows.chunks_mut(columns * n).collect(), |i, card, child, row| {
-                if !reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    one(card, child, cols, whole, row)
-                }
-            });
+            walked_cards(ch, &reps, &mut rows, columns * n, |card, child, row| one(card, child, cols, whole, row));
             // As `br_walk`, for all columns together: one that parts twins has the card walked for each.
-            let skipped = reps.iter().flatten().zip(ch.cards.iter()).filter_map(|(r, &card)| r.map(|(rep, pair)| Mirror { card, rep, pair: pair as u8 }));
             let opponents: Vec<&[f32]> = [reach].into_iter().chain(whole.map(|w| w.reach)).collect();
             let twin = |i: usize, pair: u8| if i == 0 { &cols.twins[pair as usize][..] } else { opponent_swap(g, trav, pair) };
-            let own = left_out(&opponents, twin, skipped.chain(ch.mirrors.iter().copied()), apart, |m, swapped| {
+            let own = left_out(&opponents, twin, from_twins(ch, &reps), apart, |m, swapped| {
                 let mut row = Buf::new(columns * n);
                 one(ch.cards[m.rep], ch.child(m.rep), &cols.swapped(g, trav, m.pair), whole.zip(swapped.get(1)).map(|(w, reach)| Whole { reach, ..w }), &mut row);
                 row
             });
-            let mut sum = vec![0.0f64; n];
-            for (c, col) in out.chunks_exact_mut(n).enumerate() {
-                if c < k && !live[c] {
-                    col.fill(0.0);
-                    continue;
-                }
-                chance_sum_into(g, trav, |i| &rows[(i * columns + c) * n..(i * columns + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, |i| own.row(i).map(|r| &r[c * n..(c + 1) * n]), &mut sum);
-                for (o, s) in col.iter_mut().zip(&sum) {
-                    *o = (s * ch.weight) as f32;
-                }
-            }
+            sum_of_cards(g, trav, ch, &reps, &rows, &own, |c| c >= k || live[c], out);
         }
         Node::Action(a) => {
             let p = a.player;
@@ -235,7 +210,7 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
                 }
                 let after = whole.map(|w| {
                     let mut all = Buf::new(na * np);
-                    br_reach(a, np, w.reach, &mut all);
+                    crate::street::measure::come_on_average(&**a, np, w.reach, &mut all);
                     all
                 });
                 let run = |(i, (row, (child, r))): Answer| {
