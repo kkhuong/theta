@@ -1,0 +1,105 @@
+{
+  "case": "quiz_grade",
+  "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; an unknown EV, a nodelocked mix, refusals",
+  "steps": [
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "good",
+        "frequency": 0.4,
+        "best": 0,
+        "ev_loss": 0.005,
+        "ev_loss_pct_pot": 0.2
+      },
+      "text": [
+        "good: the solve plays it 40% of the time, EV loss 0.0050 (0.20% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "close",
+        "frequency": 0.03,
+        "best": 0,
+        "ev_loss": 0.005,
+        "ev_loss_pct_pot": 0.2
+      },
+      "text": [
+        "close: the solve plays it 3% of the time, EV loss 0.0050 (0.20% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "ok",
+        "frequency": 0.6,
+        "best": 0,
+        "ev_loss": 0.3,
+        "ev_loss_pct_pot": 12.0
+      },
+      "text": [
+        "ok: the solve plays it 60% of the time, EV loss 0.3000 (12.00% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "mistake",
+        "frequency": 0.0,
+        "best": 0,
+        "ev_loss": 0.3,
+        "ev_loss_pct_pot": 12.0
+      },
+      "text": [
+        "mistake: the solve plays it 0% of the time, EV loss 0.3000 (12.00% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "mistake",
+        "frequency": 0.0,
+        "best": 0,
+        "ev_loss": null,
+        "ev_loss_pct_pot": null
+      },
+      "text": [
+        "mistake: the solve plays it 0% of the time, its EV is not known"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "mistake",
+        "frequency": 1.0,
+        "best": 0,
+        "ev_loss": 0.3,
+        "ev_loss_pct_pot": 12.0
+      },
+      "text": [
+        "mistake: the solve plays it 100% of the time, EV loss 0.3000 (12.00% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "best",
+        "frequency": 0.5,
+        "best": 0,
+        "ev_loss": 0.0,
+        "ev_loss_pct_pot": null
+      },
+      "text": [
+        "best: the solve plays it 50% of the time, EV loss 0.0000"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "error": "1 frequencies and 2 EVs for action 0: one of each per action"
+    },
+    {
+      "op": "quiz_grade",
+      "error": "2 frequencies and 2 EVs for action 2: one of each per action"
+    }
+  ]
+}

@@ -20,7 +20,7 @@ enum Shows {
 }
 
 /// Every operation that answers with strategies or EVs of an open spot.
-const SHOWN: [(&str, Shows); 16] = [
+const SHOWN: [(&str, Shows); 17] = [
     ("postflop_solve", Shows::Hand),
     ("postflop_load", Shows::Hand),
     ("postflop_resolve", Shows::Hand),
@@ -28,6 +28,7 @@ const SHOWN: [(&str, Shows); 16] = [
     ("postflop_trust", Shows::Hand),
     ("postflop_play_as_model", Shows::Hand),
     ("postflop_turn_cards", Shows::Hand),
+    ("postflop_river_cards", Shows::Hand),
     ("postflop_auto_sizing", Shows::Hand),
     ("postflop_lock", Shows::Decision),
     ("postflop_node", Shows::Decision),

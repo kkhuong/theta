@@ -17,10 +17,12 @@ const least = (px) => Math.min(1, Math.max(SMALLEST, SMALLEST_PX / px));
  *  @param {string} t */
 export const even = (t) => t.replace(/\d/g, '0');
 
+/** The sign of `x` as it reads with `d` decimals: none where it reads as 0; `sign`: "+" above zero. @param {number} x @param {number} d @param {boolean} [sign] */
+export const signOf = (x, d, sign = false) => (Number(Math.abs(x).toFixed(d)) === 0 ? '' : x < 0 ? '−' : sign ? '+' : '');
+
 /** `x` with `d` decimals, "−" for minus and never "−0"; `sign`: "+" above zero. @param {number} x @param {number} d @param {boolean} [sign] */
 export function plain(x, d, sign = false) {
-  const t = Math.abs(x).toFixed(d);
-  return `${Number(t) === 0 ? '' : x < 0 ? '−' : sign ? '+' : ''}${t}`;
+  return `${signOf(x, d, sign)}${Math.abs(x).toFixed(d)}`;
 }
 
 /** `x` in thousands, millions .., the longer form first: 12345.6 → ["12.3k", "12k"]; none below 1000. @param {number} x @param {boolean} [sign] */

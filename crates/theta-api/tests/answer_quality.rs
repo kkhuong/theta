@@ -29,6 +29,8 @@ const WITHOUT: &[(&str, &[&str])] = &[
             "structure",
             "mtt_stacks",
             "payout_ladder",
+            "icm_bust_outs",
+            "quiz_grade",
         ],
     ),
     (
@@ -139,6 +141,7 @@ fn every_operation_is_on_a_list() {
 /// Operations whose `quality` a test of this crate calls for, where no recorded answer has one: here, and `fast_pack.rs`.
 /// (`badugi_study` needs a trained table: what it says is tested in `badugi_quality.rs`.)
 const CALLED_HERE: &[&str] = &[
+    "postflop_river_cards",
     "postflop_ladder",
     "postflop_ladders",
     "fast_pack",
@@ -197,6 +200,7 @@ fn an_open_spot_says_it_wherever_it_is_shown() {
         ("postflop_accuracy_at", json!({"line": "check"})),
         ("postflop_solve_on", json!({"line": "check, check, 2c"})),
         ("postflop_incentives", json!({})),
+        ("postflop_river_cards", json!({"line": "check, check"})),
         (
             "postflop_ladder",
             json!({"line": "check, bet 50", "leak": "overfold", "steps": [5], "max_iterations": 40}),

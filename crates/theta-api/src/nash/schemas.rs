@@ -189,8 +189,9 @@ pub(super) fn nash_schema() -> Value {
             },
             "lock_after": {
                 "type": "integer", "default": 0, "minimum": 0,
-                "description": "Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the \
-                                locks apply from the start."
+                "description": "Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the locks apply from the \
+                                start; frequency_locks of the enumerated engine, which choose the hands by EV, once the EVs say which (nobody \
+                                can gain more than 1% of the pot). Too few for that are refused."
             },
             "engine": {
                 "enum": ["enumerated", "monte_carlo"], "default": "enumerated",
@@ -280,15 +281,17 @@ pub(super) fn nash_schema() -> Value {
             },
             "frequency_locks": {
                 "type": "array", "default": [],
-                "description": "Monte Carlo engine: HRC's \"frequency lock\". Makes a player take the actions of one \
-                                decision with given overall frequencies (over all hands), choosing the hands itself. \
-                                Applied after lock_after deals, like locks; the node starts learning anew.",
+                "description": "Makes a player take the actions of one decision with given overall frequencies, choosing the hands itself. \
+                                Applied after lock_after iterations or deals, like locks. Monte Carlo engine: HRC's \"frequency lock\" (over \
+                                all hands; the node starts learning anew and the sampling is steered). Enumerated engine: shares of the \
+                                hands that get there, by the rule of postflop_lock's frequencies (the range gives up as little EV as it \
+                                can); those actions are then nodelocked, the others stay free.",
                 "items": {
                     "type": "object", "additionalProperties": false, "required": ["node", "targets"],
                     "properties": {
                         "node": {"description": "The decision: its position among the decisions (0 = first) or its path, as for locks.", "type": ["integer", "string"]},
-                        "targets": {"type": "array", "items": {"type": "number"}, "description": "One number per action in order: the frequency wanted (0 to 1), or -1 for an action without a target."},
-                        "edge": {"type": "array", "items": {"type": "number"}, "description": "Optional, one number per action: for an action without a target, a fixed bonus added to its value (in the equity model's unit) when the best action is chosen."}
+                        "targets": {"type": "array", "items": {"type": "number"}, "description": "One number per action in order: the frequency wanted (0 to 1), or -1 for an action without a target. Enumerated engine: all -1 takes the decision's nodelocks away."},
+                        "edge": {"type": "array", "items": {"type": "number"}, "description": "Monte Carlo engine. Optional, one number per action: for an action without a target, a fixed bonus added to its value (in the equity model's unit) when the best action is chosen."}
                     }
                 }
             },

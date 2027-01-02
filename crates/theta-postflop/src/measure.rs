@@ -1,15 +1,15 @@
 //! The f64 walks that measure a strategy (`Game::ev`, `exploitability`, `player_results`, node EVs; the f32 ones are
 //! `fast::br_walk`), and what every measuring walk checks of suit twins (`crate::twins`,
-//! results/suit_check_2026-12-24). Moved out of solver.rs on 2026-12-24, unchanged but for the check.
+//! results/suit_check_2026-12-24). Moved out of solver.rs on 2026-12-24; one walk for every question since 2027-01-01.
 
 use theta_runtime::error::Error;
 use std::sync::atomic::AtomicU64;
 
 use rayon::prelude::*;
 
-use super::{add, average, fast, fold_values, showdown_values, Game, Rake, Tables};
+use super::{average, fast, fold_values, showdown_values, Game, Rake, Tables};
 use crate::cards::Card;
-use crate::tree::Node;
+use crate::tree::{ActionNode, Node};
 use crate::twins::left_out;
 
 impl Game {
@@ -52,195 +52,174 @@ impl Game {
     }
 }
 
-/// Sum of a chance node's per-card rows (f64 walks), each card left out by the isomorphic
+/// Sum of a chance node's per-card rows (f64 walks) in card order, each card left out by the isomorphic
 /// build (`mirrors`) taking its representative's row with the hands permuted, or its own (`own(i)` for the `i`-th:
-/// `twins::left_out`), permuted alike.
+/// `twins::left_out`), permuted alike. Times the chance of a card.
 pub(super) fn chance_rows_sum<'r>(
     g: &Tables,
     trav: usize,
     ch: &crate::tree::ChanceNode,
-    rows: &'r [Vec<f64>],
-    own: impl Fn(usize) -> Option<&'r Vec<f64>>,
-    n: usize,
+    row: impl Fn(usize) -> &'r [f64],
+    own: impl Fn(usize) -> Option<&'r [f64]>,
 ) -> Vec<f64> {
-    let mut sum = rows.iter().fold(vec![0.0; n], |acc, r| add(acc, r.clone()));
+    let mut sum = vec![0.0; g.hands[trav].len()];
+    for i in 0..ch.cards.len() {
+        for (s, x) in sum.iter_mut().zip(row(i)) {
+            *s += x;
+        }
+    }
     for (i, m) in ch.mirrors.iter().enumerate() {
         let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
-        let twin = own(i).unwrap_or(&rows[m.rep]);
+        let twin = own(i).unwrap_or_else(|| row(m.rep));
         for (s, &q) in sum.iter_mut().zip(perm) {
             *s += twin[q as usize];
         }
     }
+    sum.iter_mut().for_each(|s| *s *= ch.weight);
     sum
 }
 
+/// What a player's strategy is asked to be worth.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Mode {
+    /// The average strategy.
     Average,
-    /// Max at every node of the traverser. `exploitability` uses this.
-    /// The results walk's second buffer is `both_values`: the same max, except
-    /// a locked node follows the average strategy.
+    /// The best action everywhere. A hand whose play is fixed (a nodelock, Pio's lock, a frozen hand) plays that: as the fast walk, `fast::br_walk`.
     BestResponse,
+    /// Pio's MES, as Pio shows it: a locked decision plays its average and so does a nodelock's hand, but a frozen hand takes the best action.
+    PioMes,
 }
 
-/// Values of player `trav` against the opponent's average strategy.
+/// A river decision's actions are split over threads from this many hands on. With 62 hands and a small tree the threads cost ten times what they save
+/// (0.06 ms for 0.006); with 235 hands and many bets they halve the time.
+const RIVER_HANDS: usize = 100;
+
+/// What `trav` gets by hand against the opponent's average strategy, for each thing asked, in one walk.
 ///
-/// At `trav`'s own nodes, `Average` follows the average strategy and
-/// `BestResponse` takes the best action. `par` fans chance nodes. `fan` fans
-/// action children; `ev` leaves it off so those sums stay in the serial order.
+/// `par` splits the deals and, down to the first of them that is not the flop's, the actions over threads; the sums stay in the order of the cards and the actions.
 /// `apart` counts the left-out cards walked on their own (`twins::left_out`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn values(
+pub(super) fn values<const K: usize>(
     g: &Tables,
     node: &Node,
     trav: usize,
     reach_o: &[f32],
-    mode: Mode,
+    ask: [Mode; K],
     rake: Rake,
     par: bool,
-    fan: bool,
     apart: &AtomicU64,
-) -> Vec<f64> {
+) -> [Vec<f64>; K] {
+    // An end is worth the same whatever is asked.
+    let alike = |v: Vec<f64>| -> [Vec<f64>; K] {
+        let mut all = [const { vec![] }; K];
+        let (last, others) = all.split_last_mut().expect("something is asked");
+        others.iter_mut().for_each(|o| o.clone_from(&v));
+        *last = v;
+        all
+    };
+    let nt = g.hands[trav].len();
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+        return alike(vec![0.0; nt]);
     }
     match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
+        Node::Fold { folder, pot, invested, .. } => {
             let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
+            let u = if *folder == trav { -invested[trav] } else { *pot + invested[1 - trav] - paid };
+            alike(fold_values(g, trav, reach_o, u))
         }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
+        Node::Showdown { pot, invested, table, .. } => {
+            alike(showdown_values(g, table, trav, reach_o, *pot - rake.taken(*pot, *invested), invested[trav]))
+        }
         Node::Chance(ch) => {
-            let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
-            let one = |child: &Node, c: Card, reach_o: &[f32]| {
+            // (Shared river subtrees as instances, `crate::rivers`.)
+            let card = |i: usize, reach_o: &[f32]| {
+                let c: Card = ch.cards[i];
                 let mut ro = reach_o.to_vec();
                 for &h in &g.card_hands[1 - trav][c as usize] {
                     ro[h as usize] = 0.0;
                 }
-                let mut v = values(g, child, trav, &ro, mode, rake, child_par, fan, apart);
-                for &h in &g.card_hands[trav][c as usize] {
-                    v[h as usize] = 0.0;
+                let mut rows = ch.child(i).with(|child| values(g, child, trav, &ro, ask, rake, child_par, apart));
+                for row in &mut rows {
+                    for &h in &g.card_hands[trav][c as usize] {
+                        row[h as usize] = 0.0;
+                    }
                 }
-                v
+                rows
             };
-            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`), summed in
-            // that order.
-            let k = ch.cards.len();
-            let row = |i: usize, reach_o: &[f32]| ch.child(i).with(|x| one(x, ch.cards[i], reach_o));
-            let rows: Vec<Vec<f64>> = if par || !ch.mirrors.is_empty() {
-                (0..k).into_par_iter().map(|i| row(i, reach_o)).collect()
-            } else {
-                (0..k).map(|i| row(i, reach_o)).collect()
-            };
-            if !ch.mirrors.is_empty() {
-                let own = left_out(&[reach_o], |_, q| fast::opponent_swap(g, trav, q), ch.mirrors.iter().copied(), apart, |m, r| row(m.rep, &r[0]));
-                return chance_rows_sum(g, trav, ch, &rows, |i| own.row(i), n).into_iter().map(|x| x * ch.weight).collect();
-            }
-            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * ch.weight).collect()
+            let rows = each(ch.cards.len(), par || !ch.mirrors.is_empty(), |i| card(i, reach_o));
+            let own = left_out(&[reach_o], |_, q| fast::opponent_swap(g, trav, q), ch.mirrors.iter().copied(), apart, |m, r| card(m.rep, &r[0]));
+            std::array::from_fn(|k| chance_rows_sum(g, trav, ch, |i| &rows[i][k], |i| own.row(i).map(|r| &r[k][..])))
         }
         Node::Action(a) => {
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            let avg = average(&a.sums(), n_act, n);
-            let split = fan && a.children.len() > 1;
-            if p == trav {
-                let vals: Vec<Vec<f64>> = if split {
-                    a.children
-                        .par_iter()
-                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan, apart))
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan, apart))
-                        .collect()
-                };
-                // Collecting in child order keeps the mix in the serial order.
-                let mix = mode == Mode::Average;
-                let mut v = vec![if mix { 0.0 } else { f64::NEG_INFINITY }; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        if mix {
-                            v[h] += avg[i * n + h] as f64 * va[h];
-                        } else {
-                            v[h] = theta_runtime::gains::max64(v[h], va[h]);
-                        }
-                    }
-                }
-                // A best response cannot deviate where the strategy is locked (as the fast walk, `fast::br_walk`):
-                // the locked hands play their nodelocked rows. Until 2026-12-22 they took the best action here, so
-                // `exploitability` (and `install_exploitative`'s values) disagreed with `exploitability_fast`.
-                // Pio's locks first (until 2026-12-26 they took the best action): their hands play the average.
-                if let (false, Some(held)) = (mix, a.plays_its_rows()) {
-                    for h in (0..n).filter(|&h| held(h)) {
-                        v[h] = (0..vals.len()).map(|i| avg[i * n + h] as f64 * vals[i][h]).sum();
-                    }
-                }
-                if let (false, Some(l)) = (mix, a.strategy_lock()) {
-                    for h in (0..n).filter(|&h| l.mask[h]) {
-                        v[h] = (0..vals.len()).map(|i| l.strategy[i * n + h] as f64 * vals[i][h]).sum();
-                    }
-                }
-                v
-            } else {
-                let nt = g.hands[trav].len();
-                let parts: Vec<Vec<f64>> = if split {
-                    a.children
-                        .par_iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            values(g, c, trav, &r, mode, rake, par, fan, apart)
-                        })
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            values(g, c, trav, &r, mode, rake, par, fan, apart)
-                        })
-                        .collect()
-                };
-                parts.into_iter().fold(vec![0.0; nt], add)
+            let n = g.hands[a.player].len();
+            let avg = average(&a.sums(), a.actions.len(), n);
+            let split = par && (a.board.len() < crate::kernel::split_below() || nt >= RIVER_HANDS);
+            if a.player == trav {
+                let rows = each(a.children.len(), split, |i| values(g, &a.children[i], trav, reach_o, ask, rake, par, apart));
+                return std::array::from_fn(|k| own_worth(a, n, &avg, ask[k], |i| &rows[i][k]));
             }
+            let rows = each(a.children.len(), split, |i| {
+                let r: Vec<f32> = reach_o.iter().zip(&avg[i * n..(i + 1) * n]).map(|(r, s)| r * s).collect();
+                values(g, &a.children[i], trav, &r, ask, rake, par, apart)
+            });
+            let mut sum = alike(vec![0.0; nt]);
+            for rows in rows {
+                for (sum, row) in sum.iter_mut().zip(rows) {
+                    for (s, x) in sum.iter_mut().zip(row) {
+                        *s += x;
+                    }
+                }
+            }
+            sum
         }
     }
 }
 
-/// Average EV and lock-aware MES of `trav` in one traversal.
-///
-/// The average component matches `values` in `Mode::Average`. MES takes the
-/// max at an unlocked node of `trav` and the average strategy at a locked one;
-/// a hand of Theta's own nodelock (`strategy_lock`) plays its locked row.
-/// `par` fans chance nodes the same way, and action children when it is set.
+/// `f` of `0..n` in order, over threads where `split`.
+fn each<T: Send>(n: usize, split: bool, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+    if split && n > 1 {
+        (0..n).into_par_iter().map(f).collect()
+    } else {
+        (0..n).map(f).collect()
+    }
+}
+
+/// What the player's decision `a` is worth to its `n` hands, from the worth of its actions (`row`) and its average strategy `avg`.
+fn own_worth<'r>(a: &ActionNode, n: usize, avg: &[f32], mode: Mode, row: impl Fn(usize) -> &'r [f64]) -> Vec<f64> {
+    let actions = a.children.len();
+    let played = |strategy: &[f32], h: usize| (0..actions).map(|i| strategy[i * n + h] as f64 * row(i)[h]).sum::<f64>();
+    if mode == Mode::Average || mode == Mode::PioMes && a.locked {
+        let mut v = vec![0.0; n];
+        for i in 0..actions {
+            for ((v, &s), x) in v.iter_mut().zip(&avg[i * n..(i + 1) * n]).zip(row(i)) {
+                *v += s as f64 * x;
+            }
+        }
+        return v;
+    }
+    let mut v = vec![f64::NEG_INFINITY; n];
+    for i in 0..actions {
+        for (v, &x) in v.iter_mut().zip(row(i)) {
+            *v = theta_runtime::gains::max64(*v, x);
+        }
+    }
+    // A best answer cannot deviate where the play is fixed. (Until 2026-12-22 a nodelock's hands took the best action in `exploitability`, until 2026-12-25
+    // in Pio's `calc_results`: 214.6 chips where 5.6 were to be won; until 2026-12-26 Pio's locks' did in `exploitability`.)
+    if let (Mode::BestResponse, Some(held)) = (mode, a.plays_its_rows()) {
+        for h in (0..n).filter(|&h| held(h)) {
+            v[h] = played(avg, h);
+        }
+    }
+    if let Some(l) = a.strategy_lock() {
+        for h in (0..n).filter(|&h| l.mask[h]) {
+            v[h] = played(&l.strategy, h);
+        }
+    }
+    v
+}
+
+/// What `trav` gets by hand with the average strategy, and Pio's MES (`Mode::PioMes`), in one walk.
 pub fn both_values(
     g: &Tables,
     node: &Node,
@@ -249,166 +228,38 @@ pub fn both_values(
     rake: Rake,
     par: bool,
 ) -> (Vec<f64>, Vec<f64>) {
-    both_values_counted(g, node, trav, reach_o, rake, par, &AtomicU64::new(0))
+    let [ev, mes] = values(g, node, trav, reach_o, [Mode::Average, Mode::PioMes], rake, par, &AtomicU64::new(0));
+    (ev, mes)
 }
 
-/// `both_values`, counting in `apart` the left-out cards walked on their own (`twins::left_out`).
-pub(super) fn both_values_counted(
-    g: &Tables,
-    node: &Node,
-    trav: usize,
-    reach_o: &[f32],
-    rake: Rake,
-    par: bool,
-    apart: &AtomicU64,
-) -> (Vec<f64>, Vec<f64>) {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        let z = vec![0.0; g.hands[trav].len()];
-        return (z.clone(), z);
-    }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            let v = fold_values(g, trav, reach_o, u);
-            (v.clone(), v)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::range::Range;
+    use crate::street_sizes::StreetSizes;
+    use crate::tree::TreeConfig;
+
+    /// Asked together the answers are those asked alone, split over threads or not; a frozen hand keeps its play in the best response and not in Pio's MES.
+    #[test]
+    fn answers_together_are_the_answers_alone() {
+        let sizes = StreetSizes { bet: vec![75.0], allin: true, ..Default::default() };
+        let cfg = TreeConfig { board: crate::cards::parse_board("Ks7h2c4d").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 2, sizes: std::array::from_fn(|_| std::array::from_fn(|_| sizes.clone())), ..Default::default() };
+        let mut g = Game::new(cfg, [&Range::parse("99+,AQs+,76s").unwrap(), &Range::parse("TT+,KQs,A5s").unwrap()]).unwrap();
+        (0..3).for_each(|_| g.iterate());
+        let rake = Rake { fraction: 0.05, cap: 10.0 };
+        let all = |g: &Game, par: bool| values(&g.t, &g.root, 0, &g.t.weights[1], [Mode::Average, Mode::BestResponse, Mode::PioMes], rake, par, &AtomicU64::new(0));
+        let free = all(&g, false);
+        assert_eq!(free[1], free[2], "nothing is fixed");
+        let Node::Action(a) = &mut g.root else { unreachable!("the first player acts") };
+        a.set_frozen(Some(vec![true; g.t.hands[0].len()]));
+        let together = all(&g, false);
+        assert_eq!(together, all(&g, true));
+        for (mode, answer) in [Mode::Average, Mode::BestResponse, Mode::PioMes].into_iter().zip(&together) {
+            let [alone] = values(&g.t, &g.root, 0, &g.t.weights[1], [mode], rake, true, &AtomicU64::new(0));
+            assert_eq!(&alone, answer);
         }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => {
-            let v = showdown_values(
-                g,
-                table,
-                trav,
-                reach_o,
-                *pot - rake.taken(*pot, *invested),
-                invested[trav],
-            );
-            (v.clone(), v)
-        }
-        Node::Chance(ch) => {
-            let n = g.hands[trav].len();
-            let child_par = par && ch.board.len() == 3;
-            let one = |child: &Node, c: Card, reach_o: &[f32]| {
-                let mut ro = reach_o.to_vec();
-                for &h in &g.card_hands[1 - trav][c as usize] {
-                    ro[h as usize] = 0.0;
-                }
-                let (mut ev, mut mes) = both_values_counted(g, child, trav, &ro, rake, child_par, apart);
-                for &h in &g.card_hands[trav][c as usize] {
-                    ev[h as usize] = 0.0;
-                    mes[h as usize] = 0.0;
-                }
-                (ev, mes)
-            };
-            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`).
-            let k = ch.cards.len();
-            let row = |i: usize, reach_o: &[f32]| ch.child(i).with(|x| one(x, ch.cards[i], reach_o));
-            if !ch.mirrors.is_empty() {
-                let (evs, mess): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (0..k).into_par_iter().map(|i| row(i, reach_o)).unzip();
-                let own = left_out(&[reach_o], |_, q| fast::opponent_swap(g, trav, q), ch.mirrors.iter().copied(), apart, |m, r| row(m.rep, &r[0]));
-                let ev = chance_rows_sum(g, trav, ch, &evs, |i| own.row(i).map(|r| &r.0), n);
-                let mes = chance_rows_sum(g, trav, ch, &mess, |i| own.row(i).map(|r| &r.1), n);
-                return (
-                    ev.into_iter().map(|x| x * ch.weight).collect(),
-                    mes.into_iter().map(|x| x * ch.weight).collect(),
-                );
-            }
-            let rows: Vec<(Vec<f64>, Vec<f64>)> = if par {
-                (0..k).into_par_iter().map(|i| row(i, reach_o)).collect()
-            } else {
-                (0..k).map(|i| row(i, reach_o)).collect()
-            };
-            let (ev, mes) = rows.into_iter().fold((vec![0.0; n], vec![0.0; n]), |acc, (e, m)| (add(acc.0, e), add(acc.1, m)));
-            (
-                ev.into_iter().map(|x| x * ch.weight).collect(),
-                mes.into_iter().map(|x| x * ch.weight).collect(),
-            )
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            let avg = average(&a.sums(), n_act, n);
-            let split = par && a.children.len() > 1;
-            if p == trav {
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
-                    a.children
-                        .par_iter()
-                        .map(|c| both_values_counted(g, c, trav, reach_o, rake, par, apart))
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .map(|c| both_values_counted(g, c, trav, reach_o, rake, par, apart))
-                        .collect()
-                };
-                let mut ev = vec![0.0; n];
-                let mut mes = vec![if a.locked { 0.0 } else { f64::NEG_INFINITY }; n];
-                for (i, (ce, cm)) in parts.iter().enumerate() {
-                    for h in 0..n {
-                        let s = avg[i * n + h] as f64;
-                        ev[h] += s * ce[h];
-                        if a.locked {
-                            mes[h] += s * cm[h];
-                        } else {
-                            mes[h] = theta_runtime::gains::max64(mes[h], cm[h]);
-                        }
-                    }
-                }
-                // Theta's own nodelock: its hands play their rows, as in `values` (until 2026-12-25 they took the best action here, and Pio's
-                // `calc_results` said 214.6 chips where 5.6 were to be won). Pio's locks (`locked` above, frozen hands) stay as Pio shows them.
-                if let (false, Some(l)) = (a.locked, a.strategy_lock()) {
-                    for h in (0..n).filter(|&h| l.mask[h]) {
-                        mes[h] = (0..parts.len()).map(|i| l.strategy[i * n + h] as f64 * parts[i].1[h]).sum();
-                    }
-                }
-                (ev, mes)
-            } else {
-                let nt = g.hands[trav].len();
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
-                    a.children
-                        .par_iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            both_values_counted(g, c, trav, &r, rake, par, apart)
-                        })
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            both_values_counted(g, c, trav, &r, rake, par, apart)
-                        })
-                        .collect()
-                };
-                let mut ev = vec![0.0; nt];
-                let mut mes = vec![0.0; nt];
-                for (ce, cm) in parts {
-                    for h in 0..nt {
-                        ev[h] += ce[h];
-                        mes[h] += cm[h];
-                    }
-                }
-                (ev, mes)
-            }
-        }
+        let sum = |v: &[f64]| v.iter().sum::<f64>();
+        assert_eq!(together[2], free[2], "Pio's MES lets a frozen hand deviate");
+        assert!(sum(&together[1]) < sum(&together[2]), "the best response does not");
     }
 }
