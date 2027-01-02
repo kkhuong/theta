@@ -513,7 +513,7 @@ export async function copyText(textValue, what = 'Copied') {
 
 // ---------- jobs ----------
 
-/** A job that is followed: `id` is known once it runs. @template {Operation} Name @typedef {{ id: Promise<number>, promise: Promise<Answers[Name]>, cancel: () => Promise<void>, leave: () => void, readonly cancelled: boolean }} Followed */
+/** A job that is followed: `id` is known once it runs; `taken`: the server has read its question and works on it (a number alone may be refused a moment later). @template {Operation} Name @typedef {{ id: Promise<number>, taken: Promise<void>, promise: Promise<Answers[Name]>, cancel: () => Promise<void>, leave: () => void, readonly cancelled: boolean }} Followed */
 
 /**
  * Runs an operation as a server job. onProgress(progress) while it runs. Returns
@@ -540,6 +540,10 @@ function followed(op, begin, onProgress) {
   let say = (/** @type {number} */ _) => {};
   /** @type {Promise<number>} */
   const id = new Promise((resolve) => { say = resolve; });
+  let was_taken = false;
+  let sayTaken = () => {};
+  /** @type {Promise<void>} */
+  const taken = new Promise((resolve) => { sayTaken = () => { was_taken = true; resolve(); }; });
   const forget = (/** @type {number} */ job) => { if (!SHARED.includes(op)) jobs.forget(job); };
   const promise = begin(async (job) => {
     started = job;
@@ -548,17 +552,20 @@ function followed(op, begin, onProgress) {
     const status = await untilOver({
       ask: () => jobs.status(job, op),
       isOver: ({ state }) => state === 'done' || state === 'failed',
-      onAnswer: ({ progress }) => { if (progress) onProgress?.(progress); },
+      onAnswer: ({ progress }) => { if (progress) { sayTaken(); onProgress?.(progress); } },
       onSilence: onProgress && (() => onProgress({ status: SILENT })),
       stopAgain: async () => { if (cancelled && !stop_heard) await stop(job); },
-      isLeft: () => left,
+      // (Who left is told still whether the server took it: in its first moment.)
+      isLeft: () => left && was_taken,
     });
     forget(job);
     if (status.state === 'failed') throw problemOf(status);
+    sayTaken();
     return /** @type {Answers[Name]} */ (status.result);
   });
   return {
     id,
+    taken,
     promise,
     cancel: async () => { cancelled = true; if (started != null) await stop(started); },
     get cancelled() { return cancelled; },

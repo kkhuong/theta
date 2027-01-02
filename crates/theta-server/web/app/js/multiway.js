@@ -223,9 +223,10 @@ export function multiwayPage() {
       store.set('multiway.form', f);
       const taken = asking('multiway.form');
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (report) => progress(report, started));
-      job.id.then((id) => { taken(); store.set('multiway.job', { id, own: true }); });
+      job.taken.then(taken);
+      job.id.then((id) => store.set('multiway.job', { id, own: true }));
       watched = job;
-    if (left) job.leave();
+      if (left) job.leave();
       await solveDone(args, file);
     } catch (error) { formError(error); busy(false); }
   }

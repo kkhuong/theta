@@ -57,6 +57,21 @@ export default async function (t) {
   check('Preflop: a hand that is lost is said', await until(() => /Theta was restarted/.test(toasts.slice(said).join() + bar()), 10000), toasts.slice(said).join());
   check('and the page is free again', await until(() => !stop() && $$('.solve-bar button').some((shown) => /^Solve/.test(text(shown)) && !shown.disabled), 5000), bar());
 
+  // One that is begun on the page, and lost while another page is open.
+  globalThis.fetch = (url, init) => {
+    if (init?.method !== 'POST' || !String(url).endsWith('/api/live')) return answers(url, init);
+    return answers(url, { ...init, body: JSON.stringify({ ...JSON.parse(init.body), engine: 'monte_carlo', iterations: 2000000000 }) });
+  };
+  click($$('.solve-bar button').find((shown) => /^Solve/.test(text(shown))));
+  await until(() => stop() && !$('.bar-running').hidden, 15000);
+  back();
+  session = (await ask('api/jobs')).jobs.find((work) => work.kind === 'live' && work.state === 'running').id;
+  await sleep(800);
+  await go('#/tools');
+  said = toasts.length;
+  await ask(`api/live/${session}`, undefined, 'DELETE');
+  check('and on another page', await until(() => /Theta was restarted/.test(toasts.slice(said).join()), 12000), toasts.slice(said).join());
+
   // ---------- Postflop ----------
   const spot = { board: 'Qh9c3d7s', pot: 10, ante: 0, small_blind: 0.5, big_blind: 1, accuracy: 0.0001, cache: false, bunching: 'none' };
   await go('#/tools');
@@ -65,32 +80,39 @@ export default async function (t) {
   await gap('Postflop', job);
 
   // ---------- a page that is left watches no more ----------
+  async function left(what, page, next, words, hasAnswer) {
+    await show(words);
+    for (let times = 0; times < 3; times++) { await go('#/tools'); await go(page); await until(() => stop(), 8000); }
+    await sleep(1500);
+    let questions = 0;
+    globalThis.fetch = (url, init) => { if (String(url).endsWith(`/api/jobs/${next}`)) questions++; return answers(url, init); };
+    await sleep(3000);
+    check(`${what}: after three returns one page asks`, questions >= 3 && questions <= 8, questions);
+    await go('#/tools');
+    await sleep(700);
+    questions = 0;
+    await sleep(1500);
+    check(`${what}: a page that is left asks no more`, questions === 0, questions);
+    await ask(`api/jobs/${next}/cancel`, {});
+    await sleep(2000);
+    back();
+    check(`${what}: and leaves nothing in the top bar`, !/(Postflop|3-way) \d/.test(text('header') + text('.bar')), text('.bar'));
+    await go(page);
+    check(`${what}: the page that comes back shows the answer`, await until(hasAnswer, 20000) && !stop());
+  }
   await go('#/tools');
-  const next = (await ask('api/jobs/postflop_solve', { ...spot, board: 'Jh8c2d5s', stack: 60, oop_range: RANGE, ip_range: RANGE, max_iterations: 1000000, seats: { oop: 'BB', ip: 'BTN' } })).job;
-  await show(/Jh8c2d5s/);
-  for (let times = 0; times < 3; times++) { await go('#/tools'); await go('#/postflop'); await until(() => stop(), 8000); }
-  await sleep(1500);
-  let questions = 0;
-  globalThis.fetch = (url, init) => { if (String(url).endsWith(`/api/jobs/${next}`)) questions++; return answers(url, init); };
-  await sleep(3000);
-  check('after three returns one page asks', questions >= 3 && questions <= 8, questions);
-  await go('#/tools');
-  await sleep(700);
-  questions = 0;
-  await sleep(1500);
-  check('a page that is left asks no more', questions === 0, questions);
-  await ask(`api/jobs/${next}/cancel`, {});
-  await sleep(2000);
-  back();
-  check('and leaves nothing in the top bar', !/Postflop \d/.test(text('header') + text('.bar')), text('.bar'));
-  await go('#/postflop');
-  check('the page that comes back shows the answer', await until(() => $$('.act-btn').length, 20000) && !stop());
+  const next = await ask('api/jobs/postflop_solve', { ...spot, board: 'Jh8c2d5s', stack: 60, oop_range: RANGE, ip_range: RANGE, max_iterations: 1000000, seats: { oop: 'BB', ip: 'BTN' } });
+  await left('Postflop', '#/postflop', next.job, /Jh8c2d5s/, () => $$('.act-btn').length);
 
   // ---------- 3-way ----------
   await go('#/tools');
   const info = await ask('api/fs/info');
   const players = ['SB', 'BB', 'BTN'].map((name) => ({ name, range: 'AA-TT,AKs,AQs,KQs', stack: 30 }));
-  const begun = await ask('api/jobs/postflop_solve_multiway', { board: 'Qh9c3d7s', pot: 9, ante: 0, small_blind: 0.5, big_blind: 1, players, target_exploitability: 0.00001, iterations: 1000000, bunching: 'none', detail_depth: 1, hand_evs: true, save: `${info.workspace}/three-${Date.now().toString(36)}.theta` });
+  const beginThree = (board) => ask('api/jobs/postflop_solve_multiway', { board, pot: 9, ante: 0, small_blind: 0.5, big_blind: 1, players, target_exploitability: 0.00001, iterations: 1000000, bunching: 'none', detail_depth: 1, hand_evs: true, save: `${info.workspace}/three-${board}-${Date.now().toString(36)}.theta` });
+  const begun = await beginThree('Qh9c3d7s');
   await show(/SB, BB and BTN/);
   await gap('3-way', begun.job);
+  await go('#/tools');
+  const last = await beginThree('Jh8c2d5s');
+  await left('3-way', '#/multiway', last.job, /Jh8c2d5s/, () => /Solved/.test(text('#main')));
 }

@@ -103,17 +103,24 @@ async function follow(work) {
 }
 /** The job a page of this tab follows, or will when it is opened. @param {string} key */
 const followedNow = (key) => store.get(key, /** @type {{ id?: number } | null} */ (null))?.id;
-/** @returns {{ key: string, id: number }[]} */
-const allFollowed = () => Object.values(KINDS).flatMap(({ key }) => { const id = key && followedNow(key); return key && id ? [{ key, id }] : []; });
+/** @returns {{ key: string, page: string, id: number }[]} */
+const allFollowed = () => Object.values(KINDS).flatMap(({ key, page }) => { const id = key && followedNow(key); return key && page && id ? [{ key, page, id }] : []; });
 
 /** What runs or waits now, the newest first. A solve of this tab that the server has no more is said to be lost. @returns {Promise<Work[]>} */
 async function atWork() {
   const followed = allFollowed();
+  const session = solver.runningSession();
   const all = await jobs.list();
-  for (const { key, id } of followed) {
-    if (all.some((work) => work.kind === 'job' && work.id === id) || followedNow(key) !== id) continue;
+  // (The page that follows it says so itself.)
+  const isShown = (/** @type {string} */ page) => location.hash.startsWith(`#/${page}`);
+  for (const { key, page, id } of followed) {
+    if (isShown(page) || all.some((work) => work.kind === 'job' && work.id === id) || followedNow(key) !== id) continue;
     store.set(key, null);
     await jobs.asked(id).catch((why) => toast(why, 'error'));
+  }
+  if (session && !isShown('preflop') && !all.some((work) => work.id === session) && solver.runningSession() === session) {
+    solver.lost();
+    await live.asked(session).catch((why) => toast(why, 'error'));
   }
   return all.filter((work) => work.state === 'waiting' || work.state === 'running');
 }

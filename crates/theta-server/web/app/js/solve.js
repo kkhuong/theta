@@ -686,6 +686,10 @@ export function showSession(session, spot) {
   store.set(KEY, { spot, session, ci: null, cancelled: false, fills_form: true, runs: true });
 }
 
+/** The session that ran when it was seen last; `lost`: the server has it no more. (A file it was written to can still bring its hand back.) @returns {string | null} */
+export const runningSession = () => { const kept = store.get(KEY, null); return kept?.runs ? kept.session : null; };
+export const lost = () => store.set(KEY, { ...store.get(KEY, {}), runs: false });
+
 /** What `restore` will show: its spot, and whether the form has to be filled from it. @returns {{ spot: any, fills_form?: boolean } | null} (any: solve()'s spot) */
 export const toRestore = () => (current ? null : store.get(KEY, null));
 /** The form has it. */

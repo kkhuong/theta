@@ -2,7 +2,7 @@
 // is replaced by another one's.
 //
 //   wasAsked(form)        the form as it is kept now (ui.js store) is the question of a solve
-//   asking(form)          the same for a solve that begins: call what it returns once the server has taken it
+//   asking(form)          the same for a solve that begins: call what it returns once the server has taken it (`taken` of ui.js runJob)
 //   isUnsolved(form)      it was changed since, or never solved
 //   PREFLOP_FORMS[kind]   where the Preflop page keeps the form of each kind of game
 //   letSolveGo(key)       the page shows something else from now on than the solve it followed (`key`: where it keeps its number)

@@ -371,7 +371,8 @@ export function postflopPage() {
     await Promise.race([closing, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
     closing = null;
     job = runJob('postflop_solve', args, (report) => progress(report, started));
-    job.id.then((id) => { taken(); store.set('postflop.job', { id, own: true, nodelocks }); });
+    job.taken.then(taken);
+    job.id.then((id) => store.set('postflop.job', { id, own: true, nodelocks }));
     watched = job;
     if (left) job.leave();
     await solveDone(args, started, nodelocks, goingOn);

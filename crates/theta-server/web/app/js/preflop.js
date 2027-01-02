@@ -158,7 +158,13 @@ export function preflopPage() {
       resetHand();
       toSims = redesign();
       const taken = asking(PREFLOP_FORMS[form.kind]);
-      const heard = solver.on(() => { const run = solver.current; if (run?.spot === spot && !run.session) return; if (run?.spot === spot) taken(); heard(); });
+      const heard = solver.on(() => {
+        const run = solver.current;
+        const is_taken = !!run?.session && (!!run.progress || run.state === 'idle');
+        if (run?.spot === spot && run.state !== 'failed' && !is_taken) return;
+        if (run?.spot === spot && is_taken) taken();
+        heard();
+      });
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
     } catch (error) {

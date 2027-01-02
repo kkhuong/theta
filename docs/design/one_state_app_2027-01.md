@@ -75,6 +75,8 @@ Each has its test first and is green alone.
 1. The test "shown = kept = sent": every field typed, kept, loaded again, read from a file, shown by Show. Its list of failures may only get shorter.
 2. `treeform.js`: a name the schema lacks is said, an old one renamed in one table. (A field showed 2.3bb while 3bb was sent.)
 3. `solvestate.js` under Postflop, 3-way and Preflop, a commit each. Test: in every state the page, the top bar and the list agree.
+   Two faults known today end here: a page left while the spot before is being closed (up to 2 s), and opened again before the new solve has its number, does not follow
+   it; and the Preflop page asks twice a second from another page too, as it is the page that begins the sampling once the tree is built.
 4. Preflop's three forms as typed spots. The tournament set-up keeps its entries, prize pool and field beside the question: they are no part of it.
 5. Postflop: first the parts above, moved and nothing else; then its fields into the table. The three other writers hand over a question.
 6. 3-way and 4-way the same, on the one solve command (F2; boxes A28, B35, B36).
