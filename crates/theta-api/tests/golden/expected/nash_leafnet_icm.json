@@ -64,7 +64,8 @@
                 "pp": 2.20290772,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[]"
+                "line": "[]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -131,7 +132,8 @@
                 "pp": 5.64705419,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F]"
+                "line": "[F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -194,7 +196,8 @@
                 "pp": 0.945026316,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[F, C0.5]"
+                "line": "[F, C0.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -271,7 +274,8 @@
                 "pp": 20.1687856,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3]"
+                "line": "[F, C0.5, R3]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -335,7 +339,8 @@
                 "pp": 2.97745452,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3, R7.8]"
+                "line": "[F, C0.5, R3, R7.8]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -394,7 +399,8 @@
                 "pp": 19.0887963,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3, R7.8, R20]"
+                "line": "[F, C0.5, R3, R7.8, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -453,7 +459,8 @@
                 "pp": 3.32463001,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3, R20]"
+                "line": "[F, C0.5, R3, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -506,7 +513,8 @@
                 "pp": 1.47220268,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[F, C0.5, R20]"
+                "line": "[F, C0.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -568,7 +576,8 @@
                 "pp": 2.66715799,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R3.5]"
+                "line": "[F, R3.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -621,7 +630,8 @@
                 "pp": 9.04000248,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R3.5, R20]"
+                "line": "[F, R3.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -674,7 +684,8 @@
                 "pp": 9.65097979,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R20]"
+                "line": "[F, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -737,7 +748,8 @@
                 "pp": 13.2778104,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3]"
+                "line": "[R2.3]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -799,7 +811,8 @@
                 "pp": 10.6826919,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, F]"
+                "line": "[R2.3, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 10.9128553,
               "not_good": [
@@ -852,7 +865,8 @@
                 "pp": 6.50385156,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, F, R15]"
+                "line": "[R2.3, F, R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -916,7 +930,8 @@
                 "pp": 2.92266987,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8]"
+                "line": "[R2.3, C1.8]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -975,7 +990,8 @@
                 "pp": 19.3094574,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8, R20]"
+                "line": "[R2.3, C1.8, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1034,7 +1050,8 @@
                 "pp": 0.0112144718,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[R2.3, C1.8, R20, F]"
+                "line": "[R2.3, C1.8, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1093,7 +1110,8 @@
                 "pp": 4.68118216,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8, R20, C12.7]"
+                "line": "[R2.3, C1.8, R20, C12.7]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1152,7 +1170,8 @@
                 "pp": 10.898024,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59]"
+                "line": "[R2.3, R7.59]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1216,7 +1235,8 @@
                 "pp": 7.00055939,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, F]"
+                "line": "[R2.3, R7.59, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1275,7 +1295,8 @@
                 "pp": 18.4538689,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, F, R15]"
+                "line": "[R2.3, R7.59, F, R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1334,7 +1355,8 @@
                 "pp": 18.3297939,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, R20]"
+                "line": "[R2.3, R7.59, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1393,7 +1415,8 @@
                 "pp": 9.42173726,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, R20, F]"
+                "line": "[R2.3, R7.59, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1527,7 +1550,8 @@
                 "pp": 10.7956395,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20]"
+                "line": "[R2.3, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1580,7 +1604,8 @@
                 "pp": 7.65286244,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20, F]"
+                "line": "[R2.3, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1639,7 +1664,8 @@
                 "pp": 8.34041897,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20, C19]"
+                "line": "[R2.3, R20, C19]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1697,7 +1723,8 @@
                 "pp": 10.0557996,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15]"
+                "line": "[R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1750,7 +1777,8 @@
                 "pp": 9.89042753,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, F]"
+                "line": "[R15, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 11.9414633,
               "not_good": [
@@ -1814,7 +1842,8 @@
                 "pp": 18.5197955,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, C14.5]"
+                "line": "[R15, C14.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1873,7 +1902,8 @@
                 "pp": 20.483922,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, C14.5, R20]"
+                "line": "[R15, C14.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -1932,7 +1962,8 @@
                 "pp": 8.4605889,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, R20]"
+                "line": "[R15, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.474781569,
               "not_good": [
@@ -2058,7 +2089,8 @@
             "pp": 20.1687856,
             "target_pp": 1.5,
             "still": false,
-            "line": "[F, C0.5, R3]"
+            "line": "[F, C0.5, R3]",
+            "doubled_at": 34179
           },
           "settled": {
             "settled": false,
@@ -2345,10 +2377,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "e566dd55348b5308",
+        "$sha": "338d5c1cd4d17e9d",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.15bb, 6.1% of the pot by playing otherwise; frequencies moved up to 20 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.17 to 0.23bb, SB after SB limp, BB iso to 3bb moved 20.2 points; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
+          "quality: not converged: all players together could still win at least 0.15bb, 6.1% of the pot by playing otherwise; frequencies moved up to 20 points from 17090 to 34179 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.17 to 0.23bb, SB after SB limp, BB iso to 3bb moved 20.2 points; too few deals came by at the first decision and 16 more. Solve on: about 360000 more deals",
           "BTN   start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -2427,7 +2459,8 @@
                 "pp": 4.4240562,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[]"
+                "line": "[]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2494,7 +2527,8 @@
                 "pp": 6.97566919,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F]"
+                "line": "[F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2565,7 +2599,8 @@
                 "pp": 8.14990203,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5]"
+                "line": "[F, C0.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 14.709777,
               "not_good": [
@@ -2636,7 +2671,8 @@
                 "pp": 10.4073201,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3]"
+                "line": "[F, C0.5, R3]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2700,7 +2736,8 @@
                 "pp": 8.70028101,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3, R7.8]"
+                "line": "[F, C0.5, R3, R7.8]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2759,7 +2796,8 @@
                 "pp": 11.950438,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, C0.5, R3, R7.8, R20]"
+                "line": "[F, C0.5, R3, R7.8, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2818,7 +2856,8 @@
                 "pp": 0.785374432,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[F, C0.5, R3, R20]"
+                "line": "[F, C0.5, R3, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2871,7 +2910,8 @@
                 "pp": 0.00736259335,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[F, C0.5, R20]"
+                "line": "[F, C0.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 59.3459499,
               "not_good": [
@@ -2929,7 +2969,8 @@
                 "pp": 10.4370276,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R3.5]"
+                "line": "[F, R3.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -2982,7 +3023,8 @@
                 "pp": 10.6923289,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R3.5, R20]"
+                "line": "[F, R3.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3035,7 +3077,8 @@
                 "pp": 6.09147827,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[F, R20]"
+                "line": "[F, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3098,7 +3141,8 @@
                 "pp": 16.923831,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3]"
+                "line": "[R2.3]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3160,7 +3204,8 @@
                 "pp": 13.1978823,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, F]"
+                "line": "[R2.3, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 5.12729905,
               "not_good": [
@@ -3213,7 +3258,8 @@
                 "pp": 5.40433277,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, F, R15]"
+                "line": "[R2.3, F, R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3277,7 +3323,8 @@
                 "pp": 4.86219798,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8]"
+                "line": "[R2.3, C1.8]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3336,7 +3383,8 @@
                 "pp": 2.5997662,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8, R20]"
+                "line": "[R2.3, C1.8, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3395,7 +3443,8 @@
                 "pp": 2.82113031,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8, R20, F]"
+                "line": "[R2.3, C1.8, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3454,7 +3503,8 @@
                 "pp": 1.81589824,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, C1.8, R20, C12.7]"
+                "line": "[R2.3, C1.8, R20, C12.7]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3513,7 +3563,8 @@
                 "pp": 9.34563969,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59]"
+                "line": "[R2.3, R7.59]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3577,7 +3628,8 @@
                 "pp": 4.87145122,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, F]"
+                "line": "[R2.3, R7.59, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3636,7 +3688,8 @@
                 "pp": 20.556103,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, F, R15]"
+                "line": "[R2.3, R7.59, F, R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 41.5981161,
               "not_good": [
@@ -3695,7 +3748,8 @@
                 "pp": 9.40430562,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, R20]"
+                "line": "[R2.3, R7.59, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3754,7 +3808,8 @@
                 "pp": 8.89037377,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, R20, F]"
+                "line": "[R2.3, R7.59, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3813,7 +3868,8 @@
                 "pp": 14.2114775,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R7.59, R20, C12.7]"
+                "line": "[R2.3, R7.59, R20, C12.7]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3872,7 +3928,8 @@
                 "pp": 8.91305946,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20]"
+                "line": "[R2.3, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3931,7 +3988,8 @@
                 "pp": 8.72008367,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20, F]"
+                "line": "[R2.3, R20, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -3990,7 +4048,8 @@
                 "pp": 11.1583967,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.3, R20, C19]"
+                "line": "[R2.3, R20, C19]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4048,7 +4107,8 @@
                 "pp": 6.86065123,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15]"
+                "line": "[R15]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4101,7 +4161,8 @@
                 "pp": 8.04631818,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, F]"
+                "line": "[R15, F]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4165,7 +4226,8 @@
                 "pp": 17.8827132,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, C14.5]"
+                "line": "[R15, C14.5]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4224,7 +4286,8 @@
                 "pp": 11.1492636,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, C14.5, R20]"
+                "line": "[R15, C14.5, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4283,7 +4346,8 @@
                 "pp": 12.4286986,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R15, R20]"
+                "line": "[R15, R20]",
+                "doubled_at": 34179
               },
               "about_equal_ev": 0.492864956,
               "not_good": [
@@ -4424,7 +4488,8 @@
             "pp": 17.8827132,
             "target_pp": 1.5,
             "still": false,
-            "line": "[R15, C14.5]"
+            "line": "[R15, C14.5]",
+            "doubled_at": 34179
           },
           "settled": {
             "settled": false,
@@ -4711,10 +4776,10 @@
       },
       "text": {
         "$text_lines": 169,
-        "$sha": "6e5e4b9e174d60f9",
+        "$sha": "319c4750220ae8c3",
         "$head": [
           "<masked line>",
-          "quality: not converged: all players together could still win at least 0.16bb, 6.5% of the pot by playing otherwise; frequencies moved up to 18 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.19 to 0.25bb, BB after BTN open all-in 15bb, SB call moved 17.9 points; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
+          "quality: not converged: all players together could still win at least 0.16bb, 6.5% of the pot by playing otherwise; frequencies moved up to 18 points from 17090 to 34179 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.19 to 0.25bb, BB after BTN open all-in 15bb, SB call moved 17.9 points; too few deals came by at the first decision and 17 more. Solve on: about 360000 more deals",
           "BTN   start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",

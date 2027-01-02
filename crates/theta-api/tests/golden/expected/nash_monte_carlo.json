@@ -51,7 +51,7 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points the last time the deals doubled; too few deals came by here. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points from 8544 to 17089 hands; too few deals came by here. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 7.63297608,
@@ -64,7 +64,8 @@
                 "pp": 8.65670597,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[]"
+                "line": "[]",
+                "doubled_at": 17089
               },
               "about_equal_ev": 1.60909563,
               "not_good": [
@@ -112,7 +113,7 @@
             "reached_text": "62.4%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 0 points the last time the deals doubled; too few deals came by here. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 0 points from 8544 to 17089 hands; too few deals came by here. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 7.63297608,
@@ -125,7 +126,8 @@
                 "pp": 0.432797945,
                 "target_pp": 1.5,
                 "still": true,
-                "line": "[R2.5]"
+                "line": "[R2.5]",
+                "doubled_at": 17089
               },
               "about_equal_ev": 3.97387084,
               "not_good": [
@@ -173,7 +175,7 @@
             "reached_text": "25.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 3 points the last time the deals doubled; too few deals came by here. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 3 points from 8544 to 17089 hands; too few deals came by here. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 7.63297608,
@@ -186,7 +188,8 @@
                 "pp": 2.69428705,
                 "target_pp": 1.5,
                 "still": false,
-                "line": "[R2.5, R20]"
+                "line": "[R2.5, R20]",
+                "doubled_at": 17089
               },
               "about_equal_ev": 5.48474707,
               "not_good": [
@@ -287,7 +290,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.13 to 0.16bb, SB first in moved 8.7 points, worth 0.069bb there; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points from 8544 to 17089 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.13 to 0.16bb, SB first in moved 8.7 points, worth 0.069bb there; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
           "gain": {
             "of": "all_seats",
             "pct": 7.63297608,
@@ -300,7 +303,8 @@
             "pp": 8.65670597,
             "target_pp": 1.5,
             "still": false,
-            "line": "[]"
+            "line": "[]",
+            "doubled_at": 17089
           },
           "settled": {
             "settled": false,
@@ -329,7 +333,7 @@
         }
       },
       "text": [
-        "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points the last time the deals doubled; not settled yet: fewer than 35 million hands, all seats together can still gain 0.13 to 0.16bb, SB first in moved 8.7 points, worth 0.069bb there; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
+        "quality: not converged: all players together could still win at least 0.11bb, 7.6% of the pot by playing otherwise; frequencies moved up to 9 points from 8544 to 17089 hands; not settled yet: fewer than 35 million hands, all seats together can still gain 0.13 to 0.16bb, SB first in moved 8.7 points, worth 0.069bb there; too few deals came by at the first decision and 2 more. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

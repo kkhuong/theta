@@ -291,8 +291,7 @@ impl Sampled<'_> {
         let common = || self.accuracy.iter().flat_map(|accuracy| accuracy.common());
         let moved = self
             .accuracy
-            .and_then(|accuracy| Look::of(accuracy, self.big_blind()).farthest)
-            .map(told_of);
+            .and_then(|accuracy| Some(told_of(Look::of(accuracy, self.big_blind()).farthest?, accuracy)));
         let few: Vec<&Learnt> = common().filter(|learnt| !learnt.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
@@ -323,7 +322,7 @@ impl Sampled<'_> {
             .and_then(|accuracy| accuracy.decisions.iter().find(|learnt| learnt.line == line));
         let (mut not_good, mut rare) = (vec![], None);
         let moved = match here {
-            Some(learnt) => Farthest::at(learnt, self.big_blind()).map(told_of),
+            Some(learnt) => self.accuracy.and_then(|accuracy| Some(told_of(Farthest::at(learnt, self.big_blind())?, accuracy))),
             None if self.accuracy.is_some() => {
                 let by_its_deals = if solved {
                     Mark::RareLine
@@ -371,8 +370,8 @@ impl Sampled<'_> {
 }
 
 /// How far a decision moved, for the verdict: what stands still is the stop rule's to say.
-fn told_of(farthest: Farthest) -> quality::Moved {
-    quality::Moved::at(&farthest.line, farthest.points, SETTLED_MOVE_POINTS, farthest.stands_still())
+fn told_of(farthest: Farthest, accuracy: &Accuracy) -> quality::Moved {
+    quality::Moved::at(&farthest.line, farthest.points, SETTLED_MOVE_POINTS, farthest.stands_still(), accuracy.doubled_at)
 }
 
 /// How far the decision moved that is farthest from standing still, and for how much, in words.

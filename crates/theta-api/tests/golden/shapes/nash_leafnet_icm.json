@@ -120,6 +120,7 @@
             "rough_pct": "number"
           },
           "moved?": {
+            "doubled_at": "number",
             "line": "string",
             "pp": "number",
             "still": "boolean",
@@ -176,6 +177,7 @@
         "rough_pct": "number"
       },
       "moved": {
+        "doubled_at": "number",
         "line": "string",
         "pp": "number",
         "still": "boolean",

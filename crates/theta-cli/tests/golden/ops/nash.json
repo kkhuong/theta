@@ -2036,7 +2036,7 @@
       "iterations": {
         "type": "integer",
         "minimum": 0,
-        "description": "Enumerated: solver iterations (default 300). Monte Carlo: dealt hands (default 1000000)."
+        "description": "Enumerated: solver iterations (default 300). Monte Carlo: dealt hands, exactly this many; left out, it deals until the hand has settled: at least 35 million hands, all seats together can gain less than 0.01bb by playing otherwise before the flop (0.1bb with play after the flop, which stays as it is), and no common decision's frequencies moved by 1.5 points or more the last time the hands doubled, unless the move is worth less than 0.01bb there. It looks at that many hands and at every doubling, and has no limit of its own: stop it, or give a number. With subtree or target_ci: 1000000 if left out. What is missing is in quality.settled."
       },
       "threads": {
         "type": "integer",

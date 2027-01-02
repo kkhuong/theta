@@ -291,16 +291,32 @@ pub struct Moved {
     pub still: bool,
     /// The decision.
     pub line: String,
+    /// It moved while the hands doubled to so many: later ones are not in it. None: nobody knows (a file from before this was kept).
+    #[serde(default)]
+    pub doubled_at: Option<u64>,
 }
 
 impl Moved {
+    /// Over which hands it moved (" from 17.5 to 35 million hands").
+    fn over(&self) -> String {
+        let Some(end) = self.doubled_at else { return String::new() };
+        let digits = |hands: f64| format!("{}", (hands * 10.0).round() / 10.0);
+        let (from, to) = (end as f64 / 2.0, end as f64);
+        if to >= 2e6 {
+            format!(" from {} to {} million hands", digits(from / 1e6), digits(to / 1e6))
+        } else {
+            format!(" from {:.0} to {to:.0} hands", from)
+        }
+    }
+
     /// `target_pp`: that of a settled hand.
-    pub fn at(line: &str, pp: f64, target_pp: f64, still: bool) -> Moved {
+    pub fn at(line: &str, pp: f64, target_pp: f64, still: bool, doubled_at: Option<u64>) -> Moved {
         Moved {
             pp,
             target_pp,
             still,
             line: line.into(),
+            doubled_at,
         }
     }
 }
@@ -562,8 +578,9 @@ impl Quality {
         match &measured.settled {
             Settled::ByTheGain => {}
             Settled::Moved(moved) => said.push(format!(
-                "frequencies moved up to {:.0} points the last time the deals doubled",
-                moved.pp
+                "frequencies moved up to {:.0} points{}",
+                moved.pp,
+                moved.over()
             )),
             Settled::NotMeasured => {
                 said.push("how far the frequencies still move is not measured".into())
@@ -765,7 +782,7 @@ mod tests {
         }
         let sampled = |moved: Option<f64>| {
             let settled = moved.map_or(Settled::NotMeasured, |pp| {
-                Settled::Moved(Moved::at("", pp, 3.0, pp <= 3.0))
+                Settled::Moved(Moved::at("", pp, 3.0, pp <= 3.0, None))
             });
             Quality::of(Measured {
                 settled,
@@ -901,7 +918,7 @@ mod tests {
     fn good_before_the_flop_is_a_verdict_of_its_own() {
         let played_on = |gain: f64, moved: f64| {
             Quality::of(Measured {
-                settled: Settled::Moved(Moved::at("", moved, 1.5, moved <= 1.5)),
+                settled: Settled::Moved(Moved::at("", moved, 1.5, moved <= 1.5, None)),
                 not_good: vec![NotGood::new(Problem::LaterStreets, "so it is")],
                 to_do: Some(ToDo::solve_on_to(0.2)),
                 ..measured(gain)
