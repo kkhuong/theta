@@ -156,7 +156,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.file_notes.extend(spot.kept.model.as_ref().map(contents::PlayedAs::note));
-    spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
+    lock::door::the_trees_bonuses(&mut spot)?;
     spot.results = spot_results(&mut spot)?;
     let paid_otherwise = paid_otherwise(contents.pot_worth.as_ref(), &spot)?;
     let as_paid = paid_otherwise.is_none();
@@ -164,7 +164,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     if as_paid && full && !study && !built.anywhere && was == now && spot.kept.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&contents.results, &spot));
     }
-    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == KeptIn::Sixteen && !spot.kept.locked.is_empty()) {
+    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == KeptIn::Sixteen && !spot.kept.nodelocks.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
@@ -220,7 +220,7 @@ impl Read {
         let bonuses = self.index.bonuses();
         let bonuses = (!bonuses.is_empty()).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
         let trust = self.trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
-        resolve::named(kept.locked.iter().chain(&self.contents.commands), &Value::Null).into_iter().chain(bonuses).chain(trust).collect()
+        resolve::named(kept.nodelocks.locked().iter().chain(&self.contents.commands), &Value::Null).into_iter().chain(bonuses).chain(trust).collect()
     }
 }
 
@@ -261,7 +261,8 @@ fn measured_otherwise(said: &Worth, spot: &Spot) -> Option<String> {
 /// The nodelocks the file's settings name, by whom they were put, against those its numbers were solved with ([`Contents::of`] names every one).
 fn same_nodelocks(spot: &Spot, commands: &[String]) -> Result<(), String> {
     let held = spot.engine.locked_paths()?;
-    let names = || spot.kept.locked.iter().chain(commands);
+    let locked = spot.kept.nodelocks.locked();
+    let names = || locked.iter().chain(commands);
     let (said, there): (std::collections::HashSet<&String>, std::collections::HashSet<&String>) = (names().collect(), held.iter().collect());
     match (names().find(|p| !there.contains(p)), held.iter().find(|p| !said.contains(p))) {
         (Some(p), _) => Err(format!("settings.locked, settings.locked_by_commands: the numbers of the solve have no nodelock at '{p}'")),

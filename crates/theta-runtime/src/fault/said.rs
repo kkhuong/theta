@@ -631,6 +631,14 @@ pub fn stopped() -> Fault {
     )
 }
 
+pub fn fit_stopped() -> Fault {
+    say(
+        Code::Stopped,
+        "Stopped before the fit had its number: nothing is nodelocked.",
+        "Nodelock again when you are ready, or choose the fit by EV, which needs no solve.",
+    )
+}
+
 pub fn no_flops() -> Fault {
     say(
         Code::Board,

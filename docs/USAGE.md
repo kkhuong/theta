@@ -933,12 +933,15 @@ at the node, before and after):
   nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
   before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
   more `max_iterations`, or another `fit`). Where the other player stopped making the bet faced while the fit looked for its prices, more iterations do not
-  help, and it says that instead: nodelock that bet to a frequency first.
+  help, and it says that instead: nodelock that bet to a frequency first. A bonus the
+  decision has (`postflop_incentives`) is part of the game: the fit adds its prices to it and leaves it there.
 - **Asked, nodelocked, now:** a nodelock of shares of the range (`frequency` with any `fit`, or `frequencies`) gives every hand its play, and that stays. The
   solve then goes on, the player checks and bets other hands on the way here, and another range arrives: the same play is another share of it. The decision's
   answer (`node` of `postflop_lock`, and every later `postflop_node`) has the three numbers of each action set in `set_shares` (`asked`, `nodelocked` of
   the range there at that time, `now`), and where `now` is more than half a point from both, one sentence in `set_shares_note`, which the text and the page show. Kept while the spot
   is open, not in a file. `freeze_line: true` keeps the range as it was.
+- **On a player who plays as a model** the nodelock wins, whichever came first. Taken off (`unlock`, `unlock_all`, `undo`), the model plays there again as before it, and
+  `model_note` says so. A model put on after the nodelock left that decision out: then it is free, and `model_note` says to put the model on again.
 - `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
 - `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).

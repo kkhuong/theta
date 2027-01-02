@@ -229,7 +229,7 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
             let again = load_spot(&file, true, false, None).unwrap();
             let notes = again.file_notes.join(" ");
             assert!(notes.contains("settings alone") && says.iter().all(|s| notes.contains(s)), "{kind}: {notes}");
-            assert!(again.kept.locked.is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
+            assert!(again.kept.nodelocks.locked().is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
             assert!(load_spot(&file, true, true, None).unwrap().file_notes.is_empty(), "{kind}");
         }
     }

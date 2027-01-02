@@ -2242,15 +2242,16 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["behind"] = json!({"oop": node.behind[0], "ip": node.behind[1]});
             out["pot_start"] = json!(pot + 2.0 * before);
             out["spr"] = finite((spot.tree_stack - before) / (pot + 2.0 * before));
-            node.locked = spot.kept.locked.iter().any(|l| l == path);
+            node.locked = spot.kept.nodelocks.has(path);
             out["locked"] = json!(node.locked);
             // Strategies from before a nodelock change no solve has followed yet (`lock::Book::stale`).
             if let Some(why) = &spot.kept.stale {
                 out["stale"] = json!(why);
             }
             out["actions"] = json!(node.actions);
-            if let Some(set) = spot.nodelocks.set.get(path).filter(|set| node.locked && !set.shares.is_empty()) {
-                let shares = set_shares::now(&set.shares, &node.actions);
+            let set = spot.kept.nodelocks.shares(path);
+            if !set.is_empty() {
+                let shares = set_shares::now(set, &node.actions);
                 node.shares_note = set_shares::sentence(&shares);
                 out["set_shares"] = json!(shares);
                 if let Some(note) = &node.shares_note {
@@ -2585,7 +2586,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted
         let Some(typed) = kept.typed.clone().map(|a| SolveArgs { device, ..*a }) else { return Err(format!("{path}: no settings")) };
         let Target { aim, rule, .. } = kept.target;
         let goal = aim.goal(None, None, &typed.board);
-        let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, false, None), || resolve::named(kept.locked.iter(), &meta))? };
+        let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, false, None), || resolve::named(kept.nodelocks.locked().iter(), &meta))? };
         let same_game = !plain && lost.is_none();
         let a = SolveArgs { saved: true, again, accuracy_of: Some(rule), time_limit: None, accuracy: Some(goal.accuracy), max_iterations: Some(goal.max), ..typed.clone() };
         let (mut spot, info) = aim::to_the_end(&a, goal)?;

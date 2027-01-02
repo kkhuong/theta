@@ -199,8 +199,8 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
                     save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
                     let mut open = load_spot(&file, false, false, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}: {w}")));
-                    if open.kept.locked != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
-                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.kept.locked, open.engine.locked_paths().unwrap()));
+                    if open.kept.nodelocks.locked() != ["r:0"] || open.engine.locked_paths().unwrap() != ["r:0"] {
+                        bad.push(format!("{what}: listed {:?}, in the tree {:?}", open.kept.nodelocks.locked(), open.engine.locked_paths().unwrap()));
                     }
                     run_solver(&mut open, 0.0, 60, None, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}, solved on: {w}")));
@@ -389,7 +389,7 @@ fn a_lock_and_go_in_one_call() {
 }
 
 /// Every edit of nodelocks, and of what is attached like them, on a spot with a lock of Pio's commands: refused in the same words, and nothing changed. A new
-/// edit goes on this list; one that forgets to ask is refused by the engine's own functions (`Engine::fast_lock` and the others ask as well). One thing is
+/// edit goes on this list; one that forgets to ask is refused by the engine's own functions (those that `lock::door` calls ask as well). One thing is
 /// allowed: `unlock` of that decision.
 #[test]
 fn every_edit_is_refused_beside_a_lock_of_pios() {
@@ -431,10 +431,15 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         }
         {
             let spot = get(&h).unwrap();
-            let spot = spot.lock().unwrap();
+            let mut spot = spot.lock().unwrap();
             let rows = vec![vec![0.5; NUM_COMBOS]; 2];
-            let engine = [spot.engine.fast_lock("r:0:c", &rows, None).err(), spot.engine.fast_unlock("r:0").err(), spot.engine.set_incentives("r:0", None).err(), spot.engine.set_trust(None).err(), Engine::new().attach_from(&spot.engine).err()];
-            assert!(engine.iter().all(|e| e.as_ref().is_some_and(|e| e.contains("PioSolver command"))), "{engine:?}");
+            let mut copy = Spot::new(Engine::new(), spot.kept.clone(), spot.board.clone(), spot.pot, spot.stack).unwrap();
+            let refused = [
+                lock::door::nodelock_unasked(&mut spot, "r:0:c", &rows, None).err().map(String::from), lock::door::take_off(&mut spot, "r:0").err().map(String::from),
+                lock::door::bonus(&mut spot, "r:0", None).err().map(String::from), lock::door::copy_to(&mut copy, &spot).err().map(String::from), spot.engine.set_trust(None).err(),
+            ];
+            assert!(refused.iter().all(|e| e.as_ref().is_some_and(|e| e.contains("PioSolver command"))), "{refused:?}");
+            assert!(spot.kept.nodelocks.is_empty(), "refused, and yet on the list");
         }
         // Read, and explained, it can be.
         exploit::call("postflop_why", &json!({"handle": h, "line": "check", "aside": false})).unwrap().unwrap();
@@ -585,7 +590,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
                     let spot = get(&again).unwrap();
                     let spot = spot.lock().unwrap();
                     let want: &[&str] = if both { &["r:0", "r:0:c"] } else { &["r:0"] };
-                    let mut listed = spot.kept.locked.clone();
+                    let mut listed = spot.kept.nodelocks.locked();
                     listed.sort();
                     assert_eq!((spot.engine.locked_paths().unwrap(), listed), (want.iter().map(|p| p.to_string()).collect(), want.iter().map(|p| p.to_string()).collect::<Vec<_>>()), "{what}, .{ending}");
                     assert!(want.iter().all(|p| spot.engine.lock_at(p).unwrap().is_some() && !spot.engine.has_pios_lock(p).unwrap()), "{what}, .{ending}");
@@ -771,7 +776,7 @@ fn a_refused_lock_leaves_the_spot_as_it_was() {
         let state = || {
             let spot = get("refused").unwrap();
             let spot = spot.lock().unwrap();
-            (spot.engine.iteration().unwrap(), spot.kept.iterations, spot.results.ev.map(f64::to_bits), spot.kept.locked.clone())
+            (spot.engine.iteration().unwrap(), spot.kept.iterations, spot.results.ev.map(f64::to_bits), spot.kept.nodelocks.locked())
         };
         let state = || (state(), super::lock::locks(&json!({"handle": "refused"})).unwrap().json);
         let before = state();
