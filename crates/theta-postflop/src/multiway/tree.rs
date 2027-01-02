@@ -372,9 +372,10 @@ impl crate::street::Decision for ActionNode {
     fn fixed(&self, hand: usize) -> bool {
         self.locked(hand)
     }
-    /// (Locked hands go on learning here; what they learn is not played.)
+    /// `not_learning: None`: a locked hand goes on learning behind its lock, unlike with two players, and what it learns is not played. A timed unlock
+    /// (`run.rs: Plan::unlock_at`) needs those regrets: the hand plays on from them once the lock is lifted.
     fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
-        crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), held: None }
+        crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), not_learning: None, frozen: None }
     }
 }
 
@@ -965,7 +966,7 @@ impl<'a> Builder<'a> {
         let actions = if self.cfg.sit_out[p] {
             vec![Act::Fold]
         } else {
-            let offer = Offer { sizes: &self.cfg.menus[p][street], more_sizes: &[], last_aggressor: s.last_aggressor, allin_commit: self.cfg.allin_commit[street] };
+            let offer = Offer { sizes: &self.cfg.menus[p][street], last_aggressor: s.last_aggressor, allin_commit: self.cfg.allin_commit[street] };
             Turn::new(&s.seats, p, s.wagers, &self.limits, pot_now).plays(self.cfg, &offer)
         };
         let body = self.nodes.reserve::<ActionNode>();

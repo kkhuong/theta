@@ -666,7 +666,7 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
             node["gain"] = json!(gain);
             node["gain_text"] = json!(GAIN_TEXT);
         }
-        let means = rare_words::in_full(mark, p, if sampled.is_some() { TooLittle::Deals } else { TooLittle::Work });
+        let means = rare_words::in_full(mark, p == 0.0, if sampled.is_some() { TooLittle::Deals } else { TooLittle::Work });
         node["mark_text"] = json!(means);
         if let Some(l) = &line.led_off {
             let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));

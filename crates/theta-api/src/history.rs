@@ -53,7 +53,7 @@ pub fn run(a: ImportArgs) -> Result<Output, String> {
     let mut rejected = Vec::new();
     for chunk in &import.chunks {
         for reason in chunk.rejected.iter().flatten() {
-            rejected.push(json!({"site": chunk.site.map(Site::id), "reason": reason}));
+            rejected.push(json!({"site": chunk.site.map(Site::id), "reason": reason.to_string()}));
         }
     }
     let unrecognized = import.chunks.iter().filter(|c| c.rejected.is_empty() && c.length >= 20).count();

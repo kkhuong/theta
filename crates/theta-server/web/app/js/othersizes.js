@@ -25,6 +25,7 @@ export async function tryOtherSizes({ handle, node, amount }) {
   function show(r) {
     const cells = (/** @type {{ freq: number, ev: number } | null} */ x) => [h('td', null, x ? pct(x.freq) : '–'), h('td', null, x ? amount(x.ev) : '–')];
     clear(out,
+      r.read_as.map((t) => h('p', null, t)),
       h('p', null, worthText(r, node.actor, amount)),
       h('table', { class: 'sm-tbl' },
         h('thead', null,

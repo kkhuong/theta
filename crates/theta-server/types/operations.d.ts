@@ -1383,7 +1383,7 @@ export interface Arguments {
   postflop_ladders: { file?: string; format?: "json" | "csv"; handle: string; index?: number; overwrite?: boolean; remove?: boolean; };
   postflop_accuracy_at: { file?: string; handle?: string; line: string; };
   postflop_solve_on: { accuracy?: number; handle: string; line: string; max_iterations?: number; };
-  postflop_other_sizes: { accuracy?: number; handle: string; line: string; max_iterations?: number; sizes: Array<number>; };
+  postflop_other_sizes: { accuracy?: number; file?: string; handle?: string; line: string; max_iterations?: number; sizes: Array<number>; };
   badugi_hand: { cards: string; };
   badugi_deal: { hands?: number; seed: number; };
   badugi_draw: { cards: string; discard: string; other?: string; other_discard?: string; seed: number; };
@@ -2206,20 +2206,44 @@ export interface Answers {
       }>;
       behind: { ip: number; oop: number; };
       board: string;
+      eqr_note?: string;
       eqr_pot: { ip: number; oop: number; };
+      ev_note?: string;
       ev_units: string;
-      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
+      grid: Record<string, {
+        action_ev: Array<number>;
+        chip_ev?: number;
+        combos: number;
+        eqr: null | number;
+        equity: number;
+        ev: number;
+        icm_units?: { cste: number; cste_pot: number; teq: number; usd: number; };
+        strategy: Array<number>;
+      }>;
+      icm_units?: {
+        chips_in_play: number;
+        chips_per_payout: number;
+        fold_value: { ip: number; oop: number; };
+        ip: { cste: number; cste_pot: number; teq: number; usd: number; };
+        note: string;
+        oop: { cste: number; cste_pot: number; teq: number; usd: number; };
+        per_payout: { cste: number; cste_pot: number; teq: number; usd: number; };
+        pot: number;
+        prizes_left: number;
+        table_ev: number;
+      };
       invested: { ip: number; oop: number; };
       line: Array<never>;
       locked: boolean;
       path: string;
       player: string;
       players: {
-        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: null | number; ev: number; }; };
-        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: number; ev: number; }; };
+        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: null | number; ev: number; }; };
+        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: number; ev: number; }; };
       };
       pot: number;
       pot_start: number;
+      pot_swing?: number;
       pot_value: number;
       spr: number;
       to_call: number;
@@ -2377,6 +2401,8 @@ export interface Answers {
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
+    set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+    set_shares_note?: string;
     spr?: number;
     to_call?: number;
     type: string;
@@ -2408,22 +2434,24 @@ export interface Answers {
       isomorphic: boolean;
       iterations: number;
       pot_value: number;
+      stale?: string;
       units: string;
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
-    compare: {
+    changed?: Array<string>;
+    compare?: {
       actions: Array<{ ev: { after: null | number; before: number; change: null | number; }; frequency: { after: number; before: number; change: number; }; label: string; }>;
       game_value: { ip: { after: number; before: number; change: number; }; oop: { after: number; before: number; change: number; }; };
       node_ev: { ip: { after: number; before: number; }; oop: { after: number; before: number; }; };
     };
     edits: number;
-    frozen: Array<string>;
+    frozen?: Array<string>;
     handle: string;
     held: Array<string>;
-    lock: string;
+    lock?: string;
     locked: Array<string>;
-    node: {
+    node?: {
       actions: Array<{
         action: string;
         allin?: boolean;
@@ -2454,13 +2482,15 @@ export interface Answers {
       pot: number;
       pot_start: number;
       pot_value: number;
+      set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+      set_shares_note?: string;
       spr: number;
       stale?: string;
       to_call: number;
       type: string;
     };
-    path: string;
-    paths: Array<string>;
+    path?: string;
+    paths?: Array<string>;
     quality: {
       about_equal_ev: null | number;
       gain: { good_pct: number; of: string; pct: number; rough_pct: number; } | null;
@@ -4772,6 +4802,7 @@ export interface Answers {
       to_do: { accuracy: number; do: string; text: string; };
       verdict: string;
     };
+    ranges_text: null;
     whole: {
       best_response: { ip: number; oop: number; };
       exploitability_pct: number;
@@ -4814,6 +4845,7 @@ export interface Answers {
     };
     elapsed_ms: number;
     ending: string;
+    guarded: boolean;
     handle: string;
     iterations: number;
     line: Array<string>;
@@ -4861,6 +4893,7 @@ export interface Answers {
       verdict: string;
     };
     ran_out: boolean;
+    ranges_text: string;
     reached: boolean;
     results: {
       algorithm: string;
@@ -4930,15 +4963,19 @@ export interface Answers {
     path: string;
     player: string;
     pot: number;
+    pot_swing?: number;
     pot_value: number;
     quality: {
       about_equal_ev: number;
       gain: { good_pct: number; of: string; pct: number; rough_pct: number; };
       text: string;
-      to_do: { accuracy: number; do: string; text: string; };
+      to_do?: { accuracy: number; do: string; text: string; };
       verdict: string;
     };
+    ranges_off_pct: number;
+    read_as: Array<never>;
     solved: Array<string>;
+    to_do: null | string;
     verdict: string;
     whole: {
       best_response: { ip: number; oop: number; };

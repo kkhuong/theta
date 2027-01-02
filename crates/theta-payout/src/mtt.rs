@@ -12,6 +12,7 @@
 //! Up to 99 other players that distribution is built exactly; from 100 it is
 //! approximated by a normal distribution with a skewness correction.
 
+use crate::icm_error::{IcmError, IcmModel};
 use crate::jmath;
 use crate::quad::{integrate, normal_cdf, normal_density};
 
@@ -104,9 +105,9 @@ fn approximate_integrand(tail: &[f64], stacks: &[f64], player: usize, x: f64) ->
 }
 
 /// Equity of each player at the table (`lg.a(double[])`). Stacks in chips.
-pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, String> {
+pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, IcmError> {
     if payouts.is_empty() {
-        return Err("at least one prize is required".into());
+        return Err(IcmError::NoPrizes);
     }
     let stacks: Vec<f64> = table.iter().chain(others).copied().collect();
     let approximate = others.len() >= 100;
@@ -147,7 +148,7 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
             value += payouts[1] * second;
         }
         if value.is_nan() {
-            return Err("MTT ICM equity is not a number; check the stacks".into());
+            return Err(IcmError::NoNumber(IcmModel::Mtt));
         }
         out.push(value);
     }

@@ -339,7 +339,9 @@ fn against_a_player_model_nothing_is_claimed() {
             "{name}: {q:?}"
         );
         assert!(
-            q.gain.unwrap().pct < 0.2 && q.not_good[0].text.contains("maniac") && q.to_do.is_none(),
+            q.gain.unwrap().pct < 0.2
+                && q.not_good[0].text.contains("model of SB")
+                && q.to_do.is_none(),
             "{name}: {q:?}"
         );
     }

@@ -14,6 +14,7 @@ use theta_library::own_file;
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
 use theta_library::units::Unit;
+use theta_runtime::error::Error;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -31,7 +32,7 @@ fn bounty_name(t: Option<BountyType>) -> &'static str {
 }
 
 /// The structure library named by `library`: HRC's built-in one or a file.
-fn open_library(library: &str) -> Result<StructureFolder, String> {
+fn open_library(library: &str) -> Result<StructureFolder, Error> {
     if library == "builtin" {
         structure::builtin()
     } else {
@@ -138,10 +139,10 @@ fn read_structure(text: &str) -> Result<TournamentStructure, String> {
     let t = text.trim();
     if t.starts_with('{') {
         let v: Value = serde_json::from_str(t).map_err(|e| format!("structure is not JSON: {e}"))?;
-        return match structure::parse_sharkscope(&v)? {
-            Some(s) => Ok(s),
-            None => TournamentStructure::from_json(&v),
-        };
+        return Ok(match structure::parse_sharkscope(&v)? {
+            Some(tournament) => tournament,
+            None => TournamentStructure::from_json(&v)?,
+        });
     }
     let numbers: Result<Vec<f64>, _> = t.split(',').map(|p| p.trim().parse::<f64>()).collect();
     if let Ok(payouts) = numbers {
@@ -242,7 +243,7 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
         if let Some(p) = &problem {
             return Err(format!("not saved: {p}"));
         }
-        own_file::change(Path::new(file), |lib| structure::add_custom_structure(lib, normal).map(|()| (true, ())))?;
+        own_file::change(Path::new(file), |lib| Ok((true, structure::add_custom_structure(lib, normal)?)))?;
         value["saved_to"] = json!(file);
         text.push_str(&format!("\nsaved to {file}"));
     }
@@ -279,7 +280,7 @@ pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
         (Some(name), Some(text)) => {
             range::parse_range(text).ok_or("add_range is not a valid range")?;
             let new = SavedRange { name: Some(name.clone()), range: Some(text.clone()) };
-            own_file::change(path, |lib| ranges::add_custom_range(lib, new).map(|()| (true, ())))?.0
+            own_file::change(path, |lib| Ok((true, ranges::add_custom_range(lib, new)?)))?.0
         }
         (None, None) => ranges::read_library(path)?,
         _ => return Err("add_name and add_range go together".into()),
@@ -556,7 +557,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     let content = match a.format.as_str() {
         "html" => {
             let template = export::template()?;
-            let mut range = |action: usize| -> Result<RangeEv, String> {
+            let mut range = |action: usize| -> Result<RangeEv, Error> {
                 if d.street == 0 { RangeEv::of_mc(solver, index, action) } else { Ok(combos_of(action)?.by_class()) }
             };
             let page = match a.action {

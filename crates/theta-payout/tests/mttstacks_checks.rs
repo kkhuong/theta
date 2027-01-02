@@ -14,7 +14,7 @@ fn too_few_chips_are_refused() {
         GeneratorSettings { average: Some(500.0), players: Some(50), ..Default::default() },
     ] {
         match Generator::new(&active, &typed) {
-            Err(e) => assert!(e.contains("too small"), "{e}"),
+            Err(e) => assert!(e.to_string().contains("too small"), "{e}"),
             Ok(g) => {
                 let stacks = g.stacks(&active, &mut || 0.0).unwrap();
                 panic!("{typed:?}: accepted, the other tables get {:?}..", &stacks[..3]);

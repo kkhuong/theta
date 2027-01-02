@@ -245,3 +245,66 @@ fn what_cannot_be_cut_out_says_why() {
     g.set_trust(1, 0.5).unwrap();
     assert!(g.cut_out("r:0:c", &[], Entrance::AsTheyCome).err().unwrap().to_string().contains("trusted read"));
 }
+
+/// What is put back counts in the hand as its own numbers do, so that solving the hand on neither forgets it at once nor cannot move it: the strategy sums of a
+/// hand are those of one that always comes (the first decision's), the regrets, which add up over the other
+/// player's hands, are as large as the hand's own where all of his come, times the share that comes.
+#[test]
+fn what_is_put_back_counts_as_the_hands_own() {
+    let r = ["AhKh,AcKc,QQ,JTs,9d8d,55", "AsKs,AhQh,KQs,99,T8s,7h6h"].map(|t| Range::parse(t).unwrap());
+    let mut g = Game::with_options(config("Kh9h5d2d", 250.0, &[66.0]), [&r[0], &r[1]], BuildOptions::default()).unwrap();
+    (0..100).for_each(|_| g.iterate());
+    // IP, after a bet OOP hardly ever makes.
+    let (from, read_at) = ("r:0:b66:c:7h", "r:0:b66:c:7h:c");
+    // The largest sum of a hand over its actions, the mean of the positive regrets, and the other player's most frequent hand there.
+    let numbers = |g: &Game, path: &str| {
+        let v = g.walk_path(path).unwrap();
+        let Node::Action(a) = v.node else { panic!("{path} is no decision") };
+        let n = g.t.hands[a.player].len();
+        let sums = a.sums();
+        let of_a_hand = (0..n).map(|h| sums.iter().skip(h).step_by(n).sum::<f32>()).fold(0.0, f32::max);
+        (of_a_hand, a.regrets.iter().map(|x| x.max(0.0)).sum::<f32>() / n as f32, v.reach[1 - a.player].iter().copied().fold(0.0, f32::max))
+    };
+    // (The same pot and river, where OOP checked first.)
+    let ((always, ..), (_, own, all_come), (_, _, comes)) = (numbers(&g, "r:0"), numbers(&g, "r:0:c:b66:c:7h:c"), numbers(&g, read_at));
+    assert!(comes < 0.02 && all_come > 0.9, "{comes}, {all_come}: the spot tests nothing");
+    solve_on(&mut g, from, 0.0005);
+    let (sums, regrets, _) = numbers(&g, read_at);
+    assert!((0.8..1.25).contains(&(sums / always)), "sums {sums}, those of a hand that always comes {always}");
+    assert!((0.1..10.0).contains(&(regrets / comes / own)), "regrets {regrets} where {comes} come, the hand's own {own} where all do");
+}
+
+/// A player who has not acted yet cannot come with other hands, so nothing is held back for him: at the first decision both players' play is solved at once, to what
+/// was asked, and after one check OOP's.
+#[test]
+fn nobody_is_guarded_against_who_has_not_acted() {
+    let parts = |g: &Game, path: &str| g.safe_parts(path).unwrap().into_iter().map(|e| g.cut_out(path, &[], e).unwrap()).collect::<Vec<_>>();
+    let guarded = |parts: &[CutOut]| parts.iter().map(CutOut::is_guarded).collect::<Vec<_>>();
+    for board in ["Kh9h5d2d", "AhKdQs7c", "Kh9h5d2d7c"] {
+        let mut g = built(config(board, 250.0, &[66.0]), BuildOptions::default());
+        (0..12).for_each(|_| g.iterate());
+        assert_eq!(guarded(&parts(&g, "r:0:c")), [false, true], "{board}");
+        assert_eq!(guarded(&parts(&g, "r:0:c:b66")), [true, true], "{board}");
+        // OOP's strategy after his check, IP's not touched: what IP can win falls to what is left.
+        let (mut checked, was) = (parts(&g, "r:0:c"), can_win(&g));
+        checked[0].solve(0.05, 3000, 25, &|| false).unwrap();
+        g.put_back("r:0:c", &checked[0]).unwrap();
+        let now = can_win(&g);
+        assert!(now[1] < was[1] && now[0] == was[0], "{board}: {was:?} -> {now:?}");
+        let mut first = parts(&g, "r:0");
+        assert_eq!(guarded(&first), [false], "{board}");
+        first[0].solve(0.05, 3000, 25, &|| false).unwrap();
+        g.put_back("r:0", &first[0]).unwrap();
+        let left = largest(g.gains_at("r:0").unwrap().gain.unwrap());
+        assert!(left < 0.055, "{board}: {left}");
+        // IP's decision after one check, in a hand that is solved: nothing is lost by the part that is not guarded.
+        let was = can_win(&g);
+        let mut checked = parts(&g, "r:0:c");
+        for part in &mut checked {
+            part.solve(0.01, 3000, 25, &|| false).unwrap();
+        }
+        checked.iter().for_each(|part| g.put_back("r:0:c", part).unwrap());
+        let now = can_win(&g);
+        assert!((0..2).all(|p| now[p] < was[p] + 0.02), "{board}: {was:?} -> {now:?}");
+    }
+}

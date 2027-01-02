@@ -483,7 +483,10 @@ pub(crate) enum Solved<'a> {
 
 impl<'a> Solved<'a> {
     /// The live hand's solver, or `owned()`.
-    pub(crate) fn of(live: Option<&'a McRead<'_>>, owned: impl FnOnce() -> Result<McSolver, String>) -> Result<Solved<'a>, String> {
+    pub(crate) fn of(
+        live: Option<&'a McRead<'_>>,
+        owned: impl FnOnce() -> Result<McSolver, theta_runtime::error::Error>,
+    ) -> Result<Solved<'a>, theta_runtime::error::Error> {
         Ok(match live {
             Some(hand) => Solved::Live(&hand.solver),
             None => Solved::Owned(owned()?),

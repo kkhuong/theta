@@ -1,6 +1,7 @@
 //! `nash` and `load` with the Monte Carlo engine: options, locks, the run, sampling and the report.
 
 use theta_runtime::device::Wanted;
+use theta_runtime::error::Context;
 use super::called::Called;
 use super::*;
 
@@ -108,7 +109,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_whole(range).map_err(|e| format!("a locked range: {e}"))?;
+        let range = theta_preflop::range::parse_whole(range).context("a locked range")?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {

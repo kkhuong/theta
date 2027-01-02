@@ -24,8 +24,11 @@
 //!
 //! Not ported: ICU's character-set detection ([`decode`]).
 
+theta_runtime::as_text!(HandError, writer::WriteError);
+
 mod antes;
 pub mod ending;
+mod hand_error;
 pub mod jdate;
 pub mod jregex;
 pub mod jtext;
@@ -39,6 +42,7 @@ pub mod xml;
 #[rustfmt::skip] // generated tables, one row per line (re/harness/gen_zones.py)
 mod zones;
 
+pub use hand_error::HandError;
 pub use model::{Event, Hand, PlayerAction, Seat, Tournament};
 pub use sites::{Abort, Item, State};
 
@@ -240,7 +244,7 @@ pub struct Chunk {
     /// characters) or no format recognized it.
     pub site: Option<Site>,
     /// One entry per hand the parser found: `None` if it was imported, else why not.
-    pub rejected: Vec<Option<String>>,
+    pub rejected: Vec<Option<HandError>>,
 }
 
 /// Result of [`import`].

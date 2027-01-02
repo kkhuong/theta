@@ -13,6 +13,9 @@ pub enum TooLittle {
     Work,
 }
 
+/// What a mark means where nobody gets to the decision, whatever its solver does.
+pub const NOBODY_GETS_HERE: &str = "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.";
+
 /// What a mark means, in a few words.
 pub fn in_short(mark: Mark, too_little: TooLittle) -> String {
     match (mark, too_little) {
@@ -23,11 +26,11 @@ pub fn in_short(mark: Mark, too_little: TooLittle) -> String {
     .into()
 }
 
-/// The same in full sentences, for the note of a hand that comes to the decision `reached` of the time. `too_little`: what its solver would do
+/// The same in full sentences, for the note above a decision. `nobody` gets there: no hand does, or no two that fit together. `too_little`: what its solver would do
 /// too little of.
-pub fn in_full(mark: Mark, reached: f64, too_little: TooLittle) -> &'static str {
+pub fn in_full(mark: Mark, nobody: bool, too_little: TooLittle) -> &'static str {
     match (mark, too_little) {
-        (Mark::NotSolvedYet, _) if reached == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+        (Mark::NotSolvedYet, _) if nobody => NOBODY_GETS_HERE,
         (Mark::NotSolvedYet, TooLittle::Deals) => "Too few deals came by to solve it: the numbers here are not a strategy.",
         (Mark::NotSolvedYet, TooLittle::Work) => "Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy.",
         (Mark::RareLine, TooLittle::Deals) => "This spot itself is solved, but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",

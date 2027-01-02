@@ -935,7 +935,13 @@ at the node, before and after):
   locked at its average strategy and solved on; theta's kernel only, in every storage and `cfr_variant` that takes a
   nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
   before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
-  more `max_iterations`, or another `fit`).
+  more `max_iterations`, or another `fit`). Where the other player stopped making the bet faced while the fit looked for its prices, more iterations do not
+  help, and it says that instead: nodelock that bet to a frequency first.
+- **Asked, nodelocked, now:** a nodelock of shares of the range (`frequency` with any `fit`, or `frequencies`) gives every hand its play, and that stays. The
+  solve then goes on, the player checks and bets other hands on the way here, and another range arrives: the same play is another share of it. The decision's
+  answer (`node` of `postflop_lock`, and every later `postflop_node`) has the three numbers of each action set in `set_shares` (`asked`, `nodelocked` of
+  the range there at that time, `now`), and where `now` is more than half a point from both, one sentence in `set_shares_note`, which the text and the page show. Kept while the spot
+  is open, not in a file. `freeze_line: true` keeps the range as it was.
 - `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
 - `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
@@ -1016,23 +1022,23 @@ at the node, before and after):
 - `postflop_accuracy_at`: how exact the solution is at one decision of a 2-way spot (the number of a solve is of the whole hand). `here`: `gain` (what each player
   could still win from this decision on by his best response, in the EVs' unit), `exploitability_pct` (the mean, % of the pot **here**), `worst_gain` and `weaker_side` as a solve has
   them, `comes` (the share of each player's hands that come here), `reached` (both multiplied, the cards given) and `mark`: null, `"not_solved_yet"` (the betting comes
-  here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy; where no two hands come at all the numbers are null) or `"rare_line"` (solved, for ranges that hardly ever come). It holds
-  against the ranges that come here; `whole` is the hand's own number, `can_solve_on` whether postflop_solve_on takes this decision (a turn or a river). Payouts, rake, nodelocks, player models and folded players' cards count as solved. Not with a trusted read.
+  here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy; where no two hands come at all the numbers are null) or `"rare_line"` (solved, for ranges that hardly ever come); `mark_text` says what it means. It holds
+  against the ranges that come here; `whole` is the hand's own number, `can_solve_on` whether postflop_solve_on takes this decision (a turn or a river, and not of strategies alone), and `ranges_text` says, where the decision is solved and the hand is not (above 1 % of the pot), that the hands that get here are the loose hand's, so the EVs here are not to be trusted yet. Payouts, rake, nodelocks, player models and folded players' cards count as solved. Not with a trusted read or a bonus on an action (postflop_incentives), which the gains do not count.
 - `postflop_solve_on`: a turn or river solved on from one decision alone (default to 0.1 % of the pot there; a river in well under a second, a turn in a few seconds), put into
-  the hand; every other decision stays as it was, bit for bit. Each player's play is solved against one who may also come with other hands than he does now, so nobody
-  can win more against the whole hand than before. That is measured: `whole_before`, `whole_after`, and `ending` says `put_in`, `exact_already`, `left_as_it_was` (it would not have
-  been better) or `cancelled`, `said` the same in a sentence. `before` / `after` are `here` of above, `compare` the actions' frequencies and EVs. `reached: false` with `ran_out: false`: what is left open
+  the hand; every other decision stays as it was, bit for bit. Each player's play is solved against one who may also come with other hands than he does now, where he has
+  acted before (`guarded`), so that the whole hand gets no less exact. That is measured, by its average and by its weaker side: `whole_before`, `whole_after`, and `ending` says `put_in`, `exact_already`, `left_as_it_was` (the
+  whole hand would have been less exact, or this decision no more exact) or `cancelled`, `said` the same in a sentence. `ranges_text` as above: solving on mends the play here, not the hands that come and the EVs they make. `before` / `after` are `here` of above, `compare` the actions' frequencies and EVs. `reached: false` with `guarded: true` and `ran_out: false`: what is left open
   at the decision is what closing would give to other hands. `postflop_save` keeps it (`file_info.changes` names it), and a later `postflop_resolve` goes on from it. From a flop
   decision it is refused (nearly the whole hand: `postflop_resolve`), as is a hand with a trusted read or strategies alone. Runs on the CPU.
   Why it is done so: [docs/design/solve_on_from_here_2027-01-01.md](design/solve_on_from_here_2027-01-01.md).
-- `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision, without solving the hand again; the spot is not changed. The part from the decision on is solved
+- `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision of a spot (`handle`, or a saved `file`), without solving the hand again; the spot is not changed. The part from the decision on is solved
   twice to the same accuracy (default 0.1 % of the pot there): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
-  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there), and `verdict`: `better`,
-  `worse`, `about_the_same` (no more apart than the two solves are exact to) or `not_solved_enough` (a menu's `largest_gain_pct` or the hand's own accuracy is above 1 % of the pot, or the
-  decision is marked `not_solved_yet`: no verdict). `solved` says in sentences how well each menu is solved, whether its iterations ran out (`ran_out`), and how exact the hand is (`here` and
+  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there; under payouts of `pot_swing`, what that pot is worth to him, as `postflop_node` has it), and `verdict`: `better`,
+  `worse`, `too_close_to_tell` (after the first decision: less than `ranges_off_pct` of that: 3 to 8 % where the tree has the all-in there and 7 to 26 % where not, the more the farther the new size is from the nearest one of the tree, as measured), `about_the_same` (at the first decision: no more apart than the two solves are exact to) or `not_solved_enough` (a menu's `largest_gain_pct` or the hand's own accuracy is above 1 % of the pot, or the
+  decision is marked `not_solved_yet`: no verdict; `to_do` says what would make one possible). `read_as` names the sizes that the rules made another bet of (below the smallest, above the largest, all-in). `solved` says in sentences how well each menu is solved, whether its iterations ran out (`ran_out`), and how exact the hand is (`here` and
   `whole`, as postflop_accuracy_at). **Before the decision both players still play as if the new sizes did not exist** (`notes`), so a size can look better or worse than in a hand solved with it.
-  Against whole hands solved with the size a player's EV was off by up to about 3 % of the pot and how often the size is used by up to 23 points; with ranges of a few hands by up to 11 % and
-  39 points ([measured](design/solve_on_from_here_2027-01-01.md)). To be sure, solve the hand with the size. At the first decision of the spot there is no such difference. Refused where nobody
+  Against whole hands solved with the size, which the other player has too, a player's EV was off by up to that `ranges_off_pct` and how often the size is used by 23 points and more; with ranges of a few hands by
+  far more ([measured](design/solve_on_from_here_2027-01-01.md)). To be sure, solve the hand with the size. At the first decision of the spot there is no such difference. Refused where nobody
   gets to the decision. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call

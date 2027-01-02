@@ -969,19 +969,41 @@ mod tests {
     /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
     /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
     /// and a stop rule `exploitability <= target` was met.
+    fn break_first_fold(n: &mut Node) -> bool {
+        match n {
+            Node::Fold { pot, .. } => {
+                *pot = f64::NAN;
+                true
+            }
+            Node::Action(a) => a.children.iter_mut().any(break_first_fold),
+            Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
+            Node::Showdown { .. } => false,
+        }
+    }
+
+    /// A rule that floors regrets at 0 keeps a NaN: as a 0 (what `f32::max` makes of it) a broken payoff would pass for an action nobody wants.
     #[test]
-    fn a_nan_payoff_reaches_the_exploitability() {
-        fn break_first_fold(n: &mut Node) -> bool {
+    fn a_nan_payoff_stays_in_floored_regrets() {
+        fn any_nan(n: &Node) -> bool {
             match n {
-                Node::Fold { pot, .. } => {
-                    *pot = f64::NAN;
-                    true
-                }
-                Node::Action(a) => a.children.iter_mut().any(break_first_fold),
-                Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
-                Node::Showdown { .. } => false,
+                Node::Action(a) => a.regrets.iter().any(|r| r.is_nan()) || a.children.iter().any(any_nan),
+                Node::Chance(c) => c.children().iter().any(any_nan),
+                _ => false,
             }
         }
+        for variant in crate::support::variants(crate::support::Solver::Cpu).filter(|v| v.clips_regrets() && v.si().is_none()) {
+            let mut g = turn_game();
+            g.set_kernel_options(crate::kernel::KernelOptions { variant, ..Default::default() });
+            (0..3).for_each(|_| g.iterate());
+            assert!(!any_nan(&g.root));
+            assert!(break_first_fold(&mut g.root));
+            (0..3).for_each(|_| g.iterate());
+            assert!(any_nan(&g.root), "{}", variant.name());
+        }
+    }
+
+    #[test]
+    fn a_nan_payoff_reaches_the_exploitability() {
         for compressed in [false, true] {
             for before in [0, 10] {
                 let mut g = turn_game();

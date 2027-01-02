@@ -8,7 +8,10 @@ import { qualityNote } from './qualitynote.js';
 import { exactText, markHere, solvedOnLines, movedActions } from './fromheremodel.js';
 import { markLine, noteClass } from './rarenote.js';
 
-/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean }} At */
+/** How long a decision is looked at before it is measured, ms: the measuring holds the spot, and who only passes by would wait for it at the next decision. */
+const PAUSE = 500;
+
+/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, ranges_text: string | null }} At */
 
 /**
  * @param {{ handle: string, off: () => string, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
@@ -67,6 +70,7 @@ export function createFromHere({ handle, off, onSolved }) {
       markLine(mark),
       r ? solvedOnLines(r).map((t) => h('p', null, t)) : null,
       r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
+      r || !at.ranges_text ? null : h('p', null, at.ranges_text),
       moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
       at.can_solve_on && (!r || r.ending === 'cancelled') ? h('p', null, h('button', {
         type: 'button', class: 'sm-linkbtn', onclick: () => solveOn(node, el, at),
@@ -77,8 +81,18 @@ export function createFromHere({ handle, off, onSolved }) {
   return {
     note(node) {
       if (node?.type !== 'decision') return null;
-      const el = h('div', { class: 'rare-note', role: 'note' }, h('p', null, 'How exact is this spot…'));
-      accuracyAt(node.path).then((a) => draw(el, node, a)).catch((e) => clear(el, h('p', null, `How exact this spot is: ${e.message}`)));
+      const el = h('div', { class: 'rare-note', role: 'note' });
+      const measure = () => {
+        clear(el, h('p', null, 'How exact is this spot…'));
+        accuracyAt(node.path).then((a) => draw(el, node, a)).catch((e) => clear(el, h('p', null, `How exact this spot is: ${e.message}`)));
+      };
+      if (read.has(node.path) || last?.path === node.path) measure();
+      // (On a flop it is nearly the whole hand to go through.)
+      else if (node.street === 'flop') el.append(h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: measure }, 'How exact is this spot?')));
+      else {
+        el.append(h('p', null, 'How exact is this spot…'));
+        setTimeout(() => { if (el.isConnected) measure(); }, PAUSE);
+      }
       return el;
     },
     dispose: () => job?.cancel(),

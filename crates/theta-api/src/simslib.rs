@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
+use theta_runtime::error::Error;
 use theta_runtime::registry::{Limits, Registry};
 use theta_library::sims::line::{self, Kind};
 use theta_library::sims::pack::Pack;
@@ -92,8 +93,8 @@ fn pack_cache() -> &'static Registry<PathBuf, Cached> {
     CACHE.get_or_init(|| Registry::new("library.packs", Limits { max_entries: 400, idle: Some(Duration::from_secs(3600)), ..Default::default() }).global())
 }
 
-fn read_cached(path: &Path) -> Result<Option<store::ReadPack>, String> {
-    let meta = std::fs::metadata(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
+fn read_cached(path: &Path) -> Result<Option<store::ReadPack>, Error> {
+    let meta = std::fs::metadata(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).error(format!("{}: {e}", path.display())))?;
     let (len, time) = (meta.len(), meta.modified().ok());
     if let Some((l, t, read)) = pack_cache().get(path) {
         if l == len && t == time {

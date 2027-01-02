@@ -233,6 +233,11 @@ pub fn accuracy_text(pct: f64) -> String {
     format!("accurate to {} of the pot", theta_runtime::quality::pct(pct))
 }
 
+/// "off by 75% of the pot on average", as the same number reads where it is large.
+pub fn off_text(pct: f64) -> String {
+    format!("off by {} of the pot on average", theta_runtime::quality::pct(pct))
+}
+
 /// Where Default stops a call: whether it would solve an answer of Fast any further is known from it ([`DefaultStops::goes_past`]), and from nothing else.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DefaultStops {

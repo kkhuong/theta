@@ -6,6 +6,8 @@
 //! (`model_from_vault`) is theta-study's (refactor phase 4: both were theta-api's `models/vault.rs`).
 
 use std::path::PathBuf;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// VAULT's database: `VAULT_DB`, else `~/Library/Application Support/Hand Vault/hand-vault.db`.
 pub fn default_db() -> Option<PathBuf> {
@@ -16,9 +18,9 @@ pub fn default_db() -> Option<PathBuf> {
 }
 
 /// Runs a read-only query with the `sqlite3` program; one line per row, columns split by tabs.
-pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, String> {
+pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, Error> {
     if !db.is_file() {
-        return Err(format!(
+        return Err(err!(
             "no VAULT database at {} (give db, or set VAULT_DB)",
             db.display()
         ));
@@ -44,7 +46,7 @@ pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, String> {
             .arg(sql)
             .output()
             .map_err(|e| {
-                format!("VAULT is read with the sqlite3 program, which did not run: {e}")
+                err!("VAULT is read with the sqlite3 program, which did not run: {e}").caused_by(e)
             })?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout)
@@ -54,7 +56,7 @@ pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, String> {
         }
         last = String::from_utf8_lossy(&out.stderr).trim().to_string();
     }
-    Err(format!("reading VAULT ({}): {last}", db.display()))
+    Err(err!("reading VAULT ({}): {last}", db.display()))
 }
 
 /// An SQL string literal.
