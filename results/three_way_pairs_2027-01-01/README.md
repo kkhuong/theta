@@ -39,6 +39,9 @@ Prizes (50 / 30 / 20 / 10), and bounties of 15 with them; medians of 3, the flop
 | Turn, bounties | 127 to 176 | 17.8 | 34.1 | 29.8 | 22.2 |
 | Flop, prizes | 31 to 44 | 155 | | 151 | 168 (nothing goes by pairs but ends where the traverser folded) |
 
+**In the one loop** (`street.rs`, which took the place of the walk these rows were measured in) eleven of these spots were timed again beside the walk before it: turns level or up to 20 % quicker, rivers between 17 % quicker and 19 % slower, as
+much as two runs of one build differ.
+
 ## Where the time of a round goes
 
 The wide flop and the widest turn, 16 rounds on one thread. An end is one player's value for all his hands at one end of the hand.
@@ -101,8 +104,10 @@ And for prizes, with the sweep of `lanes.rs` that counts four ends at once (chip
 
 ## The estimate before a solve
 
-21 spots, one core: rivers and turns with 6 to 9, 28 to 44, 124 to 176 and 309 to 448 hands each, flops up to 127 to 180, for chips and for prizes. The estimate was 1.1 to 2.2 times the
-measured time of a round; with `CHIPS` at 0.27 (0.38 before) and `SEMI_SCALE` at 0.16 (0.3) it is 0.8 to 1.4 times.
+- **Processor time of a round**, one core, without accuracy checks, 21 spots: 0.8 to 1.4 times the measured time, with `CHIPS` at 0.27 (0.38 before) and `SEMI_SCALE` at 0.16 (0.3). It was 1.1 to 2.2.
+- **Time of a whole solve** (`est_seconds`), a check every 10 rounds, 20 spots, rivers and turns, 14 with three players and 6 with four, chips and prizes: 0.9 to 1.8 times the measured time, on 1, 2 and 4 cores alike. It counted
+  three quarters of each core for large spots, where four cores are 3 to 4 times as quick as one, and one core for small ones, where they are 1.2 to 1.8 times as quick. Now half a million work units of a round
+  are not shared out, and the rest is.
 
 ## The same answers
 
