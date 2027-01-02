@@ -50,3 +50,13 @@ other hands would be tens of billions of hands away.
 Decided by the owner, 2027-01-02. Two games of 8 players with 20bb had not stopped by 560 and 1,120 million hands. What still moved by 1.5 points and more was nearly always the BB against an
 open and a call, met in about 1 % of hands: weak offsuit hands between fold and call, 2 to 5 points for 0.002 to 0.007bb. So a decision also passes when its earlier play loses less than
 `SETTLED_MOVE_WORTH_BB` there. The EVs are the running averages of the solve, from the same deals that moved the play, not from new ones.
+
+Both games solved again with it, one seed, 4 threads, a program run for each doubling:
+
+| Game | What kept it going or let it stop, at 140 / 280 / 560 million hands | Stops at | Solving |
+|---|---|---|---|
+| one | 0.015 / 0.012 / 0.005bb (8.9 / 7.3 / 3.6 points) | 560 million | 73 min, beside other work |
+| the other | 0.019 / 0.011 / 0.003bb (10.3 / 7.4 / 3.6 points) | 560 million | 45 min, partly beside other work |
+
+At 280 million only the worth kept them going, and by little: the gain of the first, measured well there, was 0.018 to
+0.057bb. So another run of such a game can stop at 280 million.
