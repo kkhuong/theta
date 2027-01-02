@@ -201,3 +201,50 @@ fn a_hand_from_hrcs_file_is_dealt_on_as_a_new_one() {
     assert_eq!(format!("{sampling:?}"), format!("{:?}", Some(crate::nash::SamplingArg::default())));
     assert_eq!((boards, method.seed), (Some(crate::nash::montecarlo::DEFAULT_RUNOUTS), crate::nash::default_seed()));
 }
+
+/// Heads-up 20bb, the small blind's first decision: fold, call, raise. Each engine.
+fn small_blind(engine: &Value, steps: Value) -> Result<Vec<f64>, String> {
+    let mut args = json!({"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "steps": steps, "full": true,
+                          "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allow_sb_complete": true}});
+    args.as_object_mut().unwrap().extend(engine.as_object().unwrap().clone());
+    let answer = call("nash", &args)?.json;
+    let actions = answer["nodes"][0]["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 3, "{actions:?}");
+    Ok(actions.iter().map(|action| (action["frequency"].as_f64().unwrap() * 1e4).round() / 100.0).collect())
+}
+
+/// `set_strategy` sets every range it is given at once: what comes out is what was asked for, whatever was nodelocked there before; the actions left out share
+/// the rest; and a hand that does not come to 100 % is refused, with its name, and nothing is set.
+#[test]
+fn a_whole_strategy_over_another_is_the_one_asked_for() {
+    let every = |often: &f64| if *often < 0.0 { Value::Null } else { json!((0..169).map(|class| format!("{}:{often}", theta_preflop::hands::class_name(class))).collect::<Vec<_>>().join(",")) };
+    let set = |shares: [f64; 3]| json!({"set_strategy": {"node": 0, "ranges": shares.iter().map(every).collect::<Vec<_>>()}});
+    for engine in [json!({"iterations": 20}), json!({"engine": "monte_carlo", "iterations": 20000, "threads": 1, "seed": 7})] {
+        let after = |steps: Value| small_blind(&engine, steps);
+        for first in [[0.2, 0.0, 0.8], [0.5, 0.3, 0.2], [0.0, 0.0, 1.0]] {
+            for asked in [[0.5, 0.3, 0.2], [0.0, 1.0, 0.0], [0.333, 0.333, 0.333]] {
+                let want: Vec<f64> = asked.iter().map(|often| (often / asked.iter().sum::<f64>() * 1e4).round() / 100.0).collect();
+                assert_eq!(after(json!([set(first), set(asked)])).unwrap(), want, "{engine}: {asked:?} over {first:?}");
+            }
+        }
+        // One action left as it is (an empty box of the page): the two given are kept, it takes what is left.
+        assert_eq!(after(json!([set([0.2, 0.3, 0.5]), set([0.5, -1.0, 0.5])])).unwrap(), [50.0, 0.0, 50.0], "{engine}");
+        assert_eq!(after(json!([set([0.2, 0.3, 0.5]), set([0.4, -1.0, 0.1])])).unwrap(), [40.0, 50.0, 10.0], "{engine}");
+        // Not 100 % in all, on a free decision and over another play.
+        for before in [json!([]), json!([set([0.5, 0.3, 0.2])])] {
+            for wrong in [[0.4, 0.3, 0.2], [0.5, 0.5, 0.2], [0.8, -1.0, 0.5]] {
+                let mut steps = before.as_array().unwrap().clone();
+                steps.push(set(wrong));
+                let error = after(json!(steps)).unwrap_err();
+                assert!(error.contains("22 has") && error.contains("nothing is set"), "{engine}, {wrong:?}: {error}");
+            }
+        }
+    }
+}
+
+/// The Monte Carlo engine has no player models: it says so, and does not solve without them.
+#[test]
+fn a_player_model_is_refused_by_the_monte_carlo_engine() {
+    let args = json!({"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "models": {"BB": "nit"}});
+    assert!(call("nash", &args).unwrap_err().contains("player models"));
+}
