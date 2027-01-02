@@ -45,4 +45,4 @@ pub use spec::{Crowd, Detail, Pots, TableSpec, DEEP_STACK};
 pub(super) use strategy::At;
 pub use strategy::{act_on, choice_of, passive, play, Player, TableStrategy};
 pub use trainer::TableTrainer;
-pub use tried::Tried;
+pub use tried::{AllTried, Tried};

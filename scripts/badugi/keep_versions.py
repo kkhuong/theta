@@ -43,8 +43,8 @@ def read(path, revision, **headers):
             time.sleep(rest)
 
 
-def state_passes(path, revision):
-    """Passes of a training's state, which may be older than the strategy beside it. They follow the print of the hand buckets,
+def passes_in(path, revision):
+    """Passes of a strategy or a training's state, each of which may be older than the game.json beside it. They follow the print of the hand buckets,
     the batch and the draws sampled (theta-draw, table/file.rs)."""
     head = read(path, revision, Range="bytes=0-300000")
     at = head.find(BUCKETS.to_bytes(8, "little"))
@@ -60,7 +60,7 @@ def keep(api, states, known):
 
     revision = api.dataset_info(DATASET).sha
     files = {f.path: f.blob_id for f in api.list_repo_tree(DATASET, repo_type="dataset", recursive=True, revision=revision) if hasattr(f, "size")}
-    work = []
+    work, abouts = [], {}
     for strategy in sorted(f for f in files if re.fullmatch(r"training/[^/]+/strategy\.bin", f)):
         folder = strategy.rsplit("/", 1)[0]
         table = folder.split("/")[1]
@@ -69,9 +69,8 @@ def keep(api, states, known):
         game = once(f"{folder}/game.json", lambda: json.loads(read(f"{folder}/game.json", revision)))
         if "passes" not in game:
             continue
-        kept = [("strategy.bin", game["passes"])]
-        if (table in states or "all" in states) and f"{folder}/state.bin" in files:
-            kept.append(("state.bin", once(f"{folder}/state.bin", lambda: state_passes(f"{folder}/state.bin", revision))))
+        names = ["strategy.bin"] + ["state.bin"] * (table in states or "all" in states)
+        kept = [(n, once(f"{folder}/{n}", lambda: passes_in(f"{folder}/{n}", revision))) for n in names if f"{folder}/{n}" in files]
         for name, passes in kept:
             if passes is None:
                 print("no passes found in", folder, name, flush=True)
@@ -80,10 +79,11 @@ def keep(api, states, known):
             if f"{to}/{name}" in files:
                 continue
             about = {**game, "passes": passes, "average": average(table, passes)}
-            work += [CommitOperationCopy(f"{folder}/{name}", f"{to}/{name}", src_revision=revision),
-                     CommitOperationAdd(f"{to}/game.json", json.dumps(about).encode())]
+            work.append(CommitOperationCopy(f"{folder}/{name}", f"{to}/{name}", src_revision=revision))
+            abouts[f"{to}/game.json"] = json.dumps(about).encode()
             print(time.strftime("%H:%M"), "kept", to, name, flush=True)
     if work:
+        work += [CommitOperationAdd(path, about) for path, about in abouts.items()]
         api.create_commit(DATASET, work, repo_type="dataset", commit_message="versions kept", parent_commit=None)
 
 

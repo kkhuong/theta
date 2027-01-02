@@ -6,6 +6,7 @@ import { run } from './api.js';
 import { h, clear, field, text, button, segmented, showProblem, clearProblem, toast, runJob } from './ui.js';
 import { bb, groupFolds } from './simsmodel.js';
 import { keepInView, stripCard } from './strip.js';
+import { badugiTables } from './badugitables.js';
 import { divergingFill, heatFill, heatLegend } from './heat.js';
 import { cardEl } from './spotparts.js';
 import { COLORS, RANKS, boxOf, ending, label, ordered, priced, stripOf, sum, walk, worth } from './badugimodel.js';
@@ -331,7 +332,9 @@ export function badugiStudy() {
       h('div', { class: 'bs-halves' }, h('span', null, 'Two-card hands, one-card on the diagonal')), lowEl),
     h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl));
   body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, targetEl, exactEl, rareEl, mixEl, colsEl);
-  const el = h('div', { class: 'tl-one bs-tool' }, errEl, tablesEl, status, body);
+  // A new table is a new choice above: the answer on the page is asked for again.
+  const more = badugiTables(() => load(walked ? upTo(walked.cur) : []));
+  const el = h('div', { class: 'tl-one bs-tool' }, errEl, h('div', { class: 'bt-head' }, tablesEl, more.button), more.panel, status, body);
   load([]);
   return { el, run: () => load(walked ? upTo(walked.cur) : []) };
 }

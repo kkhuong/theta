@@ -15,3 +15,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # HRC's data files (structures.json, htmlexport.template): theta_hrc::data.
 theta-hrc = { path = "../theta-hrc" }
+# Files fetched from the web are packed with it (fetched.rs); already used by theta-save.
+zstd = "0.12"

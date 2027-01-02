@@ -194,6 +194,7 @@
             "value": "number"
           }
         },
+        "rough": "boolean",
         "source": "string",
         "street": "string",
         "verdict": "string"

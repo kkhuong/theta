@@ -5,7 +5,7 @@
 
 use super::bot::BotKind;
 use super::error::PlayError;
-use super::review::{act_word, judge, JudgedBy, Reviewed, Verdict};
+use super::review::{act_word, judge, JudgedBy, Reviewed};
 use super::session::discard_mask;
 use super::view::{cards_view, PlayView};
 use std::sync::Arc;
@@ -234,17 +234,7 @@ impl TablePlay {
     fn judged(&self, k: usize) -> Result<Reviewed, PlayError> {
         let t = &self.taken[k];
         let seed = self.seed ^ (u64::from(self.hand_no) << 20) ^ k as u64;
-        let mut r = Reviewed {
-            street: t.street,
-            draw: matches!(t.act, Act::Draw(_)),
-            cards: hand_text(t.hole),
-            action: act_word(t.hole, t.act),
-            source: JudgedBy::Nothing,
-            options: vec![],
-            loss: None,
-            error: 0.0,
-            verdict: Verdict::NotJudged,
-        };
+        let mut r = Reviewed::not_yet(t.street, t.hole, t.act);
         let line = &self.line[..t.line];
         let tried = match self
             .strategy
@@ -258,8 +248,10 @@ impl TablePlay {
             Err(e) => return Err(e.into()),
         };
         r.source = JudgedBy::Table;
-        r.error = tried.iter().map(|x| x.error).fold(0.0, f64::max);
+        r.rough = !tried.known;
+        r.error = tried.choices.iter().map(|x| x.error).fold(0.0, f64::max);
         let named = tried
+            .choices
             .iter()
             .map(|x| (act_word(t.hole, x.act), x.chance, x.wins));
         r.options = named.collect();
@@ -329,6 +321,7 @@ fn deal(strategy: &TableStrategy, seed: u64, hand_no: u32) -> Result<Hand, PlayE
 
 #[cfg(test)]
 mod tests {
+    use super::super::Verdict;
     use super::*;
     use theta_draw::solve::table::{TableSpec, TableTrainer};
 

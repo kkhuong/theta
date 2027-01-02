@@ -33,6 +33,18 @@ pub struct Tried {
     pub error: f64,
 }
 
+/// The choices of a hand, and whether the strategy itself ever comes here with it.
+#[derive(Clone, Debug)]
+pub struct AllTried {
+    pub choices: Vec<Tried>,
+    /// It does, not less than one time in [`SELDOM`] that it is dealt. Where it does not it has hardly learned to go on
+    /// from here with this hand, and every choice may be worth more than is said.
+    pub known: bool,
+}
+
+/// See [`AllTried::known`].
+const SELDOM: f32 = 50.0;
+
 /// The hands a player can hold, to deal from.
 struct Held {
     seat: usize,
@@ -51,7 +63,7 @@ impl TableStrategy {
         also: Option<Act>,
         times: usize,
         seed: u64,
-    ) -> Result<Vec<Tried>, SolveError> {
+    ) -> Result<AllTried, SolveError> {
         // Who acts, by the rules alone: what it did before may be nothing the strategy does.
         let mut now = Hand::start(self.spec().setup.clone())?;
         line.iter().try_for_each(|&x| apply(&mut now, x))?;
@@ -64,6 +76,9 @@ impl TableStrategy {
         if let Some(act) = also.filter(|a| choices.iter().all(|c| c.0 != *a)) {
             choices.push((act, 0.0));
         }
+        let bucket = place.buckets.labels.of[crate::hands::combo_index(hole)] as usize;
+        let known = place.ranges[me][bucket] * SELDOM >= place.buckets.share[bucket]
+            && self.walk(line).is_ok();
         let others: Vec<Held> = (0..now.n())
             .filter(|&s| s != me && !now.folded(s))
             .map(|seat| {
@@ -146,7 +161,10 @@ impl TableStrategy {
                 error: ((x[2] / n - gap * gap).max(0.0) / n).sqrt(),
             }
         });
-        Ok(told.collect())
+        Ok(AllTried {
+            choices: told.collect(),
+            known,
+        })
     }
 }
 
@@ -178,7 +196,10 @@ mod tests {
             let mut wins = vec![0.0; spot.choices.len()];
             let some: Vec<_> = hands.iter().step_by(hands.len().div_ceil(8)).collect();
             for hand in &some {
-                let tried = s.tried(&line, hand.cards, 0, None, 2_000, 7).unwrap();
+                let tried = s
+                    .tried(&line, hand.cards, 0, None, 2_000, 7)
+                    .unwrap()
+                    .choices;
                 for (to, x) in wins.iter_mut().zip(&tried) {
                     *to += x.wins / some.len() as f64;
                 }
@@ -202,7 +223,7 @@ mod tests {
             ["Ks", "Kh", "Kd", "Qd"].map(card),
         );
         for hole in [best, bad] {
-            let tried = s.tried(&[], hole, 0, None, 4_000, 1).unwrap();
+            let tried = s.tried(&[], hole, 0, None, 4_000, 1).unwrap().choices;
             let fold = tried.iter().find(|x| x.act == Act::Bet(Fold)).unwrap();
             assert_eq!(fold.wins, 0.0);
             let most = tried.iter().map(|x| x.wins).fold(f64::MIN, f64::max);
@@ -212,7 +233,10 @@ mod tests {
         let broken = Act::Draw(0b1111);
         let place = s.walk(&line).unwrap().place.hand;
         assert!(place.actor().is_some());
-        let tried = s.tried(&line, best, 0, Some(broken), 4_000, 1).unwrap();
+        let tried = s
+            .tried(&line, best, 0, Some(broken), 4_000, 1)
+            .unwrap()
+            .choices;
         let of = |a: Act| tried.iter().find(|x| x.act == a).unwrap();
         assert!(of(Act::Draw(0)).wins > of(broken).wins + 5.0, "{tried:?}");
     }

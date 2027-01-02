@@ -91,6 +91,26 @@ pub struct Reviewed {
     /// Sampling error of the values; 0 for exact ones.
     pub error: f64,
     pub verdict: Verdict,
+    /// The strategy never comes here with this hand, so what it makes of it is rough.
+    pub rough: bool,
+}
+
+impl Reviewed {
+    /// The decision `act` with `hole`, before anybody judged it.
+    pub(super) fn not_yet(street: Street, hole: [Card; 4], act: Act) -> Self {
+        Reviewed {
+            street,
+            draw: matches!(act, Act::Draw(_)),
+            cards: hand_text(hole),
+            action: act_word(hole, act),
+            source: JudgedBy::Nothing,
+            options: vec![],
+            loss: None,
+            error: 0.0,
+            verdict: Verdict::NotJudged,
+            rough: false,
+        }
+    }
 }
 
 pub(super) fn act_word(hole: [Card; 4], a: Act) -> String {
@@ -109,17 +129,7 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
         .zip(combos())
         .map(|(&x, c)| if c.mask & t.dead == 0 { x as f64 } else { 0.0 })
         .collect();
-    let mut r = Reviewed {
-        street: t.street,
-        draw: matches!(t.act, Act::Draw(_)),
-        cards: hand_text(t.hole),
-        action: act_word(t.hole, t.act),
-        source: JudgedBy::Nothing,
-        options: vec![],
-        loss: None,
-        error: 0.0,
-        verdict: Verdict::NotJudged,
-    };
+    let mut r = Reviewed::not_yet(t.street, t.hole, t.act);
     let judged = match &t.judge {
         Judge::None => None,
         Judge::Round(g, line) => (|| {

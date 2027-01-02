@@ -70,6 +70,16 @@ impl Table {
     }
 }
 
+/// Whether a file of that name is read from [`kept_in`]: a table's strategy, or the net.
+pub fn reads(name: &str) -> bool {
+    name == NET || Table::of_file(name).is_some()
+}
+
+/// The folder of this computer the strategies are read from. None when nothing may be kept.
+pub fn kept_in() -> Option<std::path::PathBuf> {
+    folder()
+}
+
 /// The tables `folder` has a file for, small ones and short stacks first.
 fn tables_in(folder: &Path) -> Vec<Table> {
     let files = std::fs::read_dir(folder).into_iter().flatten().flatten();

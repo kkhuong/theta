@@ -7,6 +7,7 @@ use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
 use theta_draw::solve::{draw_three, library, SolveError};
+use theta_library::fetched;
 use theta_runtime::control;
 use theta_runtime::err;
 use theta_runtime::error::Error;
@@ -122,6 +123,29 @@ pub(crate) fn operations() -> Vec<Operation> {
             ),
         },
         Operation {
+            name: "badugi_tables",
+            description: "The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, \
+                          stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another \
+                          version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off).",
+            input_schema: object(
+                json!({
+                    "online": {"type": "boolean", "default": true, "description": "Ask the web for the list. false: only what this computer has."},
+                }),
+                &[],
+            ),
+        },
+        Operation {
+            name: "badugi_table_get",
+            description: "Fetch one of the files of badugi_tables. It goes on where it was broken off, is checked against the published sha256, and \
+                          badugi_study and badugi_play_new have it from then on. Some hundred megabytes: run it as a job to see how far it is and to stop it.",
+            input_schema: object(
+                json!({
+                    "file": {"type": "string", "description": "Its name in badugi_tables, e.g. \"3max-10bb.bin\"."},
+                }),
+                &["file"],
+            ),
+        },
+        Operation {
             name: "badugi_play_new",
             description: "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. \
                           At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. \
@@ -172,7 +196,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             description: "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
                           strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
                           source says what judged it: exact (last round), blueprint and table (played out many times, with the error), \
-                          check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
+                          check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
@@ -192,7 +216,7 @@ fn run<T: serde::de::DeserializeOwned>(
 
 type Handler = fn(&Value) -> Result<Output, Error>;
 
-const HANDLERS: [(&str, Handler); 12] = [
+const HANDLERS: [(&str, Handler); 14] = [
     ("badugi_hand", |a| run(a, badugi_hand_op)),
     ("badugi_deal", |a| run(a, badugi_deal_op)),
     ("badugi_draw", |a| run(a, badugi_draw_op)),
@@ -201,6 +225,8 @@ const HANDLERS: [(&str, Handler); 12] = [
         run(a, badugi_solve_last_round_op)
     }),
     ("badugi_study", |a| run(a, badugi_study_op)),
+    ("badugi_tables", |a| run(a, badugi_tables_op)),
+    ("badugi_table_get", |a| run(a, badugi_table_get_op)),
     ("badugi_play_new", |a| run(a, badugi_play_new_op)),
     ("badugi_play_act", |a| run(a, badugi_play_act_op)),
     ("badugi_play_draw", |a| run(a, badugi_play_draw_op)),
@@ -771,6 +797,101 @@ enum Bot {
     Table,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiTablesArgs {
+    #[serde(default = "yes")]
+    online: bool,
+}
+
+fn tables_folder() -> Result<std::path::PathBuf, Error> {
+    library::kept_in()
+        .ok_or_else(|| err!("nothing is kept on this computer: the cache is switched off"))
+}
+
+fn badugi_tables_op(a: BadugiTablesArgs) -> Result<Output, Error> {
+    let folder = library::kept_in();
+    let size = |name: &str| {
+        std::fs::metadata(folder.as_ref()?.join(name))
+            .ok()
+            .map(|m| m.len())
+    };
+    let mut files: Vec<Value> = Vec::new();
+    if a.online {
+        for f in fetched::list(fetched::BADUGI)?
+            .iter()
+            .filter(|f| library::reads(&f.file))
+        {
+            let here = match size(&f.file) {
+                None => "no",
+                Some(n) if n == f.bytes => "yes",
+                Some(_) => "other",
+            };
+            files.push(json!({"file": f.file, "players": f.players, "stack_bb": f.stack_bb, "passes": f.passes, "bytes": f.bytes, "download_bytes": f.download_bytes, "here": here}));
+        }
+    }
+    let listed = |name: &str| files.iter().any(|f| f["file"] == name);
+    let own: Vec<Value> = library::tables()
+        .iter()
+        .filter(|t| !listed(&t.file()))
+        .map(|t| json!({"file": t.file(), "players": t.players, "stack_bb": t.big_blinds, "passes": null, "bytes": size(&t.file()), "download_bytes": null, "here": "yes"}))
+        .collect();
+    files.extend(own);
+    let text = files
+        .iter()
+        .map(|f| {
+            format!(
+                "{}: {}",
+                f["file"].as_str().unwrap_or_default(),
+                f["here"].as_str().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(Output {
+        json: json!({"files": files, "folder": folder.as_ref().map(|f| f.display().to_string())}),
+        text,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiTableGetArgs {
+    file: String,
+}
+
+fn badugi_table_get_op(a: BadugiTableGetArgs) -> Result<Output, Error> {
+    if !library::reads(&a.file) {
+        return Err(err!("file: {} is no name of badugi_tables", a.file));
+    }
+    let folder = tables_folder()?;
+    let all = fetched::list(fetched::BADUGI)?;
+    let file = all.iter().find(|f| f.file == a.file);
+    let file = file.ok_or_else(|| err!("file: {} is not published", a.file))?;
+    let progress = control::current().and_then(|c| c.progress);
+    let say = |there: u64| {
+        if let Some(progress) = &progress {
+            let mb = |x: u64| x / 1_000_000;
+            let status = format!("{} of {} MB", mb(there), mb(file.download_bytes));
+            progress(
+                &json!({"status": status, "fraction": there as f64 / file.download_bytes.max(1) as f64}),
+            );
+        }
+    };
+    let got = fetched::fetch(fetched::BADUGI, file, &folder, &say, &control::cancelled)?;
+    let mut json = json!({"file": a.file, "here": got.is_some()});
+    control::mark_stopped(&mut json, got.is_none());
+    let text = if got.is_some() {
+        "is here"
+    } else {
+        "was stopped; what came stays for the next time"
+    };
+    Ok(Output {
+        text: format!("{} {text}", a.file),
+        json,
+    })
+}
+
 fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, Error> {
     use theta_play::badugi::{Game, HuPlay, TablePlay};
     let usual = if a.players == two() && a.stack_bb.is_none() {
@@ -881,7 +1002,7 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
         .map(|x| {
             json!({
                 "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
-                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(),
+                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(), "rough": x.rough,
                 "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
             })
         })
@@ -935,6 +1056,7 @@ mod tests {
             loss,
             error: 0.0,
             verdict: Verdict::NotJudged,
+            rough: false,
         };
         let all = [one(Some(2.0)), one(None), one(Some(0.0)), one(Some(1.5))];
         assert_eq!(super::added_up(&all), (3.5, 3, 1));

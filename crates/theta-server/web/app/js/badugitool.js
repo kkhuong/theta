@@ -5,6 +5,7 @@
 import { run } from './api.js';
 import { h, clear, button, field, segmented, text, showProblem, clearProblem } from './ui.js';
 import { cardEl } from './spotparts.js';
+import { badugiTables } from './badugitables.js';
 
 /**
  * The table as every play operation answers it; what a golden's hand had none of is typed here.
@@ -43,7 +44,7 @@ const drawsText = (/** @type {View} */ v, /** @type {number} */ seat) => (v.drew
 const reviewed = (r) => {
   if (!r.decisions.length) return 'you had no decisions in this hand';
   const left = r.not_judged ? `${r.not_judged} of your ${r.decisions.length} decisions not judged` : '';
-  return r.judged ? `${r.total_loss.toFixed(1)} chips lost${left ? ` · ${left}` : ' in all'}` : 'none of your decisions could be judged';
+  return r.judged ? `${r.total_loss.toFixed(1)} chips lost${left ? `, ${left}` : ' in all'}` : 'none of your decisions could be judged';
 };
 
 const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
@@ -125,12 +126,12 @@ export function badugiTool() {
     try {
       const r = await run('badugi_play_review', { session });
       clear(reviewEl, [
-        h('strong', null, `Review · ${reviewed(r)}`),
+        h('strong', null, `Review: ${reviewed(r)}`),
         ...r.decisions.map((d) => h('div', { class: `bd-rev ${d.verdict.replace(/ /g, '-')}` },
-          h('div', null, `${cap(d.draw ? d.street : STREETS[d.street])} · ${d.cards} · ${d.action}: `, h('strong', null, d.verdict),
-            d.loss ? ` · ${d.loss.toFixed(1)} chips lost` : ''),
-          d.options.length ? h('div', { class: 'small' }, d.options.map((o) => `${o.action} ${(o.freq * 100).toFixed(0)}% of the time (${signed(o.value)})`).join(' · ')) : null,
-          h('div', { class: 'small muted' }, SOURCE[d.source] + (d.error > 0 ? `, ±${d.error.toFixed(1)} chips` : '')))),
+          h('div', null, `${cap(d.draw ? d.street : STREETS[d.street])}, ${d.cards}, ${d.action}: `, h('strong', null, d.verdict),
+            d.loss ? `, ${d.loss.toFixed(1)} chips lost` : ''),
+          d.options.length ? h('div', { class: 'small' }, d.options.map((o) => `${o.action} ${(o.freq * 100).toFixed(0)}% of the time (${signed(o.value)})`).join(', ')) : null,
+          h('div', { class: 'small muted' }, cap(SOURCE[d.source]) + (d.error > 0 ? `, ±${d.error.toFixed(1)} chips` : '') + (d.rough ? '. The strategy never gets here with this hand, so take it as rough' : '') + '.'))),
       ]);
     } catch (e) {
       reviewEl.hidden = true;
@@ -202,8 +203,8 @@ export function badugiTool() {
     paintActs();
     const over = v.phase === 'showdown' || v.phase === 'over';
     const where = v.phase === 'drawing' ? DRAWS[v.street] : STREETS[v.street];
-    status.textContent = (over ? `Hand ${v.hand_no} · ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no} · ${where} · pot ${v.pot}`)
-      + (v.last_off != null ? ` · draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_off).toFixed(1)}% of the pot` : '');
+    status.textContent = (over ? `Hand ${v.hand_no}. ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no}, ${where}, pot ${v.pot}`)
+      + (v.last_off != null ? `. Draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_off).toFixed(1)}% of the pot` : '');
     logEl.textContent = (v.log || []).join('\n');
     logEl.scrollTop = logEl.scrollHeight;
   }
@@ -317,9 +318,10 @@ export function badugiTool() {
     acts,
   );
 
+  const more = badugiTables(() => offer(players));
   const el = h('div', { class: 'tl-one bd-tool' },
     h('p', { class: 'small muted' }, 'Badugi against bots, under WSOP rules: blinds 5/10, limits 10/20. At a table the bots play the trained strategy that Badugi study shows, and after each hand you can see what every decision of yours won or lost. Heads-up with 20 big blinds there are two bots that solve as they go, with no raise cap. Both solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a solve of the whole hand, which plays hands with the same live cards alike and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
-    pickEl,
+    h('div', { class: 'bt-head' }, pickEl, more.button), more.panel,
     h('div', { class: 'row tl-head' }, botEl, startBtn),
     errEl, botStatus, status, table, reviewEl, logEl,
     h('h3', null, 'Draw 3 solver'),
