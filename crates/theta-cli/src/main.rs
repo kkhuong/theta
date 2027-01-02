@@ -933,27 +933,30 @@ enum Told {
 /// How a long operation is run.
 struct Watch {
     told: Told,
-    /// It ends with deals aimed at rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
-    aims: bool,
+    /// It solves before the flop, sampled or counted, perhaps without an end of its own: Ctrl-C stops it as the app's Stop does, and what was solved until
+    /// then is written and shown.
+    keeps_when_stopped: bool,
 }
 
 impl Watch {
     fn told(progress: bool) -> Self {
-        Watch { told: if progress { Told::Everything } else { Told::Nothing }, aims: false }
+        Watch { told: if progress { Told::Everything } else { Told::Nothing }, keeps_when_stopped: false }
     }
 
-    fn of(more: &MoreArgs) -> Self {
+    /// `solves`: the call deals or iterates by its own arguments (a branch or the rare spots in `more` do so as well).
+    fn of(more: &MoreArgs, solves: bool) -> Self {
         let aims = more.rare_spots || more.rare_spot.is_some();
+        let keeps_when_stopped = solves || aims || more.add_branch.is_some() || more.solve_branch.is_some();
         match aims {
-            true if !more.progress => Watch { told: Told::TimeOfRareSpots, aims },
-            _ => Watch { aims, ..Watch::told(more.progress) },
+            true if !more.progress => Watch { told: Told::TimeOfRareSpots, keeps_when_stopped },
+            _ => Watch { keeps_when_stopped, ..Watch::told(more.progress) },
         }
     }
 }
 
 /// Runs an operation, with its progress on standard error as far as it is asked for.
-fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
-    if told == Told::Nothing {
+fn call_watched(Watch { told, keeps_when_stopped }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+    if told == Told::Nothing && !keeps_when_stopped {
         return call(name, args);
     }
     /// What any operation may say of itself while it runs.
@@ -991,8 +994,8 @@ fn call_watched(Watch { told, aims }: Watch, name: &str, args: &Value) -> Result
             None => eprintln!("{seconds:7.1}s  {} / {} deals, {:.0}%, {:.3} mio/s", p.deals, p.total, p.fraction * 100.0, p.deals_per_second.unwrap_or(0.0) / 1e6),
         }
     };
-    let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
-    if let Some(stopped) = aims.then(|| control.cancel.clone()) {
+    let control = theta_api::control::Control { progress: (told != Told::Nothing).then(|| std::sync::Arc::new(tell) as _), ..Default::default() };
+    if let Some(stopped) = keeps_when_stopped.then(|| control.cancel.clone()) {
         // (A second one ends the program at once.)
         let stop = move |_| {
             stopped.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1675,7 +1678,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Icm { stacks, payouts } => call("icm", &json!({"stacks": stacks, "payouts": payouts})),
         Command::Eval { cards } => call("eval", &json!({"cards": cards})),
-        Command::Nash(args) => call_watched(Watch::of(&args.more), "nash", &nash_arguments(args)?),
+        Command::Nash(args) => call_watched(Watch::of(&args.more, true), "nash", &nash_arguments(args)?),
         Command::Structures { file } => {
             call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
         }
@@ -1726,7 +1729,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 args["node"] = json!(node);
             }
             more_arguments(more, &mut args)?;
-            call_watched(Watch::of(more), "load", &args)
+            call_watched(Watch::of(more, *iterations > 0 || *until_settled), "load", &args)
         }
         Command::SubtreeFrom {
             file,
