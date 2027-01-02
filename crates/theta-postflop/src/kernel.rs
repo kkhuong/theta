@@ -185,7 +185,7 @@ impl CfrVariant {
                 Step { pos: l, neg: l, strat: gamma(1), ..base }
             }
             CfrVariant::CfrPlus => Step { strat: gamma(1), clip: true, ..base },
-            // (Sampled deals are no walk of this kernel: `support.rs` refuses them, as the two rules above it that no test has solved here.)
+            // (Mccfr: full walks would be plain CFR. It samples deals in a walk of its own, `multiway/solver.rs: mccfr`.)
             CfrVariant::Vanilla | CfrVariant::Mccfr => Step { neg: 1.0, ..base },
             CfrVariant::DcfrPlus => Step { pos: alpha(1.5), strat: gamma(4), clip: true, ..base },
             CfrVariant::PcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, ..base },
@@ -376,10 +376,50 @@ mod tests {
         }
     }
 
-    /// DCFR's numbers written out, as both CPU walks of two players, its three GPU kernels and theta-play's matrix game each had them until 2027-01-02: the
-    /// table gives these bits, with the averages' weight and as a last iterate.
+    /// Every rule's numbers in rounds 1, 2 and 7, worked out apart from this file from the constants of each rule's paper: kept of a positive regret, of a
+    /// negative one, of the strategy sums, the weight of the regrets beside the prediction and that of the round; then the prediction's step, or its cap.
     #[test]
-    fn dcfr_is_the_one_every_two_player_solver_wrote_out() {
+    fn every_rule_has_the_constants_of_its_paper() {
+        let expected = "
+            dcfr: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.25000 1.00000 1.00000 | 0.93629 0.50000 0.73469 1.00000 1.00000; prediction none
+            dcfr-g3: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.12500 1.00000 1.00000 | 0.93629 0.50000 0.62974 1.00000 1.00000; prediction none
+            dcfr-g4: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.06250 1.00000 1.00000 | 0.93629 0.50000 0.53978 1.00000 1.00000; prediction none
+            dcfr-pf: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.00000 1.00000 1.00000 | 0.93629 0.50000 0.29630 1.00000 1.00000; prediction none
+            linear: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.50000 0.50000 1.00000 1.00000 | 0.85714 0.85714 0.85714 1.00000 1.00000; prediction none
+            vanilla: 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000; prediction none
+            cfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.50000 1.00000 1.00000 | 1.00000 0.00000 0.85714 1.00000 1.00000; prediction none
+            dcfr+: 0.00000 0.00000 0.00000 1.00000 1.00000 | 0.50000 0.00000 0.06250 1.00000 1.00000 | 0.93629 0.00000 0.53978 1.00000 1.00000; prediction none
+            pcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            pdcfr+: 0.00000 0.00000 0.00000 0.00000 1.00000 | 0.50000 0.00000 0.03125 0.50000 1.00000 | 0.98403 0.00000 0.46266 0.98403 1.00000; prediction 1.00000
+            sapcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 0.33333
+            apcfr+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 5 at most
+            apdcfr+: 1.00000 0.00000 0.00000 0.03992 0.03992 | 1.00000 0.00000 0.17678 0.11250 0.11250 | 1.00000 0.00000 0.68019 0.71435 0.71435; prediction 9 at most
+            sapdcfr+: 0.00000 0.00000 0.00000 0.00000 1.00000 | 0.50000 0.00000 0.03125 0.50000 1.00000 | 0.98403 0.00000 0.46266 0.98403 1.00000; prediction 0.33333
+            iro-prm+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            ireg-prm+: 1.00000 0.00000 0.00000 1.00000 1.00000 | 1.00000 0.00000 0.25000 1.00000 1.00000 | 1.00000 0.00000 0.73469 1.00000 1.00000; prediction 1.00000
+            mccfr: 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000 | 1.00000 1.00000 1.00000 1.00000 1.00000; prediction none
+";
+        let round = |v: CfrVariant, t: u32| {
+            let Step { pos, neg, strat, hat, inst, .. } = v.step(t);
+            [pos, neg, strat, hat, inst].map(|x| format!("{x:.5}")).join(" ")
+        };
+        let prediction = |v: CfrVariant| match v.step(2) {
+            Step { predictive: false, .. } => "none".into(),
+            Step { adaptive: Some(cap), .. } => format!("{cap} at most"),
+            Step { pred, .. } => format!("{pred:.5}"),
+        };
+        let lines = CfrVariant::ALL.map(|v| format!("{}: {}; prediction {}", v.name(), [1, 2, 7].map(|t| round(v, t)).join(" | "), prediction(v)));
+        let of = |lines: &mut dyn Iterator<Item = String>| {
+            let mut lines: Vec<String> = lines.collect();
+            lines.sort();
+            lines
+        };
+        assert_eq!(of(&mut lines.into_iter()), of(&mut expected.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())));
+    }
+
+    /// DCFR's numbers written out: the table gives these bits, and so does what two players take of it, on the CPU and on a GPU.
+    #[test]
+    fn dcfr_is_the_formula_to_the_last_bit() {
         for t in (1..=3000).chain([10_000, 1_000_000]) {
             let (n, prev) = (t as f64, t as f64 - 1.0);
             let pos = if prev > 0.0 { let p = prev * prev.sqrt(); (p / (p + 1.0)) as f32 } else { 0.0 };
@@ -389,7 +429,11 @@ mod tests {
             assert_eq!(bits([dcfr.pos, dcfr.neg, dcfr.strat]), bits([pos, neg, ((prev / n) * (prev / n)) as f32]), "{t}");
             assert_eq!((plus.pos.to_bits(), plus.neg, plus.clip), (pos.to_bits(), 0.0, true), "{t}");
             for g in 2..=4u8 {
-                assert_eq!(averages_factor(t, g).to_bits(), ((0..g).fold(1.0, |x, _| x * (prev / n)) as f32).to_bits(), "{t}");
+                let sums = (0..g).fold(1.0, |x, _| x * (prev / n)) as f32;
+                let taken = |d: crate::solver::Discount| bits([d.pos, d.neg, d.strat]);
+                assert_eq!(taken(crate::solver::Discount::weighted(t, g)), bits([pos, neg, sums]), "{t}");
+                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
+                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
             }
         }
     }
