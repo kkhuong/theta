@@ -932,7 +932,13 @@ at the node, before and after):
   locked at its average strategy and solved on; theta's kernel only, in every storage and `cfr_variant` that takes a
   nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
   before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
-  more `max_iterations`, or another `fit`).
+  more `max_iterations`, or another `fit`). Where the other player stopped making the bet faced while the fit looked for its prices, more iterations do not
+  help, and it says that instead: nodelock that bet to a frequency first.
+- **Asked, nodelocked, now:** a nodelock of shares of the range (`frequency` with any `fit`, or `frequencies`) gives every hand its play, and that stays. The
+  solve then goes on, the player checks and bets other hands on the way here, and another range arrives: the same play is another share of it. The decision's
+  answer (`node` of `postflop_lock`, and every later `postflop_node`) has the three numbers of each action set in `set_shares` (`asked`, `nodelocked` of
+  the range there at that time, `now`), and where `now` is more than half a point from both, one sentence in `set_shares_note`, which the text and the page show. Kept while the spot
+  is open, not in a file. `freeze_line: true` keeps the range as it was.
 - `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
 - `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).

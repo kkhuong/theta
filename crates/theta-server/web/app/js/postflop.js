@@ -1345,6 +1345,8 @@ export function postflopPage() {
     const bonus = h('p', { class: 'small', hidden: true });
     s.append(bonus);
     if (/^theta/.test(solveInfo?.algorithm || 'theta')) listBonuses(handle).then((l) => { bonus.textContent = l.length ? `${bonusText(l)}: not an equilibrium of the game itself.` : ''; bonus.hidden = !l.length; }, () => {});
+    const note = sharesNote();
+    if (note) s.append(note);
     if (node.locked && lockSays?.handle === handle && lockSays.path === path) for (const text of lockSays.texts) s.append(h('p', { class: 'small warn-text', role: 'status' }, `${text}.`));
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
@@ -1362,6 +1364,9 @@ export function postflopPage() {
     }
     return s;
   }
+
+  /** Another range gets to this nodelocked decision than the one its frequencies were set for: the server's sentence. */
+  const sharesNote = () => node.set_shares_note ? h('p', { class: 'small warn-text', role: 'status' }, `${node.set_shares_note}.`) : null;
 
   /** A nodelock's warnings (a number out of reach, a bet the solve hardly ever makes): said at once, and kept beside the decision. */
   function heedWarnings(r, lockedPath) {
@@ -1489,7 +1494,7 @@ export function postflopPage() {
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; fields.show(); }, { label: 'Which hands change', small: true });
     const shares = await askFrequencies(fields, {
       title: 'Nodelock overall frequencies',
-      body: [fields.el,
+      body: [sharesNote(), fields.el,
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
     });
     if (!shares) return;

@@ -154,6 +154,8 @@ pub(crate) struct Node {
     pub eqr_pot: [f64; 2],
     /// Nodelocked by one of Theta's operations.
     pub locked: bool,
+    /// Nodelocked to shares of the range, and another range gets here now (`set_shares`).
+    pub shares_note: Option<String>,
     /// "payout" or "chips".
     pub ev_units: &'static str,
     /// How many can be dealt, where one is.

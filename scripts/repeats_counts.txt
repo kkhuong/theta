@@ -112,6 +112,6 @@ theta-runtime one-letter 1172
 theta-save one-letter 316
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4791
+theta-study one-letter 4748
 theta-tracker one-letter 11
 theta-update one-letter 52

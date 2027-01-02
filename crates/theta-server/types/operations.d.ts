@@ -2295,6 +2295,8 @@ export interface Answers {
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
+    set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+    set_shares_note?: string;
     spr?: number;
     to_call?: number;
     type: string;
@@ -2326,22 +2328,24 @@ export interface Answers {
       isomorphic: boolean;
       iterations: number;
       pot_value: number;
+      stale?: string;
       units: string;
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
-    compare: {
+    changed?: Array<string>;
+    compare?: {
       actions: Array<{ ev: { after: null | number; before: number; change: null | number; }; frequency: { after: number; before: number; change: number; }; label: string; }>;
       game_value: { ip: { after: number; before: number; change: number; }; oop: { after: number; before: number; change: number; }; };
       node_ev: { ip: { after: number; before: number; }; oop: { after: number; before: number; }; };
     };
     edits: number;
-    frozen: Array<string>;
+    frozen?: Array<string>;
     handle: string;
     held: Array<string>;
-    lock: string;
+    lock?: string;
     locked: Array<string>;
-    node: {
+    node?: {
       actions: Array<{
         action: string;
         allin?: boolean;
@@ -2372,13 +2376,15 @@ export interface Answers {
       pot: number;
       pot_start: number;
       pot_value: number;
+      set_shares?: Array<{ action: string; asked: number; nodelocked: number; now: number; }>;
+      set_shares_note?: string;
       spr: number;
       stale?: string;
       to_call: number;
       type: string;
     };
-    path: string;
-    paths: Array<string>;
+    path?: string;
+    paths?: Array<string>;
     run: {
       accuracy_of: string;
       cancelled: boolean;

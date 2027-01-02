@@ -10,6 +10,7 @@ use super::by_frequency::{fitted, folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::{Fit, Share};
 use super::painted_lock::{Canvas, Painted};
+use super::set_shares::{self, SetShare};
 use super::rarely_played::Doubts;
 use theta_runtime::error::Error;
 
@@ -112,8 +113,8 @@ impl Earlier {
 /// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
 pub(super) struct Book {
-    /// The hands (1326) that the nodelocks of a decision named. The others of a whole decision are nodelocked as the solve had them.
-    pub(super) named: std::collections::HashMap<String, Vec<bool>>,
+    /// What the nodelocks of each decision were set to on purpose; a decision only held as solved has none.
+    pub(super) set: std::collections::HashMap<String, SetOnPurpose>,
     /// How the solve itself played the decisions nodelocked since, from before their first nodelock (`played_by_the_solve`).
     played: std::collections::HashMap<String, Vec<action::Taken>>,
     /// Decisions given incentives by postflop_incentives.
@@ -125,6 +126,27 @@ pub(super) struct Book {
     pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     dropped: usize,
+}
+
+/// What somebody set at a decision: all of it in one value, so that it goes with its nodelock and comes back with it, whatever is added here.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct SetOnPurpose {
+    /// The hands (1326) that the nodelocks named. The others of a whole decision are nodelocked as the solve had them.
+    pub(super) named: Vec<bool>,
+    /// The shares of the range that the last one set (`set_shares`); empty: none.
+    pub(super) shares: Vec<SetShare>,
+}
+
+/// The decision `path` is nodelocked no more: out of every list of the spot's.
+fn forget(spot: &mut Spot, path: &str) {
+    keep_nodelocks(spot, |kept| kept != path);
+}
+
+/// Only the decisions that `stays` are still nodelocked: the others go out of every list of the spot's.
+pub(super) fn keep_nodelocks(spot: &mut Spot, stays: impl Fn(&str) -> bool) {
+    spot.kept.locked.retain(|path| stays(path));
+    spot.kept.held.retain(|path| stays(path));
+    spot.nodelocks.set.retain(|path, _| stays(path));
 }
 
 /// At most this many edits are kept for undo (the oldest go first).
@@ -147,8 +169,8 @@ struct Prior {
     incentives: Option<Vec<f32>>,
     listed: bool,
     held: bool,
-    /// `Book::named`.
-    named: Option<Vec<bool>>,
+    /// `Book::set`.
+    set: Option<SetOnPurpose>,
 }
 
 impl Edit {
@@ -167,7 +189,7 @@ impl Edit {
             incentives: spot.engine.incentives_at(path)?,
             listed: spot.kept.locked.iter().any(|l| l == path),
             held: spot.kept.held.iter().any(|l| l == path),
-            named: spot.nodelocks.named.get(path).cloned(),
+            set: spot.nodelocks.set.get(path).cloned(),
         });
         Ok(())
     }
@@ -214,8 +236,8 @@ fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     }
     set_listed(&mut spot.kept.locked, path, prior.listed);
     set_listed(&mut spot.kept.held, path, prior.held);
-    spot.nodelocks.named.remove(path);
-    spot.nodelocks.named.extend(prior.named.clone().map(|named| (path.clone(), named)));
+    spot.nodelocks.set.remove(path);
+    spot.nodelocks.set.extend(prior.set.clone().map(|set| (path.clone(), set)));
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
 }
@@ -424,35 +446,35 @@ pub(crate) fn values_of_hand(handle: &str, path: &str, hand: &str, action_ev: &[
 }
 
 /// The new strategy rows of a lock and which hands it names.
-fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind: &mut usize, short: &mut Option<Fit>) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
-    let mut strat = spot.strategy(path)?;
-    let n = strat.len();
+fn lock_rows(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[String], blind: &mut usize, short: &mut Option<Fit>) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
+    let mut strategy = spot.strategy(path)?;
+    let action_count = strategy.len();
     let mut named = vec![false; NUM_COMBOS];
     // The actions as postflop_node names them; the node's full report (hands' EVs) only for a frequency lock.
     let NodeKind::Decision { player, board, .. } = spot.node(path)? else {
         return Err(format!("{path} is not a decision"));
     };
     let actions = spot.actions(path)?;
-    let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some(), a.frequencies.is_some(), a.painted.is_some()].iter().filter(|x| **x).count();
+    let ways = [args.strategy.is_some(), args.ranges.is_some(), args.frequency.is_some(), args.frequencies.is_some(), args.painted.is_some()].iter().filter(|x| **x).count();
     if ways > 1 {
         return Err("give one of strategy, ranges, frequency, frequencies, painted".into());
     }
-    if let Some(spec) = &a.strategy {
+    if let Some(spec) = &args.strategy {
         if let Some(all) = spec.get("combos") {
-            let v: Vec<f64> = serde_json::from_value(all.clone()).map_err(|_| "strategy combos: numbers".to_string())?;
-            if v.len() != n * NUM_COMBOS {
-                return Err(format!("strategy combos: {} numbers, not {} ({n} actions x 1326)", v.len(), n * NUM_COMBOS));
+            let numbers: Vec<f64> = serde_json::from_value(all.clone()).map_err(|_| "strategy combos: numbers".to_string())?;
+            if numbers.len() != action_count * NUM_COMBOS {
+                return Err(format!("strategy combos: {} numbers, not {} ({action_count} actions x 1326)", numbers.len(), action_count * NUM_COMBOS));
             }
-            for k in 0..n {
-                strat[k].copy_from_slice(&v[k * NUM_COMBOS..(k + 1) * NUM_COMBOS]);
+            for place in 0..action_count {
+                strategy[place].copy_from_slice(&numbers[place * NUM_COMBOS..(place + 1) * NUM_COMBOS]);
             }
             named = vec![true; NUM_COMBOS];
         }
         let mut set: Vec<Option<(u8, Vec<f64>)>> = vec![None; NUM_COMBOS];
-        for (key, v) in spec.iter().filter(|(k, _)| k.as_str() != "combos") {
-            let freqs: Vec<f64> = serde_json::from_value(v.clone()).map_err(|_| format!("strategy \"{key}\": an array of numbers"))?;
-            if freqs.len() != n {
-                return Err(format!("strategy \"{key}\": {} frequencies for {n} actions", freqs.len()));
+        for (key, numbers) in spec.iter().filter(|(name, _)| name.as_str() != "combos") {
+            let freqs: Vec<f64> = serde_json::from_value(numbers.clone()).map_err(|_| format!("strategy \"{key}\": an array of numbers"))?;
+            if freqs.len() != action_count {
+                return Err(format!("strategy \"{key}\": {} frequencies for {action_count} actions", freqs.len()));
             }
             let total: f64 = freqs.iter().sum();
             if !(total > 0.0) || freqs.iter().any(|f| *f < 0.0 || !f.is_finite()) {
@@ -463,48 +485,48 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             if matches.is_empty() {
                 return Err(format!("strategy: \"{key}\" is not \"all\", a hand class or a hand"));
             }
-            if level == ONE_HAND && !is_dealt(spot, key, &board, a.all_runouts).map_err(|e| format!("strategy: {e}"))? {
+            if level == ONE_HAND && !is_dealt(spot, key, &board, args.all_runouts).map_err(|e| format!("strategy: {e}"))? {
                 continue;
             }
-            for i in matches {
-                if set[i].as_ref().is_none_or(|(l, _)| *l <= level) {
-                    set[i] = Some((level, freqs.clone()));
+            for combo in matches {
+                if set[combo].as_ref().is_none_or(|(l, _)| *l <= level) {
+                    set[combo] = Some((level, freqs.clone()));
                 }
             }
         }
-        for (i, s) in set.iter().enumerate() {
+        for (combo, s) in set.iter().enumerate() {
             if let Some((_, f)) = s {
-                for k in 0..n {
-                    strat[k][i] = f[k];
+                for place in 0..action_count {
+                    strategy[place][combo] = f[place];
                 }
-                named[i] = true;
+                named[combo] = true;
             }
         }
     }
-    if let Some(ranges) = &a.ranges {
-        let mut w = vec![vec![0.0f64; NUM_COMBOS]; n];
+    if let Some(ranges) = &args.ranges {
+        let mut range_weights = vec![vec![0.0f64; NUM_COMBOS]; action_count];
         for (key, text) in ranges {
-            let k = action_index(&actions, key)?;
+            let place = action_index(&actions, key)?;
             let text = text.as_str().ok_or(format!("ranges \"{key}\": a range string"))?;
             let combos = crate::gtow::weights(&crate::gtow::Source { text: Some(text.to_string()), combos: None, file: None, line: None, actor: None })
                 .map_err(|e| format!("ranges \"{key}\": {e}"))?;
-            for i in 0..NUM_COMBOS {
-                w[k][i] += combos[i];
+            for combo in 0..NUM_COMBOS {
+                range_weights[place][combo] += combos[combo];
             }
         }
-        for i in 0..NUM_COMBOS {
-            let total: f64 = (0..n).map(|k| w[k][i]).sum();
+        for combo in 0..NUM_COMBOS {
+            let total: f64 = (0..action_count).map(|place| range_weights[place][combo]).sum();
             if total > 0.0 {
-                for k in 0..n {
-                    strat[k][i] = w[k][i] / total;
+                for place in 0..action_count {
+                    strategy[place][combo] = range_weights[place][combo] / total;
                 }
-                named[i] = true;
+                named[combo] = true;
             }
         }
     }
-    let scaled = a.fit.as_deref() == Some("scale");
-    if let (true, false) = (a.frequencies.is_some() || a.frequency.is_some(), scaled) {
-        let asked = a.shares_asked(&actions)?;
+    let scaled = args.fit.as_deref() == Some("scale");
+    if let (true, false) = (args.frequencies.is_some() || args.frequency.is_some(), scaled) {
+        let asked = args.shares_asked(&actions)?;
         let hands = hands_to_set(spot, path, player, labels, &actions)?;
         if hands.iter().all(|hand| hand.weight <= 0.0) {
             return Err(super::exploit::no_hand_gets_to(path));
@@ -515,81 +537,81 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         let by_the_call = fold.is_some_and(|fold| folds_go_by_the_call(&asked, fold, rare_bet));
         for given in give_out(&hands, &asked, fold, rare_bet) {
             let hand = &hands[given.hand];
-            let worth: Vec<Option<f64>> = (0..n).map(|k| hand.worth[k].filter(|_| !by_the_call || actions[k].action == Kind::Call)).collect();
-            *blind += share_rest(&mut strat, hand.at, &given.taken, &worth) as usize;
+            let worth: Vec<Option<f64>> = (0..action_count).map(|place| hand.worth[place].filter(|_| !by_the_call || actions[place].action == Kind::Call)).collect();
+            *blind += share_rest(&mut strategy, hand.at, &given.taken, &worth) as usize;
             named[hand.at] = true;
         }
-        let set: Vec<usize> = (0..n).filter(|&k| asked[k].is_some()).collect();
+        let set: Vec<usize> = (0..action_count).filter(|&place| asked[place].is_some()).collect();
         if let Some(fold) = fold.filter(|_| hands.iter().any(|hand| hand.never_folds)) {
             // (Where the fold is not set, a hand keeps its own of it in what is left.)
-            keep_from_folding(spot, path, player, labels, &mut strat, fold, &set)?;
-            for &k in &set {
-                *short = short.take().or(Fit::short_of(spot, &Share { path, player, actions: &actions, action: k, asked: asked[k].unwrap_or(0.0) }, &strat)?);
+            keep_from_folding(spot, path, player, labels, &mut strategy, fold, &set)?;
+            for &place in &set {
+                *short = short.take().or(Fit::short_of(spot, &Share { path, player, actions: &actions, action: place, asked: asked[place].unwrap_or(0.0) }, &strategy)?);
             }
         }
     }
-    if let Some(fl) = a.frequency.as_ref().filter(|_| scaled) {
-        if !(0.0..=1.0).contains(&fl.frequency) {
+    if let Some(share_asked) = args.frequency.as_ref().filter(|_| scaled) {
+        if !(0.0..=1.0).contains(&share_asked.frequency) {
             return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
-        let k = action_index(&actions, &fl.action)?;
+        let place = action_index(&actions, &share_asked.action)?;
         let fold = fold_of(&actions);
         let hands = hands_to_set(spot, path, player, labels, &actions)?;
         // Hands that never fold (`crate::unbeaten`): out of the count, with what the target leaves them. A fold 0 %; where
         // the action is the only other one, always.
         let mut never = vec![false; NUM_COMBOS];
         hands.iter().for_each(|hand| never[hand.at] = hand.never_folds);
-        let forced = |i: usize| match fold {
-            Some(f) if never[i] && f == k => Some(0.0),
-            Some(_) if never[i] && n == 2 => Some(1.0),
+        let forced = |combo: usize| match fold {
+            Some(f) if never[combo] && f == place => Some(0.0),
+            Some(_) if never[combo] && action_count == 2 => Some(1.0),
             _ => None,
         };
-        let only = |k: usize, share: f64| (0..n).map(|j| (j == k).then_some(share)).collect::<Vec<_>>();
+        let only = |place: usize, share: f64| (0..action_count).map(|other| (other == place).then_some(share)).collect::<Vec<_>>();
         let evs: std::collections::HashMap<usize, &[Option<f64>]> = hands.iter().map(|hand| (hand.at, hand.worth.as_slice())).collect();
         let range = spot.range_at(path, player)?;
-        let weight = |i: usize| range.get(i).copied().unwrap_or(0.0).max(0.0);
+        let weight = |combo: usize| range.get(combo).copied().unwrap_or(0.0).max(0.0);
         let all: f64 = (0..NUM_COMBOS).map(weight).sum();
         if all <= 0.0 {
             return Err(super::exploit::no_hand_gets_to(path));
         }
-        let free: f64 = (0..NUM_COMBOS).filter(|&i| forced(i).is_none()).map(weight).sum();
-        let given: f64 = (0..NUM_COMBOS).filter_map(|i| forced(i).map(|x| x * weight(i))).sum();
+        let free: f64 = (0..NUM_COMBOS).filter(|&combo| forced(combo).is_none()).map(weight).sum();
+        let given: f64 = (0..NUM_COMBOS).filter_map(|combo| forced(combo).map(|x| x * weight(combo))).sum();
         // What the other hands have to reach for the range to reach the number.
-        let target = if free < all && free > 0.0 { ((fl.frequency * all - given) / free).clamp(0.0, 1.0) } else { fl.frequency };
-        for i in (0..NUM_COMBOS).filter(|&i| weight(i) > 0.0) {
-            if let Some(x) = forced(i) {
-                share_rest(&mut strat, i, &only(k, x), evs.get(&i).copied().unwrap_or(&[]));
-                named[i] = true;
+        let target = if free < all && free > 0.0 { ((share_asked.frequency * all - given) / free).clamp(0.0, 1.0) } else { share_asked.frequency };
+        for combo in (0..NUM_COMBOS).filter(|&combo| weight(combo) > 0.0) {
+            if let Some(x) = forced(combo) {
+                share_rest(&mut strategy, combo, &only(place, x), evs.get(&combo).copied().unwrap_or(&[]));
+                named[combo] = true;
             }
         }
         {
             // One factor for every hand: the action's share scaled toward the target from below,
             // the rest's share from above; the other actions keep their proportions.
-            let now: f64 = (0..NUM_COMBOS).filter(|&i| forced(i).is_none()).map(|i| weight(i) * strat[k][i].max(0.0)).sum::<f64>() / free.max(1e-12);
-            for i in 0..NUM_COMBOS {
-                if weight(i) <= 0.0 || forced(i).is_some() {
+            let now: f64 = (0..NUM_COMBOS).filter(|&combo| forced(combo).is_none()).map(|combo| weight(combo) * strategy[place][combo].max(0.0)).sum::<f64>() / free.max(1e-12);
+            for combo in 0..NUM_COMBOS {
+                if weight(combo) <= 0.0 || forced(combo).is_some() {
                     continue;
                 }
-                let old = strat[k][i].clamp(0.0, 1.0);
+                let old = strategy[place][combo].clamp(0.0, 1.0);
                 let new = if target <= now { if now > 0.0 { old * target / now } else { 0.0 } } else { 1.0 - (1.0 - old) * (1.0 - target) / (1.0 - now).max(1e-12) };
-                *blind += share_rest(&mut strat, i, &only(k, new), evs.get(&i).copied().unwrap_or(&[])) as usize;
-                named[i] = true;
+                *blind += share_rest(&mut strategy, combo, &only(place, new), evs.get(&combo).copied().unwrap_or(&[])) as usize;
+                named[combo] = true;
             }
         }
         if let (Some(fold), true) = (fold, free < all || never.iter().any(|x| *x)) {
             // (Another action's target leaves the rest as it was shared, a fold among it.)
-            keep_from_folding(spot, path, player, labels, &mut strat, fold, &[k])?;
+            keep_from_folding(spot, path, player, labels, &mut strategy, fold, &[place])?;
             if free < all {
-                *short = Fit::short_of(spot, &Share { path, player, actions: &actions, action: k, asked: fl.frequency }, &strat)?.or(short.take());
+                *short = Fit::short_of(spot, &Share { path, player, actions: &actions, action: place, asked: share_asked.frequency }, &strategy)?.or(short.take());
             }
         }
     }
-    if let Some(painted) = &a.painted {
-        let missed = painted.paint(spot, Canvas { path, player, board: &board, all_runouts: a.all_runouts, actions: &actions, labels, strategy: &mut strat, named: &mut named })?;
+    if let Some(painted) = &args.painted {
+        let missed = painted.paint(spot, Canvas { path, player, board: &board, all_runouts: args.all_runouts, actions: &actions, labels, strategy: &mut strategy, named: &mut named })?;
         *blind += missed.without_ev;
         *short = missed.fit.or(short.take());
     }
-    Ok((strat, named))
+    Ok((strategy, named))
 }
 
 /// The hands of the decision `path` and what every action is worth to each, for a nodelock to shares of the range.
@@ -655,35 +677,35 @@ pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<
     if board.len() != 5 {
         return Ok(vec![false; NUM_COMBOS]);
     }
-    let cards: Vec<(u8, u8)> = spot.hands.iter().map(|h| theta_postflop::cards::parse_board(h).map(|c| (c[0], c[1]))).collect::<Result<_, _>>()?;
+    let cards: Vec<(u8, u8)> = spot.hands.iter().map(|hand| theta_postflop::cards::parse_board(hand).map(|c| (c[0], c[1]))).collect::<Result<_, _>>()?;
     let theirs = spot.range_at(path, 1 - player)?;
     Ok(crate::unbeaten::unbeaten(&board, &cards, cards.iter().copied().zip(theirs)))
 }
 
 /// Takes the fold of the hands that never fold away and gives it to their other actions, as they share them (a hand that hardly took any:
 /// the best by EV); the actions that are `set` keep their share while there is another. Gives the hands that never fold.
-pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<Vec<bool>, String> {
+pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strategy: &mut [Vec<f64>], fold: usize, set_actions: &[usize]) -> Result<Vec<bool>, String> {
     let never = unbeaten_at(spot, path, player)?;
-    let folds: Vec<usize> = never.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
+    let folding_combos: Vec<usize> = never.iter().enumerate().filter(|(combo, never)| **never && strategy[fold][*combo] > 0.0).map(|x| x.0).collect();
     // The EVs, read once a hand asks for them: few do.
     let mut values: Option<std::collections::HashMap<usize, Vec<f64>>> = None;
-    for i in folds {
-        let extra = std::mem::replace(&mut strat[fold][i], 0.0);
-        let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && !set.contains(&j)).collect();
-        if to.is_empty() {
-            to.extend(set.iter().filter(|&&j| j != fold));
+    for combo in folding_combos {
+        let extra = std::mem::replace(&mut strategy[fold][combo], 0.0);
+        let mut takers: Vec<usize> = (0..strategy.len()).filter(|&action| action != fold && !set_actions.contains(&action)).collect();
+        if takers.is_empty() {
+            takers.extend(set_actions.iter().filter(|&&action| action != fold));
         }
-        let had: f64 = to.iter().map(|&j| strat[j][i].max(0.0)).sum();
-        if had > HARDLY {
-            to.iter().for_each(|&j| strat[j][i] += extra * strat[j][i].max(0.0) / had);
+        let had_played: f64 = takers.iter().map(|&action| strategy[action][combo].max(0.0)).sum();
+        if had_played > HARDLY {
+            takers.iter().for_each(|&action| strategy[action][combo] += extra * strategy[action][combo].max(0.0) / had_played);
         } else {
             if values.is_none() {
                 let node = read_node(spot, path, labels.to_vec(), true)?;
-                values = Some(action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect());
+                values = Some(action_values(spot, path, player, &node)?.into_iter().map(|(combo, _, ev)| (combo, ev)).collect());
             }
-            let ev = |j: usize| values.as_ref().and_then(|values| values.get(&i)).and_then(|v| v.get(j)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
-            let best = to.iter().copied().reduce(|x, y| if ev(y) > ev(x) { y } else { x }).ok_or("a decision with a fold alone")?;
-            strat[best][i] += extra;
+            let ev = |action: usize| values.as_ref().and_then(|values| values.get(&combo)).and_then(|v| v.get(action)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
+            let best = takers.iter().copied().reduce(|x, y| if ev(y) > ev(x) { y } else { x }).ok_or("a decision with a fold alone")?;
+            strategy[best][combo] += extra;
         }
     }
     Ok(never)
@@ -722,16 +744,16 @@ pub(crate) fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], 
 }
 
 /// The strategy a nodelock would set at `path`, per hand of the range, and what there is to say of it; the spot stays as it is.
-fn preview(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<Output, Error> {
+fn preview(spot: &mut Spot, path: &str, args: &LockArgs, labels: &[String]) -> Result<Output, Error> {
     let NodeKind::Decision { player, .. } = spot.node(path)? else { return Err(Error::new(format!("{path} is not a decision"))) };
-    let (strat, _) = lock_rows(spot, path, a, labels, &mut 0, &mut None)?;
+    let (rows, _) = lock_rows(spot, path, args, labels, &mut 0, &mut None)?;
     let range = spot.range_at(path, player)?;
-    let mix = |hand: usize| json!(strat.iter().map(|action| action[hand]).collect::<Vec<_>>());
-    let strategy: Map<String, Value> = (0..NUM_COMBOS).filter(|&hand| range[hand] > 0.0).map(|hand| (spot.hands[hand].clone(), mix(hand))).collect();
-    let mut text = format!("{} hands at {path}; nothing is nodelocked", strategy.len());
-    let mut json = json!({"handle": a.handle, "path": path, "strategy": strategy});
+    let mix = |hand: usize| json!(rows.iter().map(|action| action[hand]).collect::<Vec<_>>());
+    let mix_by_hand: Map<String, Value> = (0..NUM_COMBOS).filter(|&hand| range[hand] > 0.0).map(|hand| (spot.hands[hand].clone(), mix(hand))).collect();
+    let mut text = format!("{} hands at {path}; nothing is nodelocked", mix_by_hand.len());
+    let mut json = json!({"handle": args.handle, "path": path, "strategy": mix_by_hand});
     let mut doubts = Doubts::default();
-    let asked = a.shares_asked(&spot.actions(path)?)?;
+    let asked = args.shares_asked(&spot.actions(path)?)?;
     doubts.look_at(spot, path, &asked)?;
     doubts.sentences().into_iter().for_each(|why| warn(&mut json, &mut text, why));
     Ok(Output { text, json })
@@ -755,45 +777,45 @@ impl LockArgs {
 }
 
 pub fn lock(args: &Value) -> Result<Output, String> {
-    let a: LockArgs = crate::parse(args)?;
-    let earlier = Earlier::of(&a)?;
-    if a.preview && (a.unlock || a.unlock_all || a.undo || a.undo_all || a.fit.as_deref() == Some("exploit")) {
+    let request: LockArgs = crate::parse(args)?;
+    let earlier = Earlier::of(&request)?;
+    if request.preview && (request.unlock || request.unlock_all || request.undo || request.undo_all || request.fit.as_deref() == Some("exploit")) {
         return Err("preview: only of a strategy, ranges, frequency, frequencies or painted, with fit \"ev\" or \"scale\" (\"exploit\" has to solve); it changes nothing".into());
     }
-    let spot = get(&a.handle)?;
+    let spot = get(&request.handle)?;
     let mut spot = spot.lock().unwrap();
     // Before a nodelock is changed, not after it.
-    if !a.preview {
-        may_solve_on(&spot, spot.goal(a.accuracy, a.max_iterations).max)?;
+    if !request.preview {
+        may_solve_on(&spot, spot.goal(request.accuracy, request.max_iterations).max)?;
     }
-    if spot.fast && !a.preview && !(a.unlock && a.line.is_some()) {
+    if spot.fast && !request.preview && !(request.unlock && request.line.is_some()) {
         spot.engine.may_edit_locks()?;
     }
-    if a.unlock_all || a.undo || a.undo_all {
-        return book_edit(&mut spot, &a);
+    if request.unlock_all || request.undo || request.undo_all {
+        return book_edit(&mut spot, &request);
     }
-    let Some(line) = a.line.as_deref() else {
+    let Some(line) = request.line.as_deref() else {
         return Err("line: the decision to nodelock (only unlock_all, undo_all and undo can go without one)".into());
     };
     let (path, labels) = resolve(&mut spot, line)?;
     let NodeKind::Decision { .. } = spot.node(&path)? else {
         return Err(format!("{path} is not a decision"));
     };
-    if a.all_runouts && a.fit.as_deref() == Some("exploit") {
+    if request.all_runouts && request.fit.as_deref() == Some("exploit") {
         return Err("fit \"exploit\" nodelocks one decision: drop all_runouts or choose fit \"ev\" or \"scale\"".into());
     }
-    if a.fit.as_deref() == Some("exploit") && !a.unlock && !spot.fast {
+    if request.fit.as_deref() == Some("exploit") && !request.unlock && !spot.fast {
         return Err("fit \"exploit\" needs a spot solved with theta's kernel (algorithm \"theta\", the default), not one of Pio's algorithms: choose fit \"ev\" or \"scale\"".into());
     }
-    let mut targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
-    if a.preview {
-        return Ok(preview(&mut spot, &path, &a, &labels)?);
+    let mut targets = if request.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
+    if request.preview {
+        return Ok(preview(&mut spot, &path, &request, &labels)?);
     }
     // Of a lock of Pio's commands only one thing: `unlock` takes away just that lock.
-    let raw = spot.fast && a.unlock && spot.engine.may_edit_locks().is_err();
+    let raw = spot.fast && request.unlock && spot.engine.may_edit_locks().is_err();
     if raw {
-        for t in &targets {
-            if !spot.engine.has_pios_lock(t)? {
+        for target in &targets {
+            if !spot.engine.has_pios_lock(target)? {
                 spot.engine.may_edit_locks()?;
             }
         }
@@ -814,94 +836,96 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
     let applied = (|| -> Result<(), String> {
-        for t in &targets {
+        for target in &targets {
             if raw {
                 // (No edit for undo: it knows Theta's nodelocks.)
-                spot.engine.unlock_raw(t)?;
-                set_listed(&mut spot.kept.locked, t, false);
+                spot.engine.unlock_raw(target)?;
+                forget(&mut spot, target);
                 continue;
             }
-            if !a.unlock {
-                let asked = a.shares_asked(&spot.actions(t)?)?;
-                doubts.look_at(&mut spot, t, &asked)?;
+            let actions = spot.actions(target)?;
+            let asked = if request.unlock { Vec::new() } else { request.shares_asked(&actions)? };
+            if !request.unlock {
+                doubts.look_at(&mut spot, target, &asked)?;
             }
-            edit.remember(&spot, t)?;
-            if a.unlock {
+            edit.remember(&spot, target)?;
+            if request.unlock {
                 if spot.fast {
-                    spot.engine.fast_unlock(t)?;
+                    spot.engine.fast_unlock(target)?;
                 } else {
-                    spot.engine.cmd(&format!("unlock_node {t}"))?;
+                    spot.engine.cmd(&format!("unlock_node {target}"))?;
                 }
-                set_listed(&mut spot.kept.locked, t, false);
-                set_listed(&mut spot.kept.held, t, false);
-                spot.nodelocks.named.remove(t);
+                forget(&mut spot, target);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
-            if (a.frequency.is_some() || a.frequencies.is_some()) && targets.len() > 1 && !exploit::some_hand_gets_to(&mut spot, t)? {
-                left_out.push(t.clone());
+            if (request.frequency.is_some() || request.frequencies.is_some()) && targets.len() > 1 && !exploit::some_hand_gets_to(&mut spot, target)? {
+                left_out.push(target.clone());
                 continue;
             }
-            let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
-                let (strat, named, how) = exploit::least_exploitable(&mut spot, t, &a, &labels)?;
+            let (strategy, named) = if request.fit.as_deref() == Some("exploit") && spot.fast {
+                let (strategy, named, how) = exploit::least_exploitable(&mut spot, target, &request, &labels)?;
                 fit = Some(how);
-                (strat, named)
+                (strategy, named)
             } else {
-                lock_rows(&mut spot, t, &a, &labels, &mut blind, &mut short)?
+                lock_rows(&mut spot, target, &request, &labels, &mut blind, &mut short)?
             };
-            if a.partial && !named.iter().any(|x| *x) {
+            if request.partial && !named.iter().any(|x| *x) {
                 // Every hand named is blocked by this runout's card (all_runouts): nothing to nodelock here.
-                if a.all_runouts && targets.len() > 1 {
+                if request.all_runouts && targets.len() > 1 {
                     continue;
                 }
                 return Err("partial: name the hands to lock (strategy, ranges or painted)".into());
             }
-            frozen.extend(hold_earlier(&mut spot, t, earlier, &mut edit)?);
+            let NodeKind::Decision { player, .. } = spot.node(target)? else { return Err(format!("{target} is not a decision")) };
+            let shares = set_shares::set(&mut spot, target, player, &actions, &asked, &strategy)?;
+            frozen.extend(hold_earlier(&mut spot, target, earlier, &mut edit)?);
             if spot.fast {
-                spot.engine.fast_lock(t, &strat, if a.partial { Some(&named) } else { None })?;
+                spot.engine.fast_lock(target, &strategy, if request.partial { Some(&named) } else { None })?;
             } else {
-                let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-                spot.engine.cmd(&format!("set_strategy {t} {}", numbers.join(" ")))?;
-                if a.partial {
+                let numbers: Vec<String> = strategy.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
+                spot.engine.cmd(&format!("set_strategy {target} {}", numbers.join(" ")))?;
+                if request.partial {
                     let mask: Vec<&str> = named.iter().map(|x| if *x { "1" } else { "0" }).collect();
-                    spot.engine.cmd(&format!("combo_lock_node {t} {}", mask.join(" ")))?;
+                    spot.engine.cmd(&format!("combo_lock_node {target} {}", mask.join(" ")))?;
                 } else {
-                    spot.engine.cmd(&format!("lock_node {t}"))?;
+                    spot.engine.cmd(&format!("lock_node {target}"))?;
                 }
             }
-            if a.partial {
+            if request.partial {
                 kind = "partial";
             }
             // (A nodelock of some hands frees the others, so those it named before too; the first one of a decision starts anew.)
-            let goes_on = !a.partial && spot.kept.locked.iter().any(|locked| locked == t) && !spot.kept.held.iter().any(|held| held == t);
-            set_listed(&mut spot.kept.locked, t, true);
-            let names = spot.nodelocks.named.entry(t.clone()).or_insert_with(|| vec![false; NUM_COMBOS]);
-            names.iter_mut().zip(&named).for_each(|(name, now)| *name = *now || (*name && goes_on));
+            let goes_on = !request.partial && spot.kept.locked.iter().any(|locked| locked == target) && !spot.kept.held.iter().any(|held| held == target);
+            set_listed(&mut spot.kept.locked, target, true);
+            let set = spot.nodelocks.set.entry(target.clone()).or_insert_with(|| SetOnPurpose { named: vec![false; NUM_COMBOS], shares: Vec::new() });
+            set.named.iter_mut().zip(&named).for_each(|(name, now)| *name = *now || (*name && goes_on));
+            set.shares = shares;
             // Set on purpose now: no longer only earlier play kept as solved.
-            set_listed(&mut spot.kept.held, t, false);
+            set_listed(&mut spot.kept.held, target, false);
         }
         if left_out.len() == targets.len() { Err(exploit::no_hand_gets_to(&path)) } else { Ok(()) }
     })();
-    if let Err(e) = applied {
+    if let Err(error) = applied {
         for prior in edit.nodes.iter().rev() {
             let _ = restore(&mut spot, prior);
         }
-        return Err(e);
+        return Err(error);
     }
     edit.commit(&mut spot);
-    targets.retain(|t| !left_out.contains(t));
-    let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
-    let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
-    if a.max_iterations == Some(0) {
+    targets.retain(|target| !left_out.contains(target));
+    let again = Again { accuracy: request.accuracy, accuracy_of: request.accuracy_of, max: request.max_iterations };
+    let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, request.check_every, Some(&request.handle)))?;
+    if request.max_iterations == Some(0) {
         spot.kept.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
-    let node = read_node(&mut spot, &path, labels, a.hands)?;
+    let node = read_node(&mut spot, &path, labels, request.hands)?;
     let (after, value) = (results_json(&spot), spot.results.ev);
     let compare = compare_nodes(&node_before, &node, value_before, value);
     let shown = |x: f64| if x.is_finite() { x } else { 0.0 };
     let mut text = format!(
         "{} {path}{}; solved again: EV OOP {:.3} -> {:.3}, IP {:.3} -> {:.3}\n\n{}",
-        if a.unlock { "unlocked" } else { "nodelocked" },
+        if request.unlock { "unlocked" } else { "nodelocked" },
         if targets.len() > 1 { format!(" on {} runouts", targets.len()) } else { String::new() },
         shown(value_before[0]), shown(value[0]), shown(value_before[1]), shown(value[1]),
         node.text
@@ -919,7 +943,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         text.push_str(&format!("\n{}", rest_without_ev(blind)));
     }
-    let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.kept.locked,
+    let mut out = json!({"handle": request.handle, "path": path, "paths": targets, "lock": if request.unlock { "none" } else { kind }, "locked": spot.kept.locked,
                          "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),
                          "before": before, "after": after, "compare": compare, "node": node.json});
     if blind > 0 {
@@ -971,9 +995,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
             // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node).
             spot.engine.cmd("unlock_all")?;
         }
-        spot.kept.locked.clear();
-        spot.kept.held.clear();
-        spot.nodelocks.named.clear();
+        keep_nodelocks(spot, |_| false);
         edit.commit(spot);
     } else {
         if !spot.fast {
@@ -1128,17 +1150,17 @@ pub fn locks_schema() -> Value {
 }
 
 pub fn locks(args: &Value) -> Result<Output, String> {
-    let a: LocksArgs = crate::parse(args)?;
-    let spot = get(&a.handle)?;
+    let request: LocksArgs = crate::parse(args)?;
+    let spot = get(&request.handle)?;
     let mut spot = spot.lock().unwrap();
-    let unbeaten = match a.line.as_deref() {
+    let unbeaten = match request.line.as_deref() {
         Some(line) => {
             let (path, _) = resolve(&mut spot, line)?;
             let NodeKind::Decision { player, .. } = spot.node(&path)? else {
                 return Err(format!("{path} is not a decision"));
             };
             let never = unbeaten_at(&mut spot, &path, player)?;
-            Some((0..NUM_COMBOS).filter(|&i| never[i]).map(|i| spot.hands[i].clone()).collect::<Vec<_>>())
+            Some((0..NUM_COMBOS).filter(|&combo| never[combo]).map(|combo| spot.hands[combo].clone()).collect::<Vec<_>>())
         }
         None => None,
     };
@@ -1150,42 +1172,42 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     for path in list.iter().filter(|p| !held.contains(p)) {
         let Ok(NodeKind::Decision { player, board, .. }) = spot.node(path) else { continue };
         let range = spot.range_at(path, player)?;
-        let strat = spot.strategy(path).unwrap_or_default();
+        let strategy = spot.strategy(path).unwrap_or_default();
         let all: Vec<usize> = (0..NUM_COMBOS).collect();
-        let actions = action::taken(spot.actions(path).unwrap_or_default(), &strat, &range, &all);
-        let mut d = json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions});
+        let actions = action::taken(spot.actions(path).unwrap_or_default(), &strategy, &range, &all);
+        let mut detail = json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions});
         if spot.fast {
             if let Ok(Some((_, mask))) = spot.engine.lock_at(path) {
                 // Hands in the range there that the nodelock holds, and whether that is all of them (Pio: whole node).
-                let live: Vec<usize> = (0..NUM_COMBOS).filter(|&i| range.get(i).is_some_and(|&w| w > 0.0)).collect();
-                let held = live.iter().filter(|&&i| mask[i]).count();
-                d["kind"] = json!(if held == live.len() { "all" } else { "partial" });
-                d["hands_locked"] = json!(held);
+                let live: Vec<usize> = (0..NUM_COMBOS).filter(|&combo| range.get(combo).is_some_and(|&weight| weight > 0.0)).collect();
+                let held = live.iter().filter(|&&combo| mask[combo]).count();
+                detail["kind"] = json!(if held == live.len() { "all" } else { "partial" });
+                detail["hands_locked"] = json!(held);
                 if held < live.len() {
                     // A partial nodelock: the mix of the hands it holds, and their names when there are a few.
-                    let locked: Vec<usize> = live.iter().copied().filter(|&i| mask[i]).collect();
-                    let mix: Vec<Value> = strat.iter().map(|r| mean(r, &range, &locked).map(finite).unwrap_or(Value::Null)).collect();
-                    d["locked_mix"] = json!(mix);
+                    let locked: Vec<usize> = live.iter().copied().filter(|&combo| mask[combo]).collect();
+                    let mix: Vec<Value> = strategy.iter().map(|r| mean(r, &range, &locked).map(finite).unwrap_or(Value::Null)).collect();
+                    detail["locked_mix"] = json!(mix);
                     if locked.len() <= 12 {
-                        d["hands"] = json!(locked.iter().map(|&i| spot.hands[i].clone()).collect::<Vec<_>>());
+                        detail["hands"] = json!(locked.iter().map(|&combo| spot.hands[combo].clone()).collect::<Vec<_>>());
                     }
                 }
-                if a.combos {
-                    d["combos"] = json!(mask.iter().map(|&m| m as u8).collect::<Vec<_>>());
+                if request.combos {
+                    detail["combos"] = json!(mask.iter().map(|&m| m as u8).collect::<Vec<_>>());
                 }
             }
             if let Ok(Some(v)) = spot.engine.incentives_at(path) {
-                d["incentives"] = json!(v);
+                detail["incentives"] = json!(v);
             }
         }
-        details.push(d);
+        details.push(detail);
     }
     // Every nodelocked decision in the tree, whoever set it (postflop_lock, a player model, UPI commands).
     let in_tree = if spot.fast { spot.engine.locked_paths().ok() } else { None };
     let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
     let text = if list.is_empty() { "no nodelocked decisions".into() } else { format!("{}\n({} kept as solved for earlier play)", list.join("\n"), held.len()) };
-    let mut json = json!({"handle": a.handle, "locked": list, "held": held, "details": details, "in_tree": in_tree, "edits": spot.nodelocks.edits.len(),
-                          "incentives": incentive_list(&spot), "trust": trust, "model": as_model::chip(&a.handle)});
+    let mut json = json!({"handle": request.handle, "locked": list, "held": held, "details": details, "in_tree": in_tree, "edits": spot.nodelocks.edits.len(),
+                          "incentives": incentive_list(&spot), "trust": trust, "model": as_model::chip(&request.handle)});
     if let Some(hands) = unbeaten {
         json["unbeaten"] = json!(hands);
     }
