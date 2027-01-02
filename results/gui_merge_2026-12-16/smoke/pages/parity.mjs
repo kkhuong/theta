@@ -32,6 +32,11 @@ export default async function (t) {
   pick($('select[aria-label="Storage"]'), 'f32');
   put($('input[aria-label="Time limit (seconds)"]'), '30');
   t.check('2 changed', adv.querySelector('.pill.accent').textContent === '2 changed', adv.querySelector('summary').textContent);
+  const limit = $('input[aria-label="Time limit (seconds)"]');
+  put(limit, '1,5');
+  limit.closest('.adv-f').querySelector('.adv-back').click();
+  t.check('Default takes a refused number away, and what was said of it', limit.value === '' && !limit.hasAttribute('aria-invalid') && !limit.closest('.adv-f').querySelector('.unread'), limit.closest('.adv-f').textContent);
+  put(limit, '30');
   const algo = $('select[aria-label="Algorithm"]');
   t.check('Pio\'s algorithms: greyed out under ICM, with the reason', algo.disabled && /tournament payouts/.test(algo.closest('.adv-f').textContent), algo.closest('.adv-f').textContent);
   put($('input[type="search"][placeholder="Find a setting"]'), 'spike');

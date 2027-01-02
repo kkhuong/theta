@@ -10,7 +10,8 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, select, button, marked } from './ui.js';
+import { h, num, select, button, listField } from './ui.js';
+import { marked, startOver } from './refusals.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** @import { Setting } from '#types/settings' */
@@ -26,7 +27,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   const idle = h('span', { class: 'pill warn', hidden: true });
   const search = h('input', { type: 'search', placeholder: 'Find a setting', 'aria-label': `${title}: find a setting` });
   const none = h('p', { class: 'small faint', hidden: true }, 'No setting of that name.');
-  const reset = button('Back to defaults', () => { for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
+  const reset = button('Back to defaults', () => { startOver(el); for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
   let all = false;
   const rest = button('', () => { all = true; find(); }, { kind: 'ghost sm' });
   const parts = groups.map(([g, name]) => {
@@ -55,7 +56,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     rest.textContent = `Show ${away.size} without effect here`;
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = !!isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = !!x.el.querySelector('[data-unread]') || (!!isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x)))); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }
@@ -120,7 +121,7 @@ function settingField(s, form, set) {
     const cell = (r, c, rl, cl) => {
       const i = h('input', { type: 'text', class: 'mono', 'aria-label': `${rl}, ${cl}`, 'data-row': r, 'data-col': c, value: value()?.[r]?.[c] ?? '' });
       i.addEventListener('input', () => { const v = structuredClone(value() || {}); (v[r] ??= {})[c] = i.value; set(v); });
-      return i;
+      return s.look ? listField(i, s.look(r)) : i;
     };
     const rows = s.rows.map(([r, rl]) => h('tr', null, h('th', { scope: 'row' }, rl), s.cols.map(([c, cl]) => h('td', null, cell(r, c, rl, cl)))));
     control = h('div', { class: 'adv-grid' }, h('table', null, h('thead', null, h('tr', null, h('td'), s.cols.map(([, cl]) => h('th', { scope: 'col' }, cl)))), h('tbody', null, rows)));
@@ -136,15 +137,14 @@ function settingField(s, form, set) {
     control = box;
     inputs = [box];
   } else {
-    const box = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
-    box.addEventListener('input', () => put(box.value === '' ? '' : Number(box.value)));
+    const box = num(value(), { limits: false, step: s.int ? 1 : 'any', min: s.min, max: s.unit === 'bb' ? undefined : s.max, label: `${s.label}${s.unit ? ` (${s.unit})` : ''}`, onInput: (v) => put(v ?? '') });
     control = box;
     inputs = [box];
   }
   for (const i of inputs) i.setAttribute('aria-describedby', line.id);
   const el = h('div', { class: `fld adv-f${s.kind === 'grid' || s.kind === 'json' ? ' wide' : ''}`, 'data-arg': s.arg },
     h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, unit), back), control, line, err);
-  back.addEventListener('click', () => { set(defaultsOf([s])[s.key]); inputs[0].focus(); });
+  back.addEventListener('click', () => { startOver(el); set(defaultsOf([s])[s.key]); inputs[0].focus(); });
 
   /** @param {Form} f */
   function refresh(f) {
@@ -153,7 +153,6 @@ function settingField(s, form, set) {
     if (s.unit === 'bb') {
       unit.textContent = ` (${unitText(f)})`;
       control.setAttribute('aria-label', `${s.label} (${unitText(f)})`);
-      control.removeAttribute('max');
     }
     const choices = s.kind === 'select' ? menuOf(s, v) : [];
     if (menu && choices.map((o) => String(o[0])).join() !== [...menu.options].map((o) => o.value).join()) {
@@ -165,7 +164,7 @@ function settingField(s, form, set) {
       const cellOff = s.kind === 'grid' && row && col ? s.colOff?.[col]?.(f) || s.rowOff?.(row, f) || '' : '';
       i.disabled = !!off || !!cellOff;
       const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
-      if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
+      if (document.activeElement !== i && i.dataset.unread === undefined && String(i.value) !== String(now)) i.value = now;
       if (col) i.title = cellOff;
       if (s.kind === 'json' && 'placeholder' in i) i.placeholder = s.placeholder?.(f) ?? '';
       if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
@@ -181,11 +180,11 @@ function settingField(s, form, set) {
     line.textContent = off ? `Not used: ${off}` : `${choice && isChanged(s, f) ? choice : s.help}${def && isChanged(s, f) ? `. Default: ${def}` : ''}`;
     el.classList.toggle('off', !!off);
     el.classList.toggle('changed', isChanged(s, f));
-    back.hidden = !isChanged(s, f);
+    back.hidden = !isChanged(s, f) && !el.querySelector('[data-unread]');
     const wrong = problemOf(s, f);
     err.hidden = !wrong;
     err.textContent = wrong;
-    for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+    for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else if (i.dataset.unread === undefined) i.removeAttribute('aria-invalid');
   }
   return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.kind === 'select' ? menuOf(s, value()) : []).map((o) => o[1]).join(' ')} ${(s.kind === 'grid' ? s.cols : []).map((c) => c[1]).join(' ')}`.toLowerCase() };
 }

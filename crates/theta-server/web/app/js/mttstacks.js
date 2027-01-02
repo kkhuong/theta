@@ -4,13 +4,15 @@
 // and the total, its warning, a chart of the stack distribution, and HRC's "Generate MTT Stacks"
 // (total chips, players and average linked; Randomize, shape) through the mtt_stacks operation.
 //
-//   mttSection({ form, onChange, redraw })  a folding section for ICM and satellite forms
+//   mttSection({ form, at, onChange, redraw })  (at: the element the form is in)  a folding section for ICM and satellite forms
 //
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
 import { run } from './api.js';
-import { CHIPS, parseList, postChips } from './spot.js';
-import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
+import { CHIPS, postChips } from './spot.js';
+import { listText, othersIn } from './typed.js';
+import { h, clear, fmt, field, listField, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -48,8 +50,8 @@ async function generateDialog(form) {
   let players = Math.max(form.players + 1, Math.round(form.left) || form.players * 2);
   let avg = Number(form.avgStack) || activeTotal / form.players;
   const total = num(Math.round(avg * players), { min: 1, label: 'Total chips (bb)' });
-  const pl = num(players, { min: form.players + 1, step: 1, label: 'Remaining players' });
-  const av = num(fmt.num(avg, 1).replace(/,/g, ''), { min: 0.1, label: 'Average stack (bb)' });
+  const pl = num(players, { needs: true, int: true, min: form.players + 1, step: 1, label: 'Remaining players' });
+  const av = num(fmt.num(avg, 1).replace(/,/g, ''), { needs: true, min: 0.1, label: 'Average stack (bb)' });
   const sync = (from) => {
     const t = Number(total.value); const p = Number(pl.value); const a = Number(av.value);
     if (from === 'total' && p > 0) av.value = (t / p).toFixed(1);
@@ -84,7 +86,7 @@ async function generateDialog(form) {
   return r.other_stacks.map((x) => Math.round((x / CHIPS) * 100) / 100);
 }
 
-export function mttSection({ form, onChange, redraw }) {
+export function mttSection({ form, at, onChange, redraw }) {
   const box = h('div', { class: 'mtt-body' });
   const summaryEl = h('div', { class: 'mtt-summary', 'aria-live': 'polite' });
   let seq = 0;
@@ -93,7 +95,7 @@ export function mttSection({ form, onChange, redraw }) {
   async function summarize() {
     const mine = ++seq;
     let others;
-    try { others = parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0); } catch (e) { clear(summaryEl, problemEl(e)); return; }
+    try { others = argumentsOf(at, () => othersIn(form.mttText)); } catch (e) { clear(summaryEl, problemEl(e)); return; }
     if (!others.length) { clear(summaryEl, h('p', { class: 'small faint' }, 'No stacks typed yet.')); return; }
     try {
       const args = { stacks: form.stacks.map(postChips), big_blind: CHIPS, other_stacks: others.map(postChips) };
@@ -119,23 +121,24 @@ export function mttSection({ form, onChange, redraw }) {
       return;
     }
     const ta = h('textarea', { class: 'mono', rows: 6, spellcheck: 'false', 'aria-label': 'Stacks at the other tables, in big blinds, one per line', placeholder: 'One stack per line, in bb' }, form.mttText || '');
+    listField(ta);
     ta.addEventListener('input', () => {
       form.mttText = ta.value;
-      try { form.left = form.players + parseList(ta.value, 'x').filter((x) => x > 0).length; } catch { /* the summary says */ }
+      try { form.left = form.players + othersIn(ta.value).length; } catch { /* the summary says */ }
       onChange();
       clearTimeout(timer);
       timer = setTimeout(summarize, 350);
     });
-    const setText = (list) => { form.mttText = list.join('\n'); ta.value = form.mttText; form.left = form.players + list.length; onChange(); summarize(); };
+    const setText = (list) => { form.mttText = listText(list, '\n'); ta.value = form.mttText; form.left = form.players + list.length; onChange(); summarize(); };
     clear(box, mode,
       field('Stacks at the other tables (bb)', ta, 'Players left = this table + these. Paste from a lobby: numbers separated by lines, commas or spaces.'),
       h('div', { class: 'row' },
         button('Generate…', async () => { try { const list = await generateDialog(form); if (list) setText(list); } catch (e) { toast(e, 'error'); } }, { kind: 'sm' }),
         button('Copy', () => copyText(form.mttText || '', 'Stacks copied'), { kind: 'ghost sm' }),
-        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(parseList(t, 'Pasted stacks').filter((x) => x > 0)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
+        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(othersIn(t)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
         button('Clear', () => setText([]), { kind: 'ghost sm' })),
       summaryEl);
-    summarize();
+    queueMicrotask(summarize); // (When the form around it is drawn: only then does it say what is refused in it.)
   }
   draw();
   return h('details', { class: 'sec-more', open: form.mttMode === 'typed' }, h('summary', null, 'MTT stacks', h('span', { class: 'small faint' }, form.mttMode === 'typed' ? ' typed' : ' from the average')), box);

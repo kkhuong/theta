@@ -45,6 +45,14 @@ export default async function (t) {
   // A nodelock from the decision on screen: the spot is solved again with it.
   btn('Nodelock').click();
   await t.until(() => $('dialog'), 5000);
+  // A typing error in one of the ranges: it is named, and the dialog keeps every range.
+  const boxes = [...$('dialog').querySelectorAll('input.mono')];
+  const ranges = boxes.map((x) => x.value);
+  boxes[0].value = `${ranges[0]},foo`;
+  btn('Nodelock and solve').click();
+  await t.until(() => $('dialog .dlg-err') && !$('dialog .dlg-err').hidden, 5000);
+  t.check('a range with a typing error: named, and nothing typed is lost', /foo/.test($('dialog .dlg-err')?.textContent || '') && [...$('dialog').querySelectorAll('input.mono')].map((x) => x.value).join('|') === [`${ranges[0]},foo`, ...ranges.slice(1)].join('|'), $('dialog .dlg-err')?.textContent);
+  boxes[0].value = ranges[0];
   btn('Nodelock and solve').click();
   await t.until(() => store('theta.multiway.last')?.args?.locks?.length, 60000);
   const l = store('theta.multiway.last').args.locks[0];

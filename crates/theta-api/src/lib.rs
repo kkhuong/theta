@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod archive;
+mod badugi_ops;
 mod bunching;
 pub mod cache;
 mod convert;
@@ -393,6 +394,7 @@ pub fn operations() -> Vec<Operation> {
     list.extend(simslib::operations());
     list.extend(study_ops::operations());
     list.extend(postflop::exploit_operations());
+    list.extend(badugi_ops::operations());
     list.extend(play_ops::operations());
     list.extend(models::operations());
     cache::document(&mut list);
@@ -449,6 +451,11 @@ fn entered(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
+/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
+    theta_save::report::file_kind(path)
+}
+
 /// Lets every call of this program write over files without asking: `theta --replace`.
 pub fn replace_files() {
     door::replace_all();
@@ -458,11 +465,6 @@ pub fn replace_files() {
 pub fn resume() {
     study_host::install();
     theta_study::report_queue::resume();
-}
-
-/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
-pub fn is_report(path: &std::path::Path) -> bool {
-    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
 }
 
 /// [`call`] without the solve cache.
@@ -564,7 +566,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
         "play_structures" => play::play_structures(args),
-        _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => badugi_ops::call(name, args).or_else(|| postflop::exploit_call(name, args)).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
@@ -663,8 +665,8 @@ mod tests {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
-            // packs: list; Play's tournament presets; the Sims Library's list of everything).
-            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots"].contains(&op.name) {
+            // packs: list; Play's tournament presets; the Sims Library's list of everything; badugi's first decision and a new game of it).
+            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots", "badugi_study", "badugi_play_new"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.
@@ -689,6 +691,7 @@ mod tests {
         let i = call("icm", &json!({"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]})).unwrap();
         assert!((i.json["equities"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum::<f64>() - 100.0).abs() < 1e-9);
         assert_eq!(call("eval", &json!({"cards": "AsKsQsJsTs2c3d"})).unwrap().json["strength"], 7462);
+        assert_eq!(call("badugi_hand", &json!({"cards": "As2h3d4c"})).unwrap().json["name"], "pat A234");
         assert!(call("range", &json!({"range": "AA", "extra": 1})).is_err());
     }
 

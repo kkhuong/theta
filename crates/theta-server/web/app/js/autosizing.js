@@ -6,7 +6,8 @@
 
 import { pageAdvanced } from './pageadvanced.js';
 import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
-import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
+import { h, clear, num, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { setCrumbs, setStatus } from './main.js';
 import { blindOf, keptAnte } from './amounts.js';
 import { asksAnte } from './payouts.js';
@@ -97,8 +98,8 @@ export function autoSizingPage() {
     const cell = (street, key) => {
       const i = STREETS.indexOf(street);
       const single = state.single.includes(street);
-      const inp = h('input', { type: 'number', min: 1, max: 3, step: 1, value: single ? 1 : state[key], disabled: i < first || !state.streets.includes(street) || single, 'aria-label': `${streetLabel(street)} ${key === 'maxBets' ? 'bets' : 'raises'}` });
-      inp.addEventListener('change', () => { state[key] = Math.min(3, Math.max(1, Math.round(Number(inp.value)) || 1)); save(); drawMax(); });
+      const inp = num(single ? 1 : state[key], { needs: true, int: true, min: 1, max: 3, step: 1, disabled: i < first || !state.streets.includes(street) || single, label: `${streetLabel(street)} ${key === 'maxBets' ? 'bets' : 'raises'}` });
+      inp.addEventListener('change', () => { state[key] = Number(inp.value); save(); drawMax(); });
       return inp;
     };
     const tip = 'Single size: Theta keeps exactly one size for each decision on this street (plus all-in) and picks which one.\nSimpler to play, costs a little EV.';
@@ -212,7 +213,7 @@ export function autoSizingPage() {
     let req;
     try {
       try { asksAnte(form); } catch (e) { e.fix = 'Choose it on the Postflop page, None for none.'; throw e; } // (the form is there)
-      req = adv.send(requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) }));
+      req = argumentsOf(err, () => adv.send(requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) })));
     } catch (e) { showProblem(err, e); return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs

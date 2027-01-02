@@ -4,10 +4,12 @@
 //
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
-import { blindOf, exact, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
-import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
+import { blindOf, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
+import { h, field, listField, num, text, select, segmented, button, toast, fmt } from './ui.js';
+import { argumentsOf } from './refusals.js';
+import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
 import { POSITIONS, positionOf, seatOf } from './positions.js';
+import { exact, listText, numbersIn } from './typed.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -18,8 +20,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   // Amounts in the form's unit: a number, a list of stacks.
   const unit = unitText(f);
   const af = (label, k, name, { hint, ...o } = {}) => arg(name, field(`${label} (${unit})`, num(shown(f, f[k]), { label, ...o, ...(blindOf(f) !== 1 ? { step: 'any', max: null } : {}), onInput: (v) => set(k)(kept(f, v)) }), hint));
-  const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) }), hint));
+  const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, listField(text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) })), hint));
   const tf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(f[k], { mono: true, label, ...o, onInput: set(k) }), hint));
+  /** The same for a list of prizes. */
+  const pf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, listField(text(f[k], { mono: true, label, ...o, onInput: set(k) })), hint));
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
   const model = arg('equity.model', select(MODELS.filter((m) => models.includes(m[0])).map(([v, l]) => [v, l]), f.model, (v) => {
@@ -41,9 +45,9 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   if (f.model === 'satellite') {
     out.push(h('div', { class: 'grid3' }, nf('Seats', 'satSeats', 'equity.seats', { min: 1, step: 1 }), nf('A seat is worth', 'satValue', 'equity.seat_value', { min: 0, hint: 'EVs are in this' }),
-      target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
-    tf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
-  } else out.push(tf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
+      target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { above: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
+    pf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
+  } else out.push(pf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
 
   // ---------- the stacks ----------
   const seated = bySeat(f);
@@ -71,7 +75,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
       out.push(h('div', { class: 'grid2' }, nf('Left in the envelopes', 'mysteryPool', 'equity.bounty.amount', { min: 0, hint: 'every player is worth the average' }), nf('Envelopes left', 'mysteryEnvelopes', 'equity.bounty.amount', { min: 1, step: 1 })));
     }
     if (f.bountyMode === 'pko') {
-      if (!seated) out.push(tf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
+      if (!seated) out.push(pf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
       out.push(h('div', { class: 'grid2' }, nf('Share of the bounty won in cash (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
         numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average bounty at the other tables', 'otherBounty', 'equity.other_bounty', { min: 0 }) : h('span')));
     }
@@ -112,10 +116,10 @@ export function seatTheStacks(f) {
   const two = live.map((p) => seatOf(p, n, f.deadSb));
   if (!f.live && heads.length === n && others.length === n - 2) {
     const rest = heads.slice(2);
-    f.bounties = xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())).join(', ');
+    f.bounties = listText(xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())));
   }
   for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || Math.max(...own));
-  f.table = xs.join(', ');
+  f.table = listText(xs);
 }
 
 /** Every seat with its stack (and bounty), the two players marked; how many are at the table; a dead small blind. */
@@ -124,12 +128,12 @@ function seatTable({ f, save, redraw, note, arg }) {
   const stacks = numbersIn(f.table);
   const pko = f.bountyMode === 'pko' && f.model !== 'continuation';
   const bounties = numbersIn(f.bounties);
-  const put = (list, k, i) => (v) => { list[i] = v ?? 0; for (let j = 0; j < n; j++) list[j] ??= 0; f[k] = list.slice(0, n).join(', '); save(); note(); };
+  const put = (list, k, i) => (v) => { list[i] = v ?? 0; for (let j = 0; j < n; j++) list[j] ??= 0; f[k] = listText(list.slice(0, n)); save(); note(); };
   const rows = Array.from({ length: n }, (_, i) => {
     const pos = positionOf(i, n, f.deadSb) || `Seat ${i + 1}`;
     const role = f.live ? (f.live.includes(pos) ? 'in' : '') : pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
     return h('tr', { class: role ? 'in' : null }, h('th', { scope: 'row' }, pos), h('td', { class: 'small muted' }, role),
-      h('td', null, num(shown(f, stacks[i]), { min: 0, label: `Stack of the ${pos}`, onInput: (v) => put(stacks, 'table', i)(kept(f, v)) })),
+      h('td', null, num(shown(f, stacks[i]), { needs: true, min: 0, label: `Stack of the ${pos}`, onInput: (v) => put(stacks, 'table', i)(kept(f, v)) })),
       pko ? h('td', null, num(bounties[i] ?? '', { min: 0, label: `Bounty of the ${pos}`, onInput: put(bounties, 'bounties', i) })) : null);
   });
   const size = select(Array.from({ length: 8 }, (_, i) => [i + 2, String(i + 2)]), n, (v) => {
@@ -145,21 +149,27 @@ function seatTable({ f, save, redraw, note, arg }) {
 
 /** The other tables: none, or their stacks: typed, pasted or generated from players left and the average. */
 function fieldPart({ f, save, redraw, note, arg, nf }) {
-  const xs = numbersIn(f.fieldStacks);
+  const xs = numbersIn(f.fieldStacks).filter((x) => x !== 0);
   const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${inChips(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
   const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': `Stacks at the other tables (${unitText(f)})`, value: shownList(f, f.fieldStacks || ''), placeholder: '28.4, 12, 51' });
+  listField(area);
   area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
-  const make = button('Generate', async () => {
+  /** What the generator is asked, in chips at 100 a big blind: it makes whole chips. `blind`: the form's own. */
+  function asked() {
     const left = Math.round(Number(f.fieldLeft)); const at = tableSize(f);
-    if (!(left > at)) { toast(`Players left: more than the ${at} at this table.`, 'error'); return; }
-    if (!(Number(f.fieldAvg) > 0)) { toast('Enter the average stack.', 'error'); return; }
+    if (!(left > at)) throw new Error(`Players left: more than the ${at} at this table.`);
+    if (!(Number(f.fieldAvg) > 0)) throw new Error('Enter the average stack.');
     const here = bySeat(f) ? numbersIn(f.table) : [...(numbersIn(f.behind).length === 2 ? numbersIn(f.behind) : [Number(f.stack), Number(f.stack)]), ...numbersIn(f.others)];
+    const blind = blindOf(f);
+    return { blind, stacks: here.map((x) => Math.round((x / blind) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blind) * 100 };
+  }
+  const make = button('Generate', async () => {
     make.disabled = true;
     try {
-      // In chips at 100 a big blind: the generator makes whole chips.
-      const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round((x / blindOf(f)) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blindOf(f)) * 100 });
-      f.fieldStacks = r.other_stacks.map((x) => exact(inBb(x, 100) * blindOf(f))).join(', ');
+      const { blind, ...args } = argumentsOf(make, asked);
+      const r = await run('mtt_stacks', args);
+      f.fieldStacks = listText(r.other_stacks.map((x) => exact(inBb(x, 100) * blind)));
       save(); redraw();
     } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });

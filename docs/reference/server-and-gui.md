@@ -230,12 +230,14 @@ elsewhere is answered 403):
 | Request | Answer |
 |---|---|
 | `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `open` (`work/open`: the 3-way solves a page shows and nobody saved; the page deletes its own when no window shows them, the server after 7 days, and nothing else is ever deleted there), `separator` |
-| `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`), directories first |
+| `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`, `kind`: what a `.theta` file holds, `preflop`, `postflop` or `multiway`), directories first |
 | `GET /api/fs/stat?path=P` | `exists`, `dir`, `size`, `modified` |
 | `GET /api/fs/download?path=FILE` | the file as an attachment |
 | `POST /api/fs/upload?name=NAME` | the body is put into `work`/uploads under a name not yet used there: `path`, `size` |
 | `POST /api/fs/upload?path=FILE[&overwrite=1]` | the body is written to that file; 409 if it exists and `overwrite` is not set. Up to 512 MB |
 | `POST /api/fs/mkdir` `{"path"}` | creates the directory |
+| `POST /api/fs/move` `{"path", "to"}` | renames or moves a file or folder; 409 where `to` exists |
+| `POST /api/fs/delete` `{"path"}` | deletes a file, or a folder with nothing in it; never one Theta needs (`work`) |
 | `POST /api/fs/remove` `{"path"}` | deletes a file inside `work`; 403 anywhere else |
 
 `GET /api/server` reports the server process: `version`, `pid`, `cores`, `memory`
@@ -281,10 +283,10 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
 | `handtools.js`, `handkit.js`, `exports.js`, `plots.js`, `linechart.js`, `gridpng.js`, `samplers.js`, `postflopcalc.js`, `branches.js` | the Hand ▾ menu: saves, exports, plots, line EV sampling and bunching, postflop calculations, branches |
-| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; board shorthand; study tabs; exploit tools; flop reports; turn cards |
+| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; a board as text and its shorthand; study tabs; exploit tools; flop reports; turn cards |
 | `autosizing.js`, `autosizingmodel.js` | the Auto sizes screen (`postflop_auto_sizing`); its request, progress and tables (no DOM) |
 | `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
-| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |
+| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `badugitool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, Badugi Play, last-round solve, and ranking, structures, API console; heat scales; small path dialogs |
 | `files.js`, `filebrowser.js`, `library.js` | Open / Save with a browser of the theta folder (upload, new folder, download), recent files; the Files page |
 | `importer.js`, `tracker.js`, `myhands.js` | the Import page (hand histories, tracker rows, Quick analyze); My hands |
 | `play.js`, `models.js` | Play vs theta; player models |

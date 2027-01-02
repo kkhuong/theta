@@ -6,8 +6,10 @@
 //                     built by its own rules                          (live run { add_branch })
 
 import { live } from './api.js';
+import { amountIn } from './typed.js';
 import { h, field, num, select, text, toast, fmt } from './ui.js';
 import { decisionOf, nodeRef, lineText, subtreeOf, workDialog, liveRun, ensureSession, STREET_NAMES } from './handkit.js';
+import { checked, markUnread } from './refusals.js';
 import { settings } from './settings.js';
 
 const warningText = (w) => (typeof w === 'string' ? w : w?.text || w?.message || JSON.stringify(w));
@@ -53,17 +55,18 @@ export async function solveBranch(ctx) {
 
 // ---------- Add or replace action ----------
 
+const SIZINGS = 'Write big blinds (2.5bb), a multiple of the bet (3x), a share of the pot (75%), all-in, or chips.';
 /** HRC's sizing syntax for a raise here: "2.5bb", "3x", "75%", "all-in" or chips -> total chips. */
 function sizingToChips(textValue, { bb, top, call, pot, allIn }) {
   const t = String(textValue).trim().toLowerCase();
   if (!t) return null;
-  const n = parseFloat(t);
   if (/^all-?in$/.test(t)) return allIn;
-  if (/^[\d.]+\s*bb$/.test(t)) return n * bb;
-  if (/^[\d.]+\s*x$/.test(t)) return n * (top > 0 ? top : bb);
-  if (/^[\d.]+\s*%$/.test(t)) return top + (n / 100) * (pot + call);
-  if (/^[\d.]+$/.test(t)) return n;
-  return NaN;
+  const unit = /(bb|x|%)?$/.exec(t)[0];
+  const n = amountIn(t.slice(0, t.length - unit.length)) ?? NaN;
+  if (!(n >= 0)) return NaN;
+  if (unit === 'bb') return n * bb;
+  if (unit === 'x') return n * (top > 0 ? top : bb);
+  return unit === '%' ? top + (n / 100) * (pot + call) : n;
 }
 
 export async function addBranch(ctx) {
@@ -81,28 +84,31 @@ export async function addBranch(ctx) {
   const existing = d.node.actions.map((a, i) => ({ token: a.action.split(',')[0].trim(), label: d.acts[i].label }));
   const type = select([['F', 'Fold'], ['X', 'Check'], ['C', 'Call'], ['R', d.street > 0 && !facing ? 'Bet' : 'Raise']], raise ? 'R' : facing ? 'C' : 'X', null, { label: 'Action type' });
   for (const o of type.options) { if (o.value === 'X') o.disabled = facing; if (o.value === 'C') o.disabled = !facing; if (o.value === 'R') o.disabled = !raise; }
-  const sizing = text('', { placeholder: '2.5bb, 3x, 75%, all-in', label: 'Sizing', mono: true });
+  /** The sizing typed, as total chips. @param {string} typed */
+  const totalOf = (typed) => sizingToChips(typed, { bb, top, call, pot: table?.pot || 0, allIn });
+  const sizing = checked(text('', { placeholder: '2.5bb, 3x, 75%, all-in', label: 'Sizing', mono: true }), (typed) => (Number.isNaN(totalOf(typed)) ? SIZINGS : null));
   const chips = num('', { min: 0, step: 'any', label: 'Chips (total raised to on this street)' });
   const inBb = h('p', { class: 'small muted', role: 'status' });
   const note = h('p', { class: 'small' });
   // (An all-in may be named by the whole stack.)
-  const same = (e) => e.token[0] === type.value && (type.value !== 'R' || (Number(chips.value) > 0 && made(Number(e.token.slice(1))) === made(Number(chips.value))));
+  const same = (e, amount) => e.token[0] === type.value && (type.value !== 'R' || (amount > 0 && made(Number(e.token.slice(1))) === made(amount)));
   const sync = () => {
     chips.disabled = sizing.disabled = type.value !== 'R';
-    const amount = Number(chips.value);
-    inBb.textContent = !raise ? 'No raise is possible here.' : type.value === 'R' && chips.value !== '' && Number.isFinite(amount) ? `= ${fmt.num(amount / bb, 2)} bb in total on this street (all-in is ${fmt.num(allIn, 0)} chips, ${fmt.num(allIn / bb, 2)} bb)` : `All-in is ${fmt.num(allIn, 0)} chips (${fmt.num(allIn / bb, 2)} bb).`;
-    const old = existing.find(same);
-    const moved = type.value === 'R' && amount > 0 && made(amount) !== amount ? `The raise becomes ${fmt.num(made(amount), 0)} chips${made(amount) === allIn ? ', all-in' : ', the least he can raise to'}. ` : '';
+    inBb.textContent = note.textContent = ''; // (Nothing is said of an amount that is refused.)
+    const typed = type.value === 'R' ? chips.value : '';
+    const amount = Number(typed);
+    inBb.textContent = !raise ? 'No raise is possible here.' : typed !== '' ? `= ${fmt.num(amount / bb, 2)} bb in total on this street (all-in is ${fmt.num(allIn, 0)} chips, ${fmt.num(allIn / bb, 2)} bb)` : `All-in is ${fmt.num(allIn, 0)} chips (${fmt.num(allIn / bb, 2)} bb).`;
+    const old = existing.find((e) => same(e, amount));
+    const moved = amount > 0 && made(amount) !== amount ? `The raise becomes ${fmt.num(made(amount), 0)} chips${made(amount) === allIn ? ', all-in' : ', the least he can raise to'}. ` : '';
     note.textContent = moved + (old ? `This replaces the existing ${old.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.');
   };
   sizing.addEventListener('input', () => {
-    const total = sizingToChips(sizing.value, { bb, top, call, pot: table?.pot || 0, allIn });
+    const total = totalOf(sizing.value);
     if (total == null) return;
-    if (!Number.isFinite(total)) { inBb.textContent = 'Sizing: big blinds (2.5bb), a multiple of the bet (3x), a share of the pot (75%), all-in, or chips.'; return; }
-    chips.value = String(Math.min(allIn, Math.round(total * 100) / 100));
+    chips.value = Number.isNaN(total) ? '' : String(Math.min(allIn, Math.round(total * 100) / 100)); // (No chips of an earlier key beside a sizing that is not read.)
     sync();
   });
-  chips.addEventListener('input', () => { sizing.value = ''; sync(); });
+  chips.addEventListener('input', () => { sizing.value = ''; markUnread(sizing, null); sync(); });
   type.addEventListener('change', sync);
   sync();
   // The rules of the tree below: the hand's own (its tree and postflop settings), push or fold,

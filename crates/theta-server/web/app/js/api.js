@@ -210,6 +210,10 @@ export const fs = {
   write: (path, content) => askingToReplace({ path }, (asked) => request('api/fs/upload?' + query(asked), { method: 'POST', body: content })),
   /** @type {(path: string) => Promise<{ path: string }>} */
   mkdir: (path) => request('api/fs/mkdir', json({ path })),
+  /** Deletes a file, or an empty folder, that a person chose. @param {string} path */
+  delete: (path) => request('api/fs/delete', json({ path })),
+  /** Moves or renames a file; status 409 where the new place has one. @type {(path: string, to: string) => Promise<{ path: string }>} */
+  move: (path, to) => request('api/fs/move', json({ path, to })),
   /** Deletes a file of the work directory; never rejects. @param {string} path */
   remove: (path) => request('api/fs/remove', json({ path })).catch(() => {}),
 };
@@ -251,12 +255,12 @@ function clearThing(t) {
 }
 /** @type {ReturnType<typeof setTimeout> | null} */
 let looking = null;
-/** What the pages show again when they open next: the last solves. */
-const lastSolves = () => {
+/** What the pages show again when they open next: the last solves of this tab, and of any (ui.js store). */
+const lastSolves = () => [sessionStorage, localStorage].flatMap((kept) => {
   /** @param {string} key */
-  const of = (key) => { try { return JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); } catch { return null; } };
+  const of = (key) => { try { return JSON.parse(kept.getItem(`theta.${key}`) ?? 'null'); } catch { return null; } };
   return [`file:${of('multiway.last')?.file}`, `spot:${of('postflop.handle')}`];
-};
+});
 /** A window whose lock is missing may only be reloading (holders.js): look again when it had the time to come back. */
 function lookAgain() {
   if (looking || !holders.unsure()) return;

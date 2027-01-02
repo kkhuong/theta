@@ -308,6 +308,16 @@ impl CubeBuf {
         Self::upload(client, n, 0, f)
     }
 
+    /// Uploads these words.
+    pub fn of_words(client: &Client, x: &[u32]) -> CubeBuf {
+        Self::from_words(client, x.len(), |i| x[i])
+    }
+
+    /// Uploads these numbers.
+    pub fn of_floats(client: &Client, x: &[f32]) -> CubeBuf {
+        Self::from_words(client, x.len(), |i| x[i].to_bits())
+    }
+
     /// [`Self::from_words`] with [`GUARD`] marked words behind them: for buffers a kernel writes.
     pub fn guarded(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
         Self::upload(client, n, GUARD, f)

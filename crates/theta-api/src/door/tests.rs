@@ -47,7 +47,7 @@ fn a_value_that_means_nothing_is_refused_with_its_name() {
     assert_eq!(refused("postflop_solve", spot("accuracy", json!(-1))), "accuracy must be at least 0, not -1");
     assert!(refused("postflop_solve", spot("time_limit", json!(-1))).starts_with("time_limit must be "));
     assert_eq!(refused("postflop_solve", spot("cache", json!("false"))), "cache must be true or false, not the text \"false\"");
-    assert_eq!(refused("nash", json!({"stacks": [1, 1], "big_blind": "100"})), "big_blind must be a number, not the text \"100\"");
+    assert_eq!(refused("nash", json!({"stacks": [1, 1], "big_blind": "100"})), "big_blind must be a number, not the text \"100\": write 100, without quotes");
     assert_eq!(refused("nash", json!({"stacks": [1, -1]})), "stacks.1 must be above 0, not -1");
     // Three players and more: the same words.
     let seat = |stack: f64, invested: f64| json!({"stack": stack, "range": "QQ", "invested": invested});

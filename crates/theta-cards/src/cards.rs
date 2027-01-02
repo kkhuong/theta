@@ -97,18 +97,9 @@ pub fn card_str(c: Card) -> String {
     s
 }
 
-/// Parses concatenated cards (`"AsKd"`), ignoring spaces and commas (HRC's reading of each card).
+/// The cards of a text (`"AsKd"`, `"As Kd"`) as a set: [`parse_board`]'s reading.
 pub fn parse_cards(s: &str) -> Option<CardSet> {
-    let chars: Vec<char> = s.chars().filter(|c| *c != ' ' && *c != ',').collect();
-    if chars.len() % 2 != 0 {
-        return None;
-    }
-    let mut set = 0u64;
-    for pair in chars.chunks(2) {
-        let card = rank_index(pair[0])? * 4 + suit_index(pair[1])?;
-        set |= 1u64 << card;
-    }
-    Some(set)
+    parse_board(s).ok().map(|cards| mask_of(&cards))
 }
 
 /// Card names from highest card index to lowest, as HRC prints them.
@@ -129,12 +120,10 @@ impl Board {
         Board { streets: vec![0] }
     }
 
-    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"`, no commas. An empty string is
+    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"` ([`parse_board`]'s reading). An empty string is
     /// a preflop board. Fewer than three cards is rejected, as in HRC.
     pub fn parse(s: &str) -> Option<Self> {
-        let chars: Vec<char> = s.chars().filter(|c| *c != ' ').collect();
-        let cards: Option<Vec<Card>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
-        Self::of(&cards?)
+        Self::of(&parse_board(s).ok()?)
     }
 
     /// The board of cards in the order they were dealt: none, or three to five.
@@ -299,14 +288,11 @@ impl From<NoBoard> for String {
     }
 }
 
-/// A board is written `Ks7h2d` or `Ks 7h 2d`, and no other way (any number of cards, no repeats). Who wants to know how many cards it has reads it too.
+/// Parse a board such as `Ks7h2d` or `Ks 7h 2d`, never with commas (the owner, 2027-01-01; any number of cards, no repeats).
 pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
-    let bad = || NoBoard::Unread("Write the board like Kh7d2c.".into());
+    let bad = || NoBoard::Unread(theta_runtime::fault::said::WRITE_BOARD.into());
     let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    if compact.contains(',') {
-        return Err(bad());
-    }
-    if compact.len() % 2 != 0 {
+    if compact.len() % 2 != 0 || compact.contains(',') {
         return Err(bad());
     }
     let mut out = Vec::new();
@@ -420,7 +406,8 @@ mod tests {
         assert_eq!(b.streets[3].count_ones(), 5);
         assert_eq!(b.to_string_by_street(), "AsKd2c7h9s");
         assert_eq!(Board::parse("").unwrap(), Board::preflop());
-        assert!(Board::parse("AsKd").is_none());
+        assert!(["AsKd", "As,Kd,2c", "AsAsKd", "AsKd2c7h9s3d"].iter().all(|t| Board::parse(t).is_none()));
+        assert!(parse_cards("As,Kd").is_none() && parse_cards("AsAs").is_none());
     }
 
     #[test]
@@ -441,7 +428,8 @@ mod tests {
 
     #[test]
     fn board() {
-        assert_eq!(board_str(&parse_board("Ks 7h 2d").unwrap()), "Ks7h2d");
-        assert!(parse_board("KsKs").is_err() && parse_board("Ks,7h,2d").is_err());
+        assert_eq!(board_str(&parse_board("Ks 7h2d").unwrap()), "Ks7h2d");
+        assert!(["Ks,7h,2d", "Ks, 7h, 2d", "Ks 7h,2d"].iter().all(|t| matches!(parse_board(t), Err(NoBoard::Unread(_)))));
+        assert!(parse_board("KsKs").is_err());
     }
 }

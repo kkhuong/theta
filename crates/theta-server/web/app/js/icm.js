@@ -9,21 +9,18 @@
 import { run } from './api.js';
 import { CHIPS, isMilestone, postChips, typedOthers, typicalPayouts } from './spot.js';
 import { seatLabels } from './positions.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, store, showProblem } from './ui.js';
+import { h, clear, fmt, field, listField, num, select, segmented, button, toast, named, store, showProblem } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { bubbleGrid } from './bubble.js';
 import { seatValueOf } from './payouts.js';
+import { listText, othersIn, prizesIn } from './typed.js';
 
-const list = (t, name) => {
-  const v = String(t || '').split(/[\s,;]+/).filter(Boolean).map((x) => Number(x.replace(/[$%]/g, '')));
-  if (v.some((x) => !Number.isFinite(x) || x < 0)) throw new Error(`${name}: numbers separated by commas.`);
-  return v;
-};
 const DEFAULTS = { mode: 'payouts', stacks: [12, 31, 7, 22, 45, 18], others: '', seats: 10, seatValue: 215, cash: '', payouts: '50, 30, 20', paid: 9, pool: 100000, show: 'bf', hero: 0 };
 
 /** The prizes of the form's fields, first place first: a satellite's equal seats, then its cash. */
 export function prizesOf(f) {
-  if (f.mode !== 'satellite') return list(f.payouts, 'Payouts');
-  return [...Array(Math.round(Number(f.seats) || 0)).fill(Number(f.seatValue) || 1), ...list(f.cash, 'Cash after the seats')];
+  if (f.mode !== 'satellite') return prizesIn(f.payouts);
+  return [...Array(Math.round(Number(f.seats) || 0)).fill(Number(f.seatValue) || 1), ...prizesIn(f.cash, 'Cash after the seats', 'equity.extra')];
 }
 
 /** Whether the `left` players still in are all paid the same, whoever goes out first (a place past the prizes pays 0). */
@@ -35,7 +32,7 @@ export function fieldsFromSpot(t) {
   if (t.model === 'satellite') Object.assign(fields, { mode: 'satellite', seats: t.satSeats, seatValue: t.satValue, cash: t.satExtra || '' });
   else Object.assign(fields, { mode: 'payouts', payouts: t.payouts });
   const rest = Math.max(0, Math.round(t.left || 0) - t.stacks.length);
-  fields.others = (typedOthers(t) || Array(rest).fill(t.avgStack || 20)).join(', ');
+  fields.others = listText(typedOthers(t) || Array(rest).fill(t.avgStack || 20));
   const target = isMilestone(t);
   const pays = { ko: Number(t.koAmount) > 0, pko: (t.bounties || []).slice(0, t.stacks.length).some((x) => x > 0) || (rest > 0 && Number(t.otherBounty) > 0), mystery: Number(t.mysteryPool) > 0 }[t.bountyMode];
   const lost = [];
@@ -61,7 +58,7 @@ export function icmTool() {
 
   function drawBubble() {
     let left = f.stacks.length;
-    try { left += list(f.others, 'Other players').length; } catch { /* shown on Calculate */ }
+    try { left += othersIn(f.others, 'Other players').length; } catch { /* shown on Calculate */ }
     let paid = 0;
     let still = false; // everyone is paid, and the prizes still differ
     try { const p = prizesOf(f); paid = f.mode === 'satellite' ? Number(f.seats) || 0 : p.length; still = !nothingAtStake(p, left); } catch { paid = 0; }
@@ -84,43 +81,45 @@ export function icmTool() {
       save(); draw();
     }, { label: 'Players at the table' });
     const seats = h('div', { class: 'seats no-bounty' }, h('span', { class: 'hdr' }, 'Seat'), h('span', { class: 'hdr' }, 'Stack (bb)'),
-      labels.map((l, i) => [h('span', { class: 'seat-n' }, l), num(f.stacks[i], { min: 0.1, step: 0.5, label: `${l} stack in big blinds`, onInput: (v) => { f.stacks[i] = v; save(); drawBubble(); } })]));
+      labels.map((l, i) => [h('span', { class: 'seat-n' }, l), num(f.stacks[i], { needs: true, min: 0.1, step: 0.5, label: `${l} stack in big blinds`, onInput: (v) => { f.stacks[i] = v; save(); drawBubble(); } })]));
     const modeSeg = segmented([['payouts', 'Payout list'], ['satellite', 'Satellite seats']], f.mode, (v) => { f.mode = v; save(); draw(); }, { label: 'Payouts', small: true });
     const model = [];
     if (f.mode === 'satellite') {
-      const cash = h('input', { type: 'text', value: f.cash, placeholder: 'none' });
+      const cash = listField(h('input', { type: 'text', value: f.cash, placeholder: 'none' }));
       cash.addEventListener('input', () => { f.cash = cash.value; save(); });
       model.push(h('div', { class: 'grid2' },
-        field('Seats awarded', num(f.seats, { min: 1, step: 1, onInput: (v) => { f.seats = v; save(); drawBubble(); } })),
+        field('Seats awarded', num(f.seats, { needs: true, int: true, min: 1, step: 1, onInput: (v) => { f.seats = v; save(); drawBubble(); } })),
         field('Seat value ($)', num(f.seatValue, { min: 0, step: 1, onInput: (v) => { f.seatValue = v; save(); } }))),
         field('Cash after the seats ($)', cash, 'For the places right after the seats, separated by commas'));
     } else {
       const pay = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false' });
       pay.value = f.payouts;
+      listField(pay);
       pay.addEventListener('input', () => { f.payouts = pay.value; save(); drawBubble(); });
-      model.push(field('Payouts ($), first place first', pay),
+      model.push(named('equity.payouts', field('Payouts ($), first place first', pay)),
         h('div', { class: 'rin-btns' },
           button('Pick a structure…', () => pick(), { kind: 'sm' }),
           button('Typical curve…', () => typical(), { kind: 'sm', title: 'A typical payout curve for a number of places and a prize pool' })));
     }
     const others = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'e.g. 30, 25, 19, 40' });
     others.value = f.others;
+    listField(others);
     others.addEventListener('input', () => { f.others = others.value; save(); drawBubble(); });
     clear(form,
       h('div', { class: 'row tl-head' }, h('h3', null, 'Stacks'), button('Use my tournament spot', () => fromSpot(), { kind: 'ghost sm', title: 'The stacks and payouts of the Preflop page\'s tournament form' })),
       lostEl, field('Players at the table', count), seats,
       h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Payouts'), modeSeg), ...model,
-      field('Other players in the tournament (bb)', others, 'Their stacks, separated by commas. Empty if everyone is at this table.'),
+      named('equity.other_stacks', field('Other players in the tournament (bb)', others, 'Their stacks, separated by commas. Empty if everyone is at this table.')),
       bubbleLine, h('div', { class: 'row' }, calcBtn), errEl);
     drawBubble();
   }
   async function pick() {
     const { pickStructure } = await import('./structures.js');
-    try { const s = await pickStructure(); if (!s) return; f.payouts = s.payouts.join(', '); f.mode = 'payouts'; save(); draw(); } catch (e) { toast(e, 'error'); }
+    try { const s = await pickStructure(); if (!s) return; f.payouts = listText(s.payouts); f.mode = 'payouts'; save(); draw(); } catch (e) { toast(e, 'error'); }
   }
   async function typical() {
     const { dialog } = await import('./ui.js');
-    const paid = num(f.paid, { min: 1, step: 1, label: 'Places paid' });
+    const paid = num(f.paid, { needs: true, int: true, min: 1, step: 1, label: 'Places paid' });
     const pool = num(f.pool, { min: 0, label: 'Prize pool' });
     const ok = await dialog({ title: 'A typical payout curve', body: [h('div', { class: 'grid2' }, field('Places paid', paid), field('Prize pool ($)', pool))], buttons: [['Cancel', null], ['Fill', true, 'primary']], width: 400 });
     if (!ok) return;
@@ -139,21 +138,27 @@ export function icmTool() {
     toast('The tournament spot of the Preflop page');
   }
 
+  /** What is asked: the stacks in chips, the payouts, and of a satellite the value of a seat. */
+  function asked() {
+    const table = f.stacks.map(postChips);
+    if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
+    const others = othersIn(f.others, 'Other players').map(postChips);
+    const all = [...table, ...others];
+    const prizes = prizesOf(f);
+    if (!prizes.length) throw new Error('Enter the payouts.');
+    const satellite = f.mode === 'satellite';
+    const paid = satellite ? Math.round(Number(f.seats) || 0) : prizes.length;
+    const payouts = prizes.slice(0, all.length);
+    if (nothingAtStake(payouts, all.length)) throw new Error(`${all.length} players and ${paid} ${satellite ? 'seats' : 'prizes'}: everyone is paid the same, nothing is at stake.`);
+    if (all.length > 20) throw new Error('The ICM calculator takes at most 20 stacks in all. For a bigger field, enter the table and a few typical stacks for the rest.');
+    const equity = others.length ? { model: 'mtt_icm', payouts, other_stacks: others } : { model: 'icm', payouts: payouts.slice(0, table.length) };
+    return { table, others, all, paid, payouts, equity, satellite, seatValue: satellite ? seatValueOf({ model: 'satellite', seat_value: Number(f.seatValue) || 1, extra: prizes.slice(paid) }) : null };
+  }
   async function calculate() {
     errEl.hidden = true;
     calcBtn.disabled = true;
     try {
-      const table = f.stacks.map(postChips);
-      if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
-      const others = list(f.others, 'Other players').map(postChips).filter((s) => s > 0);
-      const all = [...table, ...others];
-      const prizes = prizesOf(f);
-      if (!prizes.length) throw new Error('Enter the payouts.');
-      const paid = f.mode === 'satellite' ? Math.round(Number(f.seats) || 0) : prizes.length;
-      const payouts = prizes.slice(0, all.length);
-      if (nothingAtStake(payouts, all.length)) throw new Error(`${all.length} players and ${paid} ${f.mode === 'satellite' ? 'seats' : 'prizes'}: everyone is paid the same, nothing is at stake.`);
-      if (all.length > 20) throw new Error('The ICM calculator takes at most 20 stacks in all. For a bigger field, enter the table and a few typical stacks for the rest.');
-      const equity = others.length ? { model: 'mtt_icm', payouts, other_stacks: others } : { model: 'icm', payouts: payouts.slice(0, table.length) };
+      const { table, others, all, paid, payouts, equity, satellite, seatValue } = argumentsOf(calcBtn, asked);
       clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
       const [icm, bf, rp] = await Promise.all([
         run('icm', { stacks: all, payouts }),
@@ -165,16 +170,15 @@ export function icmTool() {
       const busts = await bustsOf(payouts);
       // The chance of a seat: the equity over the seat value, or with cash behind the seats the equity of the seats alone.
       let chance = null;
-      if (f.mode === 'satellite') {
-        const value = seatValueOf({ model: 'satellite', seat_value: Number(f.seatValue) || 1, extra: prizes.slice(paid) });
-        const over = (x) => x && x.map((v) => v / value);
+      if (satellite) {
+        const over = (x) => x && x.map((v) => v / seatValue);
         const seats = Array(paid).fill(1);
-        chance = value ? { now: over(icm.equities), busts: busts.map(over) } : { now: (await run('icm', { stacks: all, payouts: seats })).equities, busts: await bustsOf(seats) };
+        chance = seatValue ? { now: over(icm.equities), busts: busts.map(over) } : { now: (await run('icm', { stacks: all, payouts: seats })).equities, busts: await bustsOf(seats) };
       }
       drawResults({ table, others, payouts, all, icm: icm.equities, bf, rp, busts, chance });
     } catch (e) {
       clear(out);
-      showProblem(errEl, e);
+      showProblem(errEl, e, form);
     } finally { calcBtn.disabled = false; }
   }
 
@@ -229,7 +233,7 @@ export function icmTool() {
 
   draw();
   drawLost();
-  calculate();
   const el = h('div', { class: 'tl-cols' }, h('div', { class: 'tl-left' }, form), out);
+  calculate();
   return { el, run: calculate };
 }

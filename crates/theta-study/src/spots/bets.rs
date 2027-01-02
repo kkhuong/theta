@@ -31,9 +31,9 @@ pub const IN_POSITION: &str = "ip";
 
 // ---------------------------------------------------------------- a list of sizes
 
-/// The entries of a typed list, which commas or spaces part.
+/// The entries of a typed list, which commas, semicolons or spaces part.
 pub(super) fn listed(text: &str) -> Vec<String> {
-    text.split([',', ' '])
+    text.split([',', ';', ' '])
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from)
@@ -76,7 +76,9 @@ impl SizeList {
                 list.all_in = true;
                 continue;
             }
-            match size.trim_end_matches('%').parse::<f64>() {
+            // (As the app reads them, js/typed.js sizeAs: 75, 75% and b75.)
+            let number = size.strip_prefix('b').unwrap_or(&size);
+            match number.trim_end_matches('%').parse::<f64>() {
                 Ok(x) if x > 0.0 && x.is_finite() => list.percents.push(x),
                 _ => return Err(faults::bet_size(what, &typed).into()),
             }

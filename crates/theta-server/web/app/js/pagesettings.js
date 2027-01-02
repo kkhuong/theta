@@ -2,6 +2,7 @@
 // hands, Play, a model from VAULT, Play as model. Each page keeps what differs from the defaults in its own saved settings.
 // Held to the server by tests/page_settings.rs. `pageAdvanced` (pageadvanced.js) draws them.
 import { SOLVER } from './defaults.js';
+import { amountIn } from './typed.js';
 
 /** @import { Setting } from '#types/settings' */
 
@@ -20,8 +21,8 @@ export const AUTO_SIZE_SETTINGS = [
 
 /** The preflop roles my_hands assumes flop ranges for: key, label, default share. @type {Array<[string, string, number]>} */
 export const ROLES = [['open_early', 'Opens early', 15], ['open_middle', 'Opens middle', 22], ['open_late', 'Opens late', 42], ['open_sb', 'Opens SB', 40], ['call_open', 'Calls an open', 14], ['defend_bb', 'BB defends', 40], ['three_bet', '3-bets', 8], ['call_three_bet', 'Calls a 3-bet', 14], ['four_bet', '4-bets', 3], ['limp', 'Limps', 35]];
-/** "42" (%) -> 0.42; anything with letters is a range as text. @param {string} t */
-const share = (t) => (/^\d*\.?\d+\s*%?$/.test(t.trim()) ? Number(t.replace('%', '')) / 100 : t.trim());
+/** "42" (%) -> 0.42; what is no number is a range as text. @param {string} t */
+const share = (t) => { const x = amountIn(t.trim().replace(/%$/, '')); return Number.isFinite(x) ? Number(x) / 100 : t.trim(); };
 /** @param {import('./amounts.js').Form} f */
 const noFlops = (f) => (f.postflop ? '' : 'no flops are solved');
 /** @type {Setting[]} */

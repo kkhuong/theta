@@ -141,7 +141,7 @@ pub(crate) fn mc_lock_frequencies(
 /// calculation's own street by street, or only the cards after it (`"7h"`, `"7h 2c"`). A
 /// decision on a later street needs those cards.
 pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: usize, board: Option<&str>) -> Result<String, String> {
-    use theta_preflop::cards::{parse_cards, Board};
+    use theta_preflop::cards::{parse_board, parse_cards, Board, NoBoard};
     let own = Board { streets: subtree.boards.clone() };
     let own_text = own.to_string_by_street();
     let text = match board.map(str::trim).filter(|b| !b.is_empty()) {
@@ -149,18 +149,17 @@ pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: u
         Some(text) => {
             let later = parse_cards(text).filter(|&cards| cards & own.cards() == 0 && cards.count_ones() <= 2);
             if later.is_some() {
-                format!("{own_text}{}", text.replace([' ', ','], ""))
+                format!("{own_text}{}", text.replace(' ', ""))
             } else {
                 text.to_string()
             }
         }
     };
-    let parsed = Board::parse(&text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+    let parsed = match parse_board(&text) {
+        Err(NoBoard::Twice(_)) => return Err("board: a card is there twice".into()),
+        cards => cards.ok().and_then(|c| Board::of(&c)).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?,
+    };
     let fits = parsed.streets.len() >= own.streets.len() && own.streets.iter().zip(&parsed.streets).all(|(a, b)| a == b);
-    let named = text.chars().filter(|c| !matches!(c, ' ' | ',')).count() / 2;
-    if parsed.cards().count_ones() as usize != named {
-        return Err("board: a card is there twice".into());
-    }
     if !fits {
         return Err(format!("board: the calculation is played on {own_text}; give its cards first (or only the cards after them)"));
     }
@@ -297,7 +296,7 @@ pub(super) fn run_subtree(a: &McOptions, args: &SubtreeArgs, called: &Called) ->
             // The settings carry the ranges as text, and the solver reads them from there.
             let text = theta_preflop::range::format_combo_range(&weights, 5);
             if text.is_empty() {
-                return Err(format!("the range of player {p} ({}) has no hand left on this board", seat_names(n, setup.skip_sb)[p]));
+                return Err(format!("the range of player {p} ({}) has no hand left on this board", seats_of(setup)[p]));
             }
             Ok((active, text))
         })
@@ -924,7 +923,7 @@ pub(super) fn report_monte_carlo(
     // A call that sampled nothing (a hand built or loaded) can be given up while its result is
     // made; after a sampling the result is all there is of it, and it is made to the end.
     let _results = (solver.iterations == iterations_before && a.view.steps.is_empty()).then(crate::control::results);
-    let seats = seat_names(n, solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup);
     let mut start = solver.start_equity()?;
     let mut ev = match earlier_ev {
         Some(earlier) if solver.iterations == 0 && earlier.len() == n => earlier,

@@ -6,6 +6,10 @@ edition = "2021"
 
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
+# Badugi ranking, deal and draw (theta-cards `badugi`). Hold'em eval still goes through theta-preflop.
+theta-cards = { path = "../theta-cards" }
+# WSOP Badugi rules, last-round solver and heads-up Play. Hold'em Play stays in theta-play.
+theta-draw = { path = "../theta-draw" }
 theta-save = { path = "../theta-save" }
 theta-hrc = { path = "../theta-hrc" }
 theta-script = { path = "../theta-script" }

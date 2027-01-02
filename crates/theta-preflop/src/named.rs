@@ -3,8 +3,19 @@
 
 use crate::betting::{AnteType, HandSetup, Straddle};
 use crate::nash::{Bounty, EquityModel};
-use crate::positions::seat_names;
+use crate::positions::{our_names, seat_names};
 use serde_json::{json, Value};
+
+/// The players as a person reads them, in charts, tables and exports, in the order they act before the flop: our names (U9 .. BTN SB BB; U10 and on before
+/// them). What a caller names seats by is [`seat_names`].
+pub fn shown_names(players: usize, skip_sb: bool) -> Vec<String> {
+    our_names(players, skip_sb).unwrap_or_else(|| (0..players).map(|p| format!("P{p}")).collect())
+}
+
+/// [`shown_names`] of a hand: what every answer and table calls its seats.
+pub fn seats_of(setup: &HandSetup) -> Vec<String> {
+    shown_names(setup.stacks.len(), setup.skip_sb)
+}
 
 /// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
 pub fn ante_type(t: AnteType) -> &'static str {

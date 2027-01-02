@@ -44,6 +44,44 @@
     {
       "op": "gtow_range",
       "json": {
+        "combos": 6.0,
+        "weights": {
+          "$array_len": 1326,
+          "$sha": "99345d5296a63c81",
+          "$sample": [
+            {
+              "i": 0,
+              "v": 0.0
+            },
+            {
+              "i": 1,
+              "v": 0.0
+            },
+            {
+              "i": 663,
+              "v": 0.0
+            },
+            {
+              "i": 1325,
+              "v": 1.0
+            }
+          ]
+        },
+        "notation": "AA",
+        "combo_notation": "AdAc, AhAc, AhAd, AsAc, AsAd, AsAh",
+        "classes": {
+          "AA": 1.0
+        },
+        "note": "The range names some hands twice: AA counts, being the last."
+      },
+      "text": [
+        "6.0 combos",
+        "AA"
+      ]
+    },
+    {
+      "op": "gtow_range",
+      "json": {
         "combos": 7.0,
         "weights": {
           "$array_len": 1326,

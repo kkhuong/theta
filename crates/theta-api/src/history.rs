@@ -44,8 +44,8 @@ pub fn schema() -> Value {
 }
 
 pub fn run(a: ImportArgs) -> Result<Output, String> {
-    let text = history::view::source(a.text, a.path.as_deref())?;
-    let mut import = history::import(&text).map_err(|abort| {
+    let given = history::view::source(a.text, a.path.as_deref())?;
+    let mut import = history::import(&given).map_err(|abort| {
         format!("the import failed (HRC would import nothing from this text): {}", abort.0)
     })?;
     import.merge_tournaments();
@@ -73,6 +73,10 @@ pub fn run(a: ImportArgs) -> Result<Output, String> {
         text.push(format!("supported: {}", history::SUPPORTED_SITES));
     }
     let mut out = json!({"hands": hands, "rejected": rejected, "unrecognized": unrecognized});
+    let cash = if unrecognized > 0 { history::cash_hands(&given) } else { 0 };
+    if cash > 0 {
+        out["cash_hands"] = json!(cash);
+    }
     if !not_solvable.is_empty() {
         out["not_solvable"] = json!(not_solvable.len());
     }

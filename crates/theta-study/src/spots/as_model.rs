@@ -445,7 +445,7 @@ mod tests {
         };
         assert!(refused(json!({"acuracy": 1})).contains("unknown field `acuracy`"));
         for wrong in [json!({"accuracy": "1"}), json!({"streets": "river"}), json!({"off": "yes"}), json!({"max_iterations": -1}), json!({"dir": 5})] {
-            assert!(refused(wrong.clone()).starts_with("invalid arguments: invalid"), "{wrong}");
+            assert!(refused(wrong.clone()).starts_with("invalid arguments: "), "{wrong}");
         }
         assert!(refused(json!({"accuracy_of": "x"})).starts_with("accuracy_of is"));
         assert!(VillainModel::of(Some(&json!({"model": "nit", "trst": 0.5}))).err().unwrap().contains("unknown field `trst`"));

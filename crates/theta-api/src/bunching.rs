@@ -149,7 +149,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
         viewer_line(&save, &a)?
     };
     let n = setup.players();
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, setup.skip_sb);
     Ok((bunching, names, line))
 }
 
@@ -193,7 +193,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     }
   let render = |bunching: &Bunching| -> (Value, String) {
     let n = setup.players();
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, setup.skip_sb);
     let total = bunching.samples;
     // The table of the panel (`BunchingLabelProvider`), tab-separated.
     let mut text = String::from("Player\tAction\tRange\tMatched\tPassed of Total\tSamples Passed\tUnknown Cards\n");

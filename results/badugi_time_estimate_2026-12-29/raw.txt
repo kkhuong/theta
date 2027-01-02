@@ -1,0 +1,9 @@
+hands 270725
+build_s 0.0029
+ie_vs_brute_max_abs 3.746094
+sweep_s median 0.023579  min 0.021396  max 0.025691
+last_round_like_iter_s median 0.551216  min 0.523118  max 0.612550
+rounds 7
+checksum 36549.949
+f64 ie_vs_brute_max_abs 0.17000000444750185
+worst abs 0.00000000482032191939652 hero 180000 ie 17456.21000000058 brute 17456.2100000054
