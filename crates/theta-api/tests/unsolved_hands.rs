@@ -4,7 +4,7 @@
 
 use serde_json::{json, Value};
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
-use theta_preflop::rare::SOLVED_VISITS;
+use theta_preflop::mc::aimed::SOLVED_VISITS;
 use theta_runtime::tempdir::TempDir;
 
 mod rare_hand;

@@ -1499,7 +1499,7 @@ pub struct McSolver {
     /// Its file has it.
     pub stale: Option<String>,
     /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
-    pub rare_pass: Option<crate::rare::RarePass>,
+    pub rare_pass: Option<aimed::AimedPass>,
     /// See [`Self::is_half_learnt`].
     half_learnt: bool,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).

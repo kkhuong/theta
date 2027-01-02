@@ -83,7 +83,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
 | 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the one error type (`error`; what one means to a person: `fault`), the resource manager (`registry`), system info, Java-exact maths (`jmath`), the cache directory |
-| 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates |
+| 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), memory estimates |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks (one decision, or every decision of a player: `decisions`), GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-draw` | Badugi (triple draw, limit): rules, draws, reshuffle, raise cap, showdown, side pots; table trainers for 2 to 6 players by hand bucket, solvers of draw 2 and draw 3 in one spot (processor and CubeCL), lessons for a value net, Play's bot. Ranking stays in `theta-cards`. |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
@@ -110,7 +110,7 @@ engine's arena storage; the operation's JSON is theta-api's `postflop::multiway`
 other: equity realization's flop solve is a function of theta-postflop (`realize::solve_flop_evs`) that theta-api
 hands to theta-preflop's `realize::compute`, and the 3-player mode values hand ends through a
 `multiway::payoff::EndValue` that theta-api builds from theta-preflop's `Valuation`. Solver code moved out of
-theta-api in phase 2: Play's matrix DCFR (theta-play's `matrix`), rare-line marking (`theta_preflop::rare`),
+theta-api in phase 2: Play's matrix DCFR (theta-play's `matrix`), rare-line marking (theta-study's `rarespots::lines`),
 preflop memory prices (`theta_preflop::memory`), the live Monte Carlo sessions' sampling part
 (`theta_preflop::mc::live`); the exploit and trust maths is theta-study's (`spots::exploit::maths`). Model fitting, Play's
 exact re-solve driver and the preflop model locks stay in theta-api until phase 4 (theta-study, theta-play).

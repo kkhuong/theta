@@ -347,14 +347,14 @@ impl McSolver {
     }
 
     /// [`Self::reach_classes`] at the end of a line ([`Self::line_to`]).
-    pub(crate) fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
+    pub fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
         self.play_along(vec![1.0; NUM_CLASSES], line, player, |at, action| self.action_strategy(at, action))
     }
 
     /// `player`'s `range` at the end of a line, when each of that player's decisions on it plays its action as `strategy` says.
     pub(super) fn play_along(&self, mut range: Vec<f64>, line: &[(usize, usize)], player: usize, strategy: impl Fn(usize, usize) -> Vec<f64>) -> Vec<f64> {
         for &(at, action) in line.iter().filter(|&&(at, _)| self.nodes[at].decision().is_some_and(|d| d.actor == player)) {
-            crate::rare::play_on(&mut range, &strategy(at, action));
+            crate::reach::play_on(&mut range, &strategy(at, action));
         }
         range
     }

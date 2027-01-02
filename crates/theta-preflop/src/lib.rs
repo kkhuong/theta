@@ -45,6 +45,6 @@ pub mod native;
 /// Memory estimates before a preflop build: per-node prices (was theta-api `preflop_memory.rs`).
 pub mod memory;
 /// Rare-line marking: how often a preflop decision is reached, the 0.1 % rule, the action that led off (was theta-api `nash/rare.rs`).
-pub mod rare;
+pub mod reach;
 /// Equity realization: exact postflop values at the flop for the Monte Carlo solver (was theta-realize).
 pub mod realize;

@@ -12,5 +12,3 @@ crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs
 crates/theta-preflop/src/nash.rs | 1 | the module rnr
 crates/theta-preflop/src/fgs/review.rs | 5 | the review of imported hands, paused: moved last
 crates/theta-preflop/src/fgs.rs | 1 | the module review
-crates/theta-preflop/src/rare.rs | 3 | which lines the solution never plays, a reading of its answers: after theta-rare-spots-1231
-crates/theta-preflop/src/lib.rs | 1 | the module rare
