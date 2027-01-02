@@ -5,6 +5,9 @@
 //! with HRC's bit for bit (`re/harness/compare_json_export.py`): the same
 //! combos, each with the weight it arrives with, its strategy and its EV.
 
+mod csv_table;
+
+use csv_table::below_the_quality;
 use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -27,7 +30,7 @@ impl Row {
 }
 
 fn rows(csv: &str) -> Vec<Row> {
-    let mut lines = csv.lines();
+    let mut lines = below_the_quality(csv).lines();
     assert_eq!(lines.next(), Some("Hand,Class,Reach,Strategy,Played,EV"));
     lines
         .map(|line| {
@@ -49,7 +52,7 @@ fn rows(csv: &str) -> Vec<Row> {
 
 /// `Hand,Played,EV` per hand class.
 fn class_rows(csv: &str) -> HashMap<String, (f64, f64)> {
-    let mut lines = csv.lines();
+    let mut lines = below_the_quality(csv).lines();
     assert_eq!(lines.next(), Some("Hand,Played,EV"));
     let out: HashMap<String, (f64, f64)> = lines
         .map(|line| {
@@ -194,7 +197,7 @@ fn whole_hand_with_a_board() {
     assert!(export(json!({"format": "csv", "node": flop.to_string(), "action": 9, "board": "As9c7h"})).is_err());
     // A decision before the flop is exported as before, with or without a board.
     let before = export(json!({"format": "csv", "node": "0", "action": 1, "board": "As9c7h"})).unwrap();
-    assert!(before.json["export"]["content"].as_str().unwrap().starts_with("Hand,Played,EV\n22,"));
+    assert!(below_the_quality(before.json["export"]["content"].as_str().unwrap()).starts_with("Hand,Played,EV\n22,"));
     assert!(before.json["export"].get("layout").is_none());
 }
 

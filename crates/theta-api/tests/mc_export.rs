@@ -2,8 +2,11 @@
 //! holds, for a seeded single-thread run, the CSV file and the HTML table HRC's own
 //! `CsvRangeExport` and `HtmlRangeExport` wrote for actions of its preflop decisions
 //! (`re/harness/compare_export.py --save`; the page without HRC's template around it).
-//! The `export` argument of `nash` must write the same.
+//! The `export` argument of `nash` must write the same, below its own line on how good the numbers are.
 
+mod csv_table;
+
+use csv_table::below_the_quality;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -27,7 +30,7 @@ fn exports_of_a_seeded_run() {
         let mut csv = hand.clone();
         csv["export"] = json!({"format": "csv", "node": node, "action": table["action"]});
         let out = theta_api::call("nash", &csv).unwrap();
-        assert_eq!(out.json["export"]["content"], table["csv"], "csv of {}", table["title"]);
+        assert_eq!(below_the_quality(out.json["export"]["content"].as_str().unwrap()), table["csv"], "csv of {}", table["title"]);
         if has_template {
             let mut html = hand.clone();
             html["export"] = json!({"format": "html", "node": node, "action": table["action"], "title": table["title"]});
@@ -60,5 +63,5 @@ fn what_cannot_be_exported() {
     first["export"] = json!({"format": "csv", "action": 0});
     // The first action has EVs of 0 (or none for a hand never dealt).
     let csv = theta_api::call("nash", &first).unwrap().json["export"]["content"].as_str().unwrap().to_string();
-    assert!(csv.lines().skip(1).all(|l| l.ends_with(",0.000") || l.ends_with(",NaN")));
+    assert!(below_the_quality(&csv).lines().skip(1).all(|l| l.ends_with(",0.000") || l.ends_with(",NaN")));
 }
