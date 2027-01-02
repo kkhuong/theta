@@ -9,7 +9,7 @@ use super::spec::{bets, TableSpec};
 use super::view::View;
 use crate::hands::combo_index;
 use crate::hands::draw_value::Rng;
-use crate::rules::{BetAction, Hand, Phase};
+use crate::rules::{BetAction, Hand, Phase, RuleError};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -213,46 +213,52 @@ impl Player for Blueprint {
     }
 }
 
-/// Net chips of each seat after one dealt hand, and how many decisions nobody had an answer to. Those are played
+/// What `player` does as the one to act in `hand`. None where it has no answer.
+pub fn choice_of(player: &dyn Player, hand: &Hand, rng: &mut Rng) -> Option<Act> {
+    let point = rng.unit();
+    let chances = player.chances(hand, hand.hole(hand.actor()?))?;
+    let mut acc = 0.0;
+    let one = chances.iter().find(|choice| {
+        acc += choice.1;
+        point < acc
+    });
+    one.or(chances.last()).map(|choice| choice.0)
+}
+
+/// What is done where nobody has an answer: nothing thrown, no chip more than must be.
+pub fn passive(hand: &Hand) -> Act {
+    if hand.phase() == Phase::Drawing {
+        Act::Draw(0)
+    } else if hand.legal_bets().contains(&BetAction::Check) {
+        Act::Bet(BetAction::Check)
+    } else {
+        Act::Bet(BetAction::Call)
+    }
+}
+
+/// `hand` after `act`, whose draw is a mask over the cards of the player to act.
+pub fn act_on(hand: &mut Hand, act: Act) -> Result<(), RuleError> {
+    match act {
+        Act::Bet(bet) => hand.bet(bet),
+        Act::Draw(mask) => hand.draw(mask),
+    }
+}
+
+/// Net chips of each seat once `hand` is played to its end, and how many decisions nobody had an answer to. Those are played
 /// passively, without a draw.
-pub fn play(start: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
-    let mut h = start.clone();
+pub fn play(hand: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
+    let mut hand = hand.clone();
     let mut lost = 0;
-    while let Some(s) = h.actor() {
-        let hole = h.hole(s);
-        let u = rng.unit();
-        let act = match players[s].chances(&h, hole) {
-            Some(c) => {
-                let mut acc = 0.0;
-                c.iter()
-                    .find(|x| {
-                        acc += x.1;
-                        u < acc
-                    })
-                    .or(c.last())
-                    .expect("a choice")
-                    .0
-            }
-            None => {
-                lost += 1;
-                if h.phase() == Phase::Drawing {
-                    Act::Draw(0)
-                } else if h.legal_bets().contains(&BetAction::Check) {
-                    Act::Bet(BetAction::Check)
-                } else {
-                    Act::Bet(BetAction::Call)
-                }
-            }
-        };
-        match act {
-            Act::Bet(b) => h.bet(b),
-            Act::Draw(m) => h.draw(m),
-        }
-        .expect("an action the rules offer");
+    while let Some(seat) = hand.actor() {
+        let act = choice_of(players[seat], &hand, rng).unwrap_or_else(|| {
+            lost += 1;
+            passive(&hand)
+        });
+        act_on(&mut hand, act).expect("an action the rules offer");
     }
     (
-        (0..h.n())
-            .map(|s| h.payouts()[s] as f64 - h.contrib(s) as f64)
+        (0..hand.n())
+            .map(|seat| hand.payouts()[seat] as f64 - hand.contrib(seat) as f64)
             .collect(),
         lost,
     )

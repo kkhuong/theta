@@ -20,7 +20,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Cards, boards, hands, ranges
 - cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, is_card_name, board_str, combo_index, combo_cards, combo_str`
-- a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
+- the 52 cards to click, app: `js/spotparts.js: cardDeck`; a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
 - the 169 classes: `theta-cards/src/hands.rs: class_name, class_index, class_of_cards, class_weight, combos`; in the order of a 13x13 grid: `theta-cards/src/combo_range.rs: grid_class_name`; app: `js/range.js: CLASS_NAMES, classOfCombo, combosOf, classMeans`
 - a range from text, HRC's notation, strict: `theta-cards/src/range.rs: parse_whole`; what it did not read: `theta-cards/src/range_warn.rs: unread`; Pio's notation: `theta-cards/src/combo_range.rs: ComboRange`
 - a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights; a range typed or pasted, app: `js/rangetext.js: readRange`
@@ -114,7 +114,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an error and its plain words: `theta-runtime/src/fault.rs: Fault`, `theta-runtime/src/fault/said.rs: board`; a warning: `theta-runtime/src/warnings.rs: Warning`; app: `js/problem.js: Problem, problemOf, asProblem`
 - SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`; SplitMix64, numbers that are the same everywhere for a seed: `theta-runtime/src/split_mix.rs: SplitMix64`, also in play session.rs, mttstacks.rs, mc.rs, fp8.rs, multiway/run.rs, tree.rs (its mixing step). Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone)
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
-- a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
+- a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`; a large public file fetched by a program, gone on with and checked: `theta-library/src/fetched.rs: fetch`; the Hub of training data, with a token, uploads and its own waiting, has its own: `theta-api/src/datagen/hub.rs`
 - optional arguments of a command into its call: `theta-cli/src/main.rs: put_given`
 - a cell without a strategy, hatched on a canvas: `js/hatch.js: hatch`
 - range grids: `js/rangeviewer.js: createRangeViewer`; a chart of lines: `js/linechart.js: lineChart`; heat colours: `js/heat.js: heatFill, divergingFill`

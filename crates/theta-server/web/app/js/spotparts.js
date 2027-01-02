@@ -27,32 +27,44 @@ function randomFlop() {
 }
 
 
+/** The 52 cards to click. `press` marks those that are picked, and among them those that lie apart.
+ * @param {string} name @param {(card: string) => void} onPick @returns {{ el: HTMLElement, press: (cards: string[], apart?: string[]) => void }} */
+export function cardDeck(name, onPick) {
+  const el = h('div', { class: 'deck', role: 'group', 'aria-label': name });
+  for (const s of SUITS) {
+    for (const r of [...RANKS].reverse()) {
+      const c = r + s;
+      el.append(h('button', { type: 'button', class: `s-${s}`, 'data-card': c, title: c, 'aria-label': c, onclick: () => onPick(c) }, r, h('span', { class: 'cd-s' }, SUIT_GLYPH[s])));
+    }
+  }
+  const press = (/** @type {string[]} */ cards, /** @type {string[]} */ apart = []) => {
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('button'))) {
+      const c = b.dataset.card || '';
+      b.setAttribute('aria-pressed', String(cards.includes(c) || apart.includes(c)));
+      b.classList.toggle('apart', apart.includes(c));
+    }
+  };
+  return { el, press };
+}
+
+/** `cards` after a click on `c`: without it, or with it where there are fewer than `most`. @param {string[]} cards @param {string} c @param {number} most */
+export const clicked = (cards, c, most) => (cards.includes(c) ? cards.filter((x) => x !== c) : cards.length < most ? [...cards, c] : cards);
+
 /** The board: a deck to click, a text box that also reads shorthand (K72r), a random flop. `f.board` holds it. */
 export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
   const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
-  const deck = h('div', { class: 'deck', role: 'group', 'aria-label': 'Pick board cards' });
+  const deck = cardDeck('Pick board cards', (c) => {
+    f.board = clicked(cards(), c, 5).join('');
+    save(); sync();
+  });
   const cards = () => boardCards(f.board);
   function sync() {
     const cs = cards();
     clear(shown, cs.map((c) => cardEl(c)), cs.length < 5 ? Array.from({ length: Math.max(0, 3 - cs.length) }, () => h('span', { class: 'card blank' }, '?')) : null,
       h('span', { class: 'small muted', style: { marginLeft: '6px' } }, cs.length === 3 ? 'flop' : cs.length === 4 ? 'turn' : cs.length === 5 ? 'river' : 'pick 3 to 5 cards'));
-    for (const b of deck.querySelectorAll('button')) b.setAttribute('aria-pressed', String(cs.includes(b.dataset.card)));
+    deck.press(cs);
     if (document.activeElement !== input) write();
-  }
-  for (const s of SUITS) {
-    for (const r of [...RANKS].reverse()) {
-      const c = r + s;
-      const b = h('button', { type: 'button', class: `s-${s}`, 'data-card': c, title: c, 'aria-label': c }, r, h('span', { class: 'cd-s' }, SUIT_GLYPH[s]));
-      b.addEventListener('click', () => {
-        const cs = cards();
-        if (cs.includes(c)) f.board = cs.filter((x) => x !== c).join('');
-        else if (cs.length < 5) f.board = [...cs, c].join('');
-        else return;
-        save(); sync();
-      });
-      deck.append(b);
-    }
   }
   const HINT = 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m';
   const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, HINT);
@@ -78,7 +90,7 @@ export function boardPicker(f, save) {
     input.dispatchEvent(new Event('input'));
   }
   sync();
-  return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck, input, hint);
+  return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck.el, input, hint);
 }
 
 /** A player's range: a small grid that opens the range editor, paste, and the ranges of the preflop solve on screen. `f[key]` holds

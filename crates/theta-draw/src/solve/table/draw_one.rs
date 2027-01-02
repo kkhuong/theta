@@ -11,6 +11,7 @@ use super::rest::Place;
 use super::spec::TableSpec;
 use super::strategy::TableStrategy;
 use crate::rules::Street;
+use crate::solve::stop::{go_on, so_far};
 
 /// Draw 1, played out by both.
 pub(in crate::solve) struct DrawOne {
@@ -54,6 +55,7 @@ impl DrawOne {
         // The answer does not come closer steadily, so the best one seen is kept.
         let mut best = (f64::INFINITY, Vec::new());
         loop {
+            go_on()?;
             one.pass(net)?;
             let last = one.passes >= most;
             if !last && one.passes % LOOK != 0 {
@@ -64,6 +66,7 @@ impl DrawOne {
             if off < best.0 {
                 best = (off, one.duel.averages());
             }
+            so_far(Street::Draw1, best.0);
             if best.0 <= target || last {
                 one.duel.play(&best.1);
                 return Ok((one, best.0));

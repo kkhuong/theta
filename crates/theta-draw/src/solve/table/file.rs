@@ -8,7 +8,7 @@ use super::super::error::StoreError;
 use super::super::hand_buckets::{buckets_with, Labels};
 use super::spec::TableSpec;
 use super::strategy::{Chances, TableStrategy};
-use super::trainer::{Guess, Row, TableTrainer};
+use super::trainer::{Guess, Row, TableTrainer, AVERAGE};
 use super::view::{View, VIEW_BYTES};
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::Rng;
@@ -20,8 +20,10 @@ use std::sync::{Arc, Mutex};
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT06";
-/// A training whose strategy sums have half the digits. It is read, and written again as [`TRAINING`].
+const TRAINING: Magic = *b"THBDTT07";
+/// A training that does not say how its strategy is averaged. Like the next, it is read, and written again as [`TRAINING`].
+const UNSAID_TRAINING: Magic = *b"THBDTT06";
+/// And one whose strategy sums have half the digits.
 const SHORT_TRAINING: Magic = *b"THBDTT05";
 const STRATEGY: Magic = *b"THBDTS05";
 
@@ -115,12 +117,17 @@ impl TableTrainer {
         if self.against.is_some() {
             return Err(StoreError::Unsuited);
         }
+        let mut numbers = vec![self.iters, self.rng.state()];
+        if magic == TRAINING {
+            numbers.push(u32::from_le_bytes(AVERAGE).into());
+        }
+        numbers.push(self.rows.len() as u64);
         write_of(
             path,
             magic,
             &self.spec,
             &self.buckets.labels,
-            &[self.iters, self.rng.state(), self.rows.len() as u64],
+            &numbers,
             |out| {
                 for (view, row) in sorted(self.rows.iter()) {
                     out.put(&view)?;
@@ -144,10 +151,12 @@ impl TableTrainer {
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
     pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
-        let (mut file, labels, magic) = open(path, &[TRAINING, SHORT_TRAINING], &spec)?;
+        let (mut file, labels, magic) =
+            open(path, &[TRAINING, UNSAID_TRAINING, SHORT_TRAINING], &spec)?;
         let mut t = TableTrainer::with(spec, buckets_with(&labels))?;
         t.iters = file.word()?;
         t.rng = Rng::new(file.word()?);
+        let said = (magic == TRAINING).then(|| file.word()).transpose()?;
         let k = labels.len();
         for _ in 0..file.word()? {
             let view = view(&mut file)?;
@@ -177,6 +186,8 @@ impl TableTrainer {
             t.rows.insert(view, row);
         }
         file.end()?;
+        let said = said.map(|x| (x as u32).to_le_bytes());
+        t.averaged_by(said.unwrap_or_else(|| [t.power_of_sums(); 4]));
         Ok(t)
     }
 }
@@ -337,6 +348,43 @@ mod tests {
             TableStrategy::open(spec, &kept),
             Err(StoreError::EndsEarly)
         ));
+    }
+
+    /// Sums averaged otherwise weigh, after they are taken up, what so many passes weigh now: none is lost, and those to come
+    /// are not lost beside them.
+    #[test]
+    fn a_training_averaged_otherwise_goes_on() {
+        let spec = TableSpec {
+            draws: 1,
+            ..TableSpec::whole_hand(3, 45, 5)
+        };
+        let dir = TempDir::new("badugi-average");
+        let path = dir.path().join("t4");
+        let mut whole = TableTrainer::new(spec.clone()).unwrap();
+        whole.train(200, 2);
+        let all = |t: &TableTrainer| -> f64 { t.rows.iter().flat_map(|r| &r.1.sums).sum() };
+        let now = all(&whole);
+        // As it would stand there by the fourth power everywhere, and the file not saying so.
+        let fourth = (200f64.powi(5) / 5.0) / (200f64.powi(2) / 2.0);
+        // But one view, which nobody met since the training went over to it.
+        let weight = |r: &Row| r.sums.iter().sum::<f64>();
+        let met = whole.rows.iter().filter(|r| weight(r.1) > 0.0);
+        let old = *met
+            .min_by(|a, b| weight(a.1).total_cmp(&weight(b.1)))
+            .unwrap()
+            .0;
+        for map in whole.rows.0.iter_mut() {
+            map.iter_mut()
+                .filter(|(view, _)| **view != old)
+                .for_each(|(_, r)| r.sums.iter_mut().for_each(|x| *x *= fourth));
+        }
+        let of_old = whole.rows.get(&old).unwrap().sums.clone();
+        assert_eq!(whole.power_of_sums(), 4);
+        whole.save_as(&path, UNSAID_TRAINING).unwrap();
+        let again = TableTrainer::resume(spec, &path).unwrap();
+        assert!((all(&again) / now - 1.0).abs() < 1e-3);
+        assert_eq!(again.rows.get(&old).unwrap().sums, of_old);
+        assert_eq!(again.power_of_sums(), 1);
     }
 
     /// The first long trainings were kept with half the digits in their sums. They go on from where they were.

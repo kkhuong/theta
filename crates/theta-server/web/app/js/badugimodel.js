@@ -3,6 +3,8 @@
 //   COLORS, label(action), ordered(choices)   how an action of badugi_study is drawn, and their places most aggressive first
 //   boxOf(live)                               the box of the squares a hand lies in
 //   sum(spot, hands)                          share of the range and mix of some of its hands
+//   worth(spot, hands)                        what each choice wins them on average, and how much less than the best
+//   priced(answer)                            whether what the choices win can be asked for
 //   walk(before, answer)                      the walked line after an answer: { steps, cur, end }
 //   stripOf(walked)                           its strip cards (simsmodel.js stripCards has their shape)
 
@@ -10,9 +12,10 @@ import { ACTION_COLORS } from './actions.js';
 import { bb } from './simsmodel.js';
 
 /** @typedef {{ actor: string, street: string, drawing: boolean, pot: number, stack: number | null, choices: string[], mix: number[], took?: string | null }} Step */
-/** Hands with the same live cards: their share of the range, and a chance for each choice. @typedef {{ live: string, weight: number, chances: number[] }} Row */
+/** Hands with the same live cards: their share of the range, a chance for each choice, and what each wins in chips where that was asked for. @typedef {{ live: string, weight: number, chances: number[], values: (number | null)[] }} Row */
+/** What the choices of one hand win, by playing them out. @typedef {{ known: boolean, choices: { choice: string, chance: number, wins: number, wins_error: number, error: number }[], problem: string | null }} Yours */
 /** What every ready answer of badugi_study says. @typedef {{ line: string[], tables: number[], stacks_bb: number[], stack_bb: number, deep_above_bb: number, big_blind: number, status: string, history: Step[],
- *   exact_possible: boolean, exact_off: number | null, exact_from: string | null, exact_after: number, exact_by_net: boolean, pot: number, seats: string[] }} Told */
+ *   exact_possible: boolean, exact_off: number | null, exact_from: string | null, exact_after: number, exact_by_net: boolean, net_problem: string | null, pot: number, seats: string[], yours: Yours | null }} Told */
 /** A decision. @typedef {Told & Step & { ready: true, over: false, hands: Row[], to_call: number, unseen: number }} Spot */
 /** The end of a hand. @typedef {Told & { ready: true, over: true }} Over */
 /** An answer of badugi_study, which no golden holds: it takes a trained table. @typedef {Spot | Over | { ready: false, status: string, tables: number[] }} Study */
@@ -45,6 +48,23 @@ export function boxOf(live) {
   if (r.length === 4) return ['main', r[1], r[0]];
   if (r.length === 3) return ['main', r[0], r[1]];
   return ['low', r[0], r[r.length - 1]];
+}
+
+/** Two players are left and the first draw is over. @param {Spot | Over} r */
+export const priced = (r) => !r.over && r.seats.length === 2 && r.street !== 'pre-draw';
+
+/**
+ * What each choice wins `hands` on average, in chips, and how much less that is than the best of them. Choices none of them has are left out.
+ * @param {{ choices: string[] }} spot @param {ReadonlyArray<Pick<Row, 'weight' | 'values'>>} hands @returns {{ choice: string, wins: number, less: number }[]}
+ */
+export function worth({ choices }, hands) {
+  const all = choices.flatMap((choice, i) => {
+    let [weight, total] = [0, 0];
+    for (const x of hands) { const v = x.values?.[i]; if (v != null) { weight += x.weight; total += x.weight * v; } }
+    return weight > 0 ? [{ choice, wins: total / weight }] : [];
+  });
+  const best = Math.max(...all.map((x) => x.wins));
+  return all.map((x) => ({ ...x, less: best - x.wins }));
 }
 
 /** @param {{ choices: string[] }} spot @param {ReadonlyArray<{ weight: number, chances: number[] }>} hands */
