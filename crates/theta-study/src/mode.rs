@@ -251,7 +251,7 @@ pub struct DefaultStops {
 impl DefaultStops {
     /// Of the call's arguments, in either mode.
     pub fn of(args: &Value) -> Result<DefaultStops, Error> {
-        DefaultStops::deserialize(args).map_err(|e| err!("how far Default solves: {e}"))
+        DefaultStops::deserialize(args).map_err(|error| err!("how far Default solves: {error}"))
     }
 
     /// Whether Default would solve on from where a postflop solve stopped. It has the call's limit of iterations as Fast has, and Fast's time limit only
@@ -366,7 +366,7 @@ struct Postflop {
 
 /// With whether Default would solve on.
 fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run: solved }: Postflop, default_stops: &DefaultStops) -> (PostflopAccuracy, bool) {
-    let target = solved.as_ref().map(|r| r.target_exploitability_pct);
+    let target = solved.as_ref().map(|run| run.target_exploitability_pct);
     let run = solved.clone().unwrap_or_else(|| Run { accuracy_of: Rule::BEFORE, ..Run::default() });
     let pct = exploitability_pct.unwrap_or(f64::NAN);
     let stopped_by = run.stopped_by.unwrap_or(match run {
@@ -432,7 +432,7 @@ fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     let gains = out.exploitability.map(|v| v.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect::<Vec<f64>>());
     let worst = gains.map(|v| theta_runtime::gains::worst_gain(&v)).transpose()?;
     let text = out.quality.text.strip_prefix("quality: ").unwrap_or(&out.quality.text).to_string();
-    let exploitability_pct = out.quality.gain.map(|g| g.pct);
+    let exploitability_pct = out.quality.gain.map(|gain| gain.pct);
     Ok(PreflopAccuracy { iterations, max_exploitability: worst, exploitability_pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
 }
 

@@ -535,9 +535,9 @@ pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     struct Note {
         seats: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
     }
-    let note = solver.note.as_deref().and_then(|n| serde_json::from_str::<Note>(n).ok());
+    let note = solver.note.as_deref().and_then(|text| serde_json::from_str::<Note>(text).ok());
     let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
-    note.into_iter().flat_map(|n| n.seats).filter_map(|(seat, _)| Some((names.iter().position(|name| *name == seat)?, seat))).collect()
+    note.into_iter().flat_map(|note| note.seats).filter_map(|(seat, _)| Some((names.iter().position(|name| *name == seat)?, seat))).collect()
 }
 
 /// The models block of a `nash` result: the seats, what each decision used and, with trust the

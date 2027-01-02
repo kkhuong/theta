@@ -50,8 +50,12 @@ pub(crate) fn of_training(unseen: f64, solvable: bool) -> Quality {
 /// Of a review: the betting after draw 3 is judged by a solve that says how good it is, what comes before by solves that take the rest as checked down, or by
 /// training.
 pub(crate) fn of_a_review(decisions: &[Reviewed]) -> Quality {
-    let judged = decisions.iter().filter(|d| d.source != JudgedBy::Nothing);
-    let (measured, others): (Vec<_>, Vec<_>) = judged.map(|d| d.off).partition(Option::is_some);
+    let judged = decisions
+        .iter()
+        .filter(|decision| decision.source != JudgedBy::Nothing);
+    let (measured, others): (Vec<_>, Vec<_>) = judged
+        .map(|decision| decision.off)
+        .partition(Option::is_some);
     let worst = measured.into_iter().flatten().reduce(max64);
     match worst {
         Some(off) if others.is_empty() => of_a_solve(off),

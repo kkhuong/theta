@@ -519,16 +519,18 @@ impl HuPlay {
         // (Decisions of one round share its solve, which is measured once.)
         let mut measured: Vec<(&Arc<LastRound>, f64)> = vec![];
         let mut out: Vec<Reviewed> = Vec::with_capacity(self.taken.len());
-        for (k, t) in self.taken.iter().enumerate() {
-            let seed = self.seed ^ ((self.hand_no as u64) << 20) ^ k as u64;
-            let mut r = review_one(t, self.budget.review_samples, seed);
-            if let (JudgedBy::ExactRound, Judge::Round(game, _)) = (r.source, &t.judge) {
-                let known = measured.iter().find(|(g, _)| Arc::ptr_eq(g, game));
-                let off = known.map_or_else(|| game.largest_gain() / game.pot(), |x| x.1);
+        for (index, taken) in self.taken.iter().enumerate() {
+            let seed = self.seed ^ ((self.hand_no as u64) << 20) ^ index as u64;
+            let mut review = review_one(taken, self.budget.review_samples, seed);
+            if let (JudgedBy::ExactRound, Judge::Round(game, _)) = (review.source, &taken.judge) {
+                let known = measured
+                    .iter()
+                    .find(|(solved, _)| Arc::ptr_eq(solved, game));
+                let off = known.map_or_else(|| game.largest_gain() / game.pot(), |known| known.1);
                 measured.push((game, off));
-                r.off = Some(off);
+                review.off = Some(off);
             }
-            out.push(r);
+            out.push(review);
         }
         self.reviewed = Some(out.clone());
         Ok(out)

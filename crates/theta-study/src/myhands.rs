@@ -446,7 +446,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let solve = solve_stats.get(k).and_then(|s| share(*s)).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
         text.push_str(&format!("  {k:<14} you {:>5.1}%  solve {solve}\n", share(*you).unwrap_or(0.0) * 100.0));
     }
-    let quality = Quality::worst_of(decisions.iter().map(|d| (d.common().hand.to_string(), d.quality())));
+    let quality = Quality::worst_of(decisions.iter().map(|decision| (decision.common().hand.to_string(), decision.quality())));
     quality.say(&mut text);
     let mut json = json!({"quality": quality, "hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, replays.len())), "decisions": decisions, "mistakes": mistakes,

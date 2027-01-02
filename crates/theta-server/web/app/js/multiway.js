@@ -305,7 +305,7 @@ export function multiwayPage() {
   async function goOn(iterations, target) {
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, iterations, target, old.args?.device); } catch (e) { toast(e, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, iterations, target, old.args?.device); } catch (error) { toast(error, 'error'); return; }
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
@@ -359,7 +359,7 @@ export function multiwayPage() {
       if (solved === before) showSetup(); else showSims(path);
     };
     const adapter = {
-      note: (n) => (job ? solvingOnNote(() => job?.cancel()) : n?.type === 'decision' ? qualityNote(n.raw.quality || r.quality, { help: fileHolds(r) ? null : solveOn }) : null),
+      note: (node) => (job ? solvingOnNote(() => job?.cancel()) : node?.type === 'decision' ? qualityNote(node.raw.quality || r.quality, { help: fileHolds(r) ? null : solveOn }) : null),
       // The 3-way solver gives a hand's EV, not its equity, and none per action.
       views: ['ev', 'strategy'],
       root: () => '',
@@ -451,7 +451,7 @@ export function multiwayPage() {
     setup.hidden = true;
     simHost.hidden = false;
     setCrumbs(['Postflop', '#/postflop'], ['3-way'], [String(solved.args.board)]);
-    sims.open(path).catch((e) => toast(e, 'error'));
+    sims.open(path).catch((error) => toast(error, 'error'));
   }
   function showSetup() { simHost.hidden = true; setup.hidden = false; setCrumbs(['Postflop', '#/postflop'], ['3-way']); drawMiddle(); }
 

@@ -581,7 +581,7 @@ struct LaddersArgs {
 /// How good a ladder is: the least good of the spot it starts from and its steps, each a solve of its own.
 fn of_the_ladder(ladder: &Ladder, spot: &Spot) -> Quality {
     let limit = quality::limit_of(spot);
-    let steps = ladder.rows.iter().map(|r| (format!("step {}", r.points), Quality::of_gain(limit, r.run.worst_gain.as_ref().map(|w| w.gain_pct))));
+    let steps = ladder.rows.iter().map(|row| (format!("step {}", row.points), Quality::of_gain(limit, row.run.worst_gain.as_ref().map(|side| side.gain_pct))));
     Quality::worst_of(std::iter::once(("at theory".to_string(), quality::of_hand(spot))).chain(steps))
 }
 

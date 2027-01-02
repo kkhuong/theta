@@ -874,7 +874,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if run.bunching.is_some_and(|b| b.doubt.warning.is_some()) {
             narrow.push(flop.clone());
         }
-        qualities.push((flop.clone(), Quality::of_gain(Limit::Flop, worst_gain.as_ref().map(|w| w.gain_pct))));
+        qualities.push((flop.clone(), Quality::of_gain(Limit::Flop, worst_gain.as_ref().map(|side| side.gain_pct))));
         flops_out.push(Read {
             flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(|x| round(x, 4)), worst_gain, weaker_side,
             device: run.device, cfr_variant: run.cfr_variant,

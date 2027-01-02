@@ -357,17 +357,17 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
 /// HRC's dialog exports a `NashCalculation`. `settings` is what HRC keeps as
 /// the hand's settings (`HandSetupWizard`: `handdata`, `eqmodel`,
 /// `treeconfig` and `engine`).
-pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, a: &ExportOptions, quality: Quality) -> Result<Value, String> {
+pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, options: &ExportOptions, quality: Quality) -> Result<Value, String> {
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
     let decision = |text: &str| crate::nash::decision_named(solver, text);
     let mut buckets =
         |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, String> { Err("a hand of the enumerated engine has no board".into()) };
-    if a.board.is_some() {
+    if options.board.is_some() {
         return Err("board: a hand of the enumerated engine has no decisions after the flop".into());
     }
     let source = Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own: None, decision: &decision, buckets: &mut buckets, quality };
-    Ok(export_of(source, a)?.json)
+    Ok(export_of(source, options)?.json)
 }
 
 /// An answer with how good it is.
@@ -414,7 +414,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let nodes = archive::nodes(&hand, &scope, threshold)?;
     let mut buckets = |street: usize, player: usize| buckets_on(&boards, street, player);
     let mut files = archive::files(&hand, &nodes, a.pretty, &mut buckets)?;
-    files.push(("quality.json".into(), serde_json::to_string(&quality).map_err(|e| e.to_string())?));
+    files.push(("quality.json".into(), serde_json::to_string(&quality).map_err(|error| error.to_string())?));
     let listed: Vec<Value> = nodes
         .iter()
         .enumerate()

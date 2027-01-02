@@ -59,7 +59,7 @@ pub fn add(name: &str, args: &Value, out: &mut Output) {
     if Quality::said_by(&out.json).is_some() {
         return;
     }
-    let of = |v: &Value| Place::deserialize(v).unwrap_or_default();
+    let of = |value: &Value| Place::deserialize(value).unwrap_or_default();
     let (said, asked) = (of(&out.json), of(args));
     let Ok((_, spot)) = spot_for(&said.handle.or(asked.handle), &asked.file) else {
         return;
@@ -83,7 +83,7 @@ fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
         .kept
         .model
         .iter()
-        .map(|m| NotGood::model(m.player.name()))
+        .map(|model| NotGood::model(model.player.name()))
         .collect();
     Measured {
         pot_value: Some(pot_value),
@@ -144,7 +144,7 @@ pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
     } else {
         Limit::Flop
     };
-    let mut m = match &here {
+    let mut known = match &here {
         Ok(here) => measured(
             spot,
             Known::Gain(Gain::new(GainOf::Decision, limit, here.largest_pct())),
@@ -152,13 +152,13 @@ pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
         ),
         Err(why) => measured(spot, Known::NotMeasured(why.to_string()), spot.scale),
     };
-    m.not_good.extend(
+    known.not_good.extend(
         here.ok()
-            .and_then(|h| h.mark)
+            .and_then(|here| here.mark)
             .map(|mark| rare_words::not_good(mark, TooLittle::Work, path)),
     );
     let accuracy = from_here::DEFAULT_ACCURACY_PCT;
-    m.to_do = Some(match later {
+    known.to_do = Some(match later {
         true => ToDo {
             what: Help::SolveSpot,
             text: format!(
@@ -171,5 +171,5 @@ pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
         // (A decision on the flop is nearly the whole hand.)
         false => ToDo::solve_on_to(limit.good()),
     });
-    Quality::of(m)
+    Quality::of(known)
 }

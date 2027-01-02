@@ -293,9 +293,9 @@ impl LastRound {
             let k = chunk.min(max - done);
             self.iterate(k);
             done += k;
-            let e = self.largest_gain();
-            if done >= max || e <= target * self.pot.max(1e-9) {
-                return e;
+            let gain = self.largest_gain();
+            if done >= max || gain <= target * self.pot.max(1e-9) {
+                return gain;
             }
         }
     }
@@ -350,8 +350,9 @@ impl LastRound {
 
     /// What each player could still win by a best response to the average strategy, in chips.
     fn gains(&self) -> [f64; 2] {
-        [0, 1].map(|p| {
-            self.mean(p, &self.eval(p, Mode::Best)) - self.mean(p, &self.eval(p, Mode::Average))
+        [0, 1].map(|player| {
+            self.mean(player, &self.eval(player, Mode::Best))
+                - self.mean(player, &self.eval(player, Mode::Average))
         })
     }
 

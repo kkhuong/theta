@@ -407,22 +407,22 @@ fn headed(page: String, quality: &Quality) -> String {
 }
 
 /// Runs the nash operation's `export` on its solved hand.
-pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Value, String> {
-    let index = crate::nash::decision_named(solver, &a.node).map_err(|e| format!("export.node: {e}"))?;
+pub fn export(solver: &Solver, asked: &ExportArgs, quality: &Quality) -> Result<Value, String> {
+    let index = crate::nash::decision_named(solver, &asked.node).map_err(|e| format!("export.node: {e}"))?;
     let node = &solver.nodes[index];
     let NodeKind::Decision(d) = &node.kind else { unreachable!() };
-    let unit = unit_of(solver, &a.display)?;
+    let unit = unit_of(solver, &asked.display)?;
     let label = |action: usize| {
         let edge = format_path(&solver.nodes[d.children[action]].edge);
         format!("{} {}", node.path_string(), edge).trim().to_string()
     };
-    let content = match a.format.as_str() {
+    let content = match asked.format.as_str() {
         "html" => {
             let template = export::template()?;
-            let page = match a.action {
+            let page = match asked.action {
                 Some(action) => {
                     let r = RangeEv::of_nash(solver, index, action)?;
-                    export::html(&template, &r, &unit, &a.title.clone().unwrap_or_else(|| label(action)))
+                    export::html(&template, &r, &unit, &asked.title.clone().unwrap_or_else(|| label(action)))
                 }
                 None => {
                     let mut ranges = Vec::new();
@@ -435,13 +435,13 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
             headed(page, quality)
         }
         "csv" => {
-            let action = a.action.ok_or("export.action is needed for csv")?;
+            let action = asked.action.ok_or("export.action is needed for csv")?;
             export::csv(&RangeEv::of_nash_reached(solver, index, action)?, &unit)
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
-    match &a.file {
+    let mut out = json!({"format": asked.format, "node": node.path_string(), "unit": unit.label().trim()});
+    match &asked.file {
         Some(file) => {
             theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
@@ -501,7 +501,7 @@ pub(crate) struct RangeNodes<'a> {
 /// A decision after the flop is exported per combo on the board
 /// (`theta_library::export::ComboRange`, this port's own design); `settings`
 /// are the hand's, which name its abstraction.
-pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
+pub fn export_mc(solver: &theta_preflop::mc::McSolver, asked: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
     let source = RangeNodes {
         tree: solver,
         decisions: (0..solver.nodes.len())
@@ -513,18 +513,18 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
             let d = solver.nodes[node].decision().expect("a decision");
             format_path(&solver.nodes[d.children[action]].edge)
         }),
-        unit: mc_unit_of(solver, &a.display)?,
+        unit: mc_unit_of(solver, &asked.display)?,
         own: solver.subtree().map(|s| s.boards.clone()),
     };
-    export_ranges(&source, a, settings, quality)
+    export_ranges(&source, asked, settings, quality)
 }
 
 /// The range export of a decision of `source`; see [`export_mc`].
-pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
+pub(crate) fn export_ranges(source: &RangeNodes, asked: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
     use theta_library::export::ComboRange;
     use theta_preflop::abstraction::OpenedWhenAsked;
     let decisions = source.decisions.iter().map(|&(index, path)| ((index, path), path));
-    let (index, path) = crate::nash::decision_of(&Selector::typed(&a.node), source.setup, decisions).map_err(|e| format!("export.node: {e}"))?;
+    let (index, path) = crate::nash::decision_of(&Selector::typed(&asked.node), source.setup, decisions).map_err(|e| format!("export.node: {e}"))?;
     let path = format_path(path);
     let solver = source.tree;
     let d = solver
@@ -532,12 +532,12 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         .ok_or("export.node: the file has no strategies for this decision (a viewer save keeps those of its first street)")?;
     let unit = source.unit.clone();
     let label = |action: usize| format!("{} {}", path, (source.edge)(index, action)).trim().to_string();
-    if a.detail != "combo" && a.detail != "class" {
+    if asked.detail != "combo" && asked.detail != "class" {
         return Err("export.detail must be combo or class".into());
     }
     // After the flop: the board, and the range of an action per combo on it.
     let own = source.own.clone();
-    let boards = match &a.board {
+    let boards = match &asked.board {
         _ if d.street == 0 => Vec::new(),
         Some(text) => {
             let board = Board::given(text).map_err(|rule| format!("export.board: {rule}"))?.streets;
@@ -554,14 +554,14 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     let mut groups = OpenedWhenAsked::new(|| crate::nash::bucket_source(settings));
     let mut buckets = |street: usize, player: usize| groups.buckets_on(&boards, street, player);
     let mut combos_of = |action: usize| ComboRange::of_mc(solver, index, action, &boards, &mut buckets);
-    let content = match a.format.as_str() {
+    let content = match asked.format.as_str() {
         "html" => {
             let template = export::template()?;
             let mut range = |action: usize| -> Result<RangeEv, Error> {
                 if d.street == 0 { RangeEv::of_mc(solver, index, action) } else { Ok(combos_of(action)?.by_class()) }
             };
-            let page = match a.action {
-                Some(action) => export::html(&template, &range(action)?, &unit, &a.title.clone().unwrap_or_else(|| label(action))),
+            let page = match asked.action {
+                Some(action) => export::html(&template, &range(action)?, &unit, &asked.title.clone().unwrap_or_else(|| label(action))),
                 None => {
                     let mut ranges = Vec::new();
                     for action in 1..d.children.len() {
@@ -573,10 +573,10 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
             headed(page, quality)
         }
         "csv" => {
-            let action = a.action.ok_or("export.action is needed for csv")?;
+            let action = asked.action.ok_or("export.action is needed for csv")?;
             if d.street == 0 {
                 export::csv(&RangeEv::of_mc_reached(solver, index, action)?, &unit)
-            } else if a.detail == "class" {
+            } else if asked.detail == "class" {
                 export::csv(&combos_of(action)?.by_class_reached(), &unit)
             } else {
                 export::csv_combos(&combos_of(action)?, &unit)
@@ -584,12 +584,12 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let mut out = json!({"format": a.format, "node": path, "unit": unit.label().trim()});
+    let mut out = json!({"format": asked.format, "node": path, "unit": unit.label().trim()});
     if d.street > 0 {
         out["board"] = json!(Board { streets: boards[..=d.street].to_vec() }.to_string_by_street());
-        out["layout"] = json!(if a.format == "csv" && a.detail == "combo" { "combos" } else { "classes_weighted_by_reach" });
+        out["layout"] = json!(if asked.format == "csv" && asked.detail == "combo" { "combos" } else { "classes_weighted_by_reach" });
     }
-    match &a.file {
+    match &asked.file {
         Some(file) => {
             theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);

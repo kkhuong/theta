@@ -479,8 +479,8 @@ fn modes() -> &'static Mutex<HashMap<String, Asked>> {
 /// Adds `mode` and `accuracy` to the hand a session shows, as `nash` has them, when it was created with a mode.
 fn describe_mode(id: &str, mut shown: Shown) -> Result<Shown, Error> {
     let mode = modes().lock().unwrap().get(id).cloned();
-    if let Some((m, stops)) = mode.filter(|_| shown.of_the_hand) {
-        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
+    if let Some((mode, stops)) = mode.filter(|_| shown.of_the_hand) {
+        theta_study::mode::describe("nash", mode, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
     }
     Ok(shown)
 }
@@ -582,7 +582,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|v| describe_mode(id, v)).map(|v| shared.said(v));
+        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown));
     }
     let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -591,7 +591,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|v| describe_mode(id, v)).map(|v| shared.said(v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it

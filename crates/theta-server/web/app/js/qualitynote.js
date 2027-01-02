@@ -19,7 +19,7 @@ export function qualityNote(quality, { help = null, sampled = false, ...beside }
   const label = help && todo ? helpLabel(todo, sampled) : '';
   return h('div', { class: `rare-note quality-note quality-${words.kind}`, role: 'note' },
     h('p', null, h('b', null, `${words.title}. `), words.text),
-    words.more.map((t) => h('p', null, t)),
+    words.more.map((text) => h('p', null, text)),
     label ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => help && todo && help(todo) }, label)) : null);
 }
 

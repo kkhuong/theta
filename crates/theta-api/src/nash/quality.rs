@@ -108,12 +108,12 @@ enum Kind {
 
 /// The decisions among `nodes`.
 fn decisions(nodes: &mut [Value]) -> impl Iterator<Item = (Entry, &mut Value)> {
-    nodes.iter_mut().filter_map(|n| {
+    nodes.iter_mut().filter_map(|node| {
         Some((
-            Entry::deserialize(&*n)
+            Entry::deserialize(&*node)
                 .ok()
-                .filter(|e| e.kind == Kind::Decision)?,
-            n,
+                .filter(|entry| entry.kind == Kind::Decision)?,
+            node,
         ))
     })
 }
@@ -131,7 +131,7 @@ fn only_new_deals_would_tell(
     gain: &Known,
     not_good: &[NotGood],
 ) -> bool {
-    let settled = moved.as_ref().is_some_and(|x| x.pp <= x.target_pp);
+    let settled = moved.as_ref().is_some_and(|moved| moved.pp <= moved.target_pp);
     settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
 }
 
@@ -185,7 +185,7 @@ fn what_is_proven(
         players: measured.gains.len(),
     };
     let gain = bounds.proven();
-    let at_most = |g: &Won| g.at_most + ERRORS_TO_BE_SURE * g.error;
+    let at_most = |gain: &Won| gain.at_most + ERRORS_TO_BE_SURE * gain.error;
     let one = measured.gains.iter().map(at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
         || {
@@ -220,13 +220,13 @@ impl Sampled<'_> {
         not_good: Vec<NotGood>,
     ) -> Quality {
         let noise = decision
-            .and_then(|d| d.moved?.ev_noise)
-            .map(|x| x * self.factor);
+            .and_then(|learnt| learnt.moved?.ev_noise)
+            .map(|noise| noise * self.factor);
         let (gain, one_player_pct) = self.gain();
         let only_new_deals_would_tell = only_new_deals_would_tell(&moved, &gain, &not_good);
         let solving_on_is_no_help =
-            only_new_deals_would_tell || self.accuracy.is_some_and(|a| a.holds_a_frequency);
-        let hand_is_good = matches!(&gain, Known::Gain(g) if g.pct <= g.good_pct);
+            only_new_deals_would_tell || self.accuracy.is_some_and(|accuracy| accuracy.holds_a_frequency);
+        let hand_is_good = matches!(&gain, Known::Gain(gain) if gain.pct <= gain.good_pct);
         let mut not_good = not_good;
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
         not_good.extend(self.accuracy.and_then(fewer_hands));
@@ -249,7 +249,7 @@ impl Sampled<'_> {
             MORE_WHEN_ROUGH
         };
         let to_do = match self.accuracy {
-            Some(a) => more(a.learnt_from * times, "deals"),
+            Some(accuracy) => more(accuracy.learnt_from * times, "deals"),
             None => ToDo {
                 what: Help::Measure,
                 text: self.measured_when.into(),
@@ -269,17 +269,17 @@ impl Sampled<'_> {
         let common = || {
             self.accuracy
                 .iter()
-                .flat_map(|a| &a.decisions)
-                .filter(|d| d.reached >= COMMON)
+                .flat_map(|accuracy| &accuracy.decisions)
+                .filter(|learnt| learnt.reached >= COMMON)
         };
         let farthest = common()
-            .filter_map(|d| Some((d, d.moved?.points)))
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        let all_moved = common().all(|d| d.moved.is_some());
+            .filter_map(|learnt| Some((learnt, learnt.moved?.points)))
+            .max_by(|one, other| one.1.total_cmp(&other.1));
+        let all_moved = common().all(|learnt| learnt.moved.is_some());
         let moved = farthest
             .filter(|_| all_moved)
-            .map(|(d, pp)| quality::Moved::at(&d.line, pp, SETTLED_MOVE_POINTS));
-        let few: Vec<&Learnt> = common().filter(|d| !d.visited_enough).collect();
+            .map(|(learnt, pp)| quality::Moved::at(&learnt.line, pp, SETTLED_MOVE_POINTS));
+        let few: Vec<&Learnt> = common().filter(|learnt| !learnt.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
             let more = if few.len() > 1 {
@@ -306,12 +306,12 @@ impl Sampled<'_> {
         let line = entry.path.as_str();
         let here = self
             .accuracy
-            .and_then(|a| a.decisions.iter().find(|d| d.line == line));
+            .and_then(|accuracy| accuracy.decisions.iter().find(|learnt| learnt.line == line));
         let (mut not_good, mut rare) = (vec![], None);
         let moved = match here {
-            Some(d) => d
+            Some(learnt) => learnt
                 .moved
-                .map(|m| quality::Moved::at(line, m.points, SETTLED_MOVE_POINTS)),
+                .map(|moved| quality::Moved::at(line, moved.points, SETTLED_MOVE_POINTS)),
             None if self.accuracy.is_some() => {
                 let by_its_deals = if solved {
                     Mark::RareLine
@@ -328,7 +328,7 @@ impl Sampled<'_> {
             }
             None => None,
         };
-        if here.is_some_and(|d| !d.visited_enough) {
+        if here.is_some_and(|learnt| !learnt.visited_enough) {
             not_good.push(NotGood {
                 line: Some(line.into()),
                 ..NotGood::new(Problem::Decision, "too few deals came by here")
@@ -379,11 +379,11 @@ fn more(iterations: u64, unit: &str) -> ToDo {
 }
 
 /// A count as people say it: two digits that count.
-fn rounded(n: u64) -> String {
-    let step = 10u64.pow(n.max(1).ilog10().saturating_sub(1));
-    match n.div_ceil(step) * step {
-        n if n >= 1_000_000 => format!("{} million", n as f64 / 1e6),
-        n => n.to_string(),
+fn rounded(count: u64) -> String {
+    let step = 10u64.pow(count.max(1).ilog10().saturating_sub(1));
+    match count.div_ceil(step) * step {
+        count if count >= 1_000_000 => format!("{} million", count as f64 / 1e6),
+        count => count.to_string(),
     }
 }
 
@@ -400,18 +400,18 @@ pub(super) fn of_mc(
         pot,
         factor,
         stopped,
-        unsolved: solver.nodes[0].decision().is_some_and(|d| d.visits() == 0),
+        unsolved: solver.nodes[0].decision().is_some_and(|first| first.visits() == 0),
         measured_when: AT_THE_END,
     };
-    let street = solver.nodes[0].decision().map_or(0, |d| d.street);
+    let street = solver.nodes[0].decision().map_or(0, |first| first.street);
     let by_path: std::collections::HashMap<String, bool> = solver
         .nodes
         .iter()
-        .filter_map(|n| {
+        .filter_map(|node| {
             Some((
-                n.path_string(),
-                n.decision()
-                    .filter(|d| d.street == street)?
+                node.path_string(),
+                node.decision()
+                    .filter(|decision| decision.street == street)?
                     .visited_enough(),
             ))
         })
@@ -438,7 +438,7 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, Error> {
     let root = save
         .nodes
         .first()
-        .map(|n| format_path(&n.actions))
+        .map(|node| format_path(&node.actions))
         .unwrap_or_default();
     Ok(Sampled {
         accuracy: accuracy.as_ref(),
@@ -475,13 +475,13 @@ pub(super) fn of_enumerated(
 ) -> Quality {
     // A seat that plays a model learns nothing: what it could win by leaving the model is no fault of the solve.
     let models = theta_study::models::preflop::modelled(solver);
-    let learns = |seat: &usize| models.iter().all(|(m, _)| m != seat);
+    let learns = |seat: &usize| models.iter().all(|(modelled, _)| modelled != seat);
     // (A gain of a player just below 0 is rounding.)
     let largest = gains
         .iter()
         .enumerate()
         .filter(|(seat, _)| learns(seat))
-        .map(|(_, g)| *g)
+        .map(|(_, gain)| *gain)
         .fold(0.0, theta_runtime::gains::max64);
     let iterations = solver.iterations;
     let of = |more_of_it: Vec<NotGood>| {

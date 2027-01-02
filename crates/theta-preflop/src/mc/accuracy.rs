@@ -136,10 +136,10 @@ impl McSolver {
                 threads,
                 Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure),
             )?;
-            let whole = gains.iter().all(|g| {
-                [g.at_least, g.error, g.at_most]
+            let whole = gains.iter().all(|gain| {
+                [gain.at_least, gain.error, gain.at_most]
                     .iter()
-                    .all(|x| x.is_finite())
+                    .all(|number| number.is_finite())
             });
             self.accuracy = whole.then(|| Accuracy {
                 learnt_from: learnt,
@@ -156,14 +156,14 @@ impl McSolver {
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.
     /// The result depends on `seed` and `deals`, not on `threads`. An error when it was stopped.
     pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let plays: Vec<Vec<f64>> = self
             .nodes
             .iter()
-            .map(|n| match n.decision() {
-                Some(d) if d.street == street => {
-                    (0..d.buckets()).flat_map(|b| d.average(b)).collect()
-                }
+            .map(|node| match node.decision() {
+                Some(decision) if decision.street == street => (0..decision.buckets())
+                    .flat_map(|bucket| decision.average(bucket))
+                    .collect(),
                 _ => Vec::new(),
             })
             .collect();
@@ -212,22 +212,24 @@ impl McSolver {
                 .collect();
             handles
                 .into_iter()
-                .flat_map(|h| h.join().expect("worker panicked"))
+                .flat_map(|handle| handle.join().expect("worker panicked"))
                 .collect()
         });
-        parts.sort_by_key(|p| p.0);
+        parts.sort_by_key(|part| part.0);
         let parts: Vec<Part> = parts
             .into_iter()
-            .map(|p| p.1)
+            .map(|part| part.1)
             .collect::<Option<_>>()
             .ok_or_else(|| {
                 theta_runtime::fault::said::stopped().error(crate::interrupt::STOPPED)
             })?;
         let mut all = vec![0.0; own.len];
         for (sums, _) in &parts {
-            all.iter_mut().zip(sums).for_each(|(a, s)| *a += s);
+            all.iter_mut()
+                .zip(sums)
+                .for_each(|(total, sum)| *total += sum);
         }
-        let weight: f64 = parts.iter().map(|p| p.1).sum();
+        let weight: f64 = parts.iter().map(|part| part.1).sum();
         let learnt = self.by_the_regrets(&own, weight / (each * FOLDS as u64) as f64);
 
         let won = |reply: &[Vec<u8>], sums: &[f64], weight: f64| {
@@ -242,7 +244,8 @@ impl McSolver {
             })
             .collect();
         let mean = judged.iter().sum::<f64>() / FOLDS as f64;
-        let variance = judged.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / (FOLDS - 1) as f64;
+        let variance =
+            judged.iter().map(|gain| (gain - mean).powi(2)).sum::<f64>() / (FOLDS - 1) as f64;
         Ok(Gain {
             at_least: mean,
             error: (variance / FOLDS as f64).sqrt(),
@@ -251,18 +254,18 @@ impl McSolver {
     }
 
     fn holds_a_frequency(&self) -> bool {
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let mut decisions = self.nodes.iter().filter_map(Node::decision);
-        decisions.any(|d| d.street == street && d.store.target.is_some())
+        decisions.any(|decision| decision.street == street && decision.store.target.is_some())
     }
 
     /// Whether there is betting on a street after the first.
     fn plays_on(&self) -> bool {
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         self.nodes
             .iter()
             .filter_map(Node::decision)
-            .any(|d| d.street > street)
+            .any(|decision| decision.street > street)
     }
 
     fn own_decisions(&self, player: usize, street: usize) -> Own {
@@ -271,27 +274,31 @@ impl McSolver {
             of_node: vec![u32::MAX; self.nodes.len()],
             len: 0,
         };
-        for (node, n) in self.nodes.iter().enumerate() {
-            if let Some(d) = n
+        for (node, this_node) in self.nodes.iter().enumerate() {
+            if let Some(decision) = this_node
                 .decision()
-                .filter(|d| d.actor == player && d.street == street)
+                .filter(|decision| decision.actor == player && decision.street == street)
             {
                 own.of_node[node] = own.decisions.len() as u32;
                 own.decisions.push(OwnDecision {
                     node,
                     at: own.len,
-                    actions: d.children.len(),
-                    buckets: d.buckets(),
+                    actions: decision.children.len(),
+                    buckets: decision.buckets(),
                     next: Vec::new(),
                 });
-                own.len += d.children.len() * d.buckets();
+                own.len += decision.children.len() * decision.buckets();
             }
         }
-        for i in 0..own.decisions.len() {
-            let d = self.nodes[own.decisions[i].node]
+        for index in 0..own.decisions.len() {
+            let decision = self.nodes[own.decisions[index].node]
                 .decision()
                 .expect("chosen above");
-            own.decisions[i].next = d.children.iter().map(|&c| self.next_own(&own, c)).collect();
+            own.decisions[index].next = decision
+                .children
+                .iter()
+                .map(|&child| self.next_own(&own, child))
+                .collect();
         }
         own
     }
@@ -299,9 +306,9 @@ impl McSolver {
     /// His first decisions at and below `node`.
     fn next_own(&self, own: &Own, node: usize) -> Vec<usize> {
         let (mut found, mut stack) = (Vec::new(), vec![node]);
-        while let Some(i) = stack.pop() {
-            match (own.of_node[i], self.nodes[i].decision()) {
-                (u32::MAX, Some(d)) => stack.extend(&d.children),
+        while let Some(below) = stack.pop() {
+            match (own.of_node[below], self.nodes[below].decision()) {
+                (u32::MAX, Some(decision)) => stack.extend(&decision.children),
                 (u32::MAX, None) => {}
                 (place, _) => found.push(place as usize),
             }
@@ -313,18 +320,21 @@ impl McSolver {
     /// `hands`: how many hands of his a deal has here.
     fn by_the_regrets(&self, own: &Own, hands: f64) -> Vec<f64> {
         let mut out = vec![0.0; own.len];
-        for d in &own.decisions {
-            let store = &self.nodes[d.node].decision().expect("one of his").store;
+        for own_decision in &own.decisions {
+            let store = &self.nodes[own_decision.node]
+                .decision()
+                .expect("one of his")
+                .store;
             let visits = store.data[0].get();
             if visits <= 0.0 || !store.kind.weight() || store.kind == StoreKind::Target {
                 continue;
             }
-            for bucket in 0..d.buckets {
+            for bucket in 0..own_decision.buckets {
                 // (A regret is weighted by the visits so far, half of them on average. A visit has one hand, of any of the buckets; a deal here has `hands`.)
-                let share = self.share_of_deals(d.node, bucket);
+                let share = self.share_of_deals(own_decision.node, bucket);
                 let base = store.regrets(bucket);
-                for a in 0..d.actions {
-                    out[d.at + bucket * d.actions + a] =
+                for a in 0..own_decision.actions {
+                    out[own_decision.at + bucket * own_decision.actions + a] =
                         2.0 * store.data[base + a].get() / visits * hands * share;
                 }
             }
@@ -340,21 +350,28 @@ impl McSolver {
         sums: &[f64],
         mut choose: impl FnMut(usize, usize, &[f64]) -> f64,
     ) -> f64 {
-        let mut worth: Vec<Vec<f64>> = own.decisions.iter().map(|d| vec![0.0; d.buckets]).collect();
+        let mut worth: Vec<Vec<f64>> = own
+            .decisions
+            .iter()
+            .map(|own_decision| vec![0.0; own_decision.buckets])
+            .collect();
         let mut brings = Vec::new();
-        for (i, d) in own.decisions.iter().enumerate().rev() {
-            for bucket in 0..d.buckets {
+        for (index, own_decision) in own.decisions.iter().enumerate().rev() {
+            for bucket in 0..own_decision.buckets {
                 brings.clear();
-                brings.extend((0..d.actions).map(|a| {
-                    sums[d.at + bucket * d.actions + a]
-                        + d.next[a].iter().map(|&j| worth[j][bucket]).sum::<f64>()
+                brings.extend((0..own_decision.actions).map(|a| {
+                    sums[own_decision.at + bucket * own_decision.actions + a]
+                        + own_decision.next[a]
+                            .iter()
+                            .map(|&after| worth[after][bucket])
+                            .sum::<f64>()
                 }));
-                worth[i][bucket] = choose(i, bucket, &brings);
+                worth[index][bucket] = choose(index, bucket, &brings);
             }
         }
         self.next_own(own, 0)
             .into_iter()
-            .map(|i| worth[i].iter().sum::<f64>())
+            .map(|first| worth[first].iter().sum::<f64>())
             .sum()
     }
 
@@ -363,23 +380,27 @@ impl McSolver {
         let mut reply: Vec<Vec<u8>> = own
             .decisions
             .iter()
-            .map(|d| vec![AS_PLAYED; d.buckets])
+            .map(|own_decision| vec![AS_PLAYED; own_decision.buckets])
             .collect();
-        self.fold_up(own, sums, |i, bucket, brings| {
-            let d = self.nodes[own.decisions[i].node]
+        self.fold_up(own, sums, |index, bucket, brings| {
+            let decision = self.nodes[own.decisions[index].node]
                 .decision()
                 .expect("one of his");
-            let free = |a: usize| d.locks[a].is_none() && !(a == 0 && d.fold_despite_check);
+            let free = |action: usize| {
+                decision.locks[action].is_none() && !(action == 0 && decision.fold_despite_check)
+            };
             let best = (0..brings.len())
-                .filter(|&a| free(a))
-                .max_by(|&a, &b| brings[a].total_cmp(&brings[b]));
-            if let Some(best) = best.filter(|_| !d.holds(bucket) && d.store.target.is_none()) {
-                reply[i][bucket] = best as u8;
+                .filter(|&action| free(action))
+                .max_by(|&one, &other| brings[one].total_cmp(&brings[other]));
+            if let Some(best) =
+                best.filter(|_| !decision.holds(bucket) && decision.store.target.is_none())
+            {
+                reply[index][bucket] = best as u8;
             }
             Self::replied(
-                reply[i][bucket],
-                d,
-                &plays[own.decisions[i].node][bucket * brings.len()..][..brings.len()],
+                reply[index][bucket],
+                decision,
+                &plays[own.decisions[index].node][bucket * brings.len()..][..brings.len()],
                 brings,
             )
         });
@@ -388,9 +409,9 @@ impl McSolver {
 
     /// What `reply` (None: his strategy) brings in `sums`.
     fn value(&self, own: &Own, plays: &[Vec<f64>], sums: &[f64], reply: Option<&[Vec<u8>]>) -> f64 {
-        self.fold_up(own, sums, |i, bucket, brings| {
-            let node = own.decisions[i].node;
-            let action = reply.map_or(AS_PLAYED, |r| r[i][bucket]);
+        self.fold_up(own, sums, |index, bucket, brings| {
+            let node = own.decisions[index].node;
+            let action = reply.map_or(AS_PLAYED, |replies| replies[index][bucket]);
             Self::replied(
                 action,
                 self.nodes[node].decision().expect("one of his"),
@@ -401,12 +422,12 @@ impl McSolver {
     }
 
     /// The locked part of a strategy stays as it is; `action` gets the rest.
-    fn replied(action: u8, d: &Decision, plays: &[f64], brings: &[f64]) -> f64 {
-        let locked = |a: usize| action == AS_PLAYED || d.locks[a].is_some();
+    fn replied(action: u8, decision: &Decision, plays: &[f64], brings: &[f64]) -> f64 {
+        let locked = |place: usize| action == AS_PLAYED || decision.locks[place].is_some();
         let (mut value, mut left) = (0.0, 1.0);
-        for a in (0..brings.len()).filter(|&a| locked(a)) {
-            value += plays[a] * brings[a];
-            left -= plays[a];
+        for place in (0..brings.len()).filter(|&place| locked(place)) {
+            value += plays[place] * brings[place];
+            left -= plays[place];
         }
         if action == AS_PLAYED {
             value
@@ -425,16 +446,16 @@ impl McSolver {
         rng: Rng,
         stop: Option<&std::sync::atomic::AtomicBool>,
     ) -> Option<(Vec<f64>, f64)> {
-        let n = self.setup.players();
+        let players = self.setup.players();
         // (A calculation that begins after the flop deals him a hand of his range, in buckets of his own.)
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let every_hand = self.dealer.is_none() && street == 0;
         let plays_on = self.plays_on();
-        let dealt_hands = if every_hand { n - 1 } else { n };
+        let dealt_hands = if every_hand { players - 1 } else { players };
         let mut worker = Worker::new(rng.clone(), false, dealt_hands);
         let deal = Deal {
             buckets: [None, None, None, None],
-            hands: vec![0; n],
+            hands: vec![0; players],
             boards: [0; 4],
             strength: Vec::new(),
             runouts: None,
@@ -451,8 +472,8 @@ impl McSolver {
             values: Vec::new(),
         };
         let (table, mut weight) = (combos(), 0.0);
-        for i in 0..deals {
-            if i % LOOK_EVERY == 0 && stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+        for dealt in 0..deals {
+            if dealt % LOOK_EVERY == 0 && stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                 return None;
             }
             walk.deal.boards = match &self.dealer {
@@ -466,7 +487,10 @@ impl McSolver {
             walk.hands.clear();
             if every_hand {
                 walk.deal.hands.insert(player, 0);
-                let used = worker.hands.iter().fold(board, |u, &h| u | table.cards[h]);
+                let used = worker
+                    .hands
+                    .iter()
+                    .fold(board, |cards, &hand| cards | table.cards[hand]);
                 let hand = |combo: usize| Hand {
                     combo,
                     bucket: table.class[combo] as u32,
@@ -482,7 +506,7 @@ impl McSolver {
                 } else {
                     walk.hands.extend(
                         (0..table.cards.len())
-                            .filter(|&c| table.cards[c] & used == 0)
+                            .filter(|&combo| table.cards[combo] & used == 0)
                             .map(hand),
                     );
                 }
@@ -491,7 +515,7 @@ impl McSolver {
                 walk.deal
                     .hands
                     .iter()
-                    .map(|&h| table.class[h] as usize)
+                    .map(|&hand| table.class[hand] as usize)
                     .collect(),
             );
             if !every_hand {
@@ -506,7 +530,7 @@ impl McSolver {
                 .deal
                 .hands
                 .iter()
-                .map(|&h| doubled(board | table.cards[h]))
+                .map(|&hand| doubled(board | table.cards[hand]))
                 .collect();
             weight += walk.hands.len() as f64;
             let all: Vec<u32> = (0..walk.hands.len() as u32).collect();
@@ -524,56 +548,66 @@ impl McSolver {
         from: Option<(usize, usize)>,
         here: &[u32],
     ) {
-        let d = match &self.nodes[index].kind {
+        let decision = match &self.nodes[index].kind {
             NodeKind::End(end) => return self.add_end(walk, index, end, from, here),
-            NodeKind::Decision(d) => d,
+            NodeKind::Decision(decision) => decision,
         };
         let own = walk.own.of_node[index];
         if own != u32::MAX {
-            for (a, &child) in d.children.iter().enumerate() {
+            for (a, &child) in decision.children.iter().enumerate() {
                 self.walk_reply(walk, child, Some((own as usize, a)), here);
             }
             return;
         }
-        if d.actor == walk.player {
-            return self.walk_his_later(walk, d, from, here);
+        if decision.actor == walk.player {
+            return self.walk_his_later(walk, decision, from, here);
         }
-        let bucket = walk.deal.bucket(&*self.abstraction, d.street, d.actor);
-        let r = walk.rng.next_double();
-        let n = d.children.len();
-        let action = match walk.plays[index].get(bucket * n..(bucket + 1) * n) {
-            Some(plays) => playout::choose(plays, r),
-            None => playout::choose(&d.average(bucket), r),
+        let bucket = walk
+            .deal
+            .bucket(&*self.abstraction, decision.street, decision.actor);
+        let roll = walk.rng.next_double();
+        let actions = decision.children.len();
+        let action = match walk.plays[index].get(bucket * actions..(bucket + 1) * actions) {
+            Some(plays) => playout::choose(plays, roll),
+            None => playout::choose(&decision.average(bucket), roll),
         };
-        self.walk_reply(walk, d.children[action], from, here)
+        self.walk_reply(walk, decision.children[action], from, here)
     }
 
     /// A decision of his on a later street: each of his hands goes on with an action of its own.
     fn walk_his_later(
         &self,
         walk: &mut Walk,
-        d: &Decision,
+        decision: &Decision,
         from: Option<(usize, usize)>,
         here: &[u32],
     ) {
-        if walk.later[d.street].is_none() {
-            let combos: Vec<usize> = walk.hands.iter().map(|h| h.combo).collect();
-            walk.later[d.street] = Some(match self.dealer {
-                Some(_) => vec![walk.deal.bucket(&*self.abstraction, d.street, d.actor)],
-                None => self.abstraction.of(d.street, &combos, &walk.deal.boards),
+        if walk.later[decision.street].is_none() {
+            let combos: Vec<usize> = walk.hands.iter().map(|hand| hand.combo).collect();
+            walk.later[decision.street] = Some(match self.dealer {
+                Some(_) => {
+                    vec![walk
+                        .deal
+                        .bucket(&*self.abstraction, decision.street, decision.actor)]
+                }
+                None => self
+                    .abstraction
+                    .of(decision.street, &combos, &walk.deal.boards),
             });
         }
-        let mut going: Vec<Vec<u32>> = vec![Vec::new(); d.children.len()];
-        for &h in here {
-            let bucket = walk.later[d.street].as_ref().expect("looked up above")[h as usize];
-            going[playout::choose(&d.average(bucket), walk.rng.next_double())].push(h);
+        let mut going: Vec<Vec<u32>> = vec![Vec::new(); decision.children.len()];
+        for &hand in here {
+            let bucket = walk.later[decision.street]
+                .as_ref()
+                .expect("looked up above")[hand as usize];
+            going[playout::choose(&decision.average(bucket), walk.rng.next_double())].push(hand);
         }
         for (action, hands) in going
             .iter()
             .enumerate()
             .filter(|(_, hands)| !hands.is_empty())
         {
-            self.walk_reply(walk, d.children[action], from, hands);
+            self.walk_reply(walk, decision.children[action], from, hands);
         }
     }
 
@@ -587,16 +621,17 @@ impl McSolver {
         here: &[u32],
     ) {
         let Some((own, action)) = from else { return };
-        let (player, d) = (walk.player, &walk.own.decisions[own]);
-        let table = &mut walk.sums[d.at..];
+        let (player, own_decision) = (walk.player, &walk.own.decisions[own]);
+        let table = &mut walk.sums[own_decision.at..];
         if !end.players.contains(&player) || end.players.len() < 2 {
             let value = end.equity(if end.players.len() < 2 {
                 0
             } else {
                 end.outcome(&walk.deal.strength)
             })[player];
-            here.iter().for_each(|&h| {
-                table[walk.hands[h as usize].bucket as usize * d.actions + action] += value
+            here.iter().for_each(|&hand| {
+                table[walk.hands[hand as usize].bucket as usize * own_decision.actions + action] +=
+                    value
             });
             return;
         }
@@ -604,8 +639,8 @@ impl McSolver {
         let mut others: Vec<i16> = end
             .players
             .iter()
-            .filter(|&&p| p != player)
-            .map(|&p| walk.deal.strength[p])
+            .filter(|&&seat| seat != player)
+            .map(|&seat| walk.deal.strength[seat])
             .collect();
         others.sort_unstable();
         others.dedup();
@@ -620,18 +655,21 @@ impl McSolver {
                 .push(end.equity(end.outcome(&walk.deal.strength))[player]);
         }
         let classes = walk.deal.buckets[0].as_mut().expect("set with the deal");
-        for h in here.iter().map(|&h| &walk.hands[h as usize]) {
+        for hand in here.iter().map(|&place| &walk.hands[place as usize]) {
             let place: usize = others
                 .iter()
-                .map(|&o| usize::from(h.strength >= o) + usize::from(h.strength > o))
+                .map(|&other| {
+                    usize::from(hand.strength >= other) + usize::from(hand.strength > other)
+                })
                 .sum();
-            let realized = self.realization.as_ref().map_or(0.0, |r| {
+            let realized = self.realization.as_ref().map_or(0.0, |realization| {
                 if walk.own.decisions[own].buckets == NUM_CLASSES {
-                    classes[player] = h.bucket as usize;
+                    classes[player] = hand.bucket as usize;
                 }
-                r.adjust(index, player, classes)
+                realization.adjust(index, player, classes)
             });
-            table[h.bucket as usize * d.actions + action] += walk.values[place] + realized;
+            table[hand.bucket as usize * own_decision.actions + action] +=
+                walk.values[place] + realized;
         }
     }
 }

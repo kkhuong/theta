@@ -36,9 +36,9 @@ impl AllSeats {
     pub fn of(gains: &[Gain]) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
         AllSeats {
-            at_least: sum(|g| g.at_least),
-            error: sum(|g| g.error * g.error).sqrt(),
-            at_most: sum(|g| g.at_most),
+            at_least: sum(|gain| gain.at_least),
+            error: sum(|gain| gain.error * gain.error).sqrt(),
+            at_most: sum(|gain| gain.at_most),
         }
     }
 }

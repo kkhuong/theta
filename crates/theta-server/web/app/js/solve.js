@@ -770,8 +770,8 @@ export async function iterate({ iterations = SOLVER.iterations, reset = false, a
 
 /** Goes on as an answer's quality says would help (qualitynote.js): more deals, or more iterations of the exact engine. */
 export function goOn(todo) {
-  const n = todo.iterations || 0;
-  return current?.spot.engine === 'monte_carlo' ? cont(n) : iterate({ iterations: n });
+  const iterations = todo.iterations || 0;
+  return current?.spot.engine === 'monte_carlo' ? cont(iterations) : iterate({ iterations });
 }
 
 /**

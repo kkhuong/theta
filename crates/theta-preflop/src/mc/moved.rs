@@ -107,7 +107,7 @@ impl McSolver {
     pub(super) fn learnt_from(&self) -> u64 {
         self.nodes[0]
             .decision()
-            .map_or(0, |d| d.store.visits.load(Ordering::Relaxed))
+            .map_or(0, |first| first.store.visits.load(Ordering::Relaxed))
     }
 
     /// Before a run: a hand that has learnt and remembers nothing (out of its file, after a lock) begins here.
@@ -126,21 +126,27 @@ impl McSolver {
 
     /// Remembers the strategies as they are after `dealt` deals. (Other threads may go on meanwhile.)
     pub(super) fn remember(&self, dealt: u64) {
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let was = self
             .nodes
             .iter()
-            .map(|n| {
-                let d = n.decision().filter(|d| d.street == street)?;
+            .map(|node| {
+                let decision = node
+                    .decision()
+                    .filter(|decision| decision.street == street)?;
                 let flat = |of: &dyn Fn(usize) -> Vec<f64>| {
-                    (0..d.buckets()).flat_map(of).map(|x| x as f32).collect()
+                    (0..decision.buckets())
+                        .flat_map(of)
+                        .map(|number| number as f32)
+                        .collect()
                 };
                 Some(Was {
-                    visits: d.visits() as f64,
-                    plays: flat(&|b| d.average(b)),
-                    values: flat(&|b| {
-                        d.action_values(b)
-                            .unwrap_or_else(|| vec![f64::NAN; d.children.len()])
+                    visits: decision.visits() as f64,
+                    plays: flat(&|bucket| decision.average(bucket)),
+                    values: flat(&|bucket| {
+                        decision
+                            .action_values(bucket)
+                            .unwrap_or_else(|| vec![f64::NAN; decision.children.len()])
                     }),
                 })
             })
@@ -159,29 +165,31 @@ impl McSolver {
         let before = halves
             .before_the_last_half(deals)
             .filter(|(_, was)| was.len() == self.nodes.len());
-        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let street = self.nodes[0].decision().map_or(0, |first| first.street);
         let by_class = self.subtree().is_none() && self.buckets_are_classes(0);
         let parents = by_class.then(|| self.parents());
-        let first_street = self
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, n)| Some((i, n.decision().filter(|d| d.street == street)?)));
+        let first_street = self.nodes.iter().enumerate().filter_map(|(i, node)| {
+            Some((
+                i,
+                node.decision()
+                    .filter(|decision| decision.street == street)?,
+            ))
+        });
         first_street
-            .filter_map(|(i, d)| {
-                let (reached, range) = self.comes_here(i, d, parents.as_deref(), deals);
+            .filter_map(|(index, decision)| {
+                let (reached, range) = self.comes_here(index, decision, parents.as_deref(), deals);
                 let moved = before.and_then(|(at, was)| {
-                    Some(d.moved_since(
-                        was[i].as_ref()?,
+                    Some(decision.moved_since(
+                        was[index].as_ref()?,
                         &range,
-                        |bucket| self.share_of_deals(i, bucket),
+                        |bucket| self.share_of_deals(index, bucket),
                         (deals as f64 / *at as f64).log2(),
                     ))
                 });
                 (reached >= LEAST_REACH).then(|| Learnt {
-                    line: self.nodes[i].path_string(),
+                    line: self.nodes[index].path_string(),
                     reached,
-                    visited_enough: d.visited_enough(),
+                    visited_enough: decision.visited_enough(),
                     moved,
                 })
             })
@@ -193,7 +201,7 @@ impl McSolver {
     fn comes_here(
         &self,
         index: usize,
-        d: &Decision,
+        decision: &Decision,
         parents: Option<&[Option<usize>]>,
         deals: u64,
     ) -> (f64, Vec<f64>) {
@@ -201,21 +209,24 @@ impl McSolver {
             way.iter().all(|&(at, _)| {
                 self.nodes[at]
                     .decision()
-                    .is_some_and(|d| d.buckets() == NUM_CLASSES)
+                    .is_some_and(|decision| decision.buckets() == NUM_CLASSES)
             })
         };
-        let way = parents.map(|p| self.line_by(p, index)).filter(by_class);
+        let way = parents
+            .map(|parents| self.line_by(parents, index))
+            .filter(by_class);
         let Some(way) = way else {
             return (
-                d.visits() as f64 / deals.max(1) as f64,
-                vec![1.0; d.buckets()],
+                decision.visits() as f64 / deals.max(1) as f64,
+                vec![1.0; decision.buckets()],
             );
         };
         let reached = (0..self.setup.players())
             .map(|player| share_of_all_hands(&self.reach_along(&way, player)))
             .product();
-        let mut range = self.reach_along(&way, d.actor);
-        (range.iter_mut().enumerate()).for_each(|(class, w)| *w *= f64::from(class_weight(class)));
+        let mut range = self.reach_along(&way, decision.actor);
+        (range.iter_mut().enumerate())
+            .for_each(|(class, weight)| *weight *= f64::from(class_weight(class)));
         (reached, range)
     }
 }
@@ -234,9 +245,12 @@ impl Decision {
         let now_visits = self.visits() as f64;
         let between = 1.0 / was.visits.max(1.0) - 1.0 / now_visits.max(1.0);
         let now: Vec<Vec<f64>> = (0..self.buckets()).map(|b| self.average(b)).collect();
-        let change = |a: usize| {
+        let change = |action: usize| {
             (0..self.buckets())
-                .map(|b| range[b] * (now[b][a] - f64::from(was.plays[b * actions + a])))
+                .map(|bucket| {
+                    range[bucket]
+                        * (now[bucket][action] - f64::from(was.plays[bucket * actions + action]))
+                })
                 .sum::<f64>()
                 .abs()
         };
@@ -246,27 +260,34 @@ impl Decision {
             0.0
         };
         let mut gaps: Vec<(f64, f64)> = (0..self.buckets())
-            .filter(|&b| range[b] > 0.0)
-            .filter_map(|b| {
-                let values = self.action_values(b)?;
+            .filter(|&bucket| range[bucket] > 0.0)
+            .filter_map(|bucket| {
+                let values = self.action_values(bucket)?;
                 let (best, second) = two_best(&values)?;
                 let moved = (values[best] - values[second])
-                    - f64::from(was.values[b * actions + best] - was.values[b * actions + second]);
-                (moved.is_finite() && between > 0.0)
-                    .then(|| (moved.abs() * (share_of_deals(b) / between).sqrt(), range[b]))
+                    - f64::from(
+                        was.values[bucket * actions + best] - was.values[bucket * actions + second],
+                    );
+                (moved.is_finite() && between > 0.0).then(|| {
+                    (
+                        moved.abs() * (share_of_deals(bucket) / between).sqrt(),
+                        range[bucket],
+                    )
+                })
             })
             .collect();
-        gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (counted, mut so_far) = (gaps.iter().map(|g| g.1).sum::<f64>(), 0.0);
+        gaps.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let (counted, mut so_far) = (gaps.iter().map(|gap| gap.1).sum::<f64>(), 0.0);
         let of_one_deal = gaps
             .iter()
-            .find(|g| {
-                so_far += g.1;
+            .find(|gap| {
+                so_far += gap.1;
                 so_far >= NOISE_OF * counted
             })
-            .map(|g| g.0);
-        let ev_noise = of_one_deal.map(|x| {
-            x / (now_visits * (0..self.buckets()).map(&share_of_deals).fold(1.0, f64::min)).sqrt()
+            .map(|gap| gap.0);
+        let ev_noise = of_one_deal.map(|noise| {
+            noise
+                / (now_visits * (0..self.buckets()).map(&share_of_deals).fold(1.0, f64::min)).sqrt()
         });
         Moved {
             points: points / doublings,
@@ -277,9 +298,9 @@ impl Decision {
 
 /// The places of the largest and the second largest value.
 fn two_best(values: &[f64]) -> Option<(usize, usize)> {
-    let best = (0..values.len()).max_by(|&a, &b| values[a].total_cmp(&values[b]))?;
+    let best = (0..values.len()).max_by(|&one, &other| values[one].total_cmp(&values[other]))?;
     let second = (0..values.len())
-        .filter(|&a| a != best)
-        .max_by(|&a, &b| values[a].total_cmp(&values[b]))?;
+        .filter(|&place| place != best)
+        .max_by(|&one, &other| values[one].total_cmp(&values[other]))?;
     Some((best, second))
 }

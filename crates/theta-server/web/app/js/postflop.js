@@ -1164,7 +1164,7 @@ export function postflopPage() {
     pb.set(null, noLock() ? 'Solving from the start…' : 'Solving on…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = solveJob('postflop_resolve', () => ({ handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }), (p) => progress(p, started));
+    job = solveJob('postflop_resolve', () => ({ handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }), (status) => progress(status, started));
     try {
       const r = await job.promise;
       await solvedAgain(r);

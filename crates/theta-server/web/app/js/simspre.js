@@ -73,7 +73,7 @@ export function preflopSims({ edit, save, classic, flop }) {
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
     const made = preflopNode({
-      shown: node, unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
+      shown: node, unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((seat) => names[seat] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
       icmUnits: view.result?.icm_units, unit: view.result?.unit?.symbol, locked: !!nodelockText(node), reachedText: node.reached_text,
     });

@@ -295,15 +295,15 @@ fn how_solved(
 
 /// How good the whole of it is: the least good of the hand at this decision and the two solves.
 fn of_the_try(here: Quality, menus: [(&str, &Menu); 2], limit: Limit, pot_value: f64) -> Quality {
-    let of = |m: &Menu| {
+    let of = |menu: &Menu| {
         Quality::of(Measured {
             pot_value: Some(pot_value),
-            ..Known::Gain(Gain::new(GainOf::Decision, limit, m.largest_gain_pct)).into()
+            ..Known::Gain(Gain::new(GainOf::Decision, limit, menu.largest_gain_pct)).into()
         })
     };
     Quality::worst_of(
         menus
-            .map(|(name, m)| (name.to_string(), of(m)))
+            .map(|(name, menu)| (name.to_string(), of(menu)))
             .into_iter()
             .chain([("the solved hand".to_string(), here)]),
     )

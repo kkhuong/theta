@@ -487,12 +487,13 @@ impl Duel {
 
     /// The same from what the strategy is worth to both players, and what each wins at best.
     pub fn gains_by(&self, played: &[Vec<f32>; 2], best: &[Vec<f32>; 2]) -> [f64; 2] {
-        [0, 1].map(|p| {
+        [0, 1].map(|player| {
             let sum = |v: &[f32]| {
-                let all = v.iter().zip(&self.ranges[p]);
+                let all = v.iter().zip(&self.ranges[player]);
                 all.map(|(v, w)| f64::from(v * w)).sum::<f64>()
             };
-            (sum(&best[p]) - sum(&played[p])) / sum(&self.buckets.clear(&self.ranges[1 - p]))
+            (sum(&best[player]) - sum(&played[player]))
+                / sum(&self.buckets.clear(&self.ranges[1 - player]))
         })
     }
 
