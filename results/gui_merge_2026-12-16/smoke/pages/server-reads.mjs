@@ -84,7 +84,11 @@ export default async function (t) {
 
   // ---------- the tournament form: what the page looks up by itself, one question after another ----------
   await go('#/tools');
-  for (const storage of [sessionStorage, localStorage]) storage.setItem('theta.preflop.kind', '"quick"');
+  const kept = JSON.parse(sessionStorage.getItem('theta.preflop.qForm') ?? '{}');
+  for (const storage of [sessionStorage, localStorage]) {
+    storage.setItem('theta.preflop.kind', '"quick"');
+    storage.setItem('theta.preflop.qForm', JSON.stringify({ ...kept, anteKind: 'none' }));
+  }
   await go('#/preflop');
   const numbers = () => $$('.pane-l input.num-in').filter((field) => !field.closest('[hidden]') && field.value !== '');
   await until(() => numbers().length > 2, 8000);
@@ -92,10 +96,11 @@ export default async function (t) {
   hold('payout_ladder');
   const [one, other] = numbers();
   input(one, one.value);
-  check('the page asks for the payouts', await until(() => calls('payout_ladder').length, 3000));
+  await sleep(650); // (the clock of what it looks up by itself)
+  check('the page asks for the payouts', calls('payout_ladder').length, asked.map(([name]) => name).join());
   input(other, 'abc');
   await sleep(HELD_MS + 1000);
   const later = asked.filter(([name]) => /^(mtt_stacks|preflop_memory|spot_fingerprint)$/.test(name)).map(([name]) => name).join();
-  check('beside a text that is refused meanwhile it asks nothing more', other.dataset.unread && !later, later);
+  check('beside a text that is refused meanwhile it asks nothing more', other.dataset.unread && !later, `${later} | ${asked.map(([name]) => name).join()}`);
   globalThis.fetch = answers;
 }
