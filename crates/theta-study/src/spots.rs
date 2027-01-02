@@ -2228,9 +2228,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["pot"] = json!(pot + invested[0] + invested[1]);
             node.pot_value = spot.worth_of(pot + invested[0] + invested[1]);
             out["pot_value"] = json!(node.pot_value);
-            if let Some(payoffs) = &spot.payoffs {
-                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
-                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+            if spot.payoffs.is_some() {
+                node.pot_swing = spot.pot_swing(p, *invested, pot + invested[0] + invested[1])?;
                 out["pot_swing"] = json!(node.pot_swing);
             }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});

@@ -118,6 +118,8 @@ too. What it would save against a solve from nothing is not measured.
 
 A reader counted once more, as the app asks (the decision by its path): over 12 rivers the answer said "better" 11 times, and in 10 of them a hand solved with the size was worth less. So after
 the first decision nothing under 3 % of the pot is called better or worse (`too_close_to_tell`), and whether a decision is the first is asked of its path, never of how the call named it.
+Under payouts the 3 % is of what the pot is worth to the player who acts (`theta-study/src/equity.rs: pot_swing`, as the quiz holds a loss); how exact a solve is stays in % of what it is
+worth to the two on average, as every accuracy.
 
 At the first decision of a spot there is no difference, and a test holds the two together there.
 

@@ -2135,20 +2135,44 @@ export interface Answers {
       }>;
       behind: { ip: number; oop: number; };
       board: string;
+      eqr_note?: string;
       eqr_pot: { ip: number; oop: number; };
+      ev_note?: string;
       ev_units: string;
-      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
+      grid: Record<string, {
+        action_ev: Array<number>;
+        chip_ev?: number;
+        combos: number;
+        eqr: null | number;
+        equity: number;
+        ev: number;
+        icm_units?: { cste: number; cste_pot: number; teq: number; usd: number; };
+        strategy: Array<number>;
+      }>;
+      icm_units?: {
+        chips_in_play: number;
+        chips_per_payout: number;
+        fold_value: { ip: number; oop: number; };
+        ip: { cste: number; cste_pot: number; teq: number; usd: number; };
+        note: string;
+        oop: { cste: number; cste_pot: number; teq: number; usd: number; };
+        per_payout: { cste: number; cste_pot: number; teq: number; usd: number; };
+        pot: number;
+        prizes_left: number;
+        table_ev: number;
+      };
       invested: { ip: number; oop: number; };
       line: Array<never>;
       locked: boolean;
       path: string;
       player: string;
       players: {
-        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: null | number; ev: number; }; };
-        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { eq: number; eqr: number; ev: number; }; };
+        ip: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: null | number; ev: number; }; };
+        oop: { combos: number; equity: number; ev: number; grid: Record<string, number>; values: { chip_ev?: number; eq: number; eqr: number; ev: number; }; };
       };
       pot: number;
       pot_start: number;
+      pot_swing?: number;
       pot_value: number;
       spr: number;
       to_call: number;
@@ -4697,10 +4721,11 @@ export interface Answers {
     path: string;
     player: string;
     pot: number;
+    pot_swing?: number;
     pot_value: number;
     read_as: Array<never>;
     solved: Array<string>;
-    to_do: string;
+    to_do: null | string;
     verdict: string;
     whole: {
       best_response: { ip: number; oop: number; };

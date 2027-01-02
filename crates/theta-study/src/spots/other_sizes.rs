@@ -84,9 +84,12 @@ struct OtherSizes {
     player: &'static str,
     pot: f64,
     pot_value: f64,
+    /// Under payouts, what the pot is worth to the player who acts, as postflop_node has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pot_swing: Option<f64>,
     in_tree: Menu,
     with_sizes: Menu,
-    /// What the new sizes are worth to the player who acts: his EV with them less his EV without; % of the pot here.
+    /// What the new sizes are worth to the player who acts: his EV with them less his EV without; % of what the pot here is worth to him.
     worth: f64,
     worth_pct: f64,
     verdict: Verdict,
@@ -117,9 +120,11 @@ enum Verdict {
 }
 
 impl Verdict {
-    /// And what to do where the solves are not exact enough. `first`: the first decision of the spot.
+    /// And what to do where the solves are not exact enough. `worth`, and what the pot is worth to the player who acts and to the two on average, in the EVs'
+    /// unit; `first`: the first decision of the spot.
     fn of(
-        worth_pct: f64,
+        worth: f64,
+        [to_him, to_both]: [f64; 2],
         menus: [&Menu; 2],
         here: &Exactness,
         whole: &Whole,
@@ -135,13 +140,19 @@ impl Verdict {
         } else {
             None
         };
+        // (How exact a solve is counts in % of what the pot is worth to both.)
+        let (apart, solved_to, ranges_off) = (
+            worth.abs(),
+            (open[0] + open[1]) / 100.0 * to_both,
+            RANGES_OFF_PCT / 100.0 * to_him,
+        );
         let verdict = if to_do.is_some() {
             Verdict::NotSolvedEnough
-        } else if first && worth_pct.abs() <= open[0] + open[1] {
+        } else if first && apart <= solved_to {
             Verdict::AboutTheSame
-        } else if !first && worth_pct.abs() <= RANGES_OFF_PCT.max(open[0] + open[1]) {
+        } else if !first && apart <= ranges_off.max(solved_to) {
             Verdict::TooCloseToTell
-        } else if worth_pct > 0.0 {
+        } else if worth > 0.0 {
             Verdict::Better
         } else {
             Verdict::Worse
@@ -262,9 +273,18 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     spot.engine.release_pool();
     let of = |m: &Menu| m.ev.of(at.player);
     let worth = of(&with_sizes) - of(&in_tree);
-    let worth_pct = worth / pot_value * 100.0;
+    let pot_swing = spot.pot_swing(at.player, at.invested, pot)?;
+    let to_him = pot_swing.filter(|x| *x > 0.0).unwrap_or(pot_value);
+    let worth_pct = worth / to_him * 100.0;
     let first = path == "r:0";
-    let (verdict, to_do) = Verdict::of(worth_pct, [&in_tree, &with_sizes], &here, &whole, first);
+    let (verdict, to_do) = Verdict::of(
+        worth,
+        [to_him, pot_value],
+        [&in_tree, &with_sizes],
+        &here,
+        &whole,
+        first,
+    );
     let half_a_chip = spot.engine.with_game(|g| g.cfg.chip_unit)? / 2.0;
     let after_call = pot + at.to_call();
     let done = OtherSizes {
@@ -290,6 +310,7 @@ pub fn run(args: &Value) -> Result<Output, Error> {
         player: PLAYERS[at.player],
         pot,
         pot_value,
+        pot_swing,
         in_tree,
         with_sizes,
         worth,

@@ -187,6 +187,61 @@ fn a_decision_named_by_its_path_has_the_same_warning() {
     spots().remove(&h);
 }
 
+/// What a size gains is held against what the pot is worth to the player who acts, as the quiz holds a loss: under payouts that is not what it is worth to the
+/// other, nor their mean.
+#[test]
+fn a_size_is_held_against_what_the_pot_is_worth_to_him() {
+    let h = spot(
+        "sizes-swing",
+        json!({"equity": {"model": "icm", "payouts": [70, 20, 10]}, "table": {"stacks": [250, 2600], "other_stacks": [90, 260]}}),
+    );
+    let mut seen = Vec::new();
+    for (path, size) in [("r:0", 30), ("r:0:c:c:7c", 125), ("r:0:c:c:7c:b66", 150)] {
+        let v = tried(json!({"handle": h, "line": path, "sizes": [size]})).unwrap();
+        let node = read_node(&mut get(&h).unwrap().lock().unwrap(), path, vec![], false)
+            .unwrap()
+            .json;
+        let of = |x: &Value, k: &str| x[k].as_f64().unwrap();
+        let swing = of(&v, "pot_swing");
+        assert!((swing - of(&node, "pot_swing")).abs() < 1e-12, "{path}");
+        assert!(
+            (of(&v, "worth_pct") - of(&v, "worth") / swing * 100.0).abs() < 1e-9,
+            "{path}: {v}"
+        );
+        seen.push((swing / of(&v, "pot_value"), v));
+    }
+    assert!(
+        seen.iter().all(|(share, _)| (share - 1.0).abs() > 0.1),
+        "the spot tests nothing: {:?}",
+        seen.iter().map(|s| s.0).collect::<Vec<_>>()
+    );
+    // 2.5 where the pot is worth 100 to the two on average: under 3 % of it, and over 3 % of what it is worth to a player it is worth 60 to.
+    let (here, whole) = {
+        let spot = get(&h).unwrap();
+        let spot = spot.lock().unwrap();
+        (exactness(&spot, "r:0:c:c:7c").unwrap(), Whole::of(&spot))
+    };
+    let menu = |largest_gain_pct: f64| Menu {
+        ev: [0.0; 2].into(),
+        actions: vec![],
+        largest_gain_pct,
+        iterations: 1,
+        ran_out: false,
+    };
+    let (exact, open) = (menu(0.0), menu(1.0));
+    let of = |worth: f64, to_him: f64, menu: &Menu, first: bool| {
+        Verdict::of(worth, [to_him, 100.0], [menu, menu], &here, &whole, first).0
+    };
+    assert_eq!(of(2.5, 100.0, &exact, false), Verdict::TooCloseToTell);
+    assert_eq!(of(2.5, 60.0, &exact, false), Verdict::Better);
+    assert_eq!(of(-2.5, 60.0, &exact, false), Verdict::Worse);
+    // What the solves are exact to is a share of what the pot is worth to both.
+    assert_eq!(of(1.9, 60.0, &open, false), Verdict::TooCloseToTell);
+    assert_eq!(of(1.9, 60.0, &open, true), Verdict::AboutTheSame);
+    assert_eq!(of(1.9, 60.0, &exact, true), Verdict::Better);
+    spots().remove(&h);
+}
+
 /// Sizes the rules do not allow are played as others, and the answer says which.
 #[test]
 fn sizes_that_became_others_are_named() {

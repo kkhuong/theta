@@ -233,6 +233,13 @@ impl Spot {
         if self.general { chips * self.scale / self.pot } else { chips }
     }
 
+    /// Under payouts, what the pot of `pot_now` chips is worth to `player` where each has put `invested` in since the spot began (`equity::pot_swing`).
+    pub(super) fn pot_swing(&self, player: usize, invested: [f64; 2], pot_now: f64) -> Result<Option<f64>, Error> {
+        let Some(payoffs) = &self.payoffs else { return Ok(None) };
+        let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
+        payoffs.pot_swing(player, behind, pot_now)
+    }
+
     /// The actions at the decision `path`, in the order of its strategy's rows.
     pub(super) fn actions(&mut self, path: &str) -> Result<Vec<Action>, String> {
         let at = self.decision_at(path)?;
