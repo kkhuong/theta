@@ -9,8 +9,8 @@ import { h, clear, button, runJob, showProblem, clearProblem } from './ui.js';
 /** @typedef {{ file: string, players: number | null, stack_bb: number | null, passes: number | null, bytes: number, download_bytes: number | null, here: 'yes' | 'no' | 'other' }} File */
 
 const mb = (/** @type {number} */ bytes) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-/** What a file is, in a player's words. @param {File} f */
-const named = (f) => (f.players ? `${f.players}-max, ${f.stack_bb ? `${f.stack_bb}bb` : 'deep'}` : 'Draw 1 solver for deep 3-max to 6-max');
+/** What a file is, in a player's words. @param {File} file */
+const named = (file) => (file.players ? `${file.players}-max, ${file.stack_bb ? `${file.stack_bb}bb` : 'deep'}` : 'Draw 1 solver for deep 3-max to 6-max');
 
 /** @param {(file: File) => unknown} onGot */
 export function badugiTables(onGot) {
@@ -29,35 +29,35 @@ export function badugiTables(onGot) {
     try {
       files = /** @type {{ files: File[] }} */ (/** @type {unknown} */ (await run('badugi_tables', {}))).files;
       paint();
-    } catch (e) {
+    } catch (error) {
       if (!files.length) clear(listEl);
-      showProblem(errEl, e);
+      showProblem(errEl, error);
     }
   }
 
   function paint() {
-    clear(listEl, files.map((f) => {
-      const now = fetching?.file === f.file ? fetching : null;
-      return h('div', { class: 'bt-row' }, h('b', null, named(f)),
-        h('span', { class: 'small muted' }, f.passes ? `${(f.passes / 1e6).toFixed(1)} million passes` : ''),
+    clear(listEl, files.map((file) => {
+      const now = fetching?.file === file.file ? fetching : null;
+      return h('div', { class: 'bt-row' }, h('b', null, named(file)),
+        h('span', { class: 'small muted' }, file.passes ? `${(file.passes / 1e6).toFixed(1)} million passes` : ''),
         now ? h('span', { class: 'bt-do' }, now.said, button('Stop', () => now.job.cancel(), { kind: 'ghost' }))
-          : f.here === 'yes' ? h('span', { class: 'bt-do small muted' }, 'On this computer')
-            : h('span', { class: 'bt-do' }, button(`${f.here === 'other' ? 'Update' : 'Get'}, ${mb(f.download_bytes ?? f.bytes)}`, () => get(f), { disabled: !!fetching })));
+          : file.here === 'yes' ? h('span', { class: 'bt-do small muted' }, 'On this computer')
+            : h('span', { class: 'bt-do' }, button(`${file.here === 'other' ? 'Update' : 'Get'}, ${mb(file.download_bytes ?? file.bytes)}`, () => get(file), { disabled: !!fetching })));
     }));
   }
 
-  /** @param {File} f */
-  async function get(f) {
+  /** @param {File} file */
+  async function get(file) {
     if (fetching) return;
     clearProblem(errEl);
     const said = h('span', { class: 'small', role: 'status' }, 'Starting…');
-    const job = runJob('badugi_table_get', { table: f.file }, (p) => { if (p.status) said.textContent = p.status; });
-    fetching = { file: f.file, said, job };
+    const job = runJob('badugi_table_get', { table: file.file }, (progress) => { if (progress.status) said.textContent = progress.status; });
+    fetching = { file: file.file, said, job };
     paint();
     try {
-      const r = /** @type {{ here: boolean }} */ (/** @type {unknown} */ (await job.promise));
-      if (r.here) { f.here = 'yes'; onGot(f); }
-    } catch (e) { showProblem(errEl, e); } finally {
+      const got = /** @type {{ here: boolean }} */ (/** @type {unknown} */ (await job.promise));
+      if (got.here) { file.here = 'yes'; onGot(file); }
+    } catch (error) { showProblem(errEl, error); } finally {
       fetching = null;
       paint();
     }

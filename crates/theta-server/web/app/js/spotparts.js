@@ -31,17 +31,17 @@ function randomFlop() {
  * @param {string} name @param {(card: string) => void} onPick @returns {{ el: HTMLElement, press: (cards: string[], apart?: string[]) => void }} */
 export function cardDeck(name, onPick) {
   const el = h('div', { class: 'deck', role: 'group', 'aria-label': name });
-  for (const s of SUITS) {
-    for (const r of [...RANKS].reverse()) {
-      const c = r + s;
-      el.append(h('button', { type: 'button', class: `s-${s}`, 'data-card': c, title: c, 'aria-label': c, onclick: () => onPick(c) }, r, h('span', { class: 'cd-s' }, SUIT_GLYPH[s])));
+  for (const suit of SUITS) {
+    for (const rank of [...RANKS].reverse()) {
+      const card = rank + suit;
+      el.append(h('button', { type: 'button', class: `s-${suit}`, 'data-card': card, title: card, 'aria-label': card, onclick: () => onPick(card) }, rank, h('span', { class: 'cd-s' }, SUIT_GLYPH[suit])));
     }
   }
   const press = (/** @type {string[]} */ cards, /** @type {string[]} */ apart = []) => {
-    for (const b of /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('button'))) {
-      const c = b.dataset.card || '';
-      b.setAttribute('aria-pressed', String(cards.includes(c) || apart.includes(c)));
-      b.classList.toggle('apart', apart.includes(c));
+    for (const key of /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('button'))) {
+      const card = key.dataset.card || '';
+      key.setAttribute('aria-pressed', String(cards.includes(card) || apart.includes(card)));
+      key.classList.toggle('apart', apart.includes(card));
     }
   };
   return { el, press };
