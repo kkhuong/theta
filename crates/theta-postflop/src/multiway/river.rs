@@ -18,7 +18,6 @@ use super::showdown::{is_one_number, Route, Terminal};
 use super::solver::{chance_factor, chance_sum, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
-use crate::solver::Discount;
 use crate::street::learn::{update, Memory};
 use crate::street::measure::{best_actions, come_to_answer, deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
@@ -306,30 +305,25 @@ impl<const N: usize> street::Game<N> for Round<'_> {
             Rule::Measure => unreachable!("a measuring walk changes nothing"),
         };
         let step = rule.step;
-        if rule.is_plain() {
-            street::learn(decision, Discount { pos: step.pos, neg: step.neg, strat: step.strat }, down, action_values, hand_values);
-            decision.tie();
-        } else {
-            let (strategy, unpacked, reach) = down;
-            street::played_value(action_values, strategy, hand_values);
-            let (entries, hands) = (action_values.len(), hand_values.len());
-            let (mut prediction, mut misses_and_moves) = (std::mem::take(&mut decision.pred), std::mem::take(&mut decision.acc));
-            if step.predictive && prediction.len() != entries {
-                prediction = vec![0.0; entries];
-            }
-            if step.adaptive.is_some() && misses_and_moves.len() != 2 * hands {
-                misses_and_moves = vec![0.0; 2 * hands];
-            }
-            // The first round counts, against a prediction of 0, as with two players and in the
-            // paper (arXiv 2503.12770, eq. 10: the sums start at round 1, with r^0 = 0).
-            let memory = step.predictive.then(|| Memory {
-                prediction: &mut prediction,
-                misses_and_moves: step.adaptive.is_some().then_some(&mut misses_and_moves[..]),
-            });
-            update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
-            (decision.pred, decision.acc) = (prediction, misses_and_moves);
-            decision.tie();
+        let (strategy, unpacked, reach) = down;
+        street::played_value(action_values, strategy, hand_values);
+        let (entries, hands) = (action_values.len(), hand_values.len());
+        let (mut prediction, mut misses_and_moves) = (std::mem::take(&mut decision.pred), std::mem::take(&mut decision.acc));
+        if step.predictive && prediction.len() != entries {
+            prediction = vec![0.0; entries];
         }
+        if step.adaptive.is_some() && misses_and_moves.len() != 2 * hands {
+            misses_and_moves = vec![0.0; 2 * hands];
+        }
+        // The first round counts, against a prediction of 0, as with two players and in the
+        // paper (arXiv 2503.12770, eq. 10: the sums start at round 1, with r^0 = 0).
+        let memory = step.predictive.then(|| Memory {
+            prediction: &mut prediction,
+            misses_and_moves: step.adaptive.is_some().then_some(&mut misses_and_moves[..]),
+        });
+        update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
+        (decision.pred, decision.acc) = (prediction, misses_and_moves);
+        decision.tie();
     }
 }
 

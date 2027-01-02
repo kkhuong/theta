@@ -19,9 +19,11 @@
 use rayon::prelude::*;
 
 use super::super::rnr::Alt;
-use super::{add_incentives, average_into, average_of, chance_sum, dealt, fold_terminal, no_reach, opponent_swap, regret_match_into, showdown_terminal, take_out, Buf, Discount, Measure, Own, Pay, Tables};
+use super::{add_incentives, average_into, average_of, chance_sum, dealt, fold_terminal, no_reach, opponent_swap, regret_match_into, showdown_terminal, take_out, Buf, Measure, Own, Pay, Tables};
 use crate::street::measure::{come_on_average, each_row, worth};
-use crate::street::{self, come_after, learn_regrets, learn_sums, played_value, sum_rows};
+use crate::kernel::Step;
+use crate::street::learn::update;
+use crate::street::{come_after, learn_regrets, learn_sums, played_value, sum_rows};
 use crate::tree::{ActionNode, ChanceNode, Node};
 use crate::twins::left_out;
 
@@ -83,7 +85,7 @@ fn current(a: &ActionNode, n: usize) -> Buf {
 /// The hero's DCFR pass (`walk` with `trav = hero`) against the two villain types: `reach_o`
 /// holds the read's reach, then the free villain's.
 #[allow(clippy::too_many_arguments)]
-pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
+pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero: usize, reach_t: &[f32], reach_o: &[f32], step: &Step, pay: Pay<'_>, out: &mut [f32]) {
     // Worth 0 without opponent reach, but walked on while we reach it ourselves: our decisions below still learn
     // (`street::nodes`, results/b200_stall_2026-12-23).
     let pruned = !matches!(node, Node::Action(a) if a.player == hero);
@@ -104,7 +106,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
             ch.par_children_mut(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
                 let rt = dealt(g, hero, c, reach_t);
                 let ro = dealt(g, 1 - hero, c, reach_o);
-                child.with(|child| hero_walk(g, child, ak, hero, &rt, &ro, d, pay.deal(c), row));
+                child.with(|child| hero_walk(g, child, ak, hero, &rt, &ro, step, pay.deal(c), row));
                 take_out(g, hero, c, row);
             });
             let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors, &Own::NONE);
@@ -127,7 +129,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                 let strat = current(a, n);
                 let mut reach = Buf::new(n_act * n);
                 come_after(reach_t, &strat, &mut reach);
-                let run = |(row, ((child, r), ak)): (&mut [f32], ((&mut Node, &[f32]), &Alt))| hero_walk(g, child, ak, hero, r, reach_o, d, pay, row);
+                let run = |(row, ((child, r), ak)): (&mut [f32], ((&mut Node, &[f32]), &Alt))| hero_walk(g, child, ak, hero, r, reach_o, step, pay, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(alt_kids.par_iter())).for_each(run);
                 } else {
@@ -137,7 +139,8 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     add_incentives(g, a, hero, &summed(reach_o, g.hands[1 - hero].len()), pay.board, &mut cfv);
                 }
                 // (Held hands do not learn, and a locked decision does not at all.)
-                street::learn(a, d, (&strat, None, &reach), &cfv, out);
+                played_value(&cfv, &strat, out);
+                update(a, (step, true), (None, &reach), &cfv, out, None, None);
             } else {
                 // The villain: the read plays the game's strategy (locks included), the free
                 // villain his own; each block of reach follows its type.
@@ -146,7 +149,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                 regret_match_into(alt_regrets, n, &mut s_free);
                 let mut reach = Buf::new(n_act * 2 * n);
                 both_come(reach_o, &s_read, &s_free, &mut reach);
-                let run = |(row, ((child, r), ak)): (&mut [f32], ((&mut Node, &[f32]), &Alt))| hero_walk(g, child, ak, hero, reach_t, r, d, pay, row);
+                let run = |(row, ((child, r), ak)): (&mut [f32], ((&mut Node, &[f32]), &Alt))| hero_walk(g, child, ak, hero, reach_t, r, step, pay, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(reach.par_chunks(2 * n)).zip(alt_kids.par_iter())).for_each(run);
                 } else {
@@ -162,7 +165,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
 /// The free villain's DCFR pass: `walk` with `trav = villain` on the `Alt` arenas, no locks at
 /// his decisions; the hero plays the game's current strategy.
 #[allow(clippy::too_many_arguments)]
-pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villain: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
+pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villain: usize, reach_t: &[f32], reach_o: &[f32], step: &Step, pay: Pay<'_>, out: &mut [f32]) {
     // As `hero_walk`: walked on while we reach it ourselves (results/b200_stall_2026-12-23).
     let pruned = !matches!(node, Node::Action(a) if a.player == villain);
     if pruned && no_reach(reach_o) && no_reach(reach_t) {
@@ -179,7 +182,7 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
             ch.par_children(cfv.chunks_mut(n).zip(kids.iter_mut()).collect(), |_, c, child, (row, ak)| {
                 let rt = dealt(g, villain, c, reach_t);
                 let ro = dealt(g, 1 - villain, c, reach_o);
-                child.with(|child| free_walk(g, child, ak, villain, &rt, &ro, d, pay.deal(c), row));
+                child.with(|child| free_walk(g, child, ak, villain, &rt, &ro, step, pay.deal(c), row));
                 take_out(g, villain, c, row);
             });
             let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors, &Own::NONE);
@@ -206,9 +209,9 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
                 come_after(base, &strat, &mut reach);
             let run = |(row, ((child, r), ak)): (&mut [f32], ((&Node, &[f32]), &mut Alt))| {
                 if p == villain {
-                    free_walk(g, child, ak, villain, r, reach_o, d, pay, row)
+                    free_walk(g, child, ak, villain, r, reach_o, step, pay, row)
                 } else {
-                    free_walk(g, child, ak, villain, reach_t, r, d, pay, row)
+                    free_walk(g, child, ak, villain, reach_t, r, step, pay, row)
                 }
             };
             if par {
@@ -219,8 +222,8 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
             if p == villain {
                 add_incentives(g, a, villain, reach_o, pay.board, &mut cfv);
                 played_value(&cfv, &strat, out);
-                learn_regrets(regrets, None, d, &cfv, out);
-                learn_sums(strat_sum, None, d.strat, &reach);
+                learn_regrets(regrets, step, &cfv, out);
+                learn_sums(strat_sum, None, step.strat, &reach);
             } else {
                 sum_rows(&cfv, out);
             }

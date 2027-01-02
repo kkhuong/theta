@@ -291,6 +291,12 @@ pub struct KernelOptions {
     pub last_iterate: bool,
 }
 
+impl From<CfrVariant> for KernelOptions {
+    fn from(variant: CfrVariant) -> KernelOptions {
+        KernelOptions { variant, ..Default::default() }
+    }
+}
+
 impl KernelOptions {
     /// What runs of these options, wherever they enter a game or a kernel. Linear averaging runs without pruning (the owner, 2026-12-28), as with it a
     /// solve takes far longer to the same answer (docs/reference/solver.md, "Linear averaging runs without pruning"); the scale-invariant variants
@@ -442,10 +448,9 @@ mod tests {
             assert_eq!((plus.pos.to_bits(), plus.neg, plus.clip), (pos.to_bits(), 0.0, true), "{t}");
             for g in 2..=4u8 {
                 let sums = (0..g).fold(1.0, |x, _| x * (prev / n)) as f32;
-                let taken = |d: crate::solver::Discount| bits([d.pos, d.neg, d.strat]);
-                assert_eq!(taken(crate::solver::Discount::weighted(t, g)), bits([pos, neg, sums]), "{t}");
-                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
-                assert_eq!(taken(crate::solver::Discount::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
+                let taken = |d: Step| bits([d.pos, d.neg, d.strat]);
+                assert_eq!(taken(Step::on_gpu(t, g, false)), bits([pos, neg, sums]), "{t}");
+                assert_eq!(taken(Step::on_gpu(t, g, true)), bits([pos, 0.0, sums]), "{t}");
             }
         }
     }

@@ -17,7 +17,7 @@ pub(crate) use crate::solver::fast::Buf;
 
 pub(crate) mod learn;
 pub(crate) mod measure;
-pub(crate) use learn::{learn, learn_regrets, learn_sums, match_expected, Skipped};
+pub(crate) use learn::{learn_regrets, learn_sums, match_expected, Skipped};
 
 /// A decision's 16-bit (or 8-bit) rows.
 pub(crate) trait PackedRows {
@@ -395,14 +395,14 @@ pub(crate) fn nodes<const N: usize, G: Game<N>>(
         &mut below,
     );
     let mut cfv = Buf::new(a.children().len() * nt);
-    let (pair, skipped) = if own {
-        (
-            g.together_now(a.children(), reach, &mut cfv, nt),
-            g.skips(a, reach[me], &strat, decoded.as_deref()),
-        )
-    } else {
-        (None, Skipped::default())
-    };
+    let (mut pair, mut skipped) = (None, Skipped::default());
+    if own {
+        skipped = g.skips(a, reach[me], &strat, decoded.as_deref());
+        // (Where an action is left out the others are valued one by one.)
+        if skipped == Skipped::default() {
+            pair = g.together_now(a.children(), reach, &mut cfv, nt);
+        }
+    }
     let one = |(i, (row, (child, r))): (usize, Action<'_, G::Node>)| {
         if skipped.has(i) {
             row.fill(0.0);

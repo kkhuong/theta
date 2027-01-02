@@ -534,14 +534,6 @@ pub(super) struct Disc {
     pub(super) sums: bool,
 }
 
-impl Disc {
-    /// DCFR and nothing more: what `street::learn` does.
-    pub(super) fn is_plain(&self) -> bool {
-        let Step { predictive, clip, inst, adaptive, .. } = self.step;
-        !predictive && !clip && self.sums && inst == 1.0 && adaptive.is_none()
-    }
-}
-
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Avg,

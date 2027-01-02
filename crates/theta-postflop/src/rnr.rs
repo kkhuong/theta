@@ -233,7 +233,7 @@ impl Game {
     /// One RNR iteration: in the alternating order of `iterate`, the hero's pass against both
     /// villain types, then (at the villain's turn) the read's ordinary pass and the free one's.
     pub(super) fn iterate_rnr(&mut self) {
-        let d = self.next_discount(self.wanted_averaging());
+        let step = self.next_step();
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
         let kind = match table.as_deref() {
@@ -250,11 +250,12 @@ impl Game {
                 let mut ro = Vec::with_capacity(2 * w.len());
                 ro.extend(w.iter().map(|&x| x * p));
                 ro.extend(w.iter().map(|&x| x * (1.0 - p)));
-                rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, d, pay, &mut out);
+                rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, &step, pay, &mut out);
             } else {
-                fast::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+                let ctx = fast::variants::Ctx { step, prune: None, k: &self.kernel };
+                fast::river::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], ctx, pay, &mut out);
                 self.broke_down.look(self.iteration, &out, &self.t.weights[villain]);
-                rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+                rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], &step, pay, &mut out);
             }
             self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
         }

@@ -1,10 +1,8 @@
 //! `Game::iterate_with`: the fast kernel of `fast.rs` with the options of `crate::kernel`
-//! (CFR variants, regret-based pruning). The default options call `fast::walk` itself, so they
-//! give `Game::iterate`'s bits. Every rule but the scale-invariant ones, which play a shifted strategy, walks the one loop (`street.rs`).
+//! (CFR variants, regret-based pruning). Every rule but the scale-invariant ones, which play a shifted strategy, walks the one loop (`street.rs`).
 
 use rayon::prelude::*;
 
-use super::super::averaging::DEFAULT;
 use super::super::{Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::by_decision::ByDecision;
@@ -13,11 +11,11 @@ use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
 #[derive(Clone, Copy)]
-pub(super) struct Ctx<'k> {
-    pub(super) step: Step,
+pub(in crate::solver) struct Ctx<'k> {
+    pub(in crate::solver) step: Step,
     /// `Some`: prune this iteration.
-    pub(super) prune: Option<crate::kernel::Pruning>,
-    pub(super) k: &'k Kernel,
+    pub(in crate::solver) prune: Option<crate::kernel::Pruning>,
+    pub(in crate::solver) k: &'k Kernel,
 }
 
 impl<'k> Ctx<'k> {
@@ -45,16 +43,7 @@ impl Game {
         }
         self.unpark_last_iterate();
         self.settle_averaging(opts.variant);
-        // `iterate` lends out the game's own kernel: `iterate_dcfr` below reads the hold from the game.
         let hold = kernel.hold_from.or(self.kernel.hold_from);
-        self.kernel.hold_from = hold;
-        if opts == KernelOptions::default() {
-            return self.iterate_dcfr(DEFAULT);
-        }
-        // The other averaging weights differ in the sums' factor only: the same loop (`averaging.rs`).
-        if let (Some(g), None, false) = (opts.variant.averaging(), opts.prune, self.last_iterate) {
-            return self.iterate_dcfr(g);
-        }
         self.iteration += 1;
         let t = self.iteration;
         let step = opts.variant.step(t).held(hold, t);
@@ -80,7 +69,7 @@ impl Game {
                     let t = tl.as_deref_mut().map(|o| Tilde { reach: &self.t.weights[1 - trav], out: o });
                     walk_si(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, si, pay, &mut out, t)
                 }
-                None => river::walk_by_rule(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
+                None => river::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], ctx, pay, &mut out),
             }
             self.broke_down.look(t, &out, &self.t.weights[trav]);
         }
@@ -307,14 +296,14 @@ impl Game {
     }
 }
 
-/// `river::walk_by_rule` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
+/// `river::walk` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
 /// split's CPU units: `solver::UnitWalker`).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
+pub(crate) fn walk_unpruned(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx::unpruned(k, t);
-    river::walk_by_rule(g, node, trav, rt, ro, ctx, pay, out)
+    river::walk(g, node, trav, rt, ro, ctx, pay, out)
 }
 
 // ------------------------------------------------------------------ scale-invariant PRM+ (E2/E3)
@@ -814,7 +803,7 @@ mod tests {
         assert!(wrong.is_empty(), "without {free:?}, DCFR with the bonus {moved:?}\n{}", wrong.join("\n"));
     }
 
-    /// The generic walk with DCFR's step (forced through `walk_by_rule` by a pruning that never
+    /// The generic walk with DCFR's step (forced by a pruning that never
     /// starts) gives `iterate`'s bits.
     #[test]
     fn generic_walk_with_dcfr_is_iterate() {

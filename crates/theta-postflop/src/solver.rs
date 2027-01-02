@@ -436,13 +436,6 @@ impl Game {
         Ok(())
     }
 
-    /// Advance `iteration` and return its DCFR discounts, the averages weighted by `t^averaging`.
-    fn next_discount(&mut self, averaging: u8) -> Discount {
-        self.iteration += 1;
-        self.averaging = averaging;
-        Discount::held(self.iteration, averaging, self.kernel.hold_from)
-    }
-
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
     /// `set_cfr_variant` / `set_pruning` chose other options (`crate::kernel`).
     pub fn iterate(&mut self) {
@@ -451,13 +444,9 @@ impl Game {
         if self.trust.is_some() {
             return self.iterate_rnr();
         }
-        if self.kernel.opts != crate::kernel::KernelOptions::default() {
-            let mut k = std::mem::take(&mut self.kernel);
-            self.iterate_with(&mut k);
-            self.kernel = k;
-            return;
-        }
-        self.iterate_dcfr(averaging::DEFAULT);
+        let mut kernel = std::mem::take(&mut self.kernel);
+        self.iterate_with(&mut kernel);
+        self.kernel = kernel;
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
@@ -532,42 +521,12 @@ impl Game {
         Ok(())
     }
 
-    /// The plain DCFR iteration (`KernelOptions::default()`, or its averaging weight `t^averaging`).
-    pub(crate) fn iterate_dcfr(&mut self, averaging: u8) {
-        let d = self.next_discount(averaging);
-        let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
-        };
-        let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
-        let pay = fast::Pay::new(kind, &self.cfg.board);
-        for trav in 0..2 {
-            let mut out = vec![0.0f32; self.t.hands[trav].len()];
-            fast::walk(
-                &self.t,
-                &mut self.root,
-                trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
-                d,
-                pay,
-                &mut out,
-            );
-            self.broke_down.look(self.iteration, &out, &self.t.weights[trav]);
-        }
-        self.tie_suit_twins();
-    }
-
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
     /// reference the fast kernel is checked against (tests and the `reference` feature).
     #[cfg(any(test, feature = "reference"))]
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
-        let d = self.next_discount(self.wanted_averaging());
+        let d = self.next_step();
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -1823,7 +1782,7 @@ fn has_mirrors(n: &Node) -> bool {
 
 /// One traverser's walk of a subtree with the CPU kernel at a given iteration: the CPU half of the GPU split
 /// (`crate::gpu_split`), whose units are walked here while the GPU walks the others over the same rows. DCFR with sums
-/// (`fast::walk`, the discounts of that iteration) or the last-iterate mode (`variants::walk_last_iterate`: the game's
+/// (the numbers of that iteration) or the last-iterate mode (``li`: the game's
 /// kernel options, no pruning), exactly as `iterate` walks that subtree; terminals pay as the game's (chips with
 /// rake or its payoff table).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1832,9 +1791,7 @@ pub(crate) struct UnitWalker {
     payoff: Option<std::sync::Arc<crate::payoff::TerminalTable>>,
     rake: Rake,
     rake_folds: bool,
-    /// `Some`: the last-iterate mode's kernel (its options).
-    li: Option<crate::kernel::Kernel>,
-    averaging: u8,
+    kernel: crate::kernel::Kernel,
 }
 
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1846,8 +1803,7 @@ impl UnitWalker {
             payoff: game.payoff.clone(),
             rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
             rake_folds: game.rake_folds,
-            li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
-            averaging: game.wanted_averaging(),
+            kernel: crate::kernel::Kernel::new(if li { game.kernel_options() } else { game.averaged_rule().into() }),
         }
     }
 
@@ -1860,18 +1816,8 @@ impl UnitWalker {
             None => fast::PayKind::Chips(self.rake, self.rake_folds),
         };
         let pay = fast::Pay::new(kind, board);
-        match &self.li {
-            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
-            Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
-        }
+        fast::variants::walk_unpruned(tables, node, &self.kernel, t, trav, rt, ro, pay, out)
     }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Discount {
-    pub(crate) pos: f32,
-    pub(crate) neg: f32,
-    pub(crate) strat: f32,
 }
 
 
@@ -1938,7 +1884,7 @@ fn cfr(
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
-    d: Discount,
+    d: crate::kernel::Step,
     rake: Rake,
     par: bool,
 ) -> Vec<f64> {

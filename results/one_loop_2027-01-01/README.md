@@ -281,3 +281,11 @@ Not seen: a payoff of a line no hand reaches in that round, or one a pruning rou
 **It found one at once.** The two scale-invariant rules (`iro-prm+`, `ireg-prm+`) broke by themselves, in round 4 or 5 of a flop or a turn with few hands: where a hand's regrets were so small beside its prediction that they rounded away, its strategy was 0 / 0, its value no number, and its
 regrets began again from 0. What the formula comes to there is the best action, and that is what is played now (`variants.rs: si_strategy`, `tiny_regrets_beside_a_prediction_play_its_best_action`). Their numbers move from that round on; every other rule's are the same bits (the 448
 solves above).
+
+# One form for plain DCFR too (2027-01-02)
+
+The owner's word of this day: design first, up to 5 % slower in all. DCFR had a way of its own through the loop for its speed: `learn` beside `update`, `iterate_dcfr` beside `iterate_with`, a rule `Dcfr` beside the others, a type of three numbers (`Discount`) beside the table's `Step`, and
+four written-out versions of the regret update. All of it is gone; every rule of both solvers, the trusted read, simultaneous updates and the GPU hosts take `kernel.rs: Step`, and `update` is three parts: regrets, what a predicting rule keeps, sums. Every rule values a fold and a
+showdown in one sweep now, as DCFR did. About 175 lines less.
+
+The 448 solves of above: the same bits, every one. Instructions of a round with few hands (five or so each, where a decision's overhead weighs most) against the special path: river +3.8 %, turn +2.9 %, flop +2.3 %; a check +0.1 to +0.5 %.

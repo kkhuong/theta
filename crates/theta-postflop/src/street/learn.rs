@@ -1,10 +1,9 @@
 //! What a decision of the walker learns from its children, by every rule (`kernel.rs: CfrVariant::step`) and for any number of players: its regrets, its
 //! strategy sums and, for the rules that predict, what they remember between rounds. Where the two games differ, `Stored` says it: whose hands do not learn.
 
-use super::{played_value, Buf, Decision, DownRows, PackedRows};
+use super::{Buf, Decision, PackedRows};
 use crate::kernel::Step;
 use crate::solver::fast::regret_match_into;
-use crate::solver::Discount;
 
 /// What a rule that predicts remembers of a decision between rounds.
 pub(crate) struct Memory<'a> {
@@ -13,6 +12,35 @@ pub(crate) struct Memory<'a> {
     /// For the rules that weigh the prediction (APCFR+), by hand: the sum of the squares of how far a round was from its prediction, then that of how far the
     /// regrets moved. The first round counts, against a prediction of 0.
     pub misses_and_moves: Option<&'a mut [f32]>,
+}
+
+impl Memory<'_> {
+    /// Keeps what this round said of `action`: each hand's regret of it, the next round's prediction, and how far that was from this round's. `regrets`: the
+    /// action's before the round and after; `values`: the action's and the decision's. Of the hands that are not `known` what was kept stays; a `frozen` one
+    /// plays its regrets as they are, with no prediction beside them.
+    fn keep(
+        &mut self,
+        action: usize,
+        (before, regrets): (&[f32], &[f32]),
+        (values, hand_values): (&[f32], &[f32]),
+        frozen: Option<&[bool]>,
+        known: impl Fn(usize) -> bool,
+    ) {
+        let hands = hand_values.len();
+        let prediction = &mut self.prediction[action * hands..(action + 1) * hands];
+        for hand in (0..hands).filter(|&hand| known(hand)) {
+            let regret = values[hand] - hand_values[hand];
+            if let Some(sums) = self.misses_and_moves.as_deref_mut() {
+                let (miss, moved) = (regret - prediction[hand], regrets[hand] - before[hand]);
+                sums[hand] += miss * miss;
+                sums[hands + hand] += moved * moved;
+            }
+            prediction[hand] = regret;
+        }
+        for hand in (0..hands).filter(|&hand| frozen.is_some_and(|frozen| frozen[hand])) {
+            prediction[hand] = 0.0;
+        }
+    }
 }
 
 /// The strategy of a rule that predicts: the match of the regrets it expects after this round, its regrets (times `step.hat`) and, on top, the
@@ -135,35 +163,7 @@ pub(crate) fn unknown_values(
     (any.then_some(unknown_hands), unknown_entries)
 }
 
-/// DCFR, which most solves run: a decision's value by hand, `hand_values`, from its actions' (`action_values`, a row of hands each), then its update. A
-/// decision that does not learn keeps the regret match it had.
-pub(crate) fn learn<D: Decision>(
-    decision: &mut D,
-    discount: Discount,
-    (strategy, unpacked, reach): DownRows<'_>,
-    action_values: &[f32],
-    hand_values: &mut [f32],
-) {
-    played_value(action_values, strategy, hand_values);
-    if !decision.learns() {
-        return;
-    }
-    let stored = decision.stored();
-    let held = stored.not_learning;
-    let regrets: &mut [f32] = match unpacked {
-        Some(regrets) => regrets,
-        None => stored.regrets,
-    };
-    learn_regrets(regrets, held, discount, action_values, hand_values);
-    if let Some(packed) = stored.packed {
-        packed.store_regrets(regrets, hand_values.len());
-        learn_packed_sums(packed, action_values.len(), held, discount.strat, reach);
-    } else {
-        learn_sums(stored.sums, held, discount.strat, reach);
-    }
-}
-
-/// The update of a decision by any rule, from its actions' values and its own. `unpacked`: its regrets, if the walk has decoded packed ones.
+/// The update of a decision by any rule, from its actions' values and its own; none where nothing is learned (a locked decision). `unpacked`: its regrets, if the walk has decoded packed ones.
 /// `keeps_sums`: whether the solve keeps strategy sums.
 pub(crate) fn update<D: Decision>(
     decision: &mut D,
@@ -174,6 +174,9 @@ pub(crate) fn update<D: Decision>(
     memory: Option<Memory<'_>>,
     pruned: Option<Pruned<'_>>,
 ) {
+    if !decision.learns() {
+        return;
+    }
     let hands = hand_values.len();
     let stored = decision.stored();
     let mut decoded = None;
@@ -215,10 +218,7 @@ pub(crate) fn update<D: Decision>(
                     .binary_search(&(action * hands + hand))
                     .is_err()
     };
-    let (mut predictions, mut misses_and_moves) = match memory {
-        Some(memory) => (Some(memory.prediction), memory.misses_and_moves),
-        None => (None, None),
-    };
+    let mut memory = memory;
     for (action, (regrets, values)) in regrets
         .chunks_exact_mut(hands)
         .zip(action_values.chunks_exact(hands))
@@ -227,38 +227,19 @@ pub(crate) fn update<D: Decision>(
         if pruned.is_some_and(|pruned| pruned.skipped_actions.has(action)) {
             continue;
         }
-        let before = misses_and_moves.is_some().then(|| Buf::copy_of(regrets));
-        learn_row(regrets, held, step, values, hand_values);
-        let Some(predictions) = predictions.as_deref_mut() else {
+        let Some(memory) = &mut memory else {
+            learn_row(regrets, held, step, values, hand_values);
             continue;
         };
-        let predictions = &mut predictions[action * hands..(action + 1) * hands];
-        if let (Some(sums), Some(before)) = (misses_and_moves.as_deref_mut(), before.as_deref()) {
-            let (misses, moves) = sums.split_at_mut(hands);
-            for hand in (0..hands).filter(|&hand| known(action, hand)) {
-                let miss = (values[hand] - hand_values[hand]) - predictions[hand];
-                let moved = regrets[hand] - before[hand];
-                misses[hand] += miss * miss;
-                moves[hand] += moved * moved;
-            }
-        }
-        for (hand, ((prediction, &after), &value)) in predictions
-            .iter_mut()
-            .zip(values)
-            .zip(hand_values)
-            .enumerate()
-        {
-            if known(action, hand) {
-                *prediction = after - value;
-            }
-        }
-        for (prediction, _) in predictions
-            .iter_mut()
-            .zip(stored.frozen.unwrap_or(&[]))
-            .filter(|(_, &frozen)| frozen)
-        {
-            *prediction = 0.0;
-        }
+        let before = Buf::copy_of(regrets);
+        learn_row(regrets, held, step, values, hand_values);
+        memory.keep(
+            action,
+            (&before, regrets),
+            (values, hand_values),
+            stored.frozen,
+            |hand| known(action, hand),
+        );
     }
     for (&entry, &regret) in unknown_entries.iter().zip(&kept) {
         regrets[entry] = regret;
@@ -280,37 +261,8 @@ pub(crate) fn update<D: Decision>(
     }
 }
 
-/// What a round keeps of a regret.
+/// An action's regrets by a rule, of every hand that is not `held`.
 #[inline(always)]
-fn discounted(regret: f32, positive: f32, negative: f32) -> f32 {
-    regret * if regret > 0.0 { positive } else { negative }
-}
-
-/// DCFR's update of a decision's regrets from its actions' values and its own; the hands `held` learn nothing.
-pub(crate) fn learn_regrets(
-    regrets: &mut [f32],
-    held: Option<&[bool]>,
-    discount: Discount,
-    action_values: &[f32],
-    hand_values: &[f32],
-) {
-    let hands = hand_values.len();
-    let Discount { pos, neg, .. } = discount;
-    for (regrets, values) in regrets
-        .chunks_exact_mut(hands)
-        .zip(action_values.chunks_exact(hands))
-    {
-        each_hand(
-            regrets,
-            held,
-            values,
-            hand_values,
-            |regret, after, value| discounted(regret, pos, neg) + (after - value),
-        );
-    }
-}
-
-/// An action's regrets by any rule.
 fn learn_row(
     regrets: &mut [f32],
     held: Option<&[bool]>,
@@ -325,62 +277,40 @@ fn learn_row(
         inst,
         ..
     } = step;
-    let kept = |regret: f32| discounted(regret, pos, neg);
-    // (Not `max`: it would make a 0 of a NaN, and a broken payoff would hide.)
-    let floor = |regret: f32| if regret < 0.0 { 0.0 } else { regret };
-    match (clip, inst == 1.0) {
-        (true, true) => each_hand(
-            regrets,
-            held,
-            values,
-            hand_values,
-            |regret, after, value| floor(kept(regret) + (after - value)),
-        ),
-        (false, true) => each_hand(
-            regrets,
-            held,
-            values,
-            hand_values,
-            |regret, after, value| kept(regret) + (after - value),
-        ),
-        (true, false) => each_hand(
-            regrets,
-            held,
-            values,
-            hand_values,
-            |regret, after, value| floor(kept(regret) + inst * (after - value)),
-        ),
-        (false, false) => each_hand(
-            regrets,
-            held,
-            values,
-            hand_values,
-            |regret, after, value| kept(regret) + inst * (after - value),
-        ),
-    }
-}
-
-/// An action's regrets of every hand that is not `held`: `learned(regret, after, value)`, with `after` the action's value and `value` the decision's.
-#[inline(always)]
-fn each_hand(
-    regrets: &mut [f32],
-    held: Option<&[bool]>,
-    values: &[f32],
-    hand_values: &[f32],
-    learned: impl Fn(f32, f32, f32) -> f32,
-) {
+    let learned = |regret: f32, after: f32, value: f32| {
+        let learned = regret * if regret > 0.0 { pos } else { neg } + inst * (after - value);
+        // (Not `max`: it would make a 0 of a NaN, and a broken payoff would hide.)
+        if clip && learned < 0.0 {
+            0.0
+        } else {
+            learned
+        }
+    };
     let hands = regrets.iter_mut().zip(values).zip(hand_values);
     match held {
         None => {
             hands.for_each(|((regret, &after), &value)| *regret = learned(*regret, after, value))
         }
-        Some(held) => {
-            for (((regret, &after), &value), &held) in hands.zip(held) {
-                if !held {
-                    *regret = learned(*regret, after, value);
-                }
-            }
-        }
+        Some(held) => hands
+            .zip(held)
+            .filter(|(_, &held)| !held)
+            .for_each(|(((regret, &after), &value), _)| *regret = learned(*regret, after, value)),
+    }
+}
+
+/// The update of all regrets of a decision by a rule that neither prunes nor predicts.
+pub(crate) fn learn_regrets(
+    regrets: &mut [f32],
+    step: &Step,
+    action_values: &[f32],
+    hand_values: &[f32],
+) {
+    let hands = hand_values.len();
+    for (regrets, values) in regrets
+        .chunks_exact_mut(hands)
+        .zip(action_values.chunks_exact(hands))
+    {
+        learn_row(regrets, None, step, values, hand_values);
     }
 }
 

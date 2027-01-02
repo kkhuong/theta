@@ -5,7 +5,6 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use super::variants::Ctx;
 use super::*;
-use crate::solver::Discount;
 use crate::street::learn::Pruned;
 use crate::street::DownRows;
 use crate::twins::left_out;
@@ -31,7 +30,7 @@ fn zero_opponent(
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
-    d: Discount,
+    d: crate::kernel::Step,
     pay: Pay<'_>,
 ) -> bool {
     if no_reach(reach_t) {
@@ -68,7 +67,7 @@ pub(super) fn walk_nodes(
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
-    d: Discount,
+    d: crate::kernel::Step,
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
@@ -282,7 +281,7 @@ fn action_up(
     a: &mut crate::tree::ActionNode,
     trav: usize,
     reach_o: &[f32],
-    d: Discount,
+    d: crate::kernel::Step,
     pay: Pay<'_>,
     down: DownRows<'_>,
     cfv: &mut [f32],
@@ -939,7 +938,19 @@ pub(super) fn walk_k_nodes(
                 }
             }
             let mut cfv = Buf::new(n_act * nt);
+            // (Since 2027-01-02 a fold and a showdown share one sweep here too, as in DCFR's walk.)
+            let pair =
+                fold_call(g, &a.children, trav).filter(|_| p == trav && !skip.contains(&true));
+            if let Some(pair) = pair {
+                fold_call_rows(g, &a.children, pair, trav, reach_o, pay, &mut cfv, nt);
+                if ctx.k.opts.prune.is_some() {
+                    ctx.k.terminals.fetch_add(1, Relaxed);
+                }
+            }
             let run = |(i, (row, (child, r))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
+                if pair.is_some_and(|(fold, showdown)| i == fold || i == showdown) {
+                    return;
+                }
                 if skip[i] {
                     row.fill(0.0);
                     return;
@@ -1456,18 +1467,25 @@ mod tests {
                         let (ours, theirs, d) = (
                             &g.t.weights[trav],
                             &g.t.weights[1 - trav],
-                            Discount::weighted(t, crate::solver::averaging::DEFAULT),
+                            CfrVariant::Dcfr.step(t),
                         );
                         let mut out = vec![1.0f32; ours.len()];
                         let step = variants::Ctx::unpruned(&kernel, t);
                         match (step_walk, new) {
-                            (false, true) => {
-                                walk(&g.t, &mut g.root, trav, ours, theirs, d, pay, &mut out)
-                            }
+                            (false, true) => river::walk(
+                                &g.t,
+                                &mut g.root,
+                                trav,
+                                ours,
+                                theirs,
+                                step,
+                                pay,
+                                &mut out,
+                            ),
                             (false, false) => {
                                 walk_nodes(&g.t, &mut g.root, trav, ours, theirs, d, pay, &mut out)
                             }
-                            (true, true) => river::walk_by_rule(
+                            (true, true) => river::walk(
                                 &g.t,
                                 &mut g.root,
                                 trav,

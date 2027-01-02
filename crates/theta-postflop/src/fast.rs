@@ -25,7 +25,7 @@ use std::ops::{Deref, DerefMut};
 
 use rayon::prelude::*;
 
-use super::{Discount, Rake, Tables};
+use super::{Rake, Tables};
 use crate::street::played_value;
 
 /// `Game::iterate_with` (CFR variants, pruning: `crate::kernel`).
@@ -257,22 +257,6 @@ fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
     let mut r = Buf::copy_of(r);
     take_out(g, p, c, &mut r);
     r
-}
-
-/// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
-/// and strategy sums on the way. River subtrees go through `river::walk` (the same bits).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk(
-    g: &Tables,
-    node: &mut Node,
-    trav: usize,
-    reach_t: &[f32],
-    reach_o: &[f32],
-    d: Discount,
-    pay: Pay<'_>,
-    out: &mut [f32],
-) {
-    river::walk(g, node, trav, reach_t, reach_o, d, pay, out)
 }
 
 /// Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit): each action's value (the rows of `cfv`)
