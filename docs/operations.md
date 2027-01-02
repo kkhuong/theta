@@ -2856,7 +2856,7 @@ Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empt
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `session` | integer | yes |  |  |
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 | `discard` | string | yes |  | Cards to throw, e.g. "KcQh". Empty stands pat. |
 
 
@@ -2868,7 +2868,7 @@ Heads-up Badugi Play: deal the next hand once this one is over. The button moves
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `session` | integer | yes |  |  |
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 
 
 ## badugi_play_review
@@ -2879,7 +2879,7 @@ Heads-up Badugi Play: review your decisions in the hand just finished. Each has 
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `session` | integer | yes |  |  |
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 
 
 ## badugi_play_state
@@ -2890,7 +2890,7 @@ Heads-up Badugi Play: the current table, without acting.
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `session` | integer | yes |  |  |
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 
 
 ## play_new

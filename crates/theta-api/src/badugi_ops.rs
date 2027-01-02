@@ -39,7 +39,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "seed": {"type": "integer", "description": "Shuffle seed. The same seed always deals the same cards."},
-                    "hands": {"type": "integer", "default": 1, "description": "1 or 2 hands."},
+                    "hands": {"type": "integer", "minimum": 1, "maximum": 2, "default": 1, "description": "1 or 2 hands."},
                 }),
                 &["seed"],
             ),
@@ -139,7 +139,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             description: "Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
             input_schema: object(
                 json!({
-                    "session": {"type": "integer", "description": "Session id from badugi_play_new."},
+                    "session": session_schema(),
                     "action": {"type": "string", "description": "fold, check, call, bet or raise."},
                 }),
                 &["session", "action"],
@@ -150,7 +150,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             description: "Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
             input_schema: object(
                 json!({
-                    "session": {"type": "integer"},
+                    "session": session_schema(),
                     "discard": {"type": "string", "description": "Cards to throw, e.g. \"KcQh\". Empty stands pat."},
                 }),
                 &["session", "discard"],
@@ -159,7 +159,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "badugi_play_next",
             description: "Heads-up Badugi Play: deal the next hand once this one is over. The button moves.",
-            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+            input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_review",
@@ -167,12 +167,12 @@ pub(crate) fn operations() -> Vec<Operation> {
                           strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
                           source says what judged it: exact (last round), blueprint (sampled, with its error), \
                           check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
-            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+            input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_state",
             description: "Heads-up Badugi Play: the current table, without acting.",
-            input_schema: object(json!({"session": {"type": "integer"}}), &["session"]),
+            input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
     ]
 }
@@ -320,6 +320,11 @@ fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, Error> {
         json: json!({"winner": winner, "hero": badugi_view(hero), "villain": badugi_view(villain)}),
         text,
     })
+}
+
+/// The game an operation of Play is about.
+fn session_schema() -> Value {
+    json!({"type": "integer", "minimum": 1, "description": "Session id from badugi_play_new."})
 }
 
 fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
