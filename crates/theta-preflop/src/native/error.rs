@@ -3,7 +3,6 @@
 use super::VERSION;
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DataFileError {
@@ -83,8 +82,4 @@ impl fmt::Display for DataFileError {
 
 impl std::error::Error for DataFileError {}
 
-impl Case for DataFileError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for DataFileError {}

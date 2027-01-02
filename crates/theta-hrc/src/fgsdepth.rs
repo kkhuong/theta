@@ -13,7 +13,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// `plugin_customization.ini`: `fgs.depthrules.rules`, with `fgs.depthrules.enablerules=true`,
 /// `fgs.depth=1` and `fgs.ignore3watdepth=1`.
@@ -37,11 +36,7 @@ impl fmt::Display for DepthRuleError {
 
 impl std::error::Error for DepthRuleError {}
 
-impl Case for DepthRuleError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for DepthRuleError {}
 
 /// `FutureGameSimPrefPage.a(String)`: one rule, in either spelling.
 pub fn parse_rule(text: &str) -> Result<[i32; 3], DepthRuleError> {

@@ -118,10 +118,10 @@ pub(crate) fn tables_bytes(tables: &Vec<Option<Vec<i32>>>) -> usize {
         + tables.iter().flatten().map(|t| t.capacity() * std::mem::size_of::<i32>()).sum::<usize>()
 }
 
-/// Whether `boards` starts with the fixed `prefix` (the private `a(long[])`
+/// Refuses `boards` that do not start with the fixed `prefix` (the private `a(long[])`
 /// of HRC `on`, `oq`, `or` and `ov`).
-pub(crate) fn has_prefix(boards: &[CardSet], prefix: &[CardSet]) -> bool {
-    boards.len() >= prefix.len() && boards[..prefix.len()] == *prefix
+pub(crate) fn check_prefix(boards: &[CardSet], prefix: &[CardSet]) -> Result<(), BucketError> {
+    boards.starts_with(prefix).then_some(()).ok_or(BucketError::OtherBoard)
 }
 
 /// A table entry for a hand; an index outside the table is HRC's

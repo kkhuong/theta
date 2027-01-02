@@ -25,7 +25,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// The numbers one node's units divide by. Build it with [`UnitsBasis::new`], which checks them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,11 +70,7 @@ impl fmt::Display for UnitsError {
 
 impl std::error::Error for UnitsError {}
 
-impl Case for UnitsError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for UnitsError {}
 
 /// One hand's (or one range's) EV in every ICM unit.
 #[derive(Clone, Copy, Debug, PartialEq)]

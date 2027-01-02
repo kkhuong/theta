@@ -7,7 +7,6 @@
 
 mod counted;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 use crate::tree_error::TreeError;
 use std::fmt;
 pub(crate) use counted::check as check_amounts;
@@ -2538,11 +2537,7 @@ impl fmt::Display for NoNode {
 
 impl std::error::Error for NoNode {}
 
-impl Case for NoNode {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for NoNode {}
 
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
 /// `bN`, and dealt cards. `bN` is the larger of the two chip shorts on the child.

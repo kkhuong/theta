@@ -36,6 +36,7 @@ use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
 use theta_preflop::mc::{or_nothing, McSolver};
 use theta_preflop::nash::{EquityModel, Solver};
+use theta_preflop::node_error::NodeError;
 use theta_preflop::range::{format_range, fraction, Range};
 use theta_runtime::error::Error;
 
@@ -129,7 +130,7 @@ impl ExportTree for McSolver {
             .shown(bucket)
     }
     fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error> {
-        let d = self.nodes[node].decision().ok_or(ExportError::NoDecision)?;
+        let d = self.nodes[node].decision().ok_or(NodeError::NotADecision(node))?;
         Ok((0..d.buckets())
             .map(|bucket| d.action_values(bucket))
             .collect())
@@ -188,7 +189,7 @@ impl ExportTree for Solver {
             .collect()
     }
     fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error> {
-        let d = self.nodes[node].decision().ok_or(ExportError::NoDecision)?;
+        let d = self.nodes[node].decision().ok_or(NodeError::NotADecision(node))?;
         let per_action = d
             .children
             .iter()
@@ -214,7 +215,7 @@ impl ExportTree for Solver {
         for &(parent, child) in steps.iter().rev() {
             let p = self.nodes[parent]
                 .decision()
-                .ok_or(ExportError::ParentNoDecision)?;
+                .ok_or(NodeError::NotADecision(parent))?;
             if p.actor == player {
                 for (r, s) in reach.iter_mut().zip(&p.strategy[child]) {
                     *r *= s;
@@ -372,13 +373,13 @@ fn passes(
     Ok(frequent && street <= last_street)
 }
 
-fn check_scope(hand: &Hand, scope: &Scope) -> Result<(), ExportError> {
+fn check_scope(hand: &Hand, scope: &Scope) -> Result<(), NodeError> {
     let count = hand.tree.node_count();
     let decision = |node: usize| {
         if node < count && hand.tree.decision(node).is_some() {
             Ok(())
         } else {
-            Err(ExportError::NodeNoDecision(node))
+            Err(NodeError::NotADecision(node))
         }
     };
     match scope {
@@ -477,7 +478,7 @@ fn node_document(
     let tree = hand.tree;
     let (actor, street, children) = tree
         .decision(node)
-        .ok_or(ExportError::NodeNoDecision(node))?;
+        .ok_or(NodeError::NotADecision(node))?;
     let actions = children.len();
     let mut out = vec![
         member("player", Gson::Int(actor as i64)),

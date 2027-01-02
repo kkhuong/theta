@@ -2570,9 +2570,7 @@ impl Solver {
     /// (`qZ.a(int, int)` with the player twice); HRC's range views and
     /// exports show these.
     pub fn hand_evs_at(&self, node: usize, player: usize) -> Result<Hands, Error> {
-        if node >= self.nodes.len() {
-            return Err(NodeError::NoSuchNode.into());
-        }
+        self.node_at(node)?;
         Ok(self.hand_evs(node, player, false)?.ev)
     }
 
@@ -2585,10 +2583,8 @@ impl Solver {
     pub fn lock(&mut self, node: usize, action: usize, target: &[f64]) -> Result<(), Error> {
         ensure!(target.len() == N, "a locked range needs {N} frequencies");
         ensure!(target.iter().all(|t| (0.0..=1.0).contains(t)), theta_runtime::fault::said::lock_frequency().error("locked frequencies must be between 0 and 1"));
-        let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(NodeError::NotADecision(node).into()),
-        };
+        let decision = self.find_decision(node)?;
+        let (actor, children) = (decision.actor, decision.children.clone());
         let n = children.len();
         ensure!(action < n, "node {node} has {n} actions");
         let mut evs = Vec::with_capacity(n);

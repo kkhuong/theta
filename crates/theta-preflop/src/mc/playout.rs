@@ -28,7 +28,6 @@
 //! decision too.
 
 use theta_runtime::err;
-use crate::node_error::NodeError;
 use theta_runtime::error::Error;
 use super::branch::{deal_board, Branch};
 use super::ranges::{RangeDealer, Subtree};
@@ -96,9 +95,7 @@ impl<'a> SelfPlay<'a> {
         buckets: &mut super::BucketsOf,
     ) -> Result<Self, Error> {
         let n = solver.setup.players();
-        if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
-            return Err(NodeError::NotADecision(node).into());
-        }
+        solver.find_decision(node)?;
         let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,

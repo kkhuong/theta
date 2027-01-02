@@ -114,11 +114,7 @@ impl fmt::Display for UnknownSeat {
 
 impl std::error::Error for UnknownSeat {}
 
-impl theta_runtime::error::Case for UnknownSeat {
-    fn fault(&self) -> Option<theta_runtime::fault::Fault> {
-        None
-    }
-}
+impl theta_runtime::error::Case for UnknownSeat {}
 
 /// Why players cannot sit as a call says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

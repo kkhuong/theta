@@ -36,7 +36,7 @@ fn open_library(library: &str) -> Result<StructureFolder, Error> {
     if library == "builtin" {
         structure::builtin()
     } else {
-        structure::read_library(Path::new(library))
+        own_file::named(Path::new(library))
     }
 }
 
@@ -282,7 +282,7 @@ pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
             let new = SavedRange { name: Some(name.clone()), range: Some(text.clone()) };
             own_file::change(path, |lib| Ok((true, ranges::add_custom_range(lib, new)?)))?.0
         }
-        (None, None) => ranges::read_library(path)?,
+        (None, None) => own_file::named(path)?,
         _ => return Err("add_name and add_range go together".into()),
     };
     let mut list = Vec::new();

@@ -492,6 +492,13 @@ fn name_of(path: &str) -> &str {
         .unwrap_or(path)
 }
 
+/// The error of a file a person named that could not be opened.
+#[track_caller]
+pub fn unopened(path: impl std::fmt::Display, why: std::io::Error) -> Error {
+    let path = path.to_string();
+    file(&path, &why).error(format!("{path}: {why}")).caused_by(why)
+}
+
 /// A file that could not be opened.
 pub fn file(path: &str, e: &std::io::Error) -> Fault {
     match e.kind() {

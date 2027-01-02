@@ -32,7 +32,6 @@
 //! a fresh solver).
 
 use theta_runtime::err;
-use crate::node_error::NodeError;
 use theta_runtime::error::Error;
 use super::*;
 
@@ -127,10 +126,7 @@ impl Solver {
 
     /// The decision's acting player's own reach of it: the product of their strategies above.
     pub fn own_reach(&self, node: usize) -> Result<Hands, Error> {
-        let actor = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => d.actor,
-            _ => return Err(NodeError::NotADecision(node).into()),
-        };
+        let actor = self.find_decision(node)?.actor;
         Ok(self.reach_by(node, actor, |d| &d.strategy))
     }
 
@@ -154,10 +150,8 @@ impl Solver {
     /// Sets a decision's whole strategy (`rows[action][class]`) and brings the end nodes below
     /// up to date (the reach deltas, as [`Self::lock`] does). Locks are left as they are.
     pub fn set_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), Error> {
-        let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(NodeError::NotADecision(node).into()),
-        };
+        let decision = self.find_decision(node)?;
+        let (actor, children) = (decision.actor, decision.children.clone());
         let n = children.len();
         ensure!(rows.len() == n && rows.iter().all(|r| r.len() == N), "node {node}: {n} rows of {N} classes");
         for h in 0..N {
@@ -210,9 +204,7 @@ impl Solver {
         self.clear_trust();
         let mut seats: Vec<usize> = Vec::new();
         for (node, rows) in reads {
-            let Some(NodeKind::Decision(d)) = self.nodes.get(*node).map(|n| &n.kind) else {
-                return Err(NodeError::NotADecision(*node).into());
-            };
+            let d = self.find_decision(*node)?;
             ensure!(rows.len() == d.children.len() && rows.iter().all(|r| r.len() == N), "node {node}: the read needs {} rows of {N}", d.children.len());
             if !seats.contains(&d.actor) {
                 seats.push(d.actor);

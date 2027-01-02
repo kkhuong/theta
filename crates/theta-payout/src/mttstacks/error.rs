@@ -3,7 +3,6 @@
 use super::{LARGEST_SHAPE, MOST_PLAYERS};
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// What is typed in the dialog, or the table it starts from, does not go together.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,13 +45,16 @@ impl fmt::Display for StacksError {
     }
 }
 
-impl std::error::Error for StacksError {}
-
-impl Case for StacksError {
-    fn fault(&self) -> Option<Fault> {
-        None
+impl std::error::Error for StacksError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            StacksError::Numerics(why) => Some(why),
+            _ => None,
+        }
     }
 }
+
+impl Case for StacksError {}
 
 impl From<NumericsError> for StacksError {
     fn from(why: NumericsError) -> StacksError {
@@ -70,6 +72,8 @@ pub enum NumericsError {
     EmptyInterval,
     NoRootBetween,
 }
+
+impl std::error::Error for NumericsError {}
 
 impl fmt::Display for NumericsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

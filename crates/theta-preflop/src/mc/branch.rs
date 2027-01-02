@@ -15,7 +15,7 @@ use crate::abstraction::BucketError;
 use crate::node_error::NodeError;
 use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
-use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
+use super::{build, link, settle, Deal, Decision, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
 use crate::betting::{ActionKind, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
@@ -424,9 +424,7 @@ impl McSolver {
         if self.dealer.is_some() {
             return Err(err!("sampling below a node is for calculations of a whole hand (HRC has it for those only)"));
         }
-        if self.nodes.get(node).and_then(Node::decision).is_none() {
-            return Err(NodeError::NotADecision(node).into());
-        }
+        self.find_decision(node)?;
         let Some(&(parent, _)) = line.last() else {
             return Err(err!("the root needs no branch: sample the whole tree"));
         };
@@ -629,9 +627,14 @@ impl McSolver {
         })
     }
 
+    /// The decision `node`, or why it is none.
+    pub(crate) fn find_decision(&self, node: usize) -> Result<&Decision, NodeError> {
+        self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))
+    }
+
     /// The betting position at a decision, on the decision's street.
     fn position_at<'a>(&self, setup: &'a crate::betting::HandSetup, node: usize) -> Result<Position<'a>, Error> {
-        let d = self.nodes[node].decision().ok_or(NodeError::NotADecision(node))?;
+        let d = self.find_decision(node)?;
         let mut pos = Position::new(setup);
         for &action in &self.nodes[node].path {
             pos = pos.replay(action)?;
@@ -831,7 +834,7 @@ impl McSolver {
     ) -> Result<Vec<f64>, Error> {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
-        let street = self.nodes[node].decision().ok_or(NodeError::NoDecision)?.street;
+        let street = self.find_decision(node)?.street;
         Ok(remove_known_board(range, street, boards))
     }
 
@@ -845,7 +848,7 @@ impl McSolver {
     ) -> Result<Vec<f64>, Error> {
         let table = combos();
         let board = |street: usize| boards.get(street).copied().ok_or(BucketError::NoCards(street));
-        let street = self.nodes[node].decision().ok_or(NodeError::NoDecision)?.street;
+        let street = self.find_decision(node)?.street;
         let expand = |classes: &[f64], dead: CardSet| -> Vec<f64> {
             (0..NUM_COMBOS).map(|c| if table.cards[c] & dead == 0 { classes[table.class[c] as usize] } else { 0.0 }).collect()
         };

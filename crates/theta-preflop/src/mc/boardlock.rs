@@ -11,7 +11,6 @@
 //! This is the port's own: HRC accepts a lock on such a node but fails when it shows it.
 
 use theta_runtime::err;
-use crate::node_error::NodeError;
 use theta_runtime::error::Error;
 use super::McSolver;
 use crate::cards::CardSet;
@@ -22,7 +21,7 @@ impl McSolver {
     /// (cumulative card sets per street as [`crate::cards::Board`] has them: `board[0]` empty,
     /// then the flop, with the turn, with the river); `None` for a combo the board blocks.
     pub fn board_buckets(&self, node: usize, board: &[CardSet]) -> Result<Vec<Option<usize>>, Error> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
+        let d = self.find_decision(node)?;
         let street = d.street;
         if street == 0 {
             return Err(err!("a decision before the flop has no buckets of a board"));

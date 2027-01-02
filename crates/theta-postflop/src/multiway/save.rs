@@ -333,7 +333,7 @@ impl Index {
     }
 
     pub fn read_file(path: &str) -> Result<Index, Error> {
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?;
+        let mut file = std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?;
         Index::read(&mut file).context(path)
     }
 
@@ -516,7 +516,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
 
 /// [`install`] from a file.
 pub fn install_file(game: &mut Game, path: &str) -> Result<Index, Error> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?);
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|why| theta_runtime::fault::said::unopened(path, why))?);
     install(game, &mut file).context(path)
 }
 

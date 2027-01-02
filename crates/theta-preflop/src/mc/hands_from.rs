@@ -5,7 +5,6 @@
 //! taken. One [`HandsFrom`] serves many threads, each with its own [`Rng`] and [`Room`].
 
 use theta_runtime::err;
-use crate::node_error::NodeError;
 use theta_runtime::error::Error;
 use super::branch::{Branch, NoDeal, Stop};
 use super::playout::{choose, play};
@@ -65,11 +64,7 @@ impl<'a> HandsFrom<'a> {
         buckets: &mut super::BucketsOf,
     ) -> Result<Self, Error> {
         let n = solver.setup.players();
-        let d = solver
-            .nodes
-            .get(node)
-            .and_then(|n| n.decision())
-            .ok_or(NodeError::NotADecision(node))?;
+        let d = solver.find_decision(node)?;
         let boards = solver.board_for_hands(boards)?.unwrap_or_default();
         // `C_V_.m38_a`: "Select a valid board".
         if d.street > 0 && boards.len() <= d.street {

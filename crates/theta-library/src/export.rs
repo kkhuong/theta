@@ -21,6 +21,7 @@ use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
 use theta_preflop::mc::{or_nothing, Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};
+use theta_preflop::node_error::NodeError;
 use theta_preflop::range;
 use theta_runtime::error::Error;
 
@@ -93,12 +94,12 @@ impl RangeEv {
     }
 
     fn nash(solver: &Solver, node: usize, action: usize, reached: bool) -> Result<RangeEv, Error> {
-        let n = solver.nodes.get(node).ok_or(ExportError::NoNode)?;
+        let n = solver.nodes.get(node).ok_or(NodeError::NoNode(node))?;
         let NodeKind::Decision(d) = &n.kind else {
-            return Err(ExportError::NoDecisionNode.into());
+            return Err(NodeError::NotADecision(node).into());
         };
         if action >= d.children.len() {
-            return Err(ExportError::NoAction.into());
+            return Err(NodeError::NoActionAt { node, action }.into());
         }
         if action == 0 {
             return Err(ExportError::FirstAction.into());
@@ -136,6 +137,16 @@ impl RangeEv {
     }
 }
 
+/// The decision with its strategies, if it has `action`.
+fn stored_with(tree: &dyn RangeTree, node: usize, action: usize) -> Result<&Decision, Error> {
+    let decision = tree.stored(node).ok_or(ExportError::NoStrategies)?;
+    if action < decision.children.len() {
+        Ok(decision)
+    } else {
+        Err(NodeError::NoActionAt { node, action }.into())
+    }
+}
+
 impl RangeEv {
     /// The range one action of a preflop decision of a Monte Carlo hand
     /// shows in HRC (`McActionRange.m221_a` through
@@ -167,10 +178,7 @@ impl RangeEv {
         action: usize,
         reached: bool,
     ) -> Result<RangeEv, Error> {
-        let d = tree.stored(node).ok_or(ExportError::NoStoredDecision)?;
-        if action >= d.children.len() {
-            return Err(ExportError::NoAction.into());
-        }
+        let d = stored_with(tree, node, action)?;
         if d.street != 0 || d.buckets() != NUM_CLASSES {
             // HRC's export writes the first 169 buckets of such a node under the names of the hand classes.
             return Err(ExportError::OnlyPreflop.into());
@@ -233,10 +241,7 @@ impl ComboRange {
         boards: &[CardSet],
         buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<ComboRange, Error> {
-        let d = tree.stored(node).ok_or(ExportError::NoStoredDecision)?;
-        if action >= d.children.len() {
-            return Err(ExportError::NoAction.into());
-        }
+        let d = stored_with(tree, node, action)?;
         if d.street == 0 {
             return Err(ExportError::BeforeTheFlop.into());
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// An error type with a code (`impl Case`, whose `fault()` is not always None) that is written into a text loses the code without a word: the sentence
+// An error type with a code (`impl Case` with a `fault()` of its own) that is written into a text loses the code without a word: the sentence
 // is right, and the app no longer marks the field (theta 749788b6e: `parse_whole(r).map_err(|e| format!("a locked range: {e}"))`). `.context(..)`
 // or `?` keep it. This lists every call of a function that gives such a type whose `map_err` makes a text of it.
 //
@@ -28,8 +28,8 @@ const withoutComments = (text) => text.replace(/^(\s*)\/\/.*$/gm, '$1');
 function typesWithCode(texts) {
   const types = new Set();
   for (const text of texts) {
-    for (const [, type, body] of text.matchAll(/\nimpl (?:\w+::)*Case for (\w+) \{([\s\S]*?)\n\}/g)) {
-      if (!/-> Option<(?:\w+::)*Fault> \{\s*None\s*\}/.test(body)) types.add(type);
+    for (const [, type, body] of text.matchAll(/\nimpl (?:\w+::)*Case for (\w+) \{\n([\s\S]*?)\n\}/g)) {
+      if (body.includes('fn fault')) types.add(type);
     }
   }
   return types;
@@ -105,10 +105,9 @@ function lost(files) {
 }
 
 function selfTest() {
-  const error = (type, fault) => `\nimpl Case for ${type} {\n    fn fault(&self) -> Option<Fault> {\n        ${fault}\n    }\n}\n`;
   const give = 'pub fn read_hands(text: &str) -> Result<Range, WithCode> {}\npub fn read_plain(text: &str) -> Result<Range, NoCode> {}\n'
     + 'impl Board {\n    pub fn of(text: &str) -> Result<Board, cards::WithCode> {}\n    pub fn add(&mut self, c: u8) -> Result<(), WithCode> {}\n}\n';
-  const types = error('WithCode', 'Some(said::pot())') + error('NoCode', 'None');
+  const types = '\nimpl Case for WithCode {\n    fn fault(&self) -> Option<Fault> {\n        Some(said::pot())\n    }\n}\n' + '\nimpl Case for NoCode {}\n';
   const cases = [
     ['hands::read_hands(t).map_err(|e| format!("a range: {e}"))?;', 1],
     ['use theta_cards::read_hands;\n    read_hands(t).map_err(|e| format!("a range: {e}"))?;', 1],

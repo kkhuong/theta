@@ -22,7 +22,7 @@
 use theta_runtime::err;
 use super::BucketError;
 use theta_runtime::error::Error;
-use super::{check_ranges, has_prefix, iso, lookup, Ranges, StreetAbstraction};
+use super::{check_ranges, check_prefix, iso, lookup, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
 use std::collections::HashMap;
@@ -320,9 +320,7 @@ impl RuleAbstraction {
 
     /// The table of the runout in `boards` (`ov.a(long[])` returning int).
     fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         let index = runout_index(&self.prefix, self.depth, boards)?;
         Ok(self.tables.get(index).ok_or_else(|| err!("no such runout"))?.as_ref())
     }
@@ -394,9 +392,7 @@ impl StreetAbstraction for RuleAbstraction {
     }
 
     fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
             let p = self.players.get(player).ok_or(BucketError::NoPlayer(player))?;
             *o = match (p, if p.is_some() { self.table(boards)? } else { None }) {
@@ -415,9 +411,7 @@ impl StreetAbstraction for RuleAbstraction {
     }
 
     fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         let Some(p) = self.players.get(player).ok_or(BucketError::NoPlayer(player))? else {
             return Ok(None);
         };

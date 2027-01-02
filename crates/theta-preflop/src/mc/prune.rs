@@ -42,10 +42,10 @@ impl McSolver {
     ///
     /// The indices of other nodes change.
     pub fn prune_action(&mut self, node: usize, action: usize, sampled: bool) -> Result<(), Error> {
-        let d = self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))?;
+        let d = self.find_decision(node)?;
         let n = d.children.len();
         if action >= n {
-            return Err(NodeError::DecisionActions(n).into());
+            return Err(NodeError::ActionsAt { node, actions: n }.into());
         }
         let parents = self.parents();
         if n == 2 {
@@ -108,9 +108,9 @@ impl McSolver {
     ///
     /// `sampled` as for [`Self::prune_action`]. Returns whether the tree changed.
     pub fn prune_children(&mut self, node: usize, action: usize, sampled: bool) -> Result<bool, Error> {
-        let d = self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))?;
+        let d = self.find_decision(node)?;
         if action >= d.children.len() {
-            return Err(NodeError::DecisionActions(d.children.len()).into());
+            return Err(NodeError::ActionsAt { node, actions: d.children.len() }.into());
         }
         if d.street > 0 {
             return Err(err!("The prune children option is currently not available for postflop actions."));

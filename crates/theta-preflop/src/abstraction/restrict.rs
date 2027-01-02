@@ -7,7 +7,7 @@
 use theta_runtime::err;
 use super::BucketError;
 use theta_runtime::error::Error;
-use super::{check_ranges, dealt_card, has_prefix, lookup, PerfectNext, Ranges, StreetAbstraction};
+use super::{check_ranges, dealt_card, check_prefix, lookup, PerfectNext, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use std::sync::Arc;
 
@@ -244,9 +244,7 @@ impl StreetAbstraction for FixedBoard {
     }
 
     fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
             *o = match self.table(boards, player)? {
                 Some(table) => lookup(table, hand)?,
@@ -257,9 +255,7 @@ impl StreetAbstraction for FixedBoard {
     }
 
     fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         Ok(self.table(boards, player)?.cloned())
     }
 }

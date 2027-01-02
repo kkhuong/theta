@@ -6,7 +6,7 @@
 use theta_runtime::err;
 use super::BucketError;
 use theta_runtime::error::Error;
-use super::{check_ranges, dealt_card, has_prefix, iso, lookup, Ranges, StreetAbstraction};
+use super::{check_ranges, dealt_card, check_prefix, iso, lookup, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
 
@@ -59,9 +59,7 @@ impl PerfectNext {
     }
 
     fn table(&self, boards: &[CardSet]) -> Result<Option<&Vec<i32>>, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         Ok(self.tables[dealt_card(boards, self.prefix.len())?].as_ref())
     }
 }
@@ -178,9 +176,7 @@ impl StreetAbstraction for PerfectFixed {
         if hands.len() != self.tables.len() {
             return Err(err!("{} hands for {} players", hands.len(), self.tables.len()));
         }
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         for ((o, &hand), table) in out.iter_mut().zip(hands).zip(&self.tables) {
             *o = match table {
                 Some(t) if hand >= 0 => lookup(t, hand)?,
@@ -191,9 +187,7 @@ impl StreetAbstraction for PerfectFixed {
     }
 
     fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
-        if !has_prefix(boards, &self.prefix) {
-            return Err(BucketError::OtherBoard.into());
-        }
+        check_prefix(boards, &self.prefix)?;
         match self.tables.get(player) {
             Some(Some(t)) => Ok(Some(t.clone())),
             _ => Err(BucketError::NoRange(player).into()),

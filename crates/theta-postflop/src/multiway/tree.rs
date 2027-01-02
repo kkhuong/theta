@@ -17,7 +17,6 @@
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use theta_runtime::error::{Case, Error};
-use theta_runtime::fault::Fault;
 use crate::lock_error::LockError;
 use std::fmt;
 use theta_runtime::err;
@@ -645,11 +644,7 @@ impl fmt::Display for NoLine {
 
 impl std::error::Error for NoLine {}
 
-impl Case for NoLine {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for NoLine {}
 
 impl Node {
     /// What follows each action or card; nothing at the end of a hand.

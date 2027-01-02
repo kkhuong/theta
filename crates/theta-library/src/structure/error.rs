@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StructureError {
@@ -29,8 +28,4 @@ impl fmt::Display for StructureError {
 
 impl std::error::Error for StructureError {}
 
-impl Case for StructureError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for StructureError {}

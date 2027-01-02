@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BucketError {
@@ -50,8 +49,4 @@ impl fmt::Display for BucketError {
 
 impl std::error::Error for BucketError {}
 
-impl Case for BucketError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for BucketError {}

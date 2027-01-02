@@ -4,7 +4,6 @@ use serde_json::{Map, Value};
 use std::fmt;
 use theta_history::jtext;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Debug)]
 pub enum LibraryFileError {
@@ -57,11 +56,7 @@ impl std::error::Error for LibraryFileError {
     }
 }
 
-impl Case for LibraryFileError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for LibraryFileError {}
 
 pub(crate) fn json(text: &str) -> Result<Value, LibraryFileError> {
     serde_json::from_str(text).map_err(LibraryFileError::NotJson)

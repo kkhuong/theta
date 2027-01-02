@@ -5,7 +5,7 @@
 use theta_runtime::err;
 use crate::node_error::NodeError;
 use theta_runtime::error::Error;
-use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, HandEvs, Hands, NodeKind, Solver, N};
+use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, Decision, HandEvs, Hands, Node, NodeKind, Solver, N};
 
 impl Solver {
     /// The weight of each hand class in `player`'s range at `node`
@@ -32,19 +32,27 @@ impl Solver {
         reach
     }
 
+    /// The node `node`, if the tree has it.
+    pub(super) fn node_at(&self, node: usize) -> Result<&Node, NodeError> {
+        self.nodes.get(node).ok_or(NodeError::NoNode(node))
+    }
+
+    /// The decision `node`, or why it is none.
+    pub(crate) fn find_decision(&self, node: usize) -> Result<&Decision, NodeError> {
+        self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))
+    }
+
     /// The EV of each action of a decision for the acting player, per hand
     /// class: `[action][class]` (`NashDecisionNode.m1555_e` for each action;
     /// `m1554_d` is the same table read by class).
     pub fn action_evs(&self, node: usize) -> Result<Vec<Hands>, Error> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
+        let d = self.find_decision(node)?;
         d.children.iter().map(|&child| self.hand_evs_at(child, d.actor)).collect()
     }
 
     /// EV of `player` over all hands at a node (`NashNode.m2308_a`).
     pub fn node_ev(&self, node: usize, player: usize) -> Result<f64, Error> {
-        if node >= self.nodes.len() {
-            return Err(NodeError::NoSuchNode.into());
-        }
+        self.node_at(node)?;
         Ok(self.total_ev(node, player)?.ev)
     }
 
@@ -53,9 +61,7 @@ impl Solver {
     /// With the same player twice this is what the solver iterates on;
     /// HRC's node plots also ask how one player's hand moves another's EV.
     pub fn hand_evs_of(&self, node: usize, player: usize, of: usize) -> Result<(Hands, Hands), Error> {
-        if node >= self.nodes.len() {
-            return Err(NodeError::NoSuchNode.into());
-        }
+        self.node_at(node)?;
         let mut evs = self.cross_evs(node, player, of)?;
         self.arrive(node, of, &mut [&mut evs]);
         Ok((evs.ev, evs.weight))
@@ -82,9 +88,7 @@ impl Solver {
     /// The weight of a node in `player`'s EV: how likely the hand is to get
     /// there (`NashNode.m2308_a(player).b_double`).
     pub fn node_weight(&self, node: usize, player: usize) -> Result<f64, Error> {
-        if node >= self.nodes.len() {
-            return Err(NodeError::NoSuchNode.into());
-        }
+        self.node_at(node)?;
         Ok(self.total_ev(node, player)?.weight * self.arrival(node))
     }
 
@@ -93,7 +97,7 @@ impl Solver {
     /// action that is best for him now (`NashDecisionNode.m2311_a(player,
     /// actor, false)`), and the weights of those classes.
     pub fn response_evs(&self, node: usize, player: usize) -> Result<(Hands, Hands), Error> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
+        let d = self.find_decision(node)?;
         let of = d.actor;
         let mut shown = Vec::with_capacity(d.children.len());
         for &child in &d.children {
@@ -180,10 +184,8 @@ impl Solver {
 
     /// One class's strategy and the end nodes below, the tilts left as they are.
     fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), Error> {
-        let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
-            Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(NodeError::NotADecision(node).into()),
-        };
+        let decision = self.find_decision(node)?;
+        let (actor, children) = (decision.actor, decision.children.clone());
         if strategy.len() != children.len() || class >= N {
             return Err(NodeError::ActionsAt { node, actions: children.len() }.into());
         }
