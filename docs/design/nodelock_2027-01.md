@@ -62,7 +62,7 @@ decision is free and learns on**; the model plays there again only after undo, o
 and the random test states it; the change is the commit after step 1, with its own test and the answers that move.
 
 ## Step 1 in commits (same answers to the bit, no golden moves)
-1. Moves only: lock.rs (1,500 lines with its tests) into `nodelocks/`: what is asked, the shares and fits, earlier play, undo, the answer.
+1. Moves only: lock.rs (1,500 lines with its tests) into `lock/`: request, play, worth, earlier, book, list, bonus. (The module keeps its name: fifty callers.)
 2. The book's map in place of the lists; the file's words written from it, unchanged.
 3. The door, caller by caller; the engine's functions private.
 4. `lock` and `lock_rows` in steps.
