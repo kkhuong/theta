@@ -32,7 +32,7 @@ const ROUNDING: f64 = 1e-6;
 /// solve, without it for 4.5 %.)
 const NOISE_OF: f64 = 0.95;
 /// A decision that so many times fewer deals came by than [`LEAST_REACH`] asks for is surely reached less often than that.
-const SURELY_RARER: f64 = 10.0;
+const SURELY_BELOW: f64 = 10.0;
 const NO_PANIC: &str = "no panic while it is held";
 
 /// One decision of the hand's first street as it was.
@@ -175,7 +175,7 @@ impl McSolver {
     /// may go on meanwhile.)
     pub(super) fn remember(&self, dealt: u64) {
         let street = self.nodes[0].decision().map_or(0, |first| first.street);
-        let least = (dealt as f64 * LEAST_REACH / SURELY_RARER) as u64;
+        let least = (dealt as f64 * LEAST_REACH / SURELY_BELOW) as u64;
         let was = |node: &Node| node.decision().filter(|decision| decision.street == street && decision.visits() >= least).map(Was::of);
         let decisions = self.nodes.iter().map(was).collect();
         self.remembered.lock().expect(NO_PANIC).keep(Then { dealt, decisions });

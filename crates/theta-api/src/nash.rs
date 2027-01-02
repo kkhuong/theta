@@ -52,6 +52,8 @@ mod args;
 mod load;
 mod montecarlo;
 mod schemas;
+#[cfg(test)]
+mod hrc_words_tests;
 pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;

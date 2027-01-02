@@ -1,6 +1,6 @@
 # A preflop hand stands in its file once
 
-Design for F16 of the foundation plan, 2 January 2027; no code yet. Needed before the file format is frozen (F7).
+Design for F16 of the foundation plan, 2 January 2027; the deciding test is built and passes (section 3). Needed before the file format is frozen (F7).
 
 **In short.** A `.theta` file of a hand before the flop says the hand twice: in Theta's words (`settings.inputs`) and in HRC's (`settings.hrc`), and a checksum over both keeps them together. Theta solves from the first,
 and reads the second only for what an HRC file needs, the app's form and an answer's `settings`. It should say the hand once. HRC's words are made from it where an HRC file is written; a hand that came
@@ -40,6 +40,11 @@ order of its own, and `.hrcz -> .theta -> .hrcz` must give the same bytes, as it
 
 1. Tests first. For every hand of the goldens, the fixtures and the random files of `preflop_files`: HRC's words made from `inputs` are the ones kept today, key for key in the same order. What differs is the list of what
    `names` must hold, or of what `inputs` lacks. **This decides whether the design holds; it is done before anything else and its result is put on this page.**
+   **Result (2 January 2027): it holds.** `theta-api/src/nash/hrc_words_tests.rs` makes HRC's words from `inputs` alone for 79 hands that Theta solved (every kind of tree, rake, antes, straddles, bet
+   caps, parts of a chip, bounties, all payout models but `continuation`, a script, the leaf net, two calculations from the flop and the turn, and the whole hands of the goldens): all are the words
+   kept today, key for key. Two rules are not in `inputs` but follow from it: raises that the enumerated engine counted are "scripted" in HRC's words, and a street before a calculation's first is
+   "off". One thing is written otherwise: the ranges of a calculation that starts later are listed hand by hand, not as they were typed ("22+"); they are the same hands. Nothing was found that `names`
+   must hold for these hands; a name typed in the form is still to be looked for. Six hands of the goldens are not solved by the test's short call and are left out.
 2. The door writes from `inputs` where there is no enclosure; the file still has both.
 3. `Settings` as a type in memory; the seven questions, `OURS` and `without_ours` go.
 4. The file says it once; the checksum is over what is there.

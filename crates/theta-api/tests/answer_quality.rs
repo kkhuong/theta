@@ -528,8 +528,11 @@ fn a_hand_kept_open_says_it_as_nash_does() {
                 (&once["mode"], &once["accuracy"]["text"]),
                 "{engine}, {mode}"
             );
+            // (A million sampled hands are measured too briefly to prove a number.)
+            let proven = quality("a hand kept open", kept).gain.is_some();
+            assert!(proven || engine == "monte_carlo", "{engine}, {mode}");
             assert!(
-                kept["accuracy"]["exploitability_pct"].is_number() && shown["accuracy"].is_null(),
+                kept["accuracy"]["exploitability_pct"].is_number() == proven && shown["accuracy"].is_null(),
                 "{engine}, {mode}: {shown}"
             );
             if engine == "monte_carlo" {
