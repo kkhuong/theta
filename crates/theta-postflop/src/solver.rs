@@ -1257,6 +1257,21 @@ impl Game {
             None => vec![true; n],
         };
         let lock = crate::locks::nodelock(path, strategy.to_vec(), mask, n_act)?;
+        self.put_lock(path, lock)
+    }
+
+    /// Puts a nodelock back that the decision at `path` had (`tree::ActionNode::strategy_lock`), to the bit: [`Self::lock_strategy`] would make its
+    /// rows add up to 1 once more, which moves some by their last bit.
+    pub fn put_lock_back(&mut self, path: &str, lock: crate::tree::NodeLock) -> Result<(), Error> {
+        let (player, n_act) = self.can_lock(path)?;
+        let hands = self.t.hands[player].len();
+        if lock.mask.len() != hands || lock.strategy.len() != n_act * hands {
+            return Err(LockError::Values { path: path.into(), values: lock.strategy.len(), actions: n_act, hands }.into());
+        }
+        self.put_lock(path, lock)
+    }
+
+    fn put_lock(&mut self, path: &str, lock: crate::tree::NodeLock) -> Result<(), Error> {
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
@@ -1267,11 +1282,10 @@ impl Game {
             return Err(NoNode::NotADecision { path: path.into() }.into());
         };
         // Without sums (the last iterate, not parked) the regrets are what the readers show.
+        let hands = lock.mask.len();
         let row = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
-        for h in (0..n).filter(|&h| lock.mask[h]) {
-            for i in 0..n_act {
-                row[i * n + h] = lock.strategy[i * n + h];
-            }
+        for place in (0..lock.strategy.len()).filter(|place| lock.mask[place % hands]) {
+            row[place] = lock.strategy[place];
         }
         a.set_strategy_lock(Some(lock));
         if self.iteration > 0 {

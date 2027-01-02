@@ -43,8 +43,8 @@ Postflop's suits and cards, UPI and the player model stay with that solver's own
 A fixed hand plays what was fixed, to the bit, after more iterations. The others answer it: nobody free gains more than the solve's accuracy. Taken off and solved on, the first solution comes
 back. A share asked for is the share there is. Refused: nothing changed. Saved and opened: the same. Random calls: the list and the tree agree, undo gives back what was there.
 
-**To look at first:** the exact solver puts a strategy on a decision in three places (`lock`, `set_strategy`, `set_class_strategies`), and only `set_strategy` minds the big blind's closing check after a limp
-on a tree not solved yet ("children outweigh the node"). Whether `lock` fails there is not tried yet.
+**Written twice:** the exact solver puts a strategy on a decision in three functions (`lock`, `set_strategy`, `set_class_strategies`). The big blind's closing check after a limp, on a tree not
+solved yet, is minded for all of them in `nash/reach.rs: settle_delta` (test: fuzz_findings.rs); `set_strategy` has its own older way for it beside that, which goes in commit 1.
 
 ## To measure, and who decides
 - **A share in Monte Carlo.** On five spots (an open, a call against an open, a 3-bet, the blinds after a limp, one on the flop): `set_targets`, and a fit like ours chosen by EV. Compared: the other

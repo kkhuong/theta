@@ -2,6 +2,7 @@
 //! keeps the list, the bonuses, undo and the player model in step with the tree.
 
 use super::*;
+use crate::spots::engine::NodeLock;
 use theta_postflop as tp;
 
 impl Engine {
@@ -15,36 +16,28 @@ impl Engine {
     ) -> Result<(), Error> {
         self.may_edit_locks()?;
         Ok(self.game_at(path, |g| {
+            let mut lock = in_the_trees_order(g, path, rows, mask)?;
+            let hand_count = lock.mask.len();
+            for hand in (0..hand_count).filter(|&hand| lock.mask[hand]) {
+                let plays: f32 = lock.strategy.iter().skip(hand).step_by(hand_count).sum();
+                if plays <= 0.0 {
+                    // A hand the rows leave empty plays the first action.
+                    lock.strategy[hand] = 1.0;
+                }
+            }
             // Any card on an isomorphic build; `lock_strategy` keeps the reduced tree when the
             // lock is suit-symmetric and builds the full tree otherwise.
-            let (player, average) = g.strategy_at(path)?;
-            let hands = g.t.hands[player].clone();
-            let hand_count = hands.len();
-            let action_count = average.len() / hand_count.max(1);
-            if rows.len() != action_count {
-                return Err(format!(
-                    "{} strategy rows for {action_count} actions",
-                    rows.len()
-                ));
-            }
-            let mut strategy = vec![0f32; action_count * hand_count];
-            let mut locked = vec![false; hand_count];
-            for (hand, &(card1, card2)) in hands.iter().enumerate() {
-                let combo = tp::cards::combo_index(card1, card2);
-                for action in 0..action_count {
-                    strategy[action * hand_count + hand] = rows[action][combo].max(0.0) as f32;
-                }
-                locked[hand] = mask.is_none_or(|mask| mask[combo]);
-                let plays: f32 = (0..action_count)
-                    .map(|action| strategy[action * hand_count + hand])
-                    .sum();
-                if locked[hand] && plays <= 0.0 {
-                    // A hand the rows leave empty plays the first action.
-                    strategy[hand] = 1.0;
-                }
-            }
-            g.lock_strategy(path, &strategy, Some(&locked))
-                .map_err(String::from)
+            g.lock_strategy(path, &lock.strategy, Some(&lock.mask))
+        })??)
+    }
+
+    /// Puts a lock back that the decision at `path` had ([`Engine::lock_at`]), to the bit.
+    pub(super) fn lock_as_it_was(&self, path: &str, lock: &NodeLock) -> Result<(), Error> {
+        self.may_edit_locks()?;
+        let (rows, hands) = lock;
+        Ok(self.game_at(path, |g| {
+            let lock = in_the_trees_order(g, path, rows, Some(hands))?;
+            g.put_lock_back(path, lock)
         })??)
     }
 
@@ -105,4 +98,35 @@ impl Engine {
         from.may_edit_locks()?;
         Ok(from.game(|f| self.game(|g| g.attach_from(f)))???)
     }
+}
+
+/// Rows and hands in Pio's 1326-hand order as the tree has them: the hands of who acts at `path`.
+fn in_the_trees_order(
+    g: &tp::Game,
+    path: &str,
+    rows: &[Vec<f64>],
+    mask: Option<&[bool]>,
+) -> Result<tp::tree::NodeLock, Error> {
+    let (player, average) = g.strategy_at(path)?;
+    let hands = &g.t.hands[player];
+    let action_count = average.len() / hands.len().max(1);
+    if rows.len() != action_count {
+        return Err(theta_runtime::err!(
+            "{} strategy rows for {action_count} actions",
+            rows.len()
+        ));
+    }
+    let combos: Vec<usize> = hands
+        .iter()
+        .map(|&(card1, card2)| tp::cards::combo_index(card1, card2))
+        .collect();
+    let strategy = rows
+        .iter()
+        .flat_map(|action| combos.iter().map(|&combo| action[combo].max(0.0) as f32))
+        .collect();
+    let mask = combos
+        .iter()
+        .map(|&combo| mask.is_none_or(|mask| mask[combo]))
+        .collect();
+    Ok(tp::tree::NodeLock { strategy, mask })
 }

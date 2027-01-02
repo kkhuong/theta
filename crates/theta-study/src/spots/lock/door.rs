@@ -20,7 +20,10 @@ pub(in crate::spots) fn nodelock(
     } else {
         spot.engine.lock_by_command(path, rows, hands)?;
     }
-    spot.kept.nodelocks.put(path, asked, model);
+    spot.kept.nodelocks.put(path, asked);
+    if let Some(model) = model {
+        spot.kept.nodelocks.was_put_over(path, model);
+    }
     Ok(())
 }
 
@@ -38,18 +41,22 @@ pub(in crate::spots) fn nodelock_unasked(
 
 /// Takes the nodelock at `path` off, in the tree and off the list; the player model that was there before it plays again.
 pub(in crate::spots) fn take_off(spot: &mut Spot, path: &str) -> Result<Then, Error> {
-    let known = spot.kept.nodelocks.at(path).cloned();
+    let model = spot
+        .kept
+        .nodelocks
+        .at(path)
+        .and_then(|nodelock| nodelock.model.clone());
     if !spot.fast {
         spot.engine.cmd(&format!("unlock_node {path}"))?;
     } else {
         spot.engine.fast_unlock(path)?;
     }
     spot.kept.nodelocks.keep(|other| other != path);
-    let (Some(known), Some(player)) = (known, modelled_player(spot)) else {
+    let Some(player) = modelled_player(spot) else {
         return Ok(Then::Free);
     };
-    if let Some((rows, hands)) = &known.model {
-        spot.engine.fast_lock(path, rows, Some(hands))?;
+    if let Some(model) = &model {
+        spot.engine.lock_as_it_was(path, model)?;
         return Ok(Then::Model);
     }
     let acts =
@@ -98,19 +105,24 @@ pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), Error> {
     let path = &prior.path;
     match &prior.nodelock {
         Some(before) => {
-            let (rows, hands) = prior
+            let lock = prior
                 .lock
                 .as_ref()
                 .ok_or_else(|| Error::new(format!("{path}: the nodelock to undo to is gone")))?;
-            nodelock(spot, path, rows, Some(hands), before.asked.clone())?;
+            let model = model_beneath(spot, path)?;
+            spot.engine.lock_as_it_was(path, lock)?;
+            spot.kept.nodelocks.put(path, before.asked.clone());
+            if let Some(model) = model {
+                spot.kept.nodelocks.was_put_over(path, model);
+            }
         }
         None if spot.kept.nodelocks.has(path) => {
             take_off(spot, path)?;
         }
         // (A model's play that somebody took off. Without one, a model that came on since keeps its own.)
         None => {
-            if let Some((rows, hands)) = &prior.lock {
-                spot.engine.fast_lock(path, rows, Some(hands))?;
+            if let Some(lock) = &prior.lock {
+                spot.engine.lock_as_it_was(path, lock)?;
             }
         }
     }

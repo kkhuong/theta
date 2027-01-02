@@ -15,7 +15,7 @@ struct Nodelock {
 enum Asked {
     Hands,                            // a strategy or ranges, by hand
     /// frequency, frequencies. Per share its action's token, asked, nodelocked; "now" is read from the tree.
-    Shares { fit: Fit, shares: Vec<SetShare> },
+    Shares { fit: Fit, shares: Vec<SetShare> },   // (today without the fit: the file of step 3 needs it)
     AsItIs,                           // "Nodelock as is"
     EarlierPlay,                      // today's `held`
     PiosCommand,                      // lock_node, combo_lock_node: these hands do not learn

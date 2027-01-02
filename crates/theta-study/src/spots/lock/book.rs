@@ -35,7 +35,7 @@ pub(in crate::spots) struct Edit {
 /// A decision before an edit: its lock in the tree (rows and hands, `Engine::lock_at`) and its incentives.
 pub(super) struct Prior {
     pub(super) path: String,
-    pub(super) lock: Option<(Vec<Vec<f64>>, Vec<bool>)>,
+    pub(super) lock: Option<NodeLock>,
     pub(super) incentives: Option<Vec<f32>>,
     /// What was known of its nodelock; None: it had none, and `lock` is a player model's.
     pub(super) nodelock: Option<Nodelock>,
@@ -108,7 +108,7 @@ pub(in crate::spots) enum Then {
     Free,
     /// The player model plays there.
     Model,
-    /// It is solved, though its player plays as a model elsewhere: the model was put on after the nodelock and left it out.
+    /// It is solved, though its player plays as a model elsewhere.
     FreeBesideTheModel,
 }
 
@@ -121,7 +121,7 @@ pub(super) fn model_note(then: &[Then]) -> Option<String> {
         _ => format!("the player model plays again {}", at(count)),
     });
     let left_out = Some(count(Then::FreeBesideTheModel)).filter(|count| *count > 0).map(|count| {
-        format!("the player model does not play {}: it was put on after the nodelock and left that out; put it on again to have it there too", at(count))
+        format!("the player model does not play {}; put it on again to have it there too", at(count))
     });
     let notes: Vec<String> = back.into_iter().chain(left_out).collect();
     (!notes.is_empty()).then(|| notes.join(". "))

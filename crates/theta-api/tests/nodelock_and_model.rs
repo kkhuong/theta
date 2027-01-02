@@ -96,8 +96,12 @@ fn the_model_plays_again_where_the_nodelock_is_taken_off() {
     spot.lock(json!({"line": LINE, "unlock": true}));
     assert_eq!(spot.play(), play);
     // The model's own decision can be freed too, and undone.
-    spot.lock(json!({"line": LINE, "unlock": true}));
+    let answer = spot.lock(json!({"line": LINE, "unlock": true}));
     assert_eq!(spot.in_tree().len() + 1, in_tree.len());
+    assert_eq!(
+        answer["model_note"],
+        "the player model does not play here; put it on again to have it there too"
+    );
     spot.lock(json!({"undo": true}));
     assert_eq!((spot.play(), spot.in_tree()), (play, in_tree));
     call("postflop_close", json!({"handle": "nm-1"}));

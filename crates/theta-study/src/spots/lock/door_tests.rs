@@ -29,6 +29,8 @@ fn seen(handle: &str) -> Seen {
     let mut tree = std::collections::BTreeMap::new();
     for path in spot.engine.locked_paths().unwrap() {
         let Some((rows, hands)) = spot.engine.lock_at(&path).unwrap() else {
+            // (Pio's algorithms: nodelocked by Pio's own commands.)
+            tree.insert(path, Vec::new());
             continue;
         };
         let play = |combo: usize| {
@@ -62,8 +64,13 @@ fn in_step(handle: &str, after: &str) {
     let spot = with(handle);
     let mut spot = spot.lock().unwrap();
     for path in now.list.keys() {
+        assert!(
+            now.tree.contains_key(path),
+            "{after}: {path} is on the list and not nodelocked"
+        );
         let Some((_, hands)) = spot.engine.lock_at(path).unwrap() else {
-            panic!("{after}: {path} is on the list and not nodelocked");
+            assert!(!spot.fast, "{after}: {path}");
+            continue;
         };
         let NodeKind::Decision { player, .. } = spot.node(path).unwrap() else {
             panic!("{path}")
@@ -116,7 +123,19 @@ fn nodelock_call(random: &mut SplitMix64, handle: &str) -> Value {
     let line = one_of(random, &LINES);
     let runouts = line.contains("2h") && random.below(3) == 0;
     let mut call = match random.below(7) {
-        0 | 1 => json!({"strategy": one_action(handle, line, random.below(2) == 0)}),
+        0 => json!({"strategy": one_action(handle, line, random.below(2) == 0)}),
+        1 => {
+            // (Shares that are no round numbers: what is put back has to be the same to the bit.)
+            let count = one_action(handle, line, true)["all"]
+                .as_array()
+                .unwrap()
+                .len();
+            let mut shares = |_| (0..count).map(|_| random.unit()).collect::<Vec<_>>();
+            let classes = [
+                "KK", "77", "A7", "QJs", "JT", "AK", "QQ", "JJ", "T9s", "86s",
+            ];
+            json!({"strategy": classes.iter().map(|class| (class.to_string(), json!(shares(())))).collect::<Map<_, _>>()})
+        }
         2 => {
             let mut some = one_action(handle, line, true);
             let every = some["all"].take();
@@ -142,9 +161,23 @@ fn model(handle: &str, player: &str) -> Value {
 #[test]
 fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
     let (mut done, mut undone) = (std::collections::BTreeMap::new(), 0);
-    for seed in 0..12 {
-        let args = json!({"board": "Kh7d2c5s", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KK,77,A7,QJs,JT", "ip_range": "AK,QQ,JJ,T9s,86s",
+    // How the spot keeps its numbers: 12 seeds the usual way, 4 each of the others. (16bit takes no nodelock, Pio's algorithms no undo, bonus or model.)
+    let ways = [
+        json!({}),
+        json!({}),
+        json!({}),
+        json!({"low_memory": true}),
+        json!({"storage": "compact_avg"}),
+        json!({"storage": "16bit"}),
+        json!({"algorithm": "pio_cfr"}),
+    ];
+    for seed in 0..4 * ways.len() as u64 {
+        let way = &ways[seed as usize / 4];
+        let mut args = json!({"board": "Kh7d2c5s", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KK,77,A7,QJs,JT", "ip_range": "AK,QQ,JJ,T9s,86s",
                           "bets": {"turn": {"bet": "50"}, "river": {"bet": "50"}}, "threads": 1, "device": "cpu", "accuracy": 1.0, "max_iterations": 60});
+        args.as_object_mut()
+            .unwrap()
+            .extend(way.as_object().unwrap().clone());
         let solved = build_and_solve(&crate::parse(&args).unwrap(), None)
             .unwrap()
             .0;
@@ -159,7 +192,9 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
             let (name, result) = match random.below(12) {
                 0..=6 => {
                     let mut call = nodelock_call(&mut random, &handle);
-                    (call["handle"], call["max_iterations"]) = (json!(handle), json!(0));
+                    // (Solved on after one in four: what is held next is another play.)
+                    let iterations = if random.below(4) == 0 { 15 } else { 0 };
+                    (call["handle"], call["max_iterations"]) = (json!(handle), json!(iterations));
                     edit_of = Some(());
                     (format!("lock {call}"), lock(&call))
                 }
@@ -181,7 +216,12 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
                     (format!("bonus {call}"), incentives(&call))
                 }
                 8 => {
-                    let call = json!({"handle": handle, one_of(&mut random, &["undo", "undo", "undo_all", "unlock_all"]): true, "max_iterations": 0});
+                    let mut call = json!({"handle": handle, one_of(&mut random, &["undo", "undo", "undo_all", "unlock_all"]): true, "max_iterations": 0});
+                    if call["undo"] == true && random.below(2) == 0 {
+                        call["line"] = json!(one_of(&mut random, &LINES));
+                    } else if call["undo"].is_null() {
+                        call.as_object_mut().unwrap().remove("undo");
+                    }
                     (format!("lock {call}"), lock(&call))
                 }
                 9 => {
@@ -209,7 +249,7 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
                     (format!("upi {commands}"), crate::spots::upi::upi(&call))
                 }
             };
-            let after = format!("seed {seed}, step {step}, {name}");
+            let after = format!("seed {seed} {way}, step {step}, {name}");
             in_step(&handle, &after);
             let kind = name.split(' ').next().unwrap().to_string();
             match result {
@@ -248,9 +288,14 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
         let _ = crate::spots::as_model::run(
             &json!({"handle": handle, "off": true, "max_iterations": 0}),
         );
-        let _ = lock(&json!({"handle": handle, "undo_all": true, "max_iterations": 0}));
+        let all_off = if way["algorithm"].is_null() {
+            "undo_all"
+        } else {
+            "unlock_all"
+        };
+        let _ = lock(&json!({"handle": handle, all_off: true, "max_iterations": 0}));
         in_step(&handle, "all undone");
-        assert_eq!(seen(&handle), nothing, "seed {seed}: all undone");
+        assert_eq!(seen(&handle), nothing, "seed {seed} {way}: all undone");
         spots().remove(&handle);
     }
     eprintln!("{done:?}, {undone} undone at once");
@@ -293,4 +338,35 @@ fn a_tree_built_anew_by_upi_starts_with_nothing() {
         drop(spot);
         spots().remove(&handle);
     }
+}
+
+/// Undo puts a nodelock's play back to the bit, also shares that do not add up to 1 exactly in the tree's numbers.
+#[test]
+fn undo_gives_the_play_back_to_the_bit() {
+    let args = json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "22+,A2s+,K9s+,QTs+", "ip_range": "22+,A2s+,K9s+,QTs+",
+                      "bets": {"river": {"bet": "50", "raise": "60"}}, "threads": 1, "device": "cpu", "accuracy": 1.0, "max_iterations": 20});
+    let solved = build_and_solve(&crate::parse(&args).unwrap(), None)
+        .unwrap()
+        .0;
+    let handle = register(None, solved);
+    let mut random = SplitMix64::new(1);
+    let mut nodelock = |strategy: Value| {
+        lock(&json!({"handle": handle, "line": "check, bet 50", "strategy": strategy, "max_iterations": 0})).unwrap()
+    };
+    let ranks = "AKQJT98765432";
+    let pairs = ranks.chars().map(|rank| format!("{rank}{rank}"));
+    let suited = ranks.chars().skip(1).map(|rank| format!("A{rank}s"));
+    let shares = pairs
+        .chain(suited)
+        .map(|class| (class, json!([random.unit(), random.unit(), random.unit()])));
+    nodelock(Value::Object(shares.collect()));
+    let before = seen(&handle);
+    nodelock(json!({"all": [0, 1, 0]}));
+    assert!(seen(&handle) != before);
+    lock(&json!({"handle": handle, "undo": true, "max_iterations": 0})).unwrap();
+    assert!(
+        seen(&handle) == before,
+        "undone, and the play is not the one before to the bit"
+    );
+    spots().remove(&handle);
 }

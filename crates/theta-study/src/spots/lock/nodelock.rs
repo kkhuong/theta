@@ -33,6 +33,15 @@ pub(in crate::spots) enum Asked {
     Unknown,
 }
 
+impl Asked {
+    fn only_holds(&self) -> bool {
+        match self {
+            Asked::EarlierPlay => true,
+            Asked::Set { .. } | Asked::Unknown => false,
+        }
+    }
+}
+
 /// The nodelocks of a spot, in the order they were made.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(into = "Lines", try_from = "Lines")]
@@ -50,7 +59,7 @@ impl Nodelocks {
     /// Whether `path` is only held as it was solved.
     pub fn holds(&self, path: &str) -> bool {
         self.at(path)
-            .is_some_and(|nodelock| nodelock.asked == Asked::EarlierPlay)
+            .is_some_and(|nodelock| nodelock.asked.only_holds())
     }
 
     /// The hands named at `path`; None: no nodelock there, or nobody knows.
@@ -63,28 +72,38 @@ impl Nodelocks {
 
     /// The shares of the range asked for at `path`.
     pub fn shares(&self, path: &str) -> &[SetShare] {
-        match self.at(path).map(|nodelock| &nodelock.asked) {
-            Some(Asked::Set { shares, .. }) => shares,
-            _ => &[],
+        let Some(nodelock) = self.at(path) else {
+            return &[];
+        };
+        match &nodelock.asked {
+            Asked::Set { shares, .. } => shares,
+            Asked::EarlierPlay | Asked::Unknown => &[],
         }
     }
 
-    /// The decision `path` is nodelocked, for what `asked` says; one that was keeps its place in the list, and what the model played there before it.
-    pub fn put(&mut self, path: &str, asked: Asked, model: Option<Rows>) {
+    /// The decision `path` is nodelocked, for what `asked` says. One that was keeps its place in the list, and the model's play that it was put over.
+    pub fn put(&mut self, path: &str, asked: Asked) {
         match self.0.iter_mut().find(|nodelock| nodelock.path == path) {
             Some(nodelock) => nodelock.asked = asked,
             None => self.0.push(Nodelock {
                 path: path.into(),
                 asked,
-                model,
+                model: None,
             }),
+        }
+    }
+
+    /// The nodelock at `path` was just put over this play of the player model.
+    pub fn was_put_over(&mut self, path: &str, model: Rows) {
+        if let Some(nodelock) = self.0.iter_mut().find(|nodelock| nodelock.path == path) {
+            nodelock.model = Some(model);
         }
     }
 
     /// The same for one that has to be on the list: what is known of it stays.
     pub fn put_unknown(&mut self, path: &str) {
         if !self.has(path) {
-            self.put(path, Asked::Unknown, None);
+            self.put(path, Asked::Unknown);
         }
     }
 
@@ -112,10 +131,7 @@ impl Nodelocks {
 
     /// Those of them that are only held as they were solved.
     pub fn held(&self) -> Vec<String> {
-        let held = self
-            .0
-            .iter()
-            .filter(|nodelock| nodelock.asked == Asked::EarlierPlay);
+        let held = self.0.iter().filter(|nodelock| nodelock.asked.only_holds());
         held.map(|nodelock| nodelock.path.clone()).collect()
     }
 }
@@ -146,13 +162,13 @@ impl TryFrom<Lines> for Nodelocks {
     fn try_from(lines: Lines) -> Result<Nodelocks, Error> {
         let mut nodelocks = Nodelocks::default();
         for path in &lines.locked {
-            nodelocks.put(path, Asked::Unknown, None);
+            nodelocks.put(path, Asked::Unknown);
         }
         for path in &lines.held {
             if !nodelocks.has(path) {
                 return Err(err!("held: {path} is not among the nodelocked decisions"));
             }
-            nodelocks.put(path, Asked::EarlierPlay, None);
+            nodelocks.put(path, Asked::EarlierPlay);
         }
         Ok(nodelocks)
     }
