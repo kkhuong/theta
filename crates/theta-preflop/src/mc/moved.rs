@@ -14,7 +14,7 @@
 use super::settled::MIN_DEALS;
 use super::*;
 use crate::hands::class_weight;
-use crate::reach::{share_of_all_hands, RARE};
+use crate::reach::{share_of_all_hands, LEAST_REACH};
 use serde::{Deserialize, Serialize};
 
 /// The strategies are remembered at [`MIN_DEALS`], at twice and at half of it, and so on, down to this many halvings.
@@ -170,7 +170,7 @@ impl McSolver {
             .keep(dealt, was);
     }
 
-    /// The decisions of the hand's first street that are not rare ([`RARE`]), and how far they moved over the last half of the deals.
+    /// The decisions of the hand's first street that the hands reach often enough ([`LEAST_REACH`]), and how far they moved over the last half of the deals.
     pub fn learnt(&self) -> Vec<Learnt> {
         let deals = self.learnt_from();
         let halves = self.halves.lock().expect("no panic while it is held");
@@ -197,7 +197,7 @@ impl McSolver {
                         (deals as f64 / *at as f64).log2(),
                     ))
                 });
-                (reached >= RARE).then(|| Learnt {
+                (reached >= LEAST_REACH).then(|| Learnt {
                     line: self.nodes[i].path_string(),
                     reached,
                     visited_enough: d.visited_enough(),

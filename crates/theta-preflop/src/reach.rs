@@ -2,8 +2,8 @@
 
 use crate::hands::{class_weight, NUM_CLASSES, NUM_COMBOS};
 
-/// A decision the hands reach less often than this is a rare one: too few deals come by themselves, and its ranges hardly ever come.
-pub const RARE: f64 = 0.001;
+/// The least share of the hands that reaches a decision whose solve is judged: below it too few deals come by themselves, and its ranges hardly ever come.
+pub const LEAST_REACH: f64 = 0.001;
 
 /// A player's range, by hand class, once its hands have taken an action as often as `strategy` says.
 pub fn play_on(range: &mut [f64], strategy: &[f64]) {
