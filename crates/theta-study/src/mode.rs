@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn simplifies_bets() {
-        let players = crate::spots::bets::two_players(None);
+        let players = crate::spots::bets::two_players(None, None);
         let b = simplify_bets(&Some(json!({"flop": {"bet": "25,33,50,75,a", "raise": "60,a"}})), SIMPLIFY_LEVELS[0], &["flop", "turn", "river"], &players);
         assert_eq!(b["flop"], json!({"bet": "25,75,a", "raise": "60,a"}));
         assert_eq!(b["turn"], json!({"bet": "33,75", "raise": "60"}));

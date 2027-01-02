@@ -10,12 +10,11 @@ use super::call;
 use super::draw_v3::SpotV3;
 use super::drawn::{floored, DrawInfo, Drawn, Folded, Source, CLASS169, MAX_PLAYERS};
 use super::mixes::{Mix, Tags};
-use crate::postflop::multiway::inputs as many;
+use crate::postflop::multiway::inputs::{self, Inputs};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::inputs::Caps;
 use theta_runtime::gains::Rule;
-use theta_study::spots::resolved;
 
 /// The spot and how it is solved: all a solve reads, and what is known of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,21 +24,10 @@ pub struct Spot {
     pub run: Run,
 }
 
-/// A file's list: of two players, or of three and more. They are told apart by how many players' hands they have.
-#[derive(Clone, Debug, PartialEq)]
-pub enum List {
-    Two(Box<resolved::Inputs>),
-    Many(Box<many::Inputs>),
-}
-
-impl Serialize for List {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            List::Two(i) => i.serialize(s),
-            List::Many(i) => i.serialize(s),
-        }
-    }
-}
+/// A file's list, for any number of players.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct List(pub Box<Inputs>);
 
 impl<'de> Deserialize<'de> for List {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<List, D::Error> {
@@ -49,11 +37,7 @@ impl<'de> Deserialize<'de> for List {
 
 impl List {
     pub fn parse(v: &Value) -> Result<List, String> {
-        match v["hands"].as_array().map(Vec::len) {
-            Some(2) => resolved::Inputs::parse(v).map(|i| List::Two(Box::new(i))),
-            Some(_) => many::Inputs::parse(v).map(|i| List::Many(Box::new(i))),
-            None => Err("inputs.hands: a list by player".into()),
-        }
+        inputs::parse(v).map(|list| List(Box::new(list)))
     }
 
     pub fn json(&self) -> Value {
@@ -89,9 +73,9 @@ impl List {
 
     /// What everybody has with the pot won, by who wins it (None: chips).
     pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
-        match self {
-            List::Two(i) => i.paid()?.map(|p| p.pot_worth(i.tree()?.0.pot)).transpose(),
-            List::Many(i) => i.pot_worth(),
+        match self.0.players() {
+            2 => self.0.paid()?.map(|p| p.pot_worth(self.0.tree()?.0.pot)).transpose(),
+            _ => inputs::worth_of_the_pot(&self.0),
         }
     }
 }
@@ -201,7 +185,7 @@ impl Spot {
             return Err(format!("the spot pays {}, the mix is tagged {}", d.payoff.kind, mix.tags.payoff));
         }
         let (_, args) = call::call(&d, s, e)?;
-        let inputs = if d.players.len() == 2 { List::Two(Box::new(resolved::Inputs::of_call(&args)?)) } else { List::Many(Box::new(many::Inputs::of_call(&args)?)) };
+        let inputs = List(Box::new(if d.players.len() == 2 { Inputs::of_call(&args)? } else { inputs::of_call(&args)? }));
         // The one setting no call can say.
         let on_folds = inputs.json()["rake"]["on_folds"].as_bool();
         if on_folds != d.rake.as_ref().map(|r| r.on_folds) {
@@ -320,7 +304,7 @@ impl Spot {
         self.check()?;
         let (v, r) = (self.view()?, &self.run);
         let n = v.weights.len();
-        if !many::SOLVES.contains(&n) {
+        if !inputs::SOLVES.contains(&n) {
             return Err(format!("{n} players to the {}: this build solves 2 to 4", v.street()));
         }
         if n > 2 && r.storage != "f32" {
