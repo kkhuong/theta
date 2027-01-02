@@ -49,7 +49,10 @@ def processor(pod):
     """What the machine of `pod` is, once it is known."""
     query = {"query": f'{{pod(input:{{podId:"{pod}"}}){{machine{{cpuType{{id}}}}}}}}'}
     for _ in range(20):
-        pod_is = call("POST", GRAPHQL, query)["data"]["pod"] or {}
+        try:
+            pod_is = call("POST", GRAPHQL, query)["data"]["pod"] or {}
+        except (SystemExit, OSError, KeyError, TypeError):  # the machine runs all the same
+            pod_is = {}
         kind = ((pod_is.get("machine") or {}).get("cpuType") or {}).get("id")
         if kind:
             return kind
@@ -67,14 +70,16 @@ def launch(name, script, hours, spare_minutes, hardware, env, tries=4):
         "cmd": [f'timeout --kill-after=60 {minutes * 60} bash -c "echo {job} | base64 -d > /root/job.sh; bash /root/job.sh"'],
         "ports": [], "env": {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "HOURS": str(hours), **env},
         "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop, **hardware})
+    print(pod["id"], "stops by", stop, flush=True)  # first of all: what it takes to stop it
     kind = processor(pod["id"]) if "cpu" in hardware else ""
     if any(x in kind for x in SLOW):
         call("DELETE", f"/pods/{pod['id']}")
+        print("given back, slow:", kind, flush=True)
         if tries < 2:
             raise SystemExit(f"only slow machines are to be had ({kind})")
         time.sleep(20)
         return launch(name, script, hours, spare_minutes, hardware, env, tries - 1)
-    print(pod["id"], "stops by", stop, kind)
+    print(kind)
 
 
 def train(a):

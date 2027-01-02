@@ -114,6 +114,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an error and its plain words: `theta-runtime/src/fault.rs: Fault`, `theta-runtime/src/fault/said.rs: board`; a warning: `theta-runtime/src/warnings.rs: Warning`; app: `js/problem.js: Problem, problemOf, asProblem`
 - SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`; SplitMix64, numbers that are the same everywhere for a seed: `theta-runtime/src/split_mix.rs: SplitMix64`, also in play session.rs, mttstacks.rs, mc.rs, fp8.rs, multiway/run.rs, tree.rs (its mixing step). Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone)
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
+- a large public file fetched by a program, gone on with and checked: `theta-library/src/fetched.rs: fetch`; the Hub of training data, with a token, uploads and its own waiting, has its own: `theta-api/src/datagen/hub.rs`
 - a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
 - optional arguments of a command into its call: `theta-cli/src/main.rs: put_given`
 - a cell without a strategy, hatched on a canvas: `js/hatch.js: hatch`

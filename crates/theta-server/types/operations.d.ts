@@ -1384,7 +1384,7 @@ export interface Arguments {
   badugi_solve_last_round: { cap?: boolean; cards: string; iterations?: number; };
   badugi_study: { exact?: boolean; exact_target_pct?: number; line?: Array<string>; players?: number; stack_bb?: number; values?: boolean; };
   badugi_tables: { online?: boolean; };
-  badugi_table_get: { file: string; };
+  badugi_table_get: { table: string; };
   badugi_play_new: { bot?: "quick" | "blueprint" | "table"; players?: number; seed: number; stack_bb?: number; };
   badugi_play_act: { action: string; session: number; };
   badugi_play_draw: { discard: string; session: number; };

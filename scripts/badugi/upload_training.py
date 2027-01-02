@@ -79,14 +79,17 @@ def main():
     sent = state_sent = 0
     while True:
         over = a.every is None or (a.folder / "done").exists()
-        strategy = a.folder / "strategy.bin"
-        if strategy.exists() and strategy.stat().st_mtime > sent:
+        strategy, state = a.folder / "strategy.bin", a.folder / "state.bin"
+        news = strategy.exists() and strategy.stat().st_mtime > sent
+        # At the end the state goes up whatever went before: the last strategy may have gone without it.
+        last_state = over and state.exists() and state.stat().st_mtime > state_sent
+        if news or last_state:
             # The strategy is written last, so both files are of one moment unless the next save is under way.
-            sent = strategy.stat().st_mtime
+            sent = strategy.stat().st_mtime if strategy.exists() else sent
             files = ["strategy.bin", "README.md", "game.json", "log.txt"]
-            if over or sent - state_sent >= 60 * a.state_every:
+            if last_state or over or sent - state_sent >= 60 * a.state_every:
                 files.append("state.bin")
-                state_sent = sent
+                state_sent = max(sent, state.stat().st_mtime if state.exists() else 0)
             patiently(lambda: api.upload_folder(
                 folder_path=a.folder, path_in_repo=f"training/{a.name}", repo_id=DATASET, repo_type="dataset", allow_patterns=files,
                 commit_message=f"{a.name}: {(a.folder / 'log.txt').read_text().splitlines()[-1]}"))

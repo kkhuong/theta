@@ -377,7 +377,7 @@ One round alone, the rest played as trained (120 lines each):
 2. **Same logic twice?** The bots, the responders' matches and the played-out review take their turns by one pair, `choice_of` and `passive`. A decision is judged in one place (`review::judge`).
 3. **Silent mistakes:** hands dealt to the others that the line rules out (they come from the ranges the walk leaves), or that hold a card of ours, of each other's or one we threw (`Hand::redealt`); cards drawn twice by who has drawn this round already; a human who did what the strategy never does (nobody asks for that seat's range: `walk_with`); luck taken for skill, so each choice is played out with the same cards and the error is of the gap. `played_out_and_counted_to_the_end_agree` holds it to the exact count.
 4. **Seats:** the button keeps its chair and the human moves on, as the strategy is read by seat.
-5. **Limits:** the others are dealt one after the other, so with many of them their cards weigh a little less on each other than they should. Where the strategy has nothing to say, a decision is not judged.
+5. **Limits:** the others are dealt together from their ranges, and a deal in which two hold the same card is dealt anew as a whole, as ranges are only right that way. With six hands out that is 284 deals of 285. Where the strategy has nothing to say, a decision is not judged.
 
 ## Think-through, what every choice wins (2027-01-02)
 

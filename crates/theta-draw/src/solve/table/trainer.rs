@@ -684,13 +684,23 @@ impl TableTrainer {
         }
     }
 
+    /// How much pass `t` counts in the average, in a word: `t1`, or a power for each round where they are not the same.
+    pub fn averaged_now(&self) -> String {
+        let mut powers = AVERAGE.to_vec();
+        powers.dedup();
+        powers.iter().map(|p| format!("t{p}")).collect()
+    }
+
     /// Takes sums that were averaged by `powers` as if they had been by [`AVERAGE`]: each view's as heavy as so many passes now
     /// are, so that later ones join them in their right part. Which of the earlier ones counted more stays as it was.
+    /// A view no heavier than that is left alone: it was last met before the training went over to `powers`.
     pub(super) fn averaged_by(&mut self, powers: Powers) {
+        let others = self.start.n() as f64 - 1.0;
         for map in &mut self.rows.0 {
             for (view, row) in map.iter_mut() {
                 let (from, to) = (power(powers, view.left), power(AVERAGE, view.left));
-                if from != to {
+                let most = others * weight_of_all(self.iters, to);
+                if from > to && row.sums.iter().sum::<f64>() > most {
                     let by = weight_of_all(self.iters, to) / weight_of_all(self.iters, from);
                     row.sums.iter_mut().for_each(|x| *x *= by);
                 }

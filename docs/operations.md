@@ -2846,7 +2846,7 @@ Fetch one of the files of badugi_tables. It goes on where it was broken off, is 
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `file` | string | yes |  | Its name in badugi_tables, e.g. "3max-10bb.bin". |
+| `table` | string | yes |  | The file's name in badugi_tables, e.g. "3max-10bb.bin". |
 
 
 ## badugi_play_new

@@ -13,7 +13,7 @@ use crate::rules::Street;
 use crate::MAX_PLAYERS;
 use std::hash::Hash;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
 use std::time::{Duration, SystemTime};
 use theta_runtime::err;
 use theta_runtime::error::Error;
@@ -211,8 +211,25 @@ pub fn net(strategy: &TableStrategy) -> Result<Option<Arc<Net>>, Error> {
     })
 }
 
-/// A solved rest and how fine it was asked for.
-type Solved<T> = (f64, Arc<T>);
+/// The strategy and the net a rest was solved from: what was solved from others is another answer.
+#[derive(Clone)]
+struct Source {
+    strategy: Weak<TableStrategy>,
+    net: Option<Weak<Net>>,
+}
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Source) -> bool {
+        let nets = match (&self.net, &other.net) {
+            (Some(a), Some(b)) => a.ptr_eq(b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        nets && self.strategy.ptr_eq(&other.strategy)
+    }
+}
+
+/// A solved rest, how fine it was asked for and what it was solved from.
+type Solved<T> = (f64, Source, Arc<T>);
 
 /// Rests that were solved, by the table and the line before them.
 type Rests<T> = Kept<(Table, Vec<Choice>), Solved<T>>;
@@ -224,6 +241,7 @@ const KEPT: usize = 2;
 fn rest<T: Send + Sync + 'static>(
     of: &Rests<T>,
     table: Table,
+    source: &Source,
     before: &[Choice],
     target: f64,
     make: impl FnOnce() -> Result<T, SolveError>,
@@ -231,10 +249,10 @@ fn rest<T: Send + Sync + 'static>(
     let slot = slot(of, (table, before.to_vec()));
     let mut known = slot.wait()?;
     match &*known {
-        Some((fine, x)) if *fine <= target => Ok(x.clone()),
+        Some((fine, from, x)) if *fine <= target && from == source => Ok(x.clone()),
         _ => {
             let made = Arc::new(make()?);
-            *known = Some((target, made.clone()));
+            *known = Some((target, source.clone(), made.clone()));
             Ok(made)
         }
     }
@@ -276,14 +294,19 @@ pub fn can_solve(strategy: &TableStrategy, net: Option<&Net>, line: &[Choice]) -
 /// left. None where [`can_solve`] says so. Told to stop, it leaves off with [`SolveError::Stopped`].
 pub fn exact(
     table: Table,
-    strategy: &TableStrategy,
-    net: Option<&Net>,
+    strategy: &Arc<TableStrategy>,
+    net: Option<&Arc<Net>>,
     line: &[Choice],
     target: f64,
     values: bool,
 ) -> Option<Result<Exact, SolveError>> {
     static ROUNDS: OnceLock<[&Rests<SolvedRounds>; 2]> = OnceLock::new();
     static LAST: OnceLock<&Rests<DrawThree>> = OnceLock::new();
+    let source = Source {
+        strategy: Arc::downgrade(strategy),
+        net: net.map(Arc::downgrade),
+    };
+    let net = net.map(|n| &**n);
     if !can_solve(strategy, net, line) {
         return None;
     }
@@ -311,13 +334,13 @@ pub fn exact(
             };
             let start = walk(&last, before)?;
             let make = || SolvedRounds::solve(spec, before, start, net, target);
-            last = Some((street, rest(of, table, before, target, make)?));
+            last = Some((street, rest(of, table, &source, before, target, make)?));
         }
         if let Some(before) = strategy.until(line, Street::Draw3) {
             let start = walk(&last, before)?;
             let make = || DrawThree::after(spec, before, start, target);
             let of = LAST.get_or_init(|| kept("badugi.draw3", KEPT));
-            let x = rest(of, table, before, target, make)?;
+            let x = rest(of, table, &source, before, target, make)?;
             return Ok(Exact {
                 line: x.line(line, values)?,
                 from: Street::Draw3,
@@ -340,6 +363,7 @@ pub fn exact(
 mod tests {
     use super::*;
     use crate::rules::BetAction;
+    use crate::solve::table::TableTrainer;
     use std::cell::Cell;
     use std::sync::atomic::AtomicBool;
     use theta_runtime::control::{self, Control};
@@ -433,25 +457,42 @@ mod tests {
     fn who_waits_for_a_rest_can_leave_and_other_rests_are_not_held_up() {
         let of: &Rests<u32> = kept("badugi.test-rests", KEPT);
         let table = Table::usual(3);
+        let trained = |passes| {
+            let mut t = TableTrainer::new(TableSpec::whole_hand(2, 40, 1)).unwrap();
+            t.train(passes, 1);
+            Arc::new(t.strategy())
+        };
+        let (strategy, newer) = (trained(1), trained(2));
+        let source = |s| Source {
+            strategy: Arc::downgrade(s),
+            net: None,
+        };
+        let (from, from_newer) = (&source(&strategy), &source(&newer));
         let other = [Choice::Bet(BetAction::Fold)];
-        rest(of, table, &[], 0.01, || {
+        rest(of, table, from, &[], 0.01, || {
             std::thread::scope(|s| {
-                let same =
-                    || control::under(told_to_stop(), || rest(of, table, &[], 0.01, || Ok(2)));
+                let same = || {
+                    control::under(told_to_stop(), || {
+                        rest(of, table, from, &[], 0.01, || Ok(2))
+                    })
+                };
                 let left = s.spawn(same).join().unwrap();
                 assert!(matches!(left, Err(SolveError::Stopped)));
-                let made = s.spawn(|| rest(of, table, &other, 0.01, || Ok(3)));
+                let made = s.spawn(|| rest(of, table, from, &other, 0.01, || Ok(3)));
                 assert_eq!(*made.join().unwrap().unwrap(), 3);
             });
             Ok(1)
         })
         .unwrap();
         // Kept for who asks for no more, made anew for who does, and not lost where that one leaves off.
-        let again = |target, x| rest(of, table, &[], target, || x).map(|x| *x);
+        let again = |target, x| rest(of, table, from, &[], target, || x).map(|x| *x);
         assert_eq!(again(0.02, Ok(4)).unwrap(), 1);
         assert!(again(0.001, Err(SolveError::Stopped)).is_err());
         assert_eq!(again(0.01, Ok(5)).unwrap(), 1);
         assert_eq!(again(0.001, Ok(6)).unwrap(), 6);
+        // Nor for another strategy of the same table.
+        let new = rest(of, table, from_newer, &[], 0.01, || Ok(7));
+        assert_eq!(*new.unwrap(), 7);
     }
 
     #[test]
@@ -479,7 +520,6 @@ mod tests {
     #[test]
     fn draw_one_is_solved_only_where_a_line_is_rare() {
         use crate::solve::draw_three::tests::most_played;
-        use crate::solve::table::TableTrainer;
         let mut t = TableTrainer::new(TableSpec::whole_hand(2, 400, 1)).unwrap();
         t.train(200, 2);
         let s = t.strategy();

@@ -23,7 +23,7 @@
     },
     {
       "op": "badugi_table_get",
-      "error": "file: ../other.bin is no name of badugi_tables"
+      "error": "table: ../other.bin is no name of badugi_tables"
     },
     {
       "op": "badugi_play_new",

@@ -17,8 +17,9 @@ use theta_cards::cards::Card;
 
 /// Hands played on one thread between two looks whether somebody still waits.
 const AT_ONCE: usize = 250;
-/// Deals tried for one in which nobody holds another's card.
-const DEALS: usize = 1_000;
+/// Deals tried for one in which nobody holds another's card: of six whole ranges one in 285 is such a deal, and one that is
+/// never found leaves the decision unjudged.
+const DEALS: usize = 200_000;
 
 /// One choice of a hand, and what it wins.
 #[derive(Clone, Copy, Debug)]
@@ -209,6 +210,16 @@ mod tests {
                 assert!((v - w).abs() < 0.08 * pot, "{row:?} {wins:?} pot {pot}");
             }
         }
+    }
+
+    /// With six hands out most deals clash, and every decision is still judged.
+    #[test]
+    fn the_first_of_six_players_is_judged() {
+        let mut t = TableTrainer::new(TableSpec::whole_hand(6, 40, 1)).unwrap();
+        t.train(2, 2);
+        let hole = ["As", "2h", "3d", "4c"].map(|s| theta_cards::cards::parse_card(s).unwrap());
+        let tried = t.strategy().tried(&[], hole, 0, None, 4_000, 1);
+        assert!(tried.unwrap().choices.len() > 1);
     }
 
     #[test]

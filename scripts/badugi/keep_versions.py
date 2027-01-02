@@ -4,7 +4,7 @@
 
 Copies training/TABLE/strategy.bin to history/TABLE/PASSES-AVERAGE/ with its game.json, once for each number of passes; nothing
 is sent, the Hub copies it. AVERAGE says how much pass t counts in the strategy: t1, t4, or one and then the other. state.bin, to go on from, is ten times as
-large: it is kept for a table in --states and for each whose training has ended. HF_TOKEN is read and never printed.
+large: it is kept for a table in --states, or for every one with --states all. HF_TOKEN is read and never printed.
 """
 import argparse
 import json
@@ -27,12 +27,14 @@ CHANGED = {
 }
 
 
-def average(table, passes):
-    """Each way of averaging so far, as in t1-then-t4."""
+def average(table, passes, now=None):
+    """Each way of averaging so far, as in t1-then-t4. `now`: what the trainer said itself, as it does since 2027-01-02."""
     ways = ["t1"]
     for since, way in CHANGED.get(table, []):
         if passes > since:
             ways = ways * (since > 0) + [way]
+    if now and now != ways[-1]:
+        ways.append(now)
     return "-then-".join(ways)
 
 
@@ -81,10 +83,11 @@ def keep(api, states, known):
             if passes is None:
                 print("no passes found in", folder, name, flush=True)
                 continue
-            to = f"history/{table}/{passes}-{average(table, passes)}"
+            way = average(table, passes, game.get("average_now"))
+            to = f"history/{table}/{passes}-{way}"
             if f"{to}/{name}" in files:
                 continue
-            about = {**game, "passes": passes, "average": average(table, passes)}
+            about = {**game, "passes": passes, "average": way}
             work.append(CommitOperationCopy(f"{folder}/{name}", f"{to}/{name}", src_revision=revision))
             abouts[f"{to}/game.json"] = json.dumps(about).encode()
             print(time.strftime("%H:%M"), "kept", to, name, flush=True)

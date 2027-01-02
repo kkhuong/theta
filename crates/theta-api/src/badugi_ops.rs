@@ -550,7 +550,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         exact_possible = library::can_solve(&b, net.as_deref(), &line);
         let solved = a
             .exact
-            .then(|| library::exact(table, &b, net.as_deref(), &line, target, a.values));
+            .then(|| library::exact(table, &b, net.as_ref(), &line, target, a.values));
         let walked = match solved.flatten() {
             // Nobody waits for it any more: what was trained is known without it.
             Some(Err(SolveError::Stopped)) => {

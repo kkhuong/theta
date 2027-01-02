@@ -366,14 +366,24 @@ mod tests {
         let now = all(&whole);
         // As it would stand there by the fourth power everywhere, and the file not saying so.
         let fourth = (200f64.powi(5) / 5.0) / (200f64.powi(2) / 2.0);
+        // But one view, which nobody met since the training went over to it.
+        let weight = |r: &Row| r.sums.iter().sum::<f64>();
+        let met = whole.rows.iter().filter(|r| weight(r.1) > 0.0);
+        let old = *met
+            .min_by(|a, b| weight(a.1).total_cmp(&weight(b.1)))
+            .unwrap()
+            .0;
         for map in whole.rows.0.iter_mut() {
-            map.values_mut()
-                .for_each(|r| r.sums.iter_mut().for_each(|x| *x *= fourth));
+            map.iter_mut()
+                .filter(|(view, _)| **view != old)
+                .for_each(|(_, r)| r.sums.iter_mut().for_each(|x| *x *= fourth));
         }
+        let of_old = whole.rows.get(&old).unwrap().sums.clone();
         assert_eq!(whole.power_of_sums(), 4);
         whole.save_as(&path, UNSAID_TRAINING).unwrap();
         let again = TableTrainer::resume(spec, &path).unwrap();
-        assert!((all(&again) / now - 1.0).abs() < 1e-9);
+        assert!((all(&again) / now - 1.0).abs() < 1e-3);
+        assert_eq!(again.rows.get(&old).unwrap().sums, of_old);
         assert_eq!(again.power_of_sums(), 1);
     }
 

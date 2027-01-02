@@ -14,6 +14,7 @@ import tempfile
 
 import zstandard
 from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 DATASET = "kkhuong/theta-badugi"
 LIST = "published/tables.json"
@@ -51,7 +52,7 @@ def main():
     api = HfApi()
     try:
         known = json.loads(pathlib.Path(hf_hub_download(DATASET, LIST, repo_type="dataset")).read_text())
-    except Exception:
+    except EntryNotFoundError:  # nothing else: a list that could not be read must not be taken for none
         known = {"version": 1, "files": []}
     files = {f["file"]: f for f in known["files"]}
     with tempfile.TemporaryDirectory() as folder:

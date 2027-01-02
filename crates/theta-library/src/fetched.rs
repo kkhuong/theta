@@ -5,10 +5,10 @@
 //! sha256 is the one the list names. `curl` does the talking, as for the update check: every system has it.
 
 use serde::Deserialize;
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
@@ -61,11 +61,17 @@ fn curl(args: &[&str]) -> Command {
     c
 }
 
+/// What curl says when it cannot write what came.
+const CANNOT_WRITE: i32 = 23;
+
 /// What curl says went wrong, in a sentence.
-fn reason(stderr: &[u8]) -> String {
+fn reason(status: ExitStatus, stderr: &[u8]) -> String {
     let said = String::from_utf8_lossy(stderr);
     let last = said.lines().last().unwrap_or("no answer");
     let said = last.trim_start_matches("curl: ").trim_end_matches('.');
+    if status.code() == Some(CANNOT_WRITE) {
+        return format!("the file could not be written ({said}); is the disk full?");
+    }
     format!("the files could not be reached ({said}); try again once you are online")
 }
 
@@ -85,7 +91,7 @@ pub fn list(from: &str) -> Result<Vec<Published>, Error> {
         .output()
         .context("curl could not be started")?;
     if !out.status.success() {
-        return Err(err!("{}", reason(&out.stderr)));
+        return Err(err!("{}", reason(out.status, &out.stderr)));
     }
     let list: List = serde_json::from_slice(&out.stdout).context("the list of files")?;
     if list.version != 1 {
@@ -95,6 +101,43 @@ pub fn list(from: &str) -> Result<Vec<Published>, Error> {
     }
     let names = |f: &Published| plain(&f.file) && plain(&f.download);
     Ok(list.files.into_iter().filter(names).collect())
+}
+
+/// Where it is written which version of `file` was fetched.
+fn mark(folder: &Path, file: &Published) -> PathBuf {
+    folder.join(format!("{}.sha256", file.file))
+}
+
+/// Whether `folder` has `file`, and as it is published now. None: not at all.
+pub fn is_here(folder: &Path, file: &Published) -> Option<bool> {
+    let size = std::fs::metadata(folder.join(&file.file)).ok()?.len();
+    // What somebody put there by hand has no mark, and its size has to do.
+    let fetched = std::fs::read_to_string(mark(folder, file));
+    Some(size == file.bytes && fetched.map_or(true, |sum| sum.trim() == file.sha256))
+}
+
+/// Alone with one file of a folder, among all programs: who comes second waits. None when it was stopped. The system lets go
+/// when the program ends, however it ends.
+fn alone(
+    folder: &Path,
+    file: &Published,
+    wait: &dyn Fn(),
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<File>, Error> {
+    let path = folder.join(format!("{}.lock", file.file));
+    let lock = File::create(&path).context(path.display())?;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(Some(lock)),
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(e)) => return Err(e).context(path.display()),
+        }
+        if stop() {
+            return Ok(None);
+        }
+        wait();
+        std::thread::sleep(LOOK);
+    }
 }
 
 /// Fetches `file` from `from` into `folder`. `say` hears how many of its `download_bytes` are there; `stop` is asked
@@ -110,6 +153,14 @@ pub fn fetch(
     // Named by its content: a part of an older one is never gone on with.
     let part = folder.join(format!("{}.part", file.download));
     let there = || std::fs::metadata(&part).map_or(0, |m| m.len());
+    let Some(_lock) = alone(folder, file, &|| say(there()), stop)? else {
+        return Ok(None);
+    };
+    let (place, mark) = (folder.join(&file.file), mark(folder, file));
+    // Somebody else was faster.
+    if mark.exists() && is_here(folder, file) == Some(true) {
+        return Ok(Some(place));
+    }
     if there() > file.download_bytes {
         std::fs::remove_file(&part).context(part.display())?;
     }
@@ -147,7 +198,7 @@ pub fn fetch(
         if !status.success() {
             let mut said = Vec::new();
             child.stderr.take().map(|mut e| e.read_to_end(&mut said));
-            return Err(err!("{}", reason(&said)));
+            return Err(err!("{}", reason(status, &said)));
         }
     }
     say(there());
@@ -167,8 +218,9 @@ pub fn fetch(
     if !unpacked? {
         return Ok(None);
     }
-    let place = folder.join(&file.file);
+    std::fs::remove_file(&mark).ok();
     theta_runtime::files::replace(&whole, &place).context(place.display())?;
+    std::fs::write(&mark, &file.sha256).context(mark.display())?;
     std::fs::remove_file(&part).ok();
     Ok(Some(place))
 }
@@ -251,8 +303,33 @@ mod tests {
         assert_eq!(got.as_deref(), Some(&*place));
         assert!(std::fs::read(&place).unwrap() == text);
         assert_eq!(said.borrow().last(), Some(&file.download_bytes));
-        // Nothing else is left behind.
-        assert_eq!(std::fs::read_dir(here.path()).unwrap().count(), 1);
+        // Nothing else is left behind but which version it is, and the lock.
+        assert_eq!(std::fs::read_dir(here.path()).unwrap().count(), 3);
+        assert_eq!(is_here(here.path(), &file), Some(true));
+        // Another version of the same size is another.
+        let newer = Published {
+            sha256: hex("newer"),
+            ..file.clone()
+        };
+        assert_eq!(is_here(here.path(), &newer), Some(false));
+    }
+
+    #[test]
+    fn two_who_want_the_same_file_get_it_once() {
+        let (web, here) = (TempDir::new("fetched-web"), TempDir::new("fetched-here"));
+        let (from, file) = published(web.path(), &[7; 5_000]);
+        let get = |stop: bool| fetch(&from, &file, here.path(), &|_| {}, &|| stop);
+        let held = alone(here.path(), &file, &|| {}, &|| false).unwrap();
+        assert!(matches!(get(true), Ok(None)), "who waits can leave");
+        std::thread::scope(|s| {
+            let both = [s.spawn(|| get(false)), s.spawn(|| get(false))];
+            drop(held);
+            for one in both {
+                assert!(one.join().unwrap().unwrap().is_some());
+            }
+        });
+        let place = here.path().join(&file.file);
+        assert_eq!(std::fs::read(place).unwrap(), [7; 5_000]);
     }
 
     #[test]

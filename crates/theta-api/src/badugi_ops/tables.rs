@@ -50,10 +50,11 @@ pub(super) fn badugi_tables_op(a: BadugiTablesArgs) -> Result<Output, Error> {
             all.into_iter()
                 .filter(|f| library::reads(&f.file))
                 .map(|f| {
-                    let here = match size(&f.file) {
+                    let here = folder.as_ref().and_then(|d| fetched::is_here(d, &f));
+                    let here = match here {
                         None => Here::No,
-                        Some(n) if n == f.bytes => Here::Yes,
-                        Some(_) => Here::Other,
+                        Some(true) => Here::Yes,
+                        Some(false) => Here::Other,
                     };
                     TableFile {
                         here,
