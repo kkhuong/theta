@@ -87,6 +87,8 @@ pub struct Reviewed {
     pub loss: Option<f64>,
     /// Sampling error of the values; 0 for exact ones.
     pub error: f64,
+    /// Judged by the exact solve of the last round: what a player could still win there by playing otherwise, as a share of its pot.
+    pub off: Option<f64>,
     pub verdict: Verdict,
 }
 
@@ -115,6 +117,7 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
         options: vec![],
         loss: None,
         error: 0.0,
+        off: None,
         verdict: Verdict::NotJudged,
     };
     let judged = match &t.judge {

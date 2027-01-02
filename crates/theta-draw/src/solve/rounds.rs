@@ -9,6 +9,7 @@ use super::error::SolveError;
 use super::net::Net;
 use super::spot::{Choice, Line, Walk};
 use super::table::{solve, DrawOne, TableSpec, TableStrategy};
+use theta_runtime::gains::Rule;
 
 /// The most passes from draw 2 on. A hundred come to some 0.2% of the pot.
 const PASSES: u32 = 1_000;
@@ -19,7 +20,7 @@ pub struct SolvedRounds {
     before: Vec<Choice>,
     start: Walk,
     strategy: TableStrategy,
-    /// What a perfect opponent wins on average by leaving the strategy in these rounds, as a share of the pot. Of draw 1 the
+    /// What the player who could win more by leaving the strategy in these rounds still could, as a share of the pot. Of draw 1 the
     /// net says so, which is itself wrong by some tenths of a percent ([`super::draw_one`]).
     pub off: f64,
 }
@@ -38,10 +39,10 @@ impl SolvedRounds {
         let at = &start.place;
         let (strategy, off) = match net {
             Some(net) => {
-                let (one, off) = DrawOne::solve(spec, at, net, target, PASSES_WITH_NET)?;
+                let (one, off) = DrawOne::solve(spec, at, net, (target, Rule::Worst), PASSES_WITH_NET)?;
                 (one.strategy(), off)
             }
-            None => solve(spec, at, target, PASSES)?,
+            None => solve(spec, at, (target, Rule::Worst), PASSES)?,
         };
         Ok(SolvedRounds {
             before: before.to_vec(),
@@ -70,7 +71,7 @@ mod tests {
     use super::*;
     use crate::rules::{BetAction, Street};
     use crate::solve::spot::Reached;
-    use crate::solve::table::{loss, TableSpec, TableTrainer};
+    use crate::solve::table::{gains, TableSpec, TableTrainer};
     use BetAction::*;
     use Choice::{Bet as B, Draw as D};
 
@@ -94,8 +95,8 @@ mod tests {
         let start = s.walk(&before).unwrap();
         let solved = SolvedRounds::solve(s.spec(), &before, start, None, 0.05).unwrap();
         // The solver's own price of its answer, and that of the grader, which shares no walk with it.
-        let graded = loss(&solved.strategy, &solved.start.place, Street::Draw3).unwrap();
-        let graded = graded / f64::from(solved.start.place.hand.pot());
+        let graded = gains(&solved.strategy, &solved.start.place, Street::Draw3).unwrap();
+        let graded = Rule::Worst.of(&graded) / f64::from(solved.start.place.hand.pot());
         assert!(
             (graded / solved.off - 1.0).abs() < 0.05,
             "{graded} {}",

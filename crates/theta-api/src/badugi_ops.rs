@@ -103,7 +103,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                           true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the \
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
-                          exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \
+                          exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 \
                           alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
@@ -111,7 +111,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
-                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until neither player could win more than this much of the pot by playing otherwise, in percent. Smaller takes longer."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                     "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables."},
                 }),
@@ -407,7 +407,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
         r.cards,
         r.name,
         r.iterations,
-        r.exploitability,
+        r.largest_gain,
         NO_BUNCHING,
         r.actions
             .iter()
@@ -420,8 +420,8 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
             "cards": r.cards,
             "name": r.name,
             "iterations": r.iterations,
-            "exploitability": r.exploitability,
-            "off": r.exploitability / r.pot,
+            "exploitability": r.largest_gain,
+            "off": r.largest_gain / r.pot,
             "pot": r.pot,
             "hands": r.hands,
             "bunching": NO_BUNCHING,
@@ -429,7 +429,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
         }),
         text,
     };
-    badugi_quality::of_a_solve(r.exploitability / r.pot).put(&mut out.json, &mut out.text);
+    badugi_quality::of_a_solve(r.largest_gain / r.pot).put(&mut out.json, &mut out.text);
     Ok(out)
 }
 
@@ -822,7 +822,7 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
         .map(|x| {
             json!({
                 "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
-                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(),
+                "loss": x.loss, "error": x.error, "off": x.off, "verdict": x.verdict.word(),
                 "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
             })
         })
@@ -852,7 +852,7 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
         json: json!({"decisions": list, "total_loss": total, "judged": judged, "not_judged": unjudged}),
         text: text.join("\n"),
     };
-    badugi_quality::of_a_review().put(&mut out.json, &mut out.text);
+    badugi_quality::of_a_review(&r).put(&mut out.json, &mut out.text);
     Ok(out)
 }
 
@@ -877,6 +877,7 @@ mod tests {
             options: vec![],
             loss,
             error: 0.0,
+            off: None,
             verdict: Verdict::NotJudged,
         };
         let all = [one(Some(2.0)), one(None), one(Some(0.0)), one(Some(1.5))];

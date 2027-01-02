@@ -42,6 +42,7 @@ pub struct PlayView {
     pub draw_counts: [[u8; 3]; 2],
     pub log: Vec<String>,
     pub last_iterations: usize,
+    /// What the player who could win more by playing otherwise still could, in chips.
     pub last_exploitability: Option<f64>,
     /// Pot at the start of that solve.
     pub last_pot: f64,

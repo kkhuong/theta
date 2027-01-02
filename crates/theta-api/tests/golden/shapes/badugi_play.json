@@ -160,6 +160,7 @@
         "draw": "boolean",
         "error": "number",
         "loss": "number",
+        "off": "null",
         "options": {
           "[]": {
             "action": "string",

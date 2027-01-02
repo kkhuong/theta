@@ -278,14 +278,14 @@ fn a_stale_spot_is_never_good() {
 fn badugi_says_it() {
     let args = |iterations: u32| json!({"cards": "As2h3d4c", "iterations": iterations});
     let (json, rough) = asked("badugi_solve_last_round", args(5));
-    let both = 200.0 * json["off"].as_f64().unwrap();
+    let one = 100.0 * json["off"].as_f64().unwrap();
     assert!(
-        (rough.gain.unwrap().pct - both).abs() < 1e-9 && rough.verdict > Verdict::Good,
+        (rough.gain.unwrap().pct - one).abs() < 1e-9 && rough.verdict > Verdict::Good,
         "{rough:?}"
     );
     let (_, more) = asked("badugi_solve_last_round", args(40));
     assert!(
-        more.gain.unwrap().pct < both && more.verdict <= rough.verdict,
+        more.gain.unwrap().pct < one && more.verdict <= rough.verdict,
         "{more:?}"
     );
     let game = call("badugi_play_new", &json!({"seed": 1})).unwrap().json;

@@ -5035,6 +5035,7 @@ export interface Answers {
       draw: boolean;
       error: number;
       loss: number;
+      off: null;
       options: Array<{ action: string; freq: number; value: number; }>;
       source: string;
       street: string;

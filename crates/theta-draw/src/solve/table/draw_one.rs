@@ -11,6 +11,7 @@ use super::rest::Place;
 use super::spec::TableSpec;
 use super::strategy::TableStrategy;
 use crate::rules::Street;
+use theta_runtime::gains::Rule;
 
 /// Draw 1, played out by both.
 pub(in crate::solve) struct DrawOne {
@@ -41,13 +42,13 @@ impl DrawOne {
         })
     }
 
-    /// Solved until a perfect opponent wins no more than `target` of the pot on average, as the net sees it, and what it
-    /// still wins. At most `most` passes, and the best answer on the way. It is not to be passed on from there.
+    /// Solved until what the players could still win by playing otherwise, as the net sees it, is by the rule no more than the target,
+    /// a share of the pot; and what it is then. At most `most` passes, and the best answer on the way. It is not to be passed on from there.
     pub fn solve(
         spec: &TableSpec,
         at: &Place,
         net: &Net,
-        target: f64,
+        (target, rule): (f64, Rule),
         most: u32,
     ) -> Result<(DrawOne, f64), SolveError> {
         let mut one = Self::new(spec, at)?;
@@ -60,7 +61,7 @@ impl DrawOne {
                 continue;
             }
             let said = one.said(net)?;
-            let off = one.loss(said);
+            let off = one.off(said, rule);
             if off < best.0 {
                 best = (off, one.duel.averages());
             }
@@ -100,8 +101,12 @@ impl DrawOne {
     /// What a perfect opponent wins on average by leaving this strategy in draw 1, as a share of the pot, when the spots
     /// after draw 2 are worth `beyond`, in the order of [`Self::arrivals`].
     pub fn loss(&mut self, beyond: Vec<Answer>) -> f64 {
+        self.off(beyond, Rule::Average)
+    }
+
+    fn off(&mut self, beyond: Vec<Answer>, rule: Rule) -> f64 {
         self.duel.know(beyond);
-        self.duel.loss() / self.pot
+        rule.of(&self.duel.gains()) / self.pot
     }
 }
 
@@ -167,7 +172,7 @@ mod tests {
     fn draw_one_is_solved_for_what_the_net_says() {
         let (spec, at) = quiet();
         let net = silent(at.buckets.clone());
-        let (mut solved, off) = DrawOne::solve(&spec, &at, &net, 0.0, 60).unwrap();
+        let (mut solved, off) = DrawOne::solve(&spec, &at, &net, (0.0, Rule::Average), 60).unwrap();
         let spots = solved.arrivals();
         // Nine ways to end the betting with two in, and sixteen ways to draw.
         assert_eq!(spots.len(), 9 * 16);

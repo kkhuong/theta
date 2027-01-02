@@ -13,6 +13,7 @@ use crate::solve::tree::{skip_to, Act};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
+use theta_runtime::gains::Rule;
 
 fn threads() -> usize {
     std::env::var("THREADS")
@@ -655,7 +656,7 @@ fn the_rest_is_solved() {
     for passes in [10, 20, 50, 100, 200] {
         let at = s.walk(&line).unwrap().place;
         let begun = std::time::Instant::now();
-        let (found, off) = solve(s.spec(), &at, 0.0, passes).unwrap();
+        let (found, off) = solve(s.spec(), &at, (0.0, Rule::Average), passes).unwrap();
         let took = begun.elapsed();
         let checked = loss(&found, &at, Street::Draw3).unwrap() / f64::from(at.hand.pot());
         eprintln!(

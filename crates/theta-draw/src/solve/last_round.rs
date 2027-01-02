@@ -14,6 +14,7 @@ use crate::solve::showdown::Kernel;
 use std::sync::{Arc, Mutex};
 use theta_cards::badugi::{evaluate, hand_text};
 use theta_cards::cards::Card;
+use theta_runtime::gains::Rule;
 
 /// A betting round: `pot` is already in the middle, half from each player.
 #[derive(Clone, Debug)]
@@ -284,7 +285,7 @@ impl LastRound {
         }
     }
 
-    /// Solve until exploitability is under `target` (a share of the pot) or `max` iterations.
+    /// Solve until neither player could win more than `target` (a share of the pot) by playing otherwise, or `max` iterations; what one still could, in chips.
     pub fn solve(&mut self, max: usize, target: f64) -> f64 {
         let mut done = 0;
         let chunk = (max / 2).max(1);
@@ -292,7 +293,7 @@ impl LastRound {
             let k = chunk.min(max - done);
             self.iterate(k);
             done += k;
-            let e = self.exploitability();
+            let e = self.largest_gain();
             if done >= max || e <= target * self.pot.max(1e-9) {
                 return e;
             }
@@ -339,10 +340,19 @@ impl LastRound {
 
     /// Average-strategy exploitability in chips: half the sum of best-response gains.
     pub fn exploitability(&self) -> f64 {
-        let gain = |p| {
+        Rule::Average.of(&self.gains())
+    }
+
+    /// What the player who could win more by playing otherwise still could, in chips: what an answer says, and what a solve stops by.
+    pub fn largest_gain(&self) -> f64 {
+        Rule::Worst.of(&self.gains())
+    }
+
+    /// What each player could still win by a best response to the average strategy, in chips.
+    fn gains(&self) -> [f64; 2] {
+        [0, 1].map(|p| {
             self.mean(p, &self.eval(p, Mode::Best)) - self.mean(p, &self.eval(p, Mode::Average))
-        };
-        0.5 * (gain(0) + gain(1))
+        })
     }
 
     /// Root EVs per hand of the average strategy, player 0 then player 1.
@@ -924,7 +934,7 @@ pub fn solve_last_round_hand(
         cards: hand_text(cards),
         name: evaluate(cards).name(),
         iterations: lr.iterations(),
-        exploitability: lr.exploitability(),
+        largest_gain: lr.largest_gain(),
         pot: lr.pot(),
         actions: strat,
         hands: lr.hands(),
@@ -936,7 +946,8 @@ pub struct LastRoundReport {
     pub cards: String,
     pub name: String,
     pub iterations: usize,
-    pub exploitability: f64,
+    /// [`LastRound::largest_gain`].
+    pub largest_gain: f64,
     pub pot: f64,
     pub actions: Vec<(Action, f64)>,
     pub hands: usize,
