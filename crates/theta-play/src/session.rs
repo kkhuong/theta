@@ -8,6 +8,7 @@
 
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
+use theta_runtime::quality::{GainOf, Known, Limit, Measured, NotGood, Problem, Quality};
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
@@ -332,6 +333,10 @@ pub struct Decision {
     /// How much the solve's first decisions still moved over the settled-root check's window (percentage points).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement_pp: Option<f64>,
+    /// How good the solve is, the gaps in big blinds.
+    pub quality: Quality,
+    /// The loss is smaller than what the solve can tell apart.
+    pub too_close: bool,
     /// "blueprint", "flop (depth-limited)", "turn (exact)", "river (exact)".
     pub source: String,
     /// theta's strategy by hand class at the node, for the range grid.
@@ -1392,8 +1397,12 @@ impl Session {
         // The settled-root check of the solves the review reads (the preflop blueprint is solved once, settled).
         let mut settled = true;
         let mut movement: Option<f64> = None;
+        // The larger gain of the solves the review reads, % of the pot it began with (None: not measured), and that pot.
+        let (gain_pct, pot);
         if t.street == 0 {
             let b = self.blueprint_for(&t)?;
+            pot = b.root.pot() as f64;
+            gain_pct = b.largest_gain.map(|gain| 100.0 * gain / pot);
             let mut probe = t.clone();
             probe.apply(mv)?;
             let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());
@@ -1447,6 +1456,10 @@ impl Session {
                 };
             };
             read(at);
+            let of = |hand: &Hand, index: usize| hand.solves[index].largest_gain_pct;
+            let hand = self.current.as_ref().unwrap();
+            gain_pct = of(hand, at).zip(of(hand, i)).map(|(one, other)| one.max(other));
+            pot = hand.street_root.as_ref().unwrap_or(&t).pot() as f64;
             let s = self.solve(at)?;
             let r = self.review_node(&s, &line, combo, &t)?;
             let mut moves = r.moves;
@@ -1491,6 +1504,17 @@ impl Session {
         } else {
             ("unsettled".to_string(), 0.0, 0.0)
         };
+        let quality = {
+            let limit = match t.street {
+                0 => Limit::Counted,
+                1 => Limit::Flop,
+                _ => Limit::TurnOrRiver,
+            };
+            let gain = Known::of(GainOf::Hand, limit, gain_pct);
+            let moving = || NotGood::new(Problem::Decision, "the first decisions of this solve were still moving");
+            let not_good = (!settled).then(moving).into_iter().collect();
+            Quality::of(Measured { pot_value: Some(pot / bbf), not_good, ..gain.into() })
+        };
         let l = t.legal().unwrap();
         Ok(Decision {
             hand: number,
@@ -1521,6 +1545,8 @@ impl Session {
             verdict,
             settled,
             movement_pp: movement,
+            too_close: quality.too_close(counted_loss_bb),
+            quality,
             source,
             grid,
         })

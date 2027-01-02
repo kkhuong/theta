@@ -11,8 +11,8 @@
 
 use super::action::DecisionAt;
 use super::from_here::{
-    accuracy_asked, exactness, file_to_read, iterations_asked, named, place, refuse_if_too_big,
-    spot_to_read, stopped, Exactness, Whole, FIRST, LOOK_EVERY, SOLVED_PCT,
+    accuracy_asked, exactness, file_to_read, iterations_asked, named, past_the_flop, place,
+    refuse_if_too_big, spot_to_read, stopped, Exactness, Whole, FIRST, LOOK_EVERY, SOLVED_PCT,
 };
 use super::*;
 use crate::postflop::{PerPlayer, PLAYERS};
@@ -21,6 +21,7 @@ use theta_postflop::settle::range_frequencies;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
 use theta_runtime::err;
 use theta_runtime::error::Error;
+use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality};
 
 /// A trial is a question of its own and not the spot's solve gone on with: both menus are solved to this, % of the pot at the decision, far below what shows in a
 /// frequency, however exact the spot is.
@@ -298,6 +299,22 @@ fn how_solved(
     ]
 }
 
+/// How good the whole of it is: the least good of the hand at this decision and the two solves.
+fn of_the_try(here: Quality, menus: [(&str, &Menu); 2], limit: Limit, pot_value: f64) -> Quality {
+    let of = |menu: &Menu| {
+        Quality::of(Measured {
+            pot_value: Some(pot_value),
+            ..Known::Gain(Gain::new(GainOf::Decision, limit, menu.largest_gain_pct)).into()
+        })
+    };
+    Quality::worst_of(
+        menus
+            .map(|(name, menu)| (name.to_string(), of(menu)))
+            .into_iter()
+            .chain([("the solved hand".to_string(), here)]),
+    )
+}
+
 pub fn run(args: &Value) -> Result<Output, Error> {
     let asked: Args = crate::parse(args)?;
     let (accuracy, cap) = (
@@ -370,6 +387,20 @@ pub fn run(args: &Value) -> Result<Output, Error> {
         &whole,
         ranges_off,
     );
+    let limit = if past_the_flop(&spot, &path) {
+        Limit::TurnOrRiver
+    } else {
+        Limit::Flop
+    };
+    let quality = of_the_try(
+        super::quality::at(&mut spot, &path),
+        [
+            ("with the sizes of the tree", &in_tree),
+            ("with the new sizes", &with_sizes),
+        ],
+        limit,
+        pot_value,
+    );
     let done = OtherSizes {
         verdict,
         ranges_off_pct: ranges_off,
@@ -395,11 +426,9 @@ pub fn run(args: &Value) -> Result<Output, Error> {
         worth,
         worth_pct,
     };
-    let text = done.text();
-    Ok(Output {
-        json: json!(done),
-        text,
-    })
+    let (mut json, mut text) = (json!(done), done.text());
+    quality.put(&mut json, &mut text);
+    Ok(Output { json, text })
 }
 
 /// A decision of the spot, to be solved with one menu or the other.

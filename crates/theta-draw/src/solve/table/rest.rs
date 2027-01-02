@@ -15,6 +15,7 @@ use crate::rules::{Hand, Street};
 use crate::solve::stop::go_on;
 use std::sync::Arc;
 use theta_runtime::control::{self, Control};
+use theta_runtime::gains::Rule;
 
 /// A point of a hand, and the range of every seat there, by bucket.
 #[derive(Clone)]
@@ -74,6 +75,15 @@ pub(in crate::solve) fn loss(
     at: &Place,
     until: Street,
 ) -> Result<f64, SolveError> {
+    Ok(Rule::Average.of(&gains(strategy, at, until)?))
+}
+
+/// The same of each player still in.
+pub(in crate::solve) fn gains(
+    strategy: &TableStrategy,
+    at: &Place,
+    until: Street,
+) -> Result<Vec<f64>, SolveError> {
     let game = TableTrainer::with(strategy.spec().clone(), at.buckets.clone())?;
     let live = at.live();
     let gain = |&p: &usize| {
@@ -94,7 +104,7 @@ pub(in crate::solve) fn loss(
         let met: f64 = apart.iter().map(|&x| f64::from(x)).sum();
         (of(Play::PerfectAgainst(strategy, until)) - of(Play::All(strategy))) / met
     };
-    let all = live.iter().map(gain).sum::<f64>() / live.len() as f64;
+    let all = live.iter().map(gain).collect();
     go_on()?;
     strategy.still_read()?;
     Ok(all)

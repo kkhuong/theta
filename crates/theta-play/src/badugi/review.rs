@@ -90,6 +90,8 @@ pub struct Reviewed {
     pub loss: Option<f64>,
     /// Sampling error of the values; 0 for exact ones.
     pub error: f64,
+    /// Judged by the exact solve of the last round: what a player could still win there by playing otherwise, as a share of its pot.
+    pub off: Option<f64>,
     pub verdict: Verdict,
     /// The strategy never comes here with this hand, so what it makes of it is rough.
     pub rough: bool,
@@ -107,6 +109,7 @@ impl Reviewed {
             options: vec![],
             loss: None,
             error: 0.0,
+            off: None,
             verdict: Verdict::NotJudged,
             rough: false,
         }

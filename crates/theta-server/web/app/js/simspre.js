@@ -12,6 +12,9 @@ import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { rareNote } from './rarenote.js';
+import { qualityNote, solvingOnNote } from './qualitynote.js';
+import { goodText } from './qualitymodel.js';
+import { notSampledOn } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
@@ -70,11 +73,10 @@ export function preflopSims({ edit, save, classic, flop }) {
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
     const made = preflopNode({
-      unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
+      shown: node, unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((seat) => names[seat] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
       icmUnits: view.result?.icm_units, unit: view.result?.unit?.symbol, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
-    made.shown = node;
     made.named = view.result?.seats || seats;
     made.evUnit = { each: view.result?.icm_units?.cste_bb_per_ev ?? 1, name: made.evWords.unit };
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
@@ -163,7 +165,16 @@ export function preflopSims({ edit, save, classic, flop }) {
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', stop: noFlops, tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
     save,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, unit: nd.evUnit }) : null),
+    note: (nd) => {
+      if (!nd.shown) return null;
+      const failed = which() === 'main' && solver.current?.state === 'failed' && solver.current.error;
+      const help = notSampledOn(args) || which() !== 'main' ? null : solver.goOn;
+      // (A rare spot that is being solved says so itself: rarenote.js.)
+      const quality = solver.busy() && which() === 'main' ? (solver.current?.aiming ? null : solvingOnNote(solver.cancel)) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo', marked: !!nd.shown.mark });
+      const good = solver.busy() ? '' : goodText(nd.shown.quality);
+      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, good ? h('p', { class: 'small muted' }, good) : null, rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, unit: nd.evUnit })].filter(Boolean);
+      return notes.length ? h('div', null, notes) : null;
+    },
     onNode: (nd) => {
       store.set('preflop.simPath', nd.path);
       if (which() === 'main') solver.opened(nd.shown);
@@ -272,9 +283,9 @@ export function preflopSims({ edit, save, classic, flop }) {
 
   const screen = createSimScreen(adapter);
   screen.el.classList.add('sp-pre');
-  // The chip EV solve finishing (or moving on): show it where it was asked for.
+  // The chip EV solve finishing (or moving on): show it where it was asked for. The hand solved on: its new numbers.
   const off = solver.on((what) => {
-    if (which() === 'main' && what === 'state' && solver.current?.aiming) screen.refresh();
+    if (which() === 'main' && what === 'state' && (solver.busy() || solver.current?.aiming)) screen.refresh();
     if (which() === 'main' && what === 'result') reopen();
     if (what !== 'compare' || mode === 'icm') return;
     if (which() === 'compare') reopen();

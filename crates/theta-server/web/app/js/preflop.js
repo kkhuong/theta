@@ -24,6 +24,8 @@ import { nodelockText } from './simspremodel.js';
 import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { cellsOf } from './gridpng.js';
 import { rareNote, saveWaitsLine } from './rarenote.js';
+import { qualityNote } from './qualitynote.js';
+import { goodText } from './qualitymodel.js';
 import { passText } from './rarespots.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
@@ -350,7 +352,7 @@ export function preflopPage() {
     return { f, t };
   }
 
-  /** The solve's convergence: iterations and the largest exploitability (exact), samples and CI (full tree). */
+  /** The solve's convergence: iterations and how exact it is (push or fold), samples and CI (full tree). */
   function convergenceText() {
     const run = solver.current;
     const r = last?.result;
@@ -366,13 +368,10 @@ export function preflopPage() {
       if (run.file && !run.session) parts.push('shown from its file');
       return parts.join(', ');
     }
-    const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
-    // The study mode's accuracy (Fast / Default), as the server words it.
-    const mode = r.accuracy?.text ? `${r.mode === 'fast' ? 'Fast' : 'Default'}: ${r.accuracy.text}, ` : '';
-    if (!Array.isArray(ex) || !ex.length) return mode + its;
-    const max = Math.max(...ex);
-    return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;
+    // (How good it is stands in the note: sayConvergence.)
+    const mode = r.mode === 'fast' ? 'Fast mode, ' : '';
+    return [`${mode}${its}${run.cancelled ? ', stopped early' : ''}.`, goodText(r.quality)].filter(Boolean).join(' ');
   }
 
   let lastLive = 0;
@@ -638,7 +637,8 @@ export function preflopPage() {
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, { seats, named: last.result.seats, labelAt: (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token, unit: { each: 1, name: unit } }), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
+    const quality = qualityNote(node.quality, { help: solver.busy() || notSampledOn(spot.args) ? null : solver.goOn, sampled: mc(), marked: !!node.mark });
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, rareNote(node, { seats, named: last.result.seats, labelAt: (at, token) => decisionOf(at)?.acts.find((act) => act.token === token)?.label || token, unit: { each: 1, name: unit } }), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
     if (mc() && isPostflop(node) && warnedAverages !== solver.current) {
       warnedAverages = solver.current;

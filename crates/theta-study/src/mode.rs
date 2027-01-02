@@ -31,7 +31,6 @@ use theta_runtime::gains::Rule;
 use theta_runtime::choice::{self, Choice};
 use crate::spots::{Run, Simplified, StoppedBy};
 use crate::worst_gain::{Sides, Weaker, Worst};
-use theta_preflop::pot::PotScale;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -231,12 +230,12 @@ pub fn accuracy_text(pct: f64) -> String {
     if !pct.is_finite() {
         return "accuracy unknown".into();
     }
-    format!("accurate to {pct:.*}% of the pot", digits(pct))
+    format!("accurate to {} of the pot", theta_runtime::quality::pct(pct))
 }
 
 /// "off by 75% of the pot on average", as the same number reads where it is large.
 pub fn off_text(pct: f64) -> String {
-    format!("off by {pct:.*}% of the pot on average", digits(pct))
+    format!("off by {} of the pot on average", theta_runtime::quality::pct(pct))
 }
 
 /// Three digits that count, and no more: 0.0005, 0.025, 4.11.
@@ -248,13 +247,44 @@ pub fn three_digits(pct: f64) -> f64 {
     format!("{pct:.*}", places as usize).parse().unwrap_or(pct)
 }
 
-fn digits(pct: f64) -> usize {
-    if pct < 0.1 {
-        3
-    } else if pct < 1.0 {
-        2
-    } else {
-        1
+/// Where Default stops a call: whether it would solve an answer of Fast any further is known from it ([`DefaultStops::goes_past`]), and from nothing else.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DefaultStops {
+    board: Option<String>,
+    accuracy: Option<f64>,
+    time_limit: Option<f64>,
+    iterations: Option<u64>,
+    target_ci: Option<f64>,
+}
+
+impl DefaultStops {
+    /// Of the call's arguments, in either mode.
+    pub fn of(args: &Value) -> Result<DefaultStops, Error> {
+        DefaultStops::deserialize(args).map_err(|error| err!("how far Default solves: {error}"))
+    }
+
+    /// Whether Default would solve on from where a postflop solve stopped. It has the call's limit of iterations as Fast has, and Fast's time limit only
+    /// where the call gives one.
+    fn goes_past_postflop(&self, run: Option<&Run>, stopped_by: StoppedBy, held: f64) -> bool {
+        let Some(run) = run else { return false }; // (An estimate: nothing was solved.)
+        if run.simplified.is_some() {
+            return true;
+        }
+        let target = self.accuracy.unwrap_or_else(|| default_accuracy_pct(board_cards(self.board.as_deref().unwrap_or_default())));
+        let arrived = held <= target;
+        let at_its_own_limit = match stopped_by {
+            StoppedBy::Iterations | StoppedBy::Settled | StoppedBy::Recovered => true,
+            StoppedBy::Time => self.time_limit.is_some_and(|seconds| seconds > 0.0),
+            StoppedBy::Target | StoppedBy::Cancelled => false,
+        };
+        !arrived && !at_its_own_limit
+    }
+
+    /// Whether Default would solve on from where a hand before the flop stopped.
+    fn goes_past_nash(&self, answer: &Preflop) -> bool {
+        let limit = self.iterations.unwrap_or(if answer.engine.as_deref() == Some("monte_carlo") { MC_DEALS } else { ENUMERATED_ITERATIONS.into() });
+        let settled = self.target_ci.zip(answer.ci).is_some_and(|(target, ci)| ci <= target);
+        !settled && answer.iterations.as_u64().is_some_and(|done| done < limit)
     }
 }
 
@@ -263,24 +293,25 @@ fn digits(pct: f64) -> usize {
 /// `accuracy` = `{exploitability_pct (the average), worst_gain, target_pct, accuracy_of (what the target is held against), reached, stopped_by, text, exact_available, default_from_cache}`
 /// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
-/// worth); `nash` (enumerated) from the exploitability of the player who can gain most of what the pot before the first
-/// action is worth to him (`pot_swings`; a player to whom it is worth nothing has no share of it); Monte Carlo has no
-/// exploitability and says so.
-pub fn describe(operation: &str, mode: Mode, source: Source, json: &mut Value, text: &mut String) -> Result<(), String> {
+/// worth); `nash` from its `quality` (docs/reference/quality.md), with the largest exploitability of a player in the result's unit where the engine counts it.
+pub fn describe(operation: &str, mode: Mode, source: Source, default_stops: &DefaultStops, json: &mut Value, text: &mut String) -> Result<(), String> {
     if !json.is_object() {
         return Ok(());
     }
     let unread = |e: serde_json::Error| format!("the answer of {operation}: {e}");
     let shown_mode = if source == Source::DefaultFromCache { Mode::Default } else { mode };
-    let of = |what: AccuracyOf| Accuracy {
-        // An exact answer is available when this one is a Fast answer (Default re-solves or continues it).
-        of: what, default_from_cache: source == Source::DefaultFromCache, exact_available: shown_mode == Mode::Fast,
+    let of = |what: AccuracyOf, goes_past: bool| Accuracy {
+        of: what, default_from_cache: source == Source::DefaultFromCache, exact_available: shown_mode == Mode::Fast && goes_past,
     };
     let acc = match operation {
-        "postflop_solve" => of(AccuracyOf::Postflop(postflop_accuracy(Postflop::deserialize(&*json).map_err(unread)?))),
+        "postflop_solve" => {
+            let (accuracy, goes_past) = postflop_accuracy(Postflop::deserialize(&*json).map_err(unread)?, default_stops);
+            of(AccuracyOf::Postflop(accuracy), goes_past)
+        }
         "nash" => {
             let out = Preflop::deserialize(&*json).map_err(unread)?;
-            of(AccuracyOf::Preflop(nash_accuracy(out)?))
+            let goes_past = default_stops.goes_past_nash(&out);
+            of(AccuracyOf::Preflop(nash_accuracy(out)?), goes_past)
         }
         _ => return Ok(()),
     };
@@ -305,6 +336,7 @@ struct Accuracy {
     #[serde(flatten)]
     of: AccuracyOf,
     default_from_cache: bool,
+    /// This is a Fast answer that Default would solve further ([`DefaultStops`]).
     exact_available: bool,
 }
 
@@ -341,9 +373,10 @@ struct Postflop {
     run: Option<Run>,
 }
 
-fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run }: Postflop) -> PostflopAccuracy {
-    let target = run.as_ref().map(|r| r.target_exploitability_pct);
-    let run = run.unwrap_or_else(|| Run { accuracy_of: Rule::BEFORE, ..Run::default() });
+/// With whether Default would solve on.
+fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run: solved }: Postflop, default_stops: &DefaultStops) -> (PostflopAccuracy, bool) {
+    let target = solved.as_ref().map(|run| run.target_exploitability_pct);
+    let run = solved.clone().unwrap_or_else(|| Run { accuracy_of: Rule::BEFORE, ..Run::default() });
     let pct = exploitability_pct.unwrap_or(f64::NAN);
     let stopped_by = run.stopped_by.unwrap_or(match run {
         Run { cancelled: true, .. } => StoppedBy::Cancelled,
@@ -351,10 +384,12 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
         _ => StoppedBy::Iterations,
     });
     let mut text = accuracy_text(pct);
+    // (As many digits as the average before it.)
+    let decimals = theta_runtime::quality::places(pct.max(0.001)).clamp(1, 3);
     let sides = Sides { worst_gain, weaker_side };
     if pct.is_finite() {
         text.push_str(" on average");
-        text.push_str(&sides.beside(pct, digits(pct)));
+        text.push_str(&sides.beside(pct, decimals));
     }
     if let Some(s) = &run.simplified {
         text.push_str(&format!(" (simpler tree: {})", s.text));
@@ -368,11 +403,13 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
         Rule::Worst => sides.worst_gain.as_ref().map_or(f64::NAN, |g| g.gain_pct),
         Rule::Average => pct,
     };
-    PostflopAccuracy {
+    let goes_past = default_stops.goes_past_postflop(solved.as_ref(), stopped_by, held);
+    let accuracy = PostflopAccuracy {
         exploitability_pct, worst_gain: sides.worst_gain, weaker_side: sides.weaker_side, target_pct: target, accuracy_of: run.accuracy_of, reached: target.is_some_and(|t| held <= t), stopped_by,
         // (The spike guard's flag, crate::spike_guard; the text answer has its own line.)
         simplified: run.simplified, unstable: run.accuracy_warning.is_some(), text,
-    }
+    };
+    (accuracy, goes_past)
 }
 
 /// What is read of a preflop solve's answer. (JSON writes a NaN as null.)
@@ -380,22 +417,15 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
 struct Preflop {
     #[serde(default)]
     iterations: Value,
+    engine: Option<String>,
+    ci: Option<f64>,
     exploitability: Option<Vec<Option<f64>>>,
-    start_equity: Option<Vec<Option<f64>>>,
-    /// What the pot before the first action is worth to each player.
-    pot_swings: Option<Vec<Option<f64>>>,
-    unit: Option<Unit>,
-}
-
-#[derive(Deserialize)]
-struct Unit {
-    symbol: Option<String>,
+    quality: theta_runtime::quality::Quality,
 }
 
 #[derive(Serialize)]
 struct PreflopAccuracy {
     iterations: Value,
-    pot_value: Option<f64>,
     max_exploitability: Option<f64>,
     exploitability_pct: Option<f64>,
     text: String,
@@ -405,37 +435,14 @@ struct PreflopAccuracy {
     stopped_by: StoppedBy,
 }
 
-/// How exact a preflop solve is: the most a player can gain, and the most as a share of what the pot before the first action is worth to him (two
-/// players can be meant: a pot is worth more to one than to the other under payouts).
 fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     let iterations = out.iterations;
     // (A NaN is an error here, not a player left out.)
     let gains = out.exploitability.map(|v| v.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect::<Vec<f64>>());
-    let worst = gains.as_ref().map(|gains| theta_runtime::gains::worst_gain(gains)).transpose()?;
-    let held = out.start_equity.iter().flatten().flatten().fold(0.0f64, |most, equity| most.max(equity.abs()));
-    let pots = out.pot_swings.iter().flatten();
-    let shares = gains.iter().flatten().zip(pots).filter_map(|(gain, pot)| Some((PotScale { pot: Some((*pot)?), held }.pct(*gain)?, *pot)));
-    // (Where the pot is worth nothing to anybody, the largest gain is held against nothing.)
-    let nobodys = || Some((PotScale { pot: None, held }.pct(worst.filter(|_| out.pot_swings.is_some())?)?, None));
-    let (pct, pot) = shares.reduce(|most, next| if next.0 > most.0 { next } else { most }).or_else(nobodys).unzip();
-    let pot = pot.flatten();
-    let unit = out.unit.and_then(|u| u.symbol).unwrap_or_default();
-    let text = match (worst, pct) {
-        (Some(w), Some(p)) => format!("{} (a player gains at most {} {unit} by deviating; {iterations} iterations)", accuracy_text(p), fmt_num(w)).replace("  ", " "),
-        (Some(w), None) => format!("a player gains at most {} {unit} by deviating ({iterations} iterations)", fmt_num(w)).replace("  ", " "),
-        (None, _) => format!("Monte Carlo: {iterations} dealt hands; sampling noise, no exploitability measured"),
-    };
-    Ok(PreflopAccuracy { iterations, pot_value: pot, max_exploitability: worst, exploitability_pct: pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
-}
-
-fn fmt_num(x: f64) -> String {
-    if x.abs() >= 100.0 {
-        format!("{x:.1}")
-    } else if x.abs() >= 1.0 {
-        format!("{x:.3}")
-    } else {
-        format!("{x:.5}")
-    }
+    let worst = gains.map(|v| theta_runtime::gains::worst_gain(&v)).transpose()?;
+    let text = out.quality.text.strip_prefix("quality: ").unwrap_or(&out.quality.text).to_string();
+    let exploitability_pct = out.quality.gain.map(|gain| gain.pct);
+    Ok(PreflopAccuracy { iterations, max_exploitability: worst, exploitability_pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
 }
 
 /// One level of Fast's tree simplification: at most `bets[street]` bet (and donk) sizes on the flop, turn and
@@ -601,7 +608,7 @@ mod tests {
         let run = json!(Run { iterations: 40, converged: true, target_exploitability_pct: 0.5, accuracy_of: Rule::Average, ..Run::default() });
         let tell = |run: Value| {
             let (mut answer, mut text) = (json!({"exploitability_pct": 0.4, "run": run}), String::new());
-            describe("postflop_solve", Mode::Default, Source::Asked, &mut answer, &mut text).map(|()| answer)
+            describe("postflop_solve", Mode::Default, Source::Asked, &DefaultStops::default(), &mut answer, &mut text).map(|()| answer)
         };
         let good = tell(run.clone()).unwrap();
         assert_eq!((&good["accuracy"]["reached"], &good["accuracy"]["stopped_by"]), (&json!(true), &json!("target")));
@@ -638,26 +645,18 @@ mod tests {
     /// JSON has no NaN (it is null): a player's exploitability that is null is an error, not a player left out.
     #[test]
     fn an_exploitability_that_is_not_a_number_is_an_error() {
+        let unknown = || json!(theta_runtime::quality::Quality::not_measured("nobody did"));
         let run = |gains: Value| {
-            let mut out = json!({"exploitability": gains, "iterations": 100});
-            describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
+            let mut out = json!({"exploitability": gains, "iterations": 100, "quality": unknown()});
+            describe("nash", Mode::Fast, Source::Asked, &DefaultStops::default(), &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
         };
         assert_eq!(run(json!([0.5, 2.0])), Ok(json!(2.0)));
         for bad in [json!([null, null]), json!([null, 0.5]), json!([0.5, f64::NAN])] {
             assert!(run(bad.clone()).is_err(), "{bad}");
         }
         // Monte Carlo has no exploitability: still a result.
-        let mut out = json!({"iterations": 100});
-        describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).unwrap();
+        let mut out = json!({"iterations": 100, "quality": unknown()});
+        describe("nash", Mode::Fast, Source::Asked, &DefaultStops::default(), &mut out, &mut String::new()).unwrap();
         assert_eq!(out["accuracy"]["max_exploitability"], Value::Null);
-    }
-
-    /// A gain is a share of what the pot is worth to the player who gains it: the smaller gain can be the larger share.
-    #[test]
-    fn a_gain_is_a_share_of_the_players_own_pot() {
-        let mut out = json!({"exploitability": [0.03, 0.02], "pot_swings": [6.0, 1.0], "iterations": 100});
-        describe("nash", Mode::Default, Source::Asked, &mut out, &mut String::new()).unwrap();
-        let accuracy = &out["accuracy"];
-        assert_eq!([&accuracy["exploitability_pct"], &accuracy["pot_value"], &accuracy["max_exploitability"]], [&json!(2.0), &json!(1.0), &json!(0.03)]);
     }
 }

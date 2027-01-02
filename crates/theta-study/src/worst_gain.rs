@@ -11,6 +11,7 @@
 //! gain -> the villain's side is the weaker one, and the other way round.
 
 use serde::{Deserialize, Serialize};
+use theta_runtime::quality::{Limit, Quality};
 use crate::flop_report::Row;
 use theta_preflop::pot::PotScale;
 use serde_json::{json, Value};
@@ -130,6 +131,11 @@ pub fn least_exact(rows: &[Row]) -> Option<LeastExact> {
         Some((gain, LeastExact { flop: r.flop.clone(), exploitability_pct, sides, against_model: again.is_some() }))
     };
     rows.iter().filter_map(of).filter(|x| x.0.is_finite()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
+}
+
+/// How good a report is: as good as its least exact flop; not measured where one of them was not.
+pub fn quality(rows: &[Row]) -> Quality {
+    Quality::worst_of(rows.iter().map(|row| (row.flop.clone(), Quality::of_gain(Limit::Flop, least_exact(std::slice::from_ref(row)).and_then(|least| Some(least.sides.worst_gain?.gain_pct))))))
 }
 
 #[cfg(test)]

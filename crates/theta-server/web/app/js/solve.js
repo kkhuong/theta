@@ -796,6 +796,12 @@ export async function iterate({ iterations = SOLVER.iterations, reset = false, a
   emit('result');
 }
 
+/** Goes on as an answer's quality says would help (qualitynote.js): more deals, or more iterations of the exact engine. */
+export function goOn(todo) {
+  const iterations = todo.iterations || 0;
+  return current?.spot.engine === 'monte_carlo' ? cont(iterations) : iterate({ iterations });
+}
+
 /**
  * Node commands on the hand: steps of nash (lock, unlock, set_strategy, frequency_lock,
  * best_response, prune, prune_children, reset). Enumerated: live steps, then `iterations` more

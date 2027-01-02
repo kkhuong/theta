@@ -61,7 +61,23 @@
     },
     "handle": "string",
     "line": "string",
-    "player": "string"
+    "player": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    }
   },
   "postflop_solve": {
     "algorithm": "string",
@@ -85,6 +101,22 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {
@@ -303,6 +335,22 @@
     },
     "handle": "string",
     "line": "string",
-    "player": "string"
+    "player": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    }
   }
 }

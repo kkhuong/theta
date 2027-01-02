@@ -40,6 +40,7 @@ pub(crate) mod saved_line;
 mod lazy;
 mod rarespots;
 mod unsolved;
+pub(crate) mod quality;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
 use serde_json::{json, Value};
@@ -572,6 +573,8 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         }
     }
     detail::mark_rare_exact(solver, &mut nodes, &seats);
+    let pot_swings = detail.pot_swings_at_the_start(&solver.valuation.model, &solver.setup)?;
+    let quality = quality::of_enumerated(solver, &exploit, &quality::at_stake(pot_swings.clone(), &start), cancelled, &mut nodes);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,
@@ -579,7 +582,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
-    value["pot_swings"] = json!(detail.pot_swings_at_the_start(&solver.valuation.model, &solver.setup)?);
+    value["pot_swings"] = json!(pot_swings);
     theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;
@@ -594,19 +597,21 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         value["trace"] = Value::Array(trace.to_vec());
     }
     if let Some(export) = &a.export {
-        value["export"] = crate::library::export(solver, export)?;
+        value["export"] = crate::library::export(solver, export, &quality)?;
     }
     if let Some(pio) = &a.pio_export {
         value["pio_export"] = crate::tools::pio_of_nash(solver, pio)?;
     }
     if let Some(export) = &a.json_export {
-        value["json_export"] = crate::archive::json_export_of_nash(solver, &theta_save::inputs::without_ours(json_settings), export)?;
+        value["json_export"] = crate::archive::json_export_of_nash(solver, &theta_save::inputs::without_ours(json_settings), export, quality.clone())?;
     }
     if !a.plots.is_empty() {
         // Last: a plot works on the tree itself.
         value["plots"] = Value::Array(plots::run(&a.plots, solver, &seats, detail.factor())?);
     }
-    Ok(Output { json: value, text: text.trim_end().to_string() })
+    let mut text = text.trim_end().to_string();
+    quality.put(&mut value, &mut text);
+    Ok(Output { json: value, text })
 }
 
 #[cfg(test)]

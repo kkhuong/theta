@@ -238,6 +238,34 @@
     "paths?": {
       "[]": "string"
     },
+    "quality": {
+      "about_equal_ev": [
+        "null",
+        "number"
+      ],
+      "gain": [
+        "null",
+        {
+          "good_pct": "number",
+          "of": "string",
+          "pct": "number",
+          "rough_pct": "number"
+        }
+      ],
+      "not_good?": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "run": {
       "accuracy_of": "string",
       "cancelled": "boolean",
@@ -403,6 +431,22 @@
     "pot": "number",
     "pot_start": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "results": {
       "algorithm": "string",
       "best_response": {
@@ -448,6 +492,22 @@
   },
   "postflop_resolve": {
     "handle": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "results": {
       "algorithm": "string",
       "best_response": {
@@ -527,6 +587,17 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {

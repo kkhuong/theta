@@ -4,7 +4,7 @@
 use crate::betting::{BettingState, EndState, HandSetup};
 use crate::grain::Grain;
 use crate::nash::{EquityModel, Valuation};
-pub use theta_payout::pot::{pot_swing, PotScale};
+pub use theta_payout::pot::{pot_swing, PotScale, PotScales};
 use theta_runtime::error::Error;
 
 /// How a hand's pots are valued.

@@ -25,6 +25,17 @@
         },
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "good_pct": "number",
+            "of": "string",
+            "pct": "number",
+            "rough_pct": "number"
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
@@ -33,6 +44,17 @@
     },
     "pot_swings": {
       "[]": "number"
+    },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"

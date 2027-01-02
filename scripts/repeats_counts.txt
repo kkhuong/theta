@@ -20,8 +20,8 @@
 # - theta-check: measuring programs, which stop at a name that is not there
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
 theta-api lookup 190
-theta-api word 321
-theta-api string-error 350
+theta-api word 270
+theta-api string-error 348
 theta-cards string-error 0
 theta-cards word 3
 theta-check lookup 5
@@ -60,8 +60,8 @@ theta-server lookup 10
 theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
-theta-study word 187
-theta-study string-error 469
+theta-study word 181
+theta-study string-error 467
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -70,7 +70,7 @@ theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
 app copied 699
-theta-api copied 1087
+theta-api copied 1066
 theta-cards copied 76
 theta-check copied 201
 theta-cli copied 90
@@ -91,27 +91,27 @@ theta-script copied 19
 theta-server copied 80
 theta-study copied 473
 theta-update copied 38
-app one-letter 5684
-theta-api one-letter 3359
+app one-letter 5668
+theta-api one-letter 3350
 theta-cards one-letter 551
 theta-check one-letter 123
 theta-cli one-letter 118
 theta-data one-letter 111
 theta-desktop one-letter 32
-theta-draw one-letter 1576
+theta-draw one-letter 1573
 theta-grade one-letter 1
 theta-history one-letter 560
 theta-hrc one-letter 147
 theta-library one-letter 551
 theta-payout one-letter 295
 theta-pio one-letter 1515
-theta-play one-letter 900
+theta-play one-letter 894
 theta-postflop one-letter 6591
 theta-preflop one-letter 2510
 theta-runtime one-letter 1169
-theta-save one-letter 315
+theta-save one-letter 314
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4697
+theta-study one-letter 4689
 theta-tracker one-letter 11
 theta-update one-letter 52

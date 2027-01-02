@@ -56,9 +56,69 @@ impl PotScale {
     }
 }
 
+/// What one pot is worth to each player at a table.
+#[derive(Clone, Debug)]
+pub struct PotScales {
+    /// By seat ([`pot_swing`]).
+    pub pots: Vec<Option<f64>>,
+    /// As [`PotScale::held`].
+    pub held: f64,
+}
+
+impl PotScales {
+    /// The largest of the players' gains, each in % of what the pot is worth to him, and that worth. (The smaller gain can be the larger share.) A player to
+    /// whom the pot is worth nothing has no share of it; where it is worth nothing to anybody, 0 if nobody gains, else None.
+    pub fn largest_share(&self, gains: &[f64]) -> Option<(f64, Option<f64>)> {
+        let of = |pot, gain: f64| {
+            let scale = PotScale {
+                pot,
+                held: self.held,
+            };
+            Some((scale.pct(gain)?, pot))
+        };
+        let with_a_pot = gains
+            .iter()
+            .zip(&self.pots)
+            .filter(|(_, pot)| pot.is_some());
+        let shares = with_a_pot.filter_map(|(gain, pot)| of(*pot, *gain));
+        // (What is no number stays: it is an error, not a player left out.)
+        let larger = |most: (f64, _), next: (f64, _)| match next.0 > most.0 || next.0.is_nan() {
+            true => next,
+            false => most,
+        };
+        let largest = shares.reduce(larger);
+        largest.or_else(|| of(None, gains.iter().copied().fold(0.0, f64::max)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A gain is a share of what the pot is worth to the player who gains it: the smaller gain can be the larger share.
+    #[test]
+    fn the_largest_share_is_by_each_players_own_pot() {
+        let of = |pots: &[Option<f64>], gains: &[f64]| {
+            let scales = PotScales {
+                pots: pots.to_vec(),
+                held: 10.0,
+            };
+            scales.largest_share(gains)
+        };
+        assert_eq!(
+            of(&[Some(6.0), Some(1.0)], &[0.03, 0.02]),
+            Some((2.0, Some(1.0)))
+        );
+        assert_eq!(
+            of(&[Some(6.0), None], &[0.03, 0.5]),
+            Some((0.5, Some(6.0))),
+            "no share of nothing"
+        );
+        assert_eq!(of(&[None, None], &[0.0, 1e-12]), Some((0.0, None)));
+        assert_eq!(of(&[None, None], &[0.0, 0.1]), None);
+        let (broken, _) = of(&[Some(1.0), Some(1.0)], &[f64::NAN, 0.1]).unwrap();
+        assert!(broken.is_nan());
+    }
 
     #[test]
     fn a_share_of_nothing_is_none() {

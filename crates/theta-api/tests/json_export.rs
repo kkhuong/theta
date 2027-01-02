@@ -25,13 +25,21 @@ fn recorded(ours: Result<Value, String>, want: &Value) -> Value {
         // (Why is said in other words.)
         Err(e) => return want.get("error").map_or_else(|| json!({"error": e}), |_| want.clone()),
     };
+    // (How good the numbers are stands beside HRC's words: a file of its own, or the first line.)
     let text = |text: &Value, want: &Value| {
         let t = text.as_str().unwrap();
         if want.is_object() { json!({"length": t.len(), "fnv": fnv(t)}) } else { text.clone() }
     };
     match ours["files"].as_object() {
-        None => json!({"text": text(&ours["text"], &want["text"])}),
-        Some(files) => json!({"files": files.iter().map(|(name, t)| (name.clone(), text(t, &want["files"][name]))).collect::<serde_json::Map<_, _>>()}),
+        None => {
+            let (first, rest) = ours["text"].as_str().unwrap().split_once('\n').unwrap();
+            assert!(first.starts_with("quality: "), "{first}");
+            json!({"text": text(&json!(rest), &want["text"])})
+        }
+        Some(files) => {
+            assert!(files.contains_key("quality.json"));
+            json!({"files": files.iter().filter(|(name, _)| *name != "quality.json").map(|(name, t)| (name.clone(), text(t, &want["files"][name]))).collect::<serde_json::Map<_, _>>()})
+        }
     }
 }
 

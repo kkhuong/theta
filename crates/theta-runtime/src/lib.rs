@@ -53,6 +53,7 @@ pub mod part_size;
 pub mod programs;
 /// Which poker game a file is of.
 pub mod poker;
+pub mod quality;
 pub mod os;
 pub mod recordings;
 pub mod registry;

@@ -23,6 +23,7 @@ import { unitSwitch } from './amountswitch.js';
 import { labelOf, menuName, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
+import { qualityNote } from './qualitynote.js';
 import { boardCards } from './boardtext.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
 import { fromFlopReport, fromStreetCards, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
@@ -328,7 +329,7 @@ export function createReports(o) {
     const D = side === 'reply' ? doc.reply : doc.first;
     const rows = doc.rows.filter((x) => keepRow(x, { slots: v.slots, pair: v.pair, conn: v.conn }));
     clear(el, lineTree(doc, rows), h('section', { class: 'sr-main', 'aria-label': title },
-      head(title, doc), toolbar(doc),
+      head(title, doc), qualityNote(doc.quality), toolbar(doc),
       v.tab === 'rows' ? columns(doc, rows, D, who, side) : groupTable(doc, rows, D, side)));
   }
 

@@ -185,7 +185,7 @@ pub(super) fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, 
         .map(|x| {
             json!({
                 "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
-                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(), "rough": x.rough,
+                "loss": x.loss, "error": x.error, "off": x.off, "verdict": x.verdict.word(), "rough": x.rough,
                 "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
             })
         })
@@ -211,10 +211,12 @@ pub(super) fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, 
     text.push(format!(
         "total loss {total:.2} chips in {judged} judged decisions, {unjudged} not judged"
     ));
-    Ok(Output {
+    let mut out = Output {
         json: json!({"decisions": list, "total_loss": total, "judged": judged, "not_judged": unjudged}),
         text: text.join("\n"),
-    })
+    };
+    badugi_quality::of_a_review(&r).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -231,6 +233,7 @@ mod tests {
             options: vec![],
             loss,
             error: 0.0,
+            off: None,
             verdict: Verdict::NotJudged,
             rough: false,
         };

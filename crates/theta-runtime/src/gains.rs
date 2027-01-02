@@ -91,6 +91,14 @@ impl Rule {
         }
     }
 
+    /// The number of `gains`, one of each player. (A gain that is no number is the largest: [`max64`].)
+    pub fn of(self, gains: &[f64]) -> f64 {
+        match self {
+            Rule::Average => gains.iter().sum::<f64>() / gains.len() as f64,
+            Rule::Worst => gains.iter().copied().fold(0.0, max64),
+        }
+    }
+
     pub fn parse(s: &str) -> Result<Rule, Error> {
         [Rule::Average, Rule::Worst].into_iter().find(|r| r.name() == s).ok_or_else(|| err!("accuracy_of is \"largest gain\" (every player's mistake within the accuracy) or \"mean gain\" (the average of the two), not {s:?}"))
     }
@@ -167,7 +175,7 @@ impl Gains {
 
     /// The largest gain of a player, at least 0; None where the players' values were not walked (`gain` is empty).
     pub fn largest(&self) -> Option<f64> {
-        (!self.gain.is_empty()).then(|| self.gain.iter().copied().fold(0.0, max64))
+        (!self.gain.is_empty()).then(|| Rule::Worst.of(&self.gain))
     }
 
     /// Both numbers of a check, for who shows them.

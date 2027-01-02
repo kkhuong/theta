@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 mod archive;
 mod badugi_ops;
+mod badugi_quality;
 mod bunching;
 pub mod cache;
 mod convert;
@@ -475,10 +476,17 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 ///
 /// `postflop_solve` and `nash` take a study mode (`mode`: fast or default, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    let mut out = answer(name, args)?.into();
+    theta_study::spots::quality::add(name, args, &mut out);
+    Ok(out.into())
+}
+
+/// [`call`] without how good the answer is, where that is added to what the operation gives.
+fn answer(name: &str, args: &Value) -> Result<Output, theta_runtime::error::Error> {
     study_host::install();
     let args = &*door::enter(name, args)?;
     if !name.starts_with("postflop_") {
-        return entered(name, args);
+        return Ok(entered(name, args)?);
     }
     let mut out = postflop::multiway::in_any_order(args, |args| entered(name, args))?;
     if let (Some(read), Some(answer)) = (theta_study::spots::who_sits::how_read(args), out.json.as_object_mut()) {

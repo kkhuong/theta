@@ -2,6 +2,9 @@
 
 use crate::hands::{class_weight, NUM_CLASSES, NUM_COMBOS};
 
+/// The least share of the hands that reaches a decision whose solve is judged: below it too few deals come by themselves, and its ranges hardly ever come.
+pub const LEAST_REACH: f64 = 0.001;
+
 /// A player's range, by hand class, once its hands have taken an action as often as `strategy` says.
 pub fn play_on(range: &mut [f64], strategy: &[f64]) {
     range.iter_mut().zip(strategy).for_each(|(r, s)| *r *= s);

@@ -13,21 +13,21 @@ use super::aim::{Goal, LEAST, OF_A_NEW_SOLVE, OF_THE_CALL, REACHED};
 use super::lock::compare_nodes;
 use super::*;
 use crate::postflop::PerPlayer;
-use crate::rarespots::lines::{reached_text, Mark, FOR_UNLIKELY_RANGES, NOBODY_GETS_HERE};
+use crate::rare_words::{self, TooLittle};
+use crate::rarespots::lines::{reached_text, Mark};
 use crate::worst_gain::Sides;
 use theta_postflop::solver::cut_out::{CutOut, GainsAt};
 use theta_runtime::err;
 use theta_runtime::error::Error;
+use theta_runtime::quality::ROUGH_GAIN_PCT;
 
-/// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
+/// The hands that come to a decision are to be trusted when the whole hand is this exact, % of the pot, and two menus are told apart when each solve is. Stricter than
+/// [`ROUGH_GAIN_PCT`], which says whether a decision is solved at all.
 pub(super) const SOLVED_PCT: f64 = 1.0;
 /// Iterations between two looks at how exact it is.
 pub(super) const LOOK_EVERY: u32 = 25;
 /// What the whole hand may be less exact than before, % of the pot: a rounding.
 const ROUNDING_PCT: f64 = 1e-3;
-
-/// What "not solved yet" means after the flop: every decision was worked on, by how often it is reached.
-const HARDLY_WORKED_ON: &str = "Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy.";
 
 /// How exact the solution is at a decision.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -41,7 +41,7 @@ pub(super) struct Exactness {
     sides: Sides,
     /// The pot here, chips and in the EVs' unit.
     pot: f64,
-    pot_value: Option<f64>,
+    pub pot_value: Option<f64>,
     /// The share of each player's hands that come here, and how often the betting does (both multiplied; the cards given).
     comes: PerPlayer,
     reached: f64,
@@ -64,13 +64,8 @@ impl Exactness {
                 &bunching::two_seats(spot.kept.typed.as_deref()),
             )
         });
-        let solved = sides
-            .worst_gain
-            .as_ref()
-            .is_some_and(|side| side.gain_pct <= SOLVED_PCT);
         let reached = at.reached();
-        let mark = Mark::of(reached, solved);
-        Exactness {
+        let here = Exactness {
             gain: at.gain.map(PerPlayer::from),
             exploitability_pct: at
                 .gain
@@ -81,17 +76,25 @@ impl Exactness {
             comes: at.comes.into(),
             reached,
             reached_text: reached_text(reached),
+            mark: None,
+            mark_text: None,
+        };
+        let mark = Mark::of(reached, here.is_solved());
+        let means = |mark| rare_words::in_full(mark, at.gain.is_none(), TooLittle::Work);
+        Exactness {
             mark,
-            mark_text: mark.map(|mark| match mark {
-                Mark::NotSolvedYet if at.gain.is_none() => NOBODY_GETS_HERE,
-                Mark::NotSolvedYet => HARDLY_WORKED_ON,
-                Mark::RareLine => FOR_UNLIKELY_RANGES,
-            }),
+            mark_text: mark.map(means),
+            ..here
         }
     }
 
+    /// Whether the decision itself is solved, however often the betting comes here. (Not where nobody comes.)
+    pub fn is_solved(&self) -> bool {
+        self.largest_pct() <= ROUGH_GAIN_PCT
+    }
+
     /// (No number where nobody comes.)
-    fn largest_pct(&self) -> f64 {
+    pub fn largest_pct(&self) -> f64 {
         self.sides
             .worst_gain
             .as_ref()
@@ -108,7 +111,7 @@ impl Exactness {
 
     pub fn text(&self) -> String {
         let Some(mean) = self.exploitability_pct else {
-            return NOBODY_GETS_HERE.into();
+            return rare_words::NOBODY_GETS_HERE.into();
         };
         let mark = self
             .mark_text
@@ -163,13 +166,14 @@ impl Whole {
     }
 
     /// What to know of a decision that is exact where the hand is not. (Measured: play there gets nearer to that of the solved hand, the EVs do not.)
-    fn ranges_text(&self) -> Option<String> {
-        self.is_loose().then(|| format!("The hands that get here are from a hand that is still {}. Solve the whole hand further for EVs to trust.", crate::mode::off_text(self.exploitability_pct)))
+    /// Not at the first decision, whose ranges are those the spot was given.
+    fn ranges_text(&self, path: &str) -> Option<String> {
+        (path != FIRST && self.is_loose()).then(|| format!("The hands that get here are from a hand that is still {}. Solve the whole hand further for EVs to trust.", crate::mode::off_text(self.exploitability_pct)))
     }
 }
 
 /// Refuses a spot whose strategies are not those of one solve.
-fn of_one_solve(spot: &Spot) -> Result<(), Error> {
+pub(super) fn of_one_solve(spot: &Spot) -> Result<(), Error> {
     exploit::fast_only(spot)?;
     if spot.engine.trust()?.is_some() {
         return Err("the spot is solved with a trusted read (postflop_trust), where a player's gain at one decision is not measured".into());
@@ -214,7 +218,7 @@ pub(super) fn iterations_asked(most: u32) -> Result<u32, Error> {
 }
 
 /// Whether the part from `path` on can be solved by itself: on a flop it is nearly the whole hand.
-fn past_the_flop(spot: &Spot, path: &str) -> bool {
+pub(super) fn past_the_flop(spot: &Spot, path: &str) -> bool {
     crate::mode::board_cards(&spot.board) > 3 || path.split(':').any(lock::is_card_name)
 }
 
@@ -299,8 +303,8 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
         && may_solve_on(&spot, 1).is_ok();
     let whole = Whole::of(&spot);
     let ranges_text = whole
-        .ranges_text()
-        .filter(|_| here.largest_pct() <= SOLVED_PCT);
+        .ranges_text(&path)
+        .filter(|_| here.is_solved());
     let text = [
         Some(format!("{path}: {}", here.text())),
         ranges_text.clone(),
@@ -532,7 +536,7 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     }
     let ranges_text = after
         .whole
-        .ranges_text()
+        .ranges_text(&path)
         .filter(|_| matches!(ending, Ending::PutIn | Ending::ExactAlready));
     let to = SolveOnTo::of(goal);
     let text = format!(

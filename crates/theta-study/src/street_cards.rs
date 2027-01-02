@@ -12,8 +12,8 @@
 //! The idea (a "Turn cards" view of a turn decision) comes from GTOpen
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
-use crate::postflop::PerPlayer;
 use crate::Output;
+use crate::postflop::PerPlayer;
 use crate::spots::{while_held, Held, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

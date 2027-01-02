@@ -23,6 +23,7 @@
 //! flop's mean, so a flop where the line is rare counts as much as one where it is common); a class's frequencies are
 //! these weighted means. EQR of a class is the ratio of the sums, Σ(EV + invested) / Σ(EQ × pot), as one node's EQR.
 
+use theta_runtime::quality::{Limit, Quality};
 use crate::flop_report::{round, ReportSpot, Report, Row, Texture};
 use crate::named::Named;
 use crate::report_summary::{short_key, verb};
@@ -604,7 +605,9 @@ fn flop_level(a: &Args) -> Result<(Value, String), String> {
         head, keys: &keys, min_flops: mf, overall: &overall, classes: &classes, patterns: &pats, bunching: &rep.bunching, narrow: rep.narrow_fold_flops.as_deref(),
         skipped: rep.skipped_flops.as_deref(), prune_warning: rep.prune_warning.as_deref(), cancelled: rep.cancelled,
     };
-    Ok((out, table.text()))
+    let mut text = table.text();
+    rep.quality.put(&mut out, &mut text);
+    Ok((out, text))
 }
 
 /// Joins line parts: ", " for word lines, ":" for a Pio path.
@@ -777,6 +780,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
     let id = ID.fetch_add(1, Ordering::Relaxed);
     let mut all: Vec<Point> = Vec::new();
     let mut flops_out: Vec<Read> = Vec::new();
+    let mut qualities = vec![];
     let mut narrow: Vec<String> = Vec::new();
     let mut cancelled = false;
     let n = members.len();
@@ -870,6 +874,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if run.bunching.is_some_and(|b| b.doubt.warning.is_some()) {
             narrow.push(flop.clone());
         }
+        qualities.push((flop.clone(), Quality::of_gain(Limit::Flop, worst_gain.as_ref().map(|side| side.gain_pct))));
         flops_out.push(Read {
             flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(|x| round(x, 4)), worst_gain, weaker_side,
             device: run.device, cfr_variant: run.cfr_variant,
@@ -928,7 +933,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         head, keys: &keys, min_flops: mf, overall: &overall, classes: &card_classes, patterns: &pats, bunching: &bunching, narrow: narrow.as_deref(),
         skipped: rep.skipped_flops.as_deref(), prune_warning: rep.prune_warning.as_deref(), cancelled,
     };
-    Ok((out, table.text()))
+    let mut text = table.text();
+    Quality::worst_of(qualities).put(&mut out, &mut text);
+    Ok((out, text))
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {

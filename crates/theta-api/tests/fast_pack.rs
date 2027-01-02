@@ -29,6 +29,7 @@ fn pack_answers_fast_questions_from_the_cache() {
     let run = call("fast_pack", &json!({"action": "run", "pack": pack}));
     assert_eq!(run["solved"].as_array().unwrap().len(), 3, "{run}");
     assert_eq!(run["ready"], 3, "pinned entries survive a 0 MB cache: {run}");
+    assert!(run["quality"]["verdict"].is_string(), "{run}");
     let shown = call("fast_pack", &json!({"action": "show", "pack": pack}));
     assert!(shown["list"].as_array().unwrap().iter().all(|s| s["ready"] == true));
     assert!(shown["disk_bytes"].as_u64().unwrap() > 0);

@@ -184,6 +184,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     let seats = seats_of(&setup);
     let (mut start, mut ev) = (save.before(), save.after());
     let detail = a.view.detail_of(&model, &setup, &start)?;
+    let pot = super::quality::Pot::of(&setup, &start, "", detail.factor())?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let tree = crate::viewed::ViewerTree::new(&save)?;
@@ -194,6 +195,8 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     }
     let mut nodes = Vec::new();
     let mut deals = 0;
+    // By its path, whether a decision before the flop had enough deals.
+    let mut solved = BTreeMap::new();
     for &id in &shown {
         theta_preflop::interrupt::check()?;
         let at = new_id[&id];
@@ -229,12 +232,16 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         unsolved::Unsolved::say(unsolved, &mut value, &mut text);
         stored_node(&tree, at, &detail, true, Shown::Editor, &mut value)?;
         if *street == 0 {
+            solved.insert(file.label(id), d.visited_enough());
             let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
             let gain = || super::detail::gain_shown(d, &range(), &detail, start.iter().sum());
             super::detail::mark_rare_saved(&save, at, super::detail::Sampled::new(d, &gain), &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
         }
         nodes.push(value);
     }
+    let accuracy = theta_save::inputs::accuracy(&save.settings)?;
+    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, unsolved: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
+    hand.put(&mut nodes, |line| solved.get(line).copied());
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": 0, "nodes": nodes, "lazy": true, "deals": deals,
@@ -247,9 +254,11 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     super::rarespots::say(None, theta_save::inputs::rare_pass(&save.settings)?, &mut value, &mut text);
     if let Some(export) = &a.export {
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;
-        value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;
+        value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings, &hand.hand())?;
     }
-    Ok(Output { json: value, text: text.trim_end().to_string() })
+    let mut text = text.trim_end().to_string();
+    hand.hand().put(&mut value, &mut text);
+    Ok(Output { json: value, text })
 }
 
 /// The nodes read, as a save of their own: ids in the file's order, the parents and children

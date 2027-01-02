@@ -1,6 +1,6 @@
 //! Badugi ranking, last-round solve, and heads-up Play. Kept out of lib.rs.
 
-use crate::{answered, Operation, Output};
+use crate::{answered, badugi_quality, Operation, Output};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_cards::cards::Card;
@@ -118,7 +118,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                           true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 on a line that comes up less than 1 in 100 times where this computer has the \
                           net that values what follows (draw2.net beside the tables), so exact can solve \
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
-                          exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \
+                          exact_off what a player could still win of the pot by playing otherwise, as a share of it. exact_by_net: draw 1 \
                           alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is \
                           stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins), how sure that is (wins_error, one standard error) and \
                           how sure its gap to the best choice is (error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that \
@@ -128,7 +128,7 @@ pub(crate) fn operations() -> Vec<Operation> {
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
                     "exact": {"type": "boolean", "default": false, "description": "Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
-                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until neither player could win more than this much of the pot by playing otherwise, in percent. Smaller takes longer."},
                     "values": {"type": "boolean", "default": false, "description": "Say too what each choice wins from here on, in chips on average, if both play on by this strategy: values of each of hands, in the order of choices, folding 0. null for a draw those hands do not make. Only between two players after the first draw; elsewhere, and where draw 1 alone was solved (exact_by_net), values is empty. Draw 1 takes up to a minute, later rounds a second."},
                     "hand": {"type": "string", "description": "Four cards of the player to act, e.g. \"As2h3dKd\": yours then says what each of its choices wins in chips from here on, folding 0, with any number of players and in any round. It is played out 20000 times by the trained strategy, whatever exact says."},
                     "thrown": {"type": "string", "default": "", "description": "With hand: the cards this player threw in earlier draws, e.g. \"KdQs\", no more than it drew. Nobody else can hold or draw them. Left out: as if they were still about."},
@@ -388,7 +388,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
         r.cards,
         r.name,
         r.iterations,
-        r.exploitability,
+        r.largest_gain,
         NO_BUNCHING,
         r.actions
             .iter()
@@ -396,20 +396,22 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
             .collect::<Vec<_>>()
             .join(" · ")
     );
-    Ok(Output {
+    let mut out = Output {
         json: json!({
             "cards": r.cards,
             "name": r.name,
             "iterations": r.iterations,
-            "exploitability": r.exploitability,
-            "off": r.exploitability / r.pot,
+            "exploitability": r.largest_gain,
+            "off": r.largest_gain / r.pot,
             "pot": r.pot,
             "hands": r.hands,
             "bunching": NO_BUNCHING,
             "strategy": mix,
         }),
         text,
-    })
+    };
+    badugi_quality::of_a_solve(r.largest_gain / r.pot).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 #[derive(Deserialize)]
@@ -724,10 +726,21 @@ fn badugi_study_op(args: BadugiStudyArgs) -> Result<Output, Error> {
         Some(yours) => format!("{text}\n{}", yours.text()),
         None => text,
     };
-    Ok(Output {
+    let mut out = Output {
         json: joined([json, rest]),
         text,
-    })
+    };
+    let unseen = match &walked.reached {
+        Reached::Decision(spot) => spot.unseen,
+        Reached::Over { .. } => 0.0,
+    };
+    let quality = match exact {
+        Some((.., off, true)) => badugi_quality::by_the_net(off),
+        Some((.., off, false)) => badugi_quality::of_a_solve(off),
+        None => badugi_quality::of_training(unseen, exact_possible),
+    };
+    quality.put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 /// Times a hand is played out for its EVs.

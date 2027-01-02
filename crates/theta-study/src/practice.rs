@@ -19,6 +19,7 @@
 //! EVs are in big blinds against folding now (My Hands' `ev_bb`). Preflop push / call decisions under ICM have no
 //! bb EVs (My Hands grades them in prizes): they are graded by Theta's action alone.
 
+use theta_runtime::quality::Quality;
 use crate::equity::AnteKind;
 use crate::myhands::answer::{Decision, MixKind, Replay, Review, Street, Verb};
 use crate::Output;
@@ -133,6 +134,8 @@ struct Item {
     answer: Answer,
     /// The leak it is of, in the grouping asked for.
     key: String,
+    /// How good the solve behind the answer is.
+    quality: Quality,
 }
 
 /// An action before the decision, in the app's words.
@@ -200,6 +203,9 @@ struct Graded {
     table: Played,
     spot_label: String,
     cards: String,
+    /// The loss is within what the solve can tell apart.
+    #[serde(default)]
+    too_close: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -348,6 +354,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
             units: if before_the_flop && edge.is_none() { "prizes" } else { "bb" }.into(),
         },
         key: String::new(),
+        quality: decision.quality(),
     })
 }
 
@@ -448,7 +455,9 @@ pub fn round(args: &Value) -> Result<Output, String> {
         a.leak.as_deref().map(|l| format!(" from {l}")).unwrap_or_default(),
         leaks.iter().take(10).map(|l| format!("  {:<36} {}/{} {} bb\n", l.key, l.misses, l.decisions, json!(l.loss_bb))).collect::<String>()
     );
-    Ok(Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text })
+    let mut out = Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text };
+    Quality::worst_of(items.iter().map(|item| (item.id.clone(), item.quality.clone()))).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 pub fn grade(args: &Value) -> Result<Output, String> {
@@ -491,9 +500,11 @@ pub fn grade(args: &Value) -> Result<Output, String> {
         loss_bb: counted.and_then(r3), ev_loss_bb: loss.and_then(r3), frequency: mix[pick].frequency,
         mix: mix.into_iter().enumerate().map(|(j, of)| Cost { of, cost_bb: if has_ev { r3((evs[best] - evs[j]).max(0.0)) } else { None }, best: j == best, picked: j == pick }).collect(),
         theta_does, ev_bb: hand_ev.and_then(r3), equity: item.answer.equity, eqr: item.answer.eqr, pot_odds: item.answer.pot_odds,
-        table: item.table, spot_label: item.spot_label, cards: item.cards,
+        table: item.table, spot_label: item.spot_label, cards: item.cards, too_close: counted.is_some_and(|loss| item.quality.too_close(loss)),
     };
-    Ok(Output { json: json!(graded), text })
+    let mut out = Output { json: json!(graded), text };
+    item.quality.put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 pub fn score(args: &Value) -> Result<Output, String> {
@@ -536,13 +547,14 @@ mod tests {
         };
         let table = json!({"board": "Ks7d2c", "pot_bb": 7.85, "to_call_bb": 1.95, "behind_bb": 36.8, "at": 4,
                            "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
+        let quality = Quality::of_gain(theta_runtime::quality::Limit::Flop, Some(0.05));
         json!({
             "decisions": [
                 {"hand": "h1", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "As4s", "class": "A4s",
-                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table,
+                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table, "quality": quality,
                  "odds": {"call": {"pot": 7.85, "call": 1.95, "pot_odds": 0.198980, "equity": 0.346, "eqr": 0.86}}},
                 {"hand": "h2", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "Jd8d", "class": "J8s",
-                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table},
+                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table, "quality": quality},
                 {"hand": "h3", "date": "2026-12-15", "street": "preflop", "spot": "push or fold", "position": "BTN", "cards": "KdJc", "class": "KJo",
                  "action": "fold", "best": "push", "verdict": "mistake", "loss_bb": 0.42, "edge_bb": -0.42, "table": {"board": "", "at": 2}},
             ],
@@ -560,7 +572,7 @@ mod tests {
     /// A review comes from outside: a decision without a name Practice needs, or with it misspelled, is refused with its place, not dealt with nothing there.
     #[test]
     fn a_missing_or_misspelled_name_is_refused() {
-        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
+        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards", "quality"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
             for name in names {
                 for misspelled in [false, true] {
                     let mut r = review();

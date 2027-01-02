@@ -107,6 +107,31 @@
         },
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": {
+            "bb": "number",
+            "bound": "string",
+            "good_pct": "number",
+            "of": "string",
+            "pct": "number",
+            "rough_pct": "number"
+          },
+          "not_good": {
+            "[]": {
+              "line": "string",
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "to_do": {
+            "do": "string",
+            "iterations": "number",
+            "text": "string"
+          },
+          "verdict": "string"
+        },
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
@@ -114,6 +139,31 @@
         "type": "string",
         "visits": "number"
       }
+    },
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": {
+        "bb": "number",
+        "bound": "string",
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "not_good": {
+        "[]": {
+          "line": "string",
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "iterations": "number",
+        "text": "string"
+      },
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"

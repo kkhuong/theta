@@ -187,6 +187,7 @@
         "draw": "boolean",
         "error": "number",
         "loss": "number",
+        "off": "null",
         "options": {
           "[]": {
             "action": "string",
@@ -202,6 +203,18 @@
     },
     "judged": "number",
     "not_judged": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "total_loss": "number"
   },
   "badugi_play_state": {
@@ -273,6 +286,17 @@
     "name": "string",
     "off": "number",
     "pot": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "strategy": {
       "[]": {
         "action": "string",

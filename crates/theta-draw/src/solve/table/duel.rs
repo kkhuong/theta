@@ -15,6 +15,7 @@ use crate::rules::{Hand, Street};
 use crate::solve::stop::{go_on, so_far};
 use std::sync::{Arc, Mutex, MutexGuard};
 use theta_runtime::error::Error;
+use theta_runtime::gains::Rule;
 
 /// Every bucket is held at least this much of the time. An average strategy counts only what a player brings, so without it
 /// a bucket nobody holds would play every choice alike, and be worth what that earns. Far below what moves anything else.
@@ -106,19 +107,19 @@ pub(super) struct Duel {
     beyond: Vec<[Vec<f32>; 2]>,
 }
 
-/// A strategy for the rest of the hand at `at`, of whom a perfect opponent wins no more than `target` of the pot on
-/// average, and what it still wins. At most `most` passes.
+/// A strategy for the rest of the hand at `at`: what the players could still win by playing otherwise is by the rule no more than the target,
+/// a share of the pot; and what it is then. At most `most` passes.
 pub(in crate::solve) fn solve(
     spec: &TableSpec,
     at: &Place,
-    target: f64,
+    target: (f64, Rule),
     most: u32,
 ) -> Result<(TableStrategy, f64), SolveError> {
     let (duel, passes, off) = solved(spec, at, target, most)?;
     Ok((duel.strategy(u64::from(passes)), off))
 }
 
-/// What the rest at `at` is worth, solved as by [`solve`], to every bucket of the two players, the first to act first: net
+/// What the rest at `at` is worth, solved as by [`solve`] until the mean gain is within `target`, to every bucket of the two players, the first to act first: net
 /// chips of the whole hand, times the chance to share no card with the other's range.
 pub(in crate::solve) fn worth(
     spec: &TableSpec,
@@ -126,7 +127,7 @@ pub(in crate::solve) fn worth(
     target: f64,
     most: u32,
 ) -> Result<([Vec<f32>; 2], f64), SolveError> {
-    let (duel, _, off) = solved(spec, at, target, most)?;
+    let (duel, _, off) = solved(spec, at, (target, Rule::Average), most)?;
     Ok((duel.worth(false), off))
 }
 
@@ -151,11 +152,11 @@ pub(in crate::solve) fn worth_of_many(
     Ok(all.into_iter().flatten().map(|x| x.0).collect())
 }
 
-/// The solved rest, after how many passes, and what a perfect opponent still wins of the pot.
+/// The solved rest, after how many passes, and what the players could still win of the pot, by the rule.
 fn solved(
     spec: &TableSpec,
     at: &Place,
-    target: f64,
+    (target, rule): (f64, Rule),
     most: u32,
 ) -> Result<(Duel, u32, f64), SolveError> {
     let duel = Duel::new(spec, at)?;
@@ -164,7 +165,7 @@ fn solved(
         go_on()?;
         duel.pass(pass);
         if pass % LOOK == 0 || pass == most {
-            let off = duel.loss() / pot;
+            let off = rule.of(&duel.gains()) / pot;
             so_far(at.hand.street(), off);
             if off <= target || pass == most {
                 return Ok((duel, pass, off));
@@ -482,21 +483,21 @@ impl Duel {
         self.beyond = beyond;
     }
 
-    /// What a perfect opponent wins on average by leaving the average strategy, in chips.
-    pub fn loss(&self) -> f64 {
-        self.loss_by(&self.worth(false), &self.worth(true))
+    /// What each player could still win by leaving the average strategy, in chips.
+    pub fn gains(&self) -> [f64; 2] {
+        self.gains_by(&self.worth(false), &self.worth(true))
     }
 
     /// The same from what the strategy is worth to both players, and what each wins at best.
-    pub fn loss_by(&self, played: &[Vec<f32>; 2], best: &[Vec<f32>; 2]) -> f64 {
-        let gain = |p: usize| {
+    pub fn gains_by(&self, played: &[Vec<f32>; 2], best: &[Vec<f32>; 2]) -> [f64; 2] {
+        [0, 1].map(|player| {
             let sum = |v: &[f32]| {
-                let all = v.iter().zip(&self.ranges[p]);
+                let all = v.iter().zip(&self.ranges[player]);
                 all.map(|(v, w)| f64::from(v * w)).sum::<f64>()
             };
-            (sum(&best[p]) - sum(&played[p])) / sum(&self.buckets.clear(&self.ranges[1 - p]))
-        };
-        (gain(0) + gain(1)) / 2.0
+            (sum(&best[player]) - sum(&played[player]))
+                / sum(&self.buckets.clear(&self.ranges[1 - player]))
+        })
     }
 
     /// What the average strategy of every decision is made of.

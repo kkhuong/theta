@@ -1,0 +1,22 @@
+# how far the gap between a hand's two best EVs is off, % of the pot, times the root of its own deals: median / 95 of 100
+spot	own_deals_to_100	own_deals_to_300	own_deals_to_1000	own_deals_to_3000	own_deals_to_10000	own_deals_to_30000	own_deals_to_Infinity
+hu25r	801/2168	288/1645	213/1292	225/1501	194/1123	181/1034	165/595
+p3r	274/1549	326/1659	385/1661	370/1802	375/1830	399/2087	314/947
+ft3r	114/382	104/361	95/373	92/397	104/404	101/405	124/548
+sat5r	193/975	163/857	185/892	200/1031	255/1267	258/1080	289/1136
+p4r	983/3983	687/3547	497/3277	462/3025	277/1521	225/1445	243/857
+ft6r	91/511	114/559	106/546	116/601	128/659	181/713	168/489
+p6r	576/3190	298/2043	517/2459	532/2661	389/1933	261/1076	242/850
+
+# decisions: how often the range takes an action, points off
+solve	decisions	mean	p95	max
+good	110	1.7	5.7	8.1
+rough	185	3.1	11.5	19.8
+not_converged	309	10.3	33.2	54.1
+
+# hands whose two best actions are further apart than the band: the better one is the worse one in truth, % of them
+solve	band	hands_beyond_pct	wrong_pct	wrong_by_over_1_pct_of_the_pot
+good	3 x the gain	94.50	4.52	2.27
+good	and the noise of its own deals	71.31	0.28	0.12
+rough	3 x the gain	88.44	4.66	3.45
+rough	and the noise of its own deals	63.39	0.60	0.43

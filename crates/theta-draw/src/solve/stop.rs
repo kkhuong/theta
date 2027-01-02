@@ -14,7 +14,7 @@ pub(super) fn go_on() -> Result<(), SolveError> {
     }
 }
 
-/// Tells whoever waits what a perfect opponent still wins, as a share of the pot, once `from` and what is solved with it
+/// Tells whoever waits what a player could still win by playing otherwise, as a share of the pot, once `from` and what is solved with it
 /// is played.
 pub(super) fn so_far(from: Street, off: f64) {
     if let Some(say) = control::current().and_then(|c| c.progress) {

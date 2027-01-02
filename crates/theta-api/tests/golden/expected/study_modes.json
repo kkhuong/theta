@@ -925,9 +925,26 @@
           "text": "accurate to 1.2% of the pot on average (weaker side: in position, 1.5%)",
           "default_from_cache": false,
           "exact_available": true
+        },
+        "quality": {
+          "verdict": "rough",
+          "text": "quality: rough: a player could still win 1.5% of the pot by playing otherwise. Solve on to 0.2% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 1.47730057,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.886380345,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.2% of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: rough: a player could still win 1.5% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "Fast mode: accurate to 1.2% of the pot on average (weaker side: in position, 1.5%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot on average; weaker side: in position, 1.477%) after 40 iterations",
@@ -1859,9 +1876,26 @@
           "text": "accurate to 0.35% of the pot on average (weaker side: in position, 0.38%)",
           "default_from_cache": false,
           "exact_available": false
+        },
+        "quality": {
+          "verdict": "rough",
+          "text": "quality: rough: a player could still win 0.38% of the pot by playing otherwise. Solve on to 0.2% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 0.376195793,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.225717476,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.2% of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: rough: a player could still win 0.38% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "Default mode: accurate to 0.35% of the pot on average (weaker side: in position, 0.38%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.046  IP 9.954 chips  exploitable for 0.0693 chips (0.347% of the pot on average; weaker side: in position, 0.376%) after 77 iterations",
@@ -1988,7 +2022,18 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F]",
@@ -2008,7 +2053,18 @@
               }
             ],
             "reached": 0.582202112,
-            "reached_text": "58.2%"
+            "reached_text": "58.2%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F, F]",
@@ -2023,7 +2079,18 @@
               }
             ],
             "reached": 0.149282593,
-            "reached_text": "14.9%"
+            "reached_text": "14.9%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F, R800]",
@@ -2043,7 +2110,18 @@
               }
             ],
             "reached": 0.432919519,
-            "reached_text": "43.3%"
+            "reached_text": "43.3%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200]",
@@ -2063,7 +2141,18 @@
               }
             ],
             "reached": 0.417797888,
-            "reached_text": "41.8%"
+            "reached_text": "41.8%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200, F]",
@@ -2083,7 +2172,18 @@
               }
             ],
             "reached": 0.301217784,
-            "reached_text": "30.1%"
+            "reached_text": "30.1%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200, C1150]",
@@ -2103,7 +2203,18 @@
               }
             ],
             "reached": 0.116580105,
-            "reached_text": "11.7%"
+            "reached_text": "11.7%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           }
         ],
         "pot_swings": [
@@ -2111,13 +2222,23 @@
           250.0,
           250.0
         ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0
+        },
         "mode": "fast",
         "accuracy": {
           "iterations": 150,
-          "pot_value": 250.0,
           "max_exploitability": 0.0,
           "exploitability_pct": 0.0,
-          "text": "accurate to 0.000% of the pot (a player gains at most 0.00000 by deviating; 150 iterations)",
+          "text": "good: a player could still win 0% of the pot by playing otherwise",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2126,7 +2247,7 @@
         }
       },
       "text": [
-        "Fast mode: accurate to 0.000% of the pot (a player gains at most 0.00000 by deviating; 150 iterations)",
+        "Fast mode: good: a player could still win 0% of the pot by playing otherwise",
         "BTN   start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
@@ -2156,7 +2277,8 @@
         "",
         "[R1200, C1150] BB to act",
         "  F         72.1%  A6o-A2o, K6s-K2s, K9o-K2o, Q7s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T6s-T2s, T2o+, 96s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C700      27.9%  22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s"
+        "  C700      27.9%  22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s",
+        "quality: good: a player could still win 0% of the pot by playing otherwise"
       ]
     },
     {
@@ -2203,7 +2325,18 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F]",
@@ -2223,7 +2356,18 @@
               }
             ],
             "reached": 0.582202112,
-            "reached_text": "58.2%"
+            "reached_text": "58.2%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F, F]",
@@ -2238,7 +2382,18 @@
               }
             ],
             "reached": 0.149282593,
-            "reached_text": "14.9%"
+            "reached_text": "14.9%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F, R800]",
@@ -2258,7 +2413,18 @@
               }
             ],
             "reached": 0.432919519,
-            "reached_text": "43.3%"
+            "reached_text": "43.3%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200]",
@@ -2278,7 +2444,18 @@
               }
             ],
             "reached": 0.417797888,
-            "reached_text": "41.8%"
+            "reached_text": "41.8%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200, F]",
@@ -2298,7 +2475,18 @@
               }
             ],
             "reached": 0.301217784,
-            "reached_text": "30.1%"
+            "reached_text": "30.1%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R1200, C1150]",
@@ -2318,7 +2506,18 @@
               }
             ],
             "reached": 0.116580105,
-            "reached_text": "11.7%"
+            "reached_text": "11.7%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 0.0
+            }
           }
         ],
         "pot_swings": [
@@ -2326,13 +2525,23 @@
           250.0,
           250.0
         ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0
+        },
         "mode": "default",
         "accuracy": {
           "iterations": 300,
-          "pot_value": 250.0,
           "max_exploitability": 0.0,
           "exploitability_pct": 0.0,
-          "text": "accurate to 0.000% of the pot (a player gains at most 0.00000 by deviating; 300 iterations)",
+          "text": "good: a player could still win 0% of the pot by playing otherwise",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2341,7 +2550,7 @@
         }
       },
       "text": [
-        "Default mode: accurate to 0.000% of the pot (a player gains at most 0.00000 by deviating; 300 iterations)",
+        "Default mode: good: a player could still win 0% of the pot by playing otherwise",
         "BTN   start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
@@ -2371,7 +2580,8 @@
         "",
         "[R1200, C1150] BB to act",
         "  F         72.1%  A6o-A2o, K6s-K2s, K9o-K2o, Q7s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T6s-T2s, T2o+, 96s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C700      27.9%  22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s"
+        "  C700      27.9%  22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s",
+        "quality: good: a player could still win 0% of the pot by playing otherwise"
       ]
     },
     {

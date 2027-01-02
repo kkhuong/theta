@@ -48,6 +48,9 @@ operation directly. Add `--json` for machine-readable output.
 
 ## 2. Conventions
 
+**How good an answer is** stands in every answer with a strategy or an EV: `quality` in the JSON, a line in the text, first when it is not good. What the verdicts mean, where the limits are and what helps:
+[reference/quality.md](reference/quality.md).
+
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
   the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
   blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The engines count
@@ -2802,7 +2805,8 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   player has from deviating, as a share of what the pot before the first action is worth to him (`pot_swings` of the answer, by seat: chips; under a
   tournament model his equity with the pot won, less the average with it won by another; null where it is worth nothing to him, and then he has no
   share; with FGS and continuation the pot is valued by plain ICM while the gains are in the model's own values, a few per cent apart in the
-  spot measured: FGS of depth 1, three players); Monte Carlo measures no exploitability and says so.
+  spot measured: FGS of depth 1, three players); of a sampled hand it is an estimate from
+  new deals, all players together, of the blinds and antes at the table's average value of a chip (docs/reference/quality.md).
 - **Exact:** the same call in Default mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
   the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;

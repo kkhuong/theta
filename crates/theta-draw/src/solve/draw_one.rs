@@ -6,6 +6,7 @@ use super::table::{loss, worth_of_many, DrawOne, Place, TableStrategy};
 use crate::rules::Street;
 use std::path::Path;
 use theta_runtime::error::Error;
+use theta_runtime::gains::Rule;
 
 /// What a perfect opponent wins of the pot on average by leaving a strategy in draw 1.
 #[derive(Clone, Copy, Debug)]
@@ -44,7 +45,7 @@ impl<'a> Grader<'a> {
         let pot = start.hand.pot();
         let trained = loss(self.trained, &start, Street::Draw1)?;
         let spec = self.trained.spec();
-        let (mut solved, claimed) = DrawOne::solve(spec, &start, &self.net, 0.0, self.passes.0)?;
+        let (mut solved, claimed) = DrawOne::solve(spec, &start, &self.net, (0.0, Rule::Average), self.passes.0)?;
         let (spots, said) = (solved.arrivals(), solved.said(&self.net)?);
         let truth = self.solve(&spots)?;
         let net = apart(&spots, &said, &truth)?;

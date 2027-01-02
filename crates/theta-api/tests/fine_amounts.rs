@@ -83,6 +83,7 @@ fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str,
                 };
                 let here = format!("{at}.{k}");
                 match (x, y) {
+                    _ if k == "quality" => of_quality(x, y, if chips { over } else { 1.0 }, &here, out),
                     (Value::String(x), Value::String(y)) if ANSWER_LINES.contains(&k.as_str()) => {
                         if shift_line(x, places) != *y {
                             out.push(format!("{here}: {x} and {y}"));
@@ -100,6 +101,17 @@ fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str,
         }
         (x, y) if x == y => {}
         (x, y) => out.push(format!("{at}: {x} and {y}")),
+    }
+}
+
+/// How good the answers are: the same verdict, from gains that are shares of the pot, so that a division more or less may round them.
+fn of_quality(small: &Value, large: &Value, over: f64, at: &str, out: &mut Vec<String>) {
+    let near = |path: &str, over: f64| match (small.pointer(path).and_then(Value::as_f64), large.pointer(path).and_then(Value::as_f64)) {
+        (Some(x), Some(y)) => (x - y / over).abs() <= 1e-9 * x.abs().max(1e-3),
+        (x, y) => x == y,
+    };
+    if small["verdict"] != large["verdict"] || !near("/gain/pct", 1.0) || !near("/about_equal_ev", over) {
+        out.push(format!("{at}: {small} and {large}"));
     }
 }
 

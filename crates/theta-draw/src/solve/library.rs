@@ -263,7 +263,7 @@ pub struct Exact {
     pub line: Line,
     /// The round it was last solved from.
     pub from: Street,
-    /// What a perfect opponent wins on average from there on, as a share of the pot.
+    /// What the player who could win more by playing otherwise from there on still could, as a share of the pot.
     pub off: f64,
     /// Whether `off` is of draw 1 alone, and a net's word.
     pub by_net: bool,

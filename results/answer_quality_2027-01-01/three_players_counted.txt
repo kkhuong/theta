@@ -1,0 +1,8 @@
+prizes, 3000000 hands, 500000000 deals counted
+player 0: counted 0.0535 %, measured 0.0508 ± 0.0008, at most 0.0518
+player 1: counted 0.0704 %, measured 0.0677 ± 0.0014, at most 0.0689
+player 2: counted 0.0671 %, measured 0.0662 ± 0.0014, at most 0.0663
+chips, 3000000 hands, 500000000 deals counted
+player 0: counted 0.1214 %, measured 0.1207 ± 0.0027, at most 0.1207
+player 1: counted 0.2355 %, measured 0.2262 ± 0.0047, at most 0.2262
+player 2: counted 0.2544 %, measured 0.2585 ± 0.0053, at most 0.2590

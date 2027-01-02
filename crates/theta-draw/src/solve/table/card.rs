@@ -22,6 +22,7 @@ use super::spec::TableSpec;
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{device, no_panic, CubeBuf};
 use theta_runtime::error::Error;
+use theta_runtime::gains::Rule;
 use theta_runtime::gpu_fault::DeviceError;
 
 /// Decisions of a round at most, and choices of one.
@@ -1149,7 +1150,7 @@ pub(in crate::solve) fn worth_all(
     let solved = duels.iter().zip(spots).enumerate().map(|(s, (duel, at))| {
         let of = |all: &[Vec<f32>; 2]| [0, 1].map(|p| row(&all[p], s, duel.buckets.len()).to_vec());
         let played = of(&played);
-        let off = duel.loss_by(&played, &of(&best)) / f64::from(at.hand.pot());
+        let off = Rule::Average.of(&duel.gains_by(&played, &of(&best))) / f64::from(at.hand.pot());
         (played, off)
     });
     Ok(solved.collect())
@@ -1236,7 +1237,7 @@ pub(in crate::solve) fn card_grades(
             }
         }
         CardGrade {
-            off: duel.loss_by(&played, &best) / f64::from(pot),
+            off: Rule::Average.of(&duel.gains_by(&played, &best)) / f64::from(pot),
             misread,
         }
     };

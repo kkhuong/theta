@@ -83,7 +83,11 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     for d in decisions(&solved) {
         let path = d["path"].as_str().unwrap();
         if !from(&top, path) {
-            assert_eq!(d, at(&plain, path), "{path} moved");
+            assert_eq!(
+                but_quality(d),
+                but_quality(at(&plain, path)),
+                "{path} moved"
+            );
             same += 1;
         }
     }
@@ -112,6 +116,17 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     let nothing = call("load", json!({"path": again, "rare_spots": {"node": low}})).unwrap();
     assert_eq!(nothing["rare_spots"], done(0, 0, 0));
     assert_eq!(at(&nothing, &low)["mark"], "rare_line");
+}
+
+/// A decision without how good it is: that has the gain of the whole hand in it, which is measured again once its rare spots are solved.
+fn but_quality(decision: &Value) -> Value {
+    let mut decision = decision.clone();
+    assert!(decision
+        .as_object_mut()
+        .unwrap()
+        .remove("quality")
+        .is_some());
+    decision
 }
 
 /// The pass: every marked decision, none of the others, and the file keeps that it ran until everything is forgotten.
@@ -144,7 +159,11 @@ fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
         let path = d["path"].as_str().unwrap();
         match d["mark"].as_str() {
             None => {
-                assert_eq!(d, at(&plain, path), "{path} moved");
+                assert_eq!(
+                    but_quality(d),
+                    but_quality(at(&plain, path)),
+                    "{path} moved"
+                );
                 common += 1;
             }
             Some("rare_line") => {}
@@ -155,6 +174,11 @@ fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
         }
     }
     assert!(common > 50 && was > 50, "{common} common, {was} rare");
+    let moved = &plain["quality"]["moved"];
+    assert!(
+        !moved.is_null() && passed["quality"]["moved"] == *moved,
+        "no common decision changed"
+    );
     assert_eq!(passed["players"], plain["players"]);
 
     call(
@@ -449,6 +473,9 @@ fn the_hands_left_out_of_a_common_decision_are_solved_when_asked_for() {
         share(&plain)
     );
     for d in decisions(&solved).filter(|d| !from(&path, d["path"].as_str().unwrap())) {
-        assert_eq!(d, at(&plain, d["path"].as_str().unwrap()));
+        assert_eq!(
+            but_quality(d),
+            but_quality(at(&plain, d["path"].as_str().unwrap()))
+        );
     }
 }

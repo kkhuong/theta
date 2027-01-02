@@ -27,7 +27,7 @@ fn exports_of_a_seeded_run() {
         let mut csv = hand.clone();
         csv["export"] = json!({"format": "csv", "node": node, "action": table["action"]});
         let out = theta_api::call("nash", &csv).unwrap();
-        assert_eq!(out.json["export"]["content"], table["csv"], "csv of {}", table["title"]);
+        assert_eq!(out.json["export"]["content"].as_str().unwrap(), table["csv"], "csv of {}", table["title"]);
         if has_template {
             let mut html = hand.clone();
             html["export"] = json!({"format": "html", "node": node, "action": table["action"], "title": table["title"]});
