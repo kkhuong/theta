@@ -183,6 +183,9 @@
         "visits?": "number"
       }
     },
+    "pot_swings?": {
+      "[]": "number"
+    },
     "quality": {
       "about_equal_ev": "number",
       "gain": {

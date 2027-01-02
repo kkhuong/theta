@@ -178,3 +178,7 @@ the right play, so there is nothing for it to refuse. Going on with the whole so
 **Three players.** The accuracy at a decision is not the same code: `multiway` has its own tree, walks and storages, and no reader of best responses at a decision below
 the root. It needs that reader (the walk exists, for the root), and the gains are then each player's against both others. Solving on safely is open for three
 players: no gadget has the two-player guarantee, and only a check afterwards (Li and Huang, arXiv 2611.25981, 2026) is known.
+
+**What it is solved on to** (the owner, 2 January 2027: "solve on from here should always use the same accuracy setting that it started with"): the target and the iterations of the spot's own solve, by the one rule
+for every operation that solves a spot again (`spots/aim.rs: goal`), as % of the pot at the decision. Until then it was 0.1 %, whatever the hand had been solved to. A trial of other sizes is a
+question of its own and keeps 0.1 % (`other_sizes.rs: TRIAL_ACCURACY_PCT`).

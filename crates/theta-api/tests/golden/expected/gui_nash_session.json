@@ -181,6 +181,10 @@
           "decisions": 3,
           "missing": []
         },
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -375,6 +379,10 @@
             }
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "quality": {
           "verdict": "not_converged",
           "text": "quality: not converged: a player could still win 10% of the pot by playing otherwise. Solve on: about 900 more iterations",
@@ -519,6 +527,10 @@
               "about_equal_ev": 0.0
             }
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ],
         "quality": {
           "verdict": "good",
@@ -787,6 +799,11 @@
               "about_equal_ev": 0.00154770993
             }
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5,
+          1.5
         ],
         "plots": [
           {
@@ -1433,6 +1450,11 @@
             }
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5,
+          1.5
+        ],
         "plots": [
           {
             "type": "range_vs_hands",
@@ -1965,6 +1987,10 @@
             }
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "export": {
           "format": "csv",
           "node": "[]",
@@ -2114,6 +2140,10 @@
               "about_equal_ev": 0.0000252752329
             }
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ],
         "export": {
           "format": "html",

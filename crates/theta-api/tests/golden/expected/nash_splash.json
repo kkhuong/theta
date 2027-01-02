@@ -241,6 +241,11 @@
             }
           }
         ],
+        "pot_swings": [
+          5.5,
+          5.5,
+          5.5
+        ],
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",

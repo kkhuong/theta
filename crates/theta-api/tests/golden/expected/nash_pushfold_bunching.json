@@ -276,6 +276,12 @@
           "decisions": 15,
           "missing": []
         },
+        "pot_swings": [
+          2.0,
+          2.0,
+          2.0,
+          2.0
+        ],
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
@@ -578,6 +584,12 @@
           "decisions": 15,
           "missing": []
         },
+        "pot_swings": [
+          2.0,
+          2.0,
+          2.0,
+          2.0
+        ],
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win 0.0015% of the pot by playing otherwise",

@@ -19,9 +19,7 @@ pub fn names() -> String {
 pub fn topic(name: &str) -> Result<Output, Error> {
     let mut path = name.split('.');
     let wanted = path.next().unwrap_or_default();
-    let op = operations()
-        .into_iter()
-        .find(|op| op.name == wanted)
+    let op = crate::operation(wanted)
         .ok_or_else(|| err!("unknown operation \"{wanted}\"; `theta ops` and GET /api/operations list them"))?;
     let mut schema = &op.input_schema;
     let mut at = wanted.to_string();
@@ -102,10 +100,10 @@ pub fn markdown() -> String {
          JSON Schema of an operation, with every nested setting, is in `theta ops --json` or `GET /api/operations`.\n\n\
          | Operation | What it does |\n|---|---|\n",
     );
-    for op in &ops {
+    for op in ops {
         let _ = writeln!(out, "| [`{}`](#{}) | {} |", op.name, op.name, cell(first_sentence(op.description)));
     }
-    for op in &ops {
+    for op in ops {
         let _ = write!(out, "\n## {}\n\n{}\n\n", op.name, op.description);
         let _ = writeln!(out, "`theta --json call {0} '{{..}}'` · `POST /api/{0}` · MCP tool `{0}`\n", op.name);
         object(&mut out, &op.input_schema, "###");

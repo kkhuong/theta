@@ -8,7 +8,7 @@ use crate::rare_words::{self, TooLittle};
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,
-    NOBODY_MEASURED,
+    NOBODY_MEASURED, POT_WORTH_NOTHING,
 };
 
 /// What an operation's answer shows of its spot.
@@ -80,7 +80,7 @@ pub fn at_decision(handle: &str, path: &str) -> Result<Quality, Error> {
     Ok(at(&mut get(handle)?.lock().unwrap(), path))
 }
 
-fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
+fn measured(spot: &Spot, gain: Known, pot_value: Option<f64>) -> Measured {
     let not_good = spot
         .kept
         .model
@@ -88,7 +88,7 @@ fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
         .map(|model| NotGood::model(model.player.name()))
         .collect();
     Measured {
-        pot_value: Some(pot_value),
+        pot_value,
         not_good,
         ..gain.into()
     }
@@ -129,18 +129,18 @@ fn at_once(spot: &mut Spot, path: &str) -> Quality {
         _ => return at(spot, path),
     };
     // (Which EVs are about equal goes by the pot here: in % of it a decision is off about as far as the hand.)
-    let mut quality = of_hand_with(spot, spot.worth_of(pot));
+    let mut quality = of_hand_with(spot, spot.worth().said(spot.worth_of(pot)));
     quality.text.push_str(OF_THE_HAND);
     quality
 }
 
 /// Of the whole hand as it was solved.
 pub(super) fn of_hand(spot: &Spot) -> Quality {
-    of_hand_with(spot, spot.scale)
+    of_hand_with(spot, spot.worth().pot)
 }
 
 /// The same, for EVs where the pot is worth `pot_value`.
-fn of_hand_with(spot: &Spot, pot_value: f64) -> Quality {
+fn of_hand_with(spot: &Spot, pot_value: Option<f64>) -> Quality {
     if let Some(why) = &spot.kept.stale {
         return stale(why);
     }
@@ -149,6 +149,7 @@ fn of_hand_with(spot: &Spot, pot_value: f64) -> Quality {
         _ if spot.kept.iterations == 0 => Known::NotMeasured(NotGood::NOT_SOLVED.into()),
         _ if spot.fast && spot.engine.may_edit_locks().is_err() => Known::NotMeasured("the nodelocks are PioSolver's: what a player could still win counts what the locked hands could".into()),
         Some(worst) => Known::Gain(Gain::new(GainOf::Hand, limit, worst.gain_pct)),
+        None if spot.worth().pot.is_none() => Known::NotMeasured(POT_WORTH_NOTHING.into()),
         None => Known::NotMeasured(NOBODY_MEASURED.into()),
     };
     Quality::of(Measured {
@@ -175,19 +176,23 @@ pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
         Limit::Flop
     };
     let mut known = match &here {
+        Ok(here) if here.pot_value.is_none() && here.largest_pct().is_nan() => {
+            measured(spot, Known::NotMeasured(POT_WORTH_NOTHING.into()), None)
+        }
         Ok(here) => measured(
             spot,
             Known::Gain(Gain::new(GainOf::Decision, limit, here.largest_pct())),
             here.pot_value,
         ),
-        Err(why) => measured(spot, Known::NotMeasured(why.to_string()), spot.scale),
+        Err(why) => measured(spot, Known::NotMeasured(why.to_string()), None),
     };
     known.not_good.extend(
         here.ok()
             .and_then(|here| here.mark)
             .map(|mark| rare_words::not_good(mark, TooLittle::Work, path)),
     );
-    let accuracy = from_here::DEFAULT_ACCURACY_PCT;
+    // (postflop_solve_on goes as far as the hand was to be solved, if nothing is asked: that may be less than good.)
+    let accuracy = spot.goal(None, None).accuracy.min(limit.good());
     known.to_do = Some(match later {
         true => ToDo {
             what: Help::SolveSpot,

@@ -42,7 +42,7 @@ stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/ans
 - **Other sizes at a decision** (`postflop_other_sizes`): the least good of the two solves and the solved hand there.
 - **Three players and more**: the largest gain, of the whole hand: what can be won from one decision on is not measured there. Each decision says how often the betting comes there (`reached`); under 1 % it is (and above it the gain is still the whole hand's, as the text says: of 2,817 such decisions in good hands 446 had more than 0.3 % of their own, 5.7 % at worst)
   `not_measured`.
-- **Before the flop, push or fold** (`nash`): each player's gain is counted.
+- **Before the flop, push or fold** (`nash`): each player's gain is counted, in % of what the pot before the first action is worth to him (`pot_swings`; under payouts less than the chips in it, and to each another amount). The largest share counts.
 - **Before the flop, sampled** (`engine: "monte_carlo"`): measured on new deals after the run, 3 to 6 % of its time. They give two bounds; `gain` is the one that proves something, and null where neither does. Each decision of `nodes` has its own `quality`. A `.theta` file keeps it
   (`settings.accuracy`); an `.hrcz` can't, and is measured when it is loaded whole.
 - **The same with play after the flop** (`postflop` of `nash`): the gain is `all_seats_before_the_flop`, what could be won by playing otherwise before the flop only. How well the play after it is solved nobody

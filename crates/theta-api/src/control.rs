@@ -172,7 +172,7 @@ impl Drop for Waited {
 
 /// Starts an operation on a thread of its own and returns the job's number.
 pub fn start(name: &str, args: Value) -> Result<u64, String> {
-    if !crate::operations().iter().any(|op| op.name == name) {
+    if crate::operation(name).is_none() {
         return Err(format!("unknown operation \"{name}\""));
     }
     let job = Job::new(name, &args, false);

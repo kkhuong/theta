@@ -1,6 +1,6 @@
 {
   "case": "nash_pushfold_3way_icm",
-  "about": "nash: 3-way push/fold ICM 50/30/20, BB ante 1bb first from the stack",
+  "about": "nash: 3-way push/fold ICM 50/30/20, BB ante 1bb first from the stack; a milestone satellite in which the first player has his seat (his pot is worth nothing: null)",
   "steps": [
     {
       "op": "nash",
@@ -52,11 +52,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -83,11 +83,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -109,11 +109,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -140,11 +140,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -171,11 +171,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -202,11 +202,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           },
           {
@@ -233,13 +233,18 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000350154447,
+                "pct": 0.0000919090305,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 8.20674485e-6
+              "about_equal_ev": 6.46218882e-6
             }
           }
+        ],
+        "pot_swings": [
+          2.1107193,
+          2.3436902,
+          3.2175946
         ],
         "icm_units": {
           "chips_in_play": 32.0,
@@ -251,11 +256,11 @@
           "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0000350154447,
+            "pct": 0.0000919090305,
             "good_pct": 0.2,
             "rough_pct": 2.0
           },
-          "about_equal_ev": 8.20674485e-6
+          "about_equal_ev": 6.46218882e-6
         }
       },
       "text": [
@@ -290,6 +295,1022 @@
         "  F         98.6%  JJ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  C3         1.4%  QQ+",
         "quality: good: a player could still win <0.001% of the pot by playing otherwise"
+      ]
+    },
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "BTN",
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          100.0,
+          36.0,
+          64.0
+        ],
+        "ev": [
+          100.0,
+          36.5374917,
+          63.4625083
+        ],
+        "exploitability": [
+          0.0,
+          0.0721379826,
+          0.664677905
+        ],
+        "iterations": 20,
+        "bunching": "folded",
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "BTN",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    0.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "pot": 300.0,
+                  "bet": 200.0,
+                  "then": "decision",
+                  "to_call": 100.0,
+                  "still_to_act": [
+                    2
+                  ],
+                  "raise": {
+                    "least": 400.0,
+                    "all_in": 900.0
+                  }
+                }
+              },
+              {
+                "action": "R1600",
+                "frequency": 0.0,
+                "range": "",
+                "all_in": true,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "pot": 1900.0,
+                  "bet": 1600.0,
+                  "then": "decision",
+                  "to_call": 800.0,
+                  "still_to_act": [
+                    2
+                  ],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                3000.0,
+                800.0,
+                1400.0
+              ],
+              "bets": [
+                0.0,
+                100.0,
+                200.0
+              ],
+              "folded": [
+                false,
+                false,
+                false
+              ],
+              "all_in": [
+                false,
+                false,
+                false
+              ],
+              "pot": 300.0,
+              "bet": 200.0,
+              "then": "decision",
+              "to_call": 200.0,
+              "still_to_act": [
+                1,
+                2
+              ],
+              "raise": {
+                "least": 400.0,
+                "all_in": 1600.0
+              },
+              "pot_swing": null
+            }
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0271493213,
+                "range": "72o, 62o, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    0.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    true,
+                    true,
+                    false
+                  ],
+                  "all_in": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "pot": 300.0,
+                  "bet": 200.0,
+                  "then": "win",
+                  "to_call": 0.0,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              },
+              {
+                "action": "R900",
+                "frequency": 0.972850679,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 73o+, 62s+, 63o+, 52s+, 52o+, 42s+, 42o+, 32s",
+                "all_in": true,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    0.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    0.0,
+                    900.0,
+                    200.0
+                  ],
+                  "folded": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    false,
+                    true,
+                    false
+                  ],
+                  "pot": 1100.0,
+                  "bet": 900.0,
+                  "then": "decision",
+                  "to_call": 700.0,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                3000.0,
+                800.0,
+                1400.0
+              ],
+              "bets": [
+                0.0,
+                100.0,
+                200.0
+              ],
+              "folded": [
+                true,
+                false,
+                false
+              ],
+              "all_in": [
+                false,
+                false,
+                false
+              ],
+              "pot": 300.0,
+              "bet": 200.0,
+              "then": "decision",
+              "to_call": 100.0,
+              "still_to_act": [
+                2
+              ],
+              "raise": {
+                "least": 400.0,
+                "all_in": 900.0
+              },
+              "pot_swing": 12.0
+            }
+          },
+          {
+            "path": "[F, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    0.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    true,
+                    true,
+                    false
+                  ],
+                  "all_in": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "pot": 300.0,
+                  "bet": 200.0,
+                  "then": "win",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 0.0271493213,
+            "reached_text": "2.7%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                3000.0,
+                800.0,
+                1400.0
+              ],
+              "bets": [
+                0.0,
+                100.0,
+                200.0
+              ],
+              "folded": [
+                true,
+                true,
+                false
+              ],
+              "all_in": [
+                false,
+                false,
+                false
+              ],
+              "pot": 300.0,
+              "bet": 200.0,
+              "then": "win",
+              "to_call": 0.0,
+              "still_to_act": [],
+              "raise": null,
+              "pot_swing": null
+            }
+          },
+          {
+            "path": "[F, R900]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.41025641,
+                "range": "J5o-J2o, T5s-T2s, T6o-T2o, 95s-92s, 97o-92o, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    0.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    0.0,
+                    900.0,
+                    200.0
+                  ],
+                  "folded": [
+                    true,
+                    false,
+                    true
+                  ],
+                  "all_in": [
+                    false,
+                    true,
+                    false
+                  ],
+                  "pot": 1100.0,
+                  "bet": 900.0,
+                  "then": "win",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              },
+              {
+                "action": "C700",
+                "frequency": 0.58974359,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T6s+, T7o+, 96s+, 98o, 87s",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    3000.0,
+                    0.0,
+                    700.0
+                  ],
+                  "bets": [
+                    0.0,
+                    900.0,
+                    900.0
+                  ],
+                  "folded": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    false,
+                    true,
+                    false
+                  ],
+                  "pot": 1800.0,
+                  "bet": 900.0,
+                  "then": "showdown",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 0.972850679,
+            "reached_text": "97.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                3000.0,
+                0.0,
+                1400.0
+              ],
+              "bets": [
+                0.0,
+                900.0,
+                200.0
+              ],
+              "folded": [
+                true,
+                false,
+                false
+              ],
+              "all_in": [
+                false,
+                true,
+                false
+              ],
+              "pot": 1100.0,
+              "bet": 900.0,
+              "then": "decision",
+              "to_call": 700.0,
+              "still_to_act": [],
+              "raise": null,
+              "pot_swing": 44.0
+            }
+          },
+          {
+            "path": "[R1600]",
+            "type": "decision",
+            "player": 1,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.969834087,
+                "range": "KK+, 88-22, AKs, AJs-A2s, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    false,
+                    true,
+                    false
+                  ],
+                  "all_in": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "pot": 1900.0,
+                  "bet": 1600.0,
+                  "then": "decision",
+                  "to_call": 1400.0,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              },
+              {
+                "action": "C800",
+                "frequency": 0.0301659125,
+                "range": "QQ-99, AQs, AKo",
+                "all_in": true,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    0.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    900.0,
+                    200.0
+                  ],
+                  "folded": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    true,
+                    true,
+                    false
+                  ],
+                  "pot": 2700.0,
+                  "bet": 1600.0,
+                  "then": "decision",
+                  "to_call": 1400.0,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 0.0,
+            "reached_text": "<0.1%",
+            "mark": "not_solved_yet",
+            "mark_text": "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when BTN takes R1600 (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "hook": {
+                "flow": "player_model",
+                "seat": 0,
+                "seat_name": "BTN",
+                "action": "R1600",
+                "path": "[]"
+              }
+            },
+            "led_off": {
+              "seat": "BTN",
+              "player": 0,
+              "action": "R1600",
+              "at": "[]",
+              "frequency": 0.0
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy",
+                  "line": "[R1600]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                1400.0,
+                800.0,
+                1400.0
+              ],
+              "bets": [
+                1600.0,
+                100.0,
+                200.0
+              ],
+              "folded": [
+                false,
+                false,
+                false
+              ],
+              "all_in": [
+                true,
+                false,
+                false
+              ],
+              "pot": 1900.0,
+              "bet": 1600.0,
+              "then": "decision",
+              "to_call": 800.0,
+              "still_to_act": [
+                2
+              ],
+              "raise": null,
+              "pot_swing": 46.2527716
+            }
+          },
+          {
+            "path": "[R1600, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.981900452,
+                "range": "KK+, TT-22, A2s+, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    800.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    100.0,
+                    200.0
+                  ],
+                  "folded": [
+                    false,
+                    true,
+                    true
+                  ],
+                  "all_in": [
+                    true,
+                    false,
+                    false
+                  ],
+                  "pot": 1900.0,
+                  "bet": 1600.0,
+                  "then": "win",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              },
+              {
+                "action": "C1400",
+                "frequency": 0.0180995475,
+                "range": "QQ-JJ, AKo",
+                "all_in": true,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    800.0,
+                    0.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    100.0,
+                    1600.0
+                  ],
+                  "folded": [
+                    false,
+                    true,
+                    false
+                  ],
+                  "all_in": [
+                    true,
+                    false,
+                    true
+                  ],
+                  "pot": 3300.0,
+                  "bet": 1600.0,
+                  "then": "showdown",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 0.0,
+            "reached_text": "<0.1%",
+            "mark": "not_solved_yet",
+            "mark_text": "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when BTN takes R1600 (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "hook": {
+                "flow": "player_model",
+                "seat": 0,
+                "seat_name": "BTN",
+                "action": "R1600",
+                "path": "[]"
+              }
+            },
+            "led_off": {
+              "seat": "BTN",
+              "player": 0,
+              "action": "R1600",
+              "at": "[]",
+              "frequency": 0.0
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy",
+                  "line": "[R1600, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                1400.0,
+                800.0,
+                1400.0
+              ],
+              "bets": [
+                1600.0,
+                100.0,
+                200.0
+              ],
+              "folded": [
+                false,
+                true,
+                false
+              ],
+              "all_in": [
+                true,
+                false,
+                false
+              ],
+              "pot": 1900.0,
+              "bet": 1600.0,
+              "then": "decision",
+              "to_call": 1400.0,
+              "still_to_act": [],
+              "raise": null,
+              "pot_swing": 36.3636364
+            }
+          },
+          {
+            "path": "[R1600, C800]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.981900452,
+                "range": "KK+, TT-22, A2s+, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "all_in": false,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    0.0,
+                    1400.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    900.0,
+                    200.0
+                  ],
+                  "folded": [
+                    false,
+                    false,
+                    true
+                  ],
+                  "all_in": [
+                    true,
+                    true,
+                    false
+                  ],
+                  "pot": 2700.0,
+                  "bet": 1600.0,
+                  "then": "showdown",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              },
+              {
+                "action": "C1400",
+                "frequency": 0.0180995475,
+                "range": "QQ-JJ, AKo",
+                "all_in": true,
+                "table": {
+                  "stacks": [
+                    1400.0,
+                    0.0,
+                    0.0
+                  ],
+                  "bets": [
+                    1600.0,
+                    900.0,
+                    1600.0
+                  ],
+                  "folded": [
+                    false,
+                    false,
+                    false
+                  ],
+                  "all_in": [
+                    true,
+                    true,
+                    true
+                  ],
+                  "pot": 4100.0,
+                  "bet": 1600.0,
+                  "then": "showdown",
+                  "to_call": null,
+                  "still_to_act": [],
+                  "raise": null
+                }
+              }
+            ],
+            "reached": 0.0,
+            "reached_text": "<0.1%",
+            "mark": "not_solved_yet",
+            "mark_text": "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when BTN takes R1600 (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "hook": {
+                "flow": "player_model",
+                "seat": 0,
+                "seat_name": "BTN",
+                "action": "R1600",
+                "path": "[]"
+              }
+            },
+            "led_off": {
+              "seat": "BTN",
+              "player": 0,
+              "action": "R1600",
+              "at": "[]",
+              "frequency": 0.0
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on: about 180 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 8.12384107,
+                "good_pct": 0.2,
+                "rough_pct": 2.0
+              },
+              "about_equal_ev": 1.99403372,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy",
+                  "line": "[R1600, C800]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180 more iterations",
+                "iterations": 180
+              }
+            },
+            "table": {
+              "stacks": [
+                1400.0,
+                0.0,
+                1400.0
+              ],
+              "bets": [
+                1600.0,
+                900.0,
+                200.0
+              ],
+              "folded": [
+                false,
+                false,
+                false
+              ],
+              "all_in": [
+                true,
+                true,
+                false
+              ],
+              "pot": 2700.0,
+              "bet": 1600.0,
+              "then": "decision",
+              "to_call": 1400.0,
+              "still_to_act": [],
+              "raise": null,
+              "pot_swing": 20.654102
+            }
+          }
+        ],
+        "pot_swings": [
+          null,
+          9.81818182,
+          8.18181818
+        ],
+        "order_after_flop": [
+          1,
+          2,
+          0
+        ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+          "gain": {
+            "of": "hand",
+            "pct": 8.12384107,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 1.99403372,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 180 more iterations",
+            "iterations": 180
+          }
+        }
+      },
+      "text": [
+        "quality: not converged: a player could still win 8.1% of the pot by playing otherwise. Solve on: about 180 more iterations",
+        "BTN   start   100.0000  ev   100.0000  (-0.0000)  exploitable by 0.000000",
+        "SB    start    36.0000  ev    36.5375  (+0.5375)  exploitable by 0.072138",
+        "BB    start    64.0000  ev    63.4625  (-0.5375)  exploitable by 0.664678",
+        "",
+        "[] BTN to act",
+        "  F        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R1600      0.0%  ",
+        "",
+        "[F] SB to act",
+        "  F          2.7%  72o, 62o, 32o",
+        "  R900      97.3%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 73o+, 62s+, 63o+, 52s+, 52o+, 42s+, 42o+, 32s",
+        "",
+        "[F, F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[F, R900] BB to act",
+        "  F         41.0%  J5o-J2o, T5s-T2s, T6o-T2o, 95s-92s, 97o-92o, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C700      59.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T6s+, T7o+, 96s+, 98o, 87s",
+        "",
+        "[R1600] SB to act",
+        "  F         97.0%  KK+, 88-22, AKs, AJs-A2s, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C800       3.0%  QQ-99, AQs, AKo",
+        "",
+        "[R1600, F] BB to act",
+        "  F         98.2%  KK+, TT-22, A2s+, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C1400      1.8%  QQ-JJ, AKo",
+        "",
+        "[R1600, C800] BB to act",
+        "  F         98.2%  KK+, TT-22, A2s+, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C1400      1.8%  QQ-JJ, AKo"
       ]
     }
   ]

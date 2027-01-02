@@ -209,11 +209,6 @@ impl Solver {
         Ok(())
     }
 
-    /// Whether any action of the hand is nodelocked.
-    pub fn has_nodelocks(&self) -> bool {
-        self.nodes.iter().filter_map(|node| node.decision()).any(|decision| decision.locked.contains(&true))
-    }
-
     /// Whether an action of a decision is locked (`DecisionNode.m1547_a`).
     pub fn is_locked(&self, node: usize, action: usize) -> bool {
         self.nodes.get(node).and_then(|node| node.decision()).is_some_and(|decision| decision.locked.get(action).copied().unwrap_or(false))

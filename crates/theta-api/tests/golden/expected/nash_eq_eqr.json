@@ -237,6 +237,10 @@
           "decisions": 3,
           "missing": []
         },
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -538,6 +542,11 @@
           "decisions": 7,
           "missing": []
         },
+        "pot_swings": [
+          2.5,
+          2.5,
+          2.5
+        ],
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
@@ -765,11 +774,11 @@
               "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0000825014742,
+                "pct": 0.000294556549,
                 "good_pct": 0.2,
                 "rough_pct": 2.0
               },
-              "about_equal_ev": 0.000019336283
+              "about_equal_ev": 0.0000186517858
             }
           }
         ],
@@ -778,6 +787,11 @@
           "decisions": 7,
           "missing": []
         },
+        "pot_swings": [
+          2.1107193,
+          2.3436902,
+          3.2175946
+        ],
         "icm_units": {
           "chips_in_play": 32.0,
           "prizes_left": 100.0,
@@ -835,11 +849,11 @@
           "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0000825014742,
+            "pct": 0.000294556549,
             "good_pct": 0.2,
             "rough_pct": 2.0
           },
-          "about_equal_ev": 0.000019336283
+          "about_equal_ev": 0.0000186517858
         }
       },
       "text": [

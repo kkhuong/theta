@@ -341,10 +341,10 @@ export function typeHow(f, k, v) {
   if (f.typedHow) f.typedHow = { ...f.typedHow, [k]: f[k] };
 }
 
-/** How an operation solves the open spot again: the form's numbers, and a rule where the spot came with one or `typed` is one. */
-export function againArgs(f, accuracy, maxIterations, typed = null) {
-  const rule = typed || f.accuracyOf;
-  return { accuracy, max_iterations: maxIterations, ...(rule ? { accuracy_of: rule } : {}) };
+/** How an operation solves the open spot again: what the form holds, and a rule where the spot came with one or `typed` is one. A blank field names nothing: then it goes to what the spot was solved to, not to the default of the board typed since. */
+export function againArgs(f, typed = null) {
+  const [accuracy, maxIterations, rule] = [Number(f.accuracy), Math.round(f.maxIterations), typed || f.accuracyOf];
+  return { ...(accuracy > 0 ? { accuracy } : {}), ...(maxIterations > 0 ? { max_iterations: maxIterations } : {}), ...(rule ? { accuracy_of: rule } : {}) };
 }
 
 /** Bets and raises a street as typed: blank is the page's `usual` number, below 1 is refused (it was solved with the usual one, unsaid). */

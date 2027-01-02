@@ -1,5 +1,5 @@
 {
- "about": "nash: 3-way push/fold ICM 50/30/20, BB ante 1bb first from the stack",
+ "about": "nash: 3-way push/fold ICM 50/30/20, BB ante 1bb first from the stack; a milestone satellite in which the first player has his seat (his pot is worth nothing: null)",
  "steps": [
   {
    "op": "nash",
@@ -22,6 +22,31 @@
      ]
     },
     "iterations": 100
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     3000,
+     900,
+     1600
+    ],
+    "big_blind": 200,
+    "small_blind": 100,
+    "equity": {
+     "model": "satellite",
+     "seats": 2,
+     "seat_value": 100,
+     "milestone": {
+      "target": 2900
+     }
+    },
+    "iterations": 20,
+    "detail": [
+     "table"
+    ],
+    "ante": 0
    }
   }
  ]

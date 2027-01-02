@@ -1905,7 +1905,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 theta_api::reference::names()
             };
             let list: Vec<Value> = ops
-                .into_iter()
+                .iter()
                 .map(|o| json!({"name": o.name, "description": o.description, "input_schema": o.input_schema}))
                 .collect();
             Ok(theta_api::Output { json: json!({"operations": list}), text })

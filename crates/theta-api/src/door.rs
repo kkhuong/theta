@@ -21,8 +21,6 @@ pub(crate) use files::{ask_to_save, replace_all};
 use schema::{alternatives, choices, constant, entries, forms, kinds, properties, Kind, OBJECT};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::OnceLock;
 use theta_runtime::error::Error;
 use theta_runtime::fault::{said, Fault};
 use theta_runtime::number_text::{advice, Asked};
@@ -58,8 +56,7 @@ const INSIDE: &[(&str, &str, &str)] = &[
 ];
 
 fn schema_of(operation: &str) -> Option<&'static Value> {
-    static SCHEMAS: OnceLock<HashMap<&'static str, Value>> = OnceLock::new();
-    SCHEMAS.get_or_init(|| crate::operations().into_iter().map(|o| (o.name, o.input_schema)).collect()).get(operation)
+    crate::operation(operation).map(|known| &known.input_schema)
 }
 
 /// `args` as the operation reads them, or why it does not take them. (An operation nobody knows is refused where it is looked up.)

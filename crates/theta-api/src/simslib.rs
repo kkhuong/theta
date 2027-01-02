@@ -24,41 +24,34 @@ use theta_preflop::range;
 
 pub(crate) fn operations() -> Vec<Operation> {
     vec![
-        Operation {
-            name: "library_spots",
-            description: "The Sims Library: list and search ready-made solutions from theta's library folder and the \
+        Operation::new(
+            "library_spots",
+            "The Sims Library: list and search ready-made solutions from theta's library folder and the \
                           user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; \
                           read in place, read-only). A query (\"BTN vs BB 25bb ICM bubble\") is read into filters; \
                           with no exact match the near spots (other depths, stages, formats) come back. Returns the \
                           spots (source, exploitability, ante structure, tree, version, download state, file), the \
                           tree's counts by format, stage, players and depth, the sources and the favourites.",
-            input_schema: spots_schema(),
-        },
-        Operation {
-            name: "library_spot",
-            description: "One spot of the Sims Library: its chart (each action's share of the 169 hands, most \
+            spots_schema(),
+            |args| parse(args).and_then(spots),
+        ),
+        Operation::new(
+            "library_spot",
+            "One spot of the Sims Library: its chart (each action's share of the 169 hands, most \
                           aggressive first), every setting, the same spot from the other sources, and how to \
                           re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game \
                           with the line's earlier decisions locked to the pack's ranges.",
-            input_schema: spot_schema(),
-        },
-        Operation {
-            name: "library_mark",
-            description: "Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library \
+            spot_schema(),
+            |args| parse(args).and_then(spot),
+        ),
+        Operation::new(
+            "library_mark",
+            "Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library \
                           folder's favourites.json), or removes a downloaded Theta spot's file.",
-            input_schema: mark_schema(),
-        },
+            mark_schema(),
+            |args| parse(args).and_then(mark),
+        ),
     ]
-}
-
-/// Runs a Library operation; `None` for any other name.
-pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    Some(match name {
-        "library_spots" => parse(args).and_then(spots),
-        "library_spot" => parse(args).and_then(spot),
-        "library_mark" => parse(args).and_then(mark),
-        _ => return None,
-    })
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {

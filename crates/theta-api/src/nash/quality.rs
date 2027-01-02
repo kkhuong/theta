@@ -7,13 +7,14 @@ use super::*;
 use theta_preflop::betting::Position;
 use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, MIN_DEALS, SETTLED_MOVE_POINTS};
 use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
-use theta_study::rarespots::lines::Mark;
+use theta_preflop::pot::PotScales;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     self, Bounds, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled,
     ToDo, Verdict,
 };
 use theta_study::rare_words::{self, TooLittle};
+use theta_study::rarespots::lines::Mark;
 
 /// How many times the deals or iterations so far a rough answer takes to be good, and one that is not converged (results/answer_quality_2027-01-01:
 /// ten times the deals bring a hand at 2 % of the pot under 0.1 %).
@@ -131,7 +132,9 @@ fn only_new_deals_would_tell(
     gain: &Known,
     not_good: &[NotGood],
 ) -> bool {
-    let settled = moved.as_ref().is_some_and(|moved| moved.pp <= moved.target_pp);
+    let settled = moved
+        .as_ref()
+        .is_some_and(|moved| moved.pp <= moved.target_pp);
     settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
 }
 
@@ -224,8 +227,10 @@ impl Sampled<'_> {
             .map(|noise| noise * self.factor);
         let (gain, one_player_pct) = self.gain();
         let only_new_deals_would_tell = only_new_deals_would_tell(&moved, &gain, &not_good);
-        let solving_on_is_no_help =
-            only_new_deals_would_tell || self.accuracy.is_some_and(|accuracy| accuracy.holds_a_frequency);
+        let solving_on_is_no_help = only_new_deals_would_tell
+            || self
+                .accuracy
+                .is_some_and(|accuracy| accuracy.holds_a_frequency);
         let hand_is_good = matches!(&gain, Known::Gain(gain) if gain.pct <= gain.good_pct);
         let mut not_good = not_good;
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
@@ -400,7 +405,9 @@ pub(super) fn of_mc(
         pot,
         factor,
         stopped,
-        unsolved: solver.nodes[0].decision().is_some_and(|first| first.visits() == 0),
+        unsolved: solver.nodes[0]
+            .decision()
+            .is_some_and(|first| first.visits() == 0),
         measured_when: AT_THE_END,
     };
     let street = solver.nodes[0].decision().map_or(0, |first| first.street);
@@ -453,23 +460,32 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, Error> {
 
 /// Of a hand of the enumerated engine, its EVs in the engine's own unit.
 pub(crate) fn of_exact(solver: &Solver) -> Result<Quality, Error> {
+    let pots = detail::pot_swings_at_the_start(&solver.valuation.model, &solver.setup)?;
     let gains = (0..solver.setup.players())
         .map(|p| solver.exploitability(p))
         .collect::<Result<Vec<f64>, _>>()?;
     Ok(of_enumerated(
         solver,
         &gains,
-        &Pot::of(&solver.setup, &solver.start_equity()?, "", 1.0)?,
+        &at_stake(pots, &solver.start_equity()?),
         false,
         &mut [],
     ))
+}
+
+/// `pots`: what the pot before the first action is worth to each player, `start`: his equity, as shown.
+pub(super) fn at_stake(pots: Vec<Option<f64>>, start: &[f64]) -> PotScales {
+    let held = start
+        .iter()
+        .fold(0.0f64, |most, equity| most.max(equity.abs()));
+    PotScales { pots, held }
 }
 
 /// Of a hand of the enumerated engine, and of the decisions among `nodes`, whose rare lines are marked already. `gains`: each player's, as shown.
 pub(super) fn of_enumerated(
     solver: &Solver,
     gains: &[f64],
-    pot: &Pot,
+    at_stake: &PotScales,
     cancelled: bool,
     nodes: &mut [Value],
 ) -> Quality {
@@ -477,34 +493,42 @@ pub(super) fn of_enumerated(
     let models = theta_study::models::preflop::modelled(solver);
     let learns = |seat: &usize| models.iter().all(|(modelled, _)| modelled != seat);
     // (A gain of a player just below 0 is rounding.)
-    let largest = gains
+    let gains: Vec<f64> = gains
         .iter()
         .enumerate()
-        .filter(|(seat, _)| learns(seat))
-        .map(|(_, gain)| *gain)
-        .fold(0.0, theta_runtime::gains::max64);
+        .map(|(seat, gain)| {
+            if learns(&seat) {
+                theta_runtime::gains::max64(0.0, *gain)
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let share = at_stake.largest_share(&gains);
     let iterations = solver.iterations;
     let of = |more_of_it: Vec<NotGood>| {
         let not_good = more_of_it
             .into_iter()
             .chain(models.iter().map(|(_, seat)| NotGood::model(seat)))
             .collect();
-        let gain = Gain::new(GainOf::Hand, Limit::Counted, pot.pct(largest));
+        let gain = share.map(|(pct, _)| Gain::new(GainOf::Hand, Limit::Counted, pct));
         // (The gain falls about as the iterations grow.)
-        let times = (gain.pct / gain.good_pct)
-            .ceil()
-            .clamp(MORE_WHEN_ROUGH as f64, MORE_WHEN_NOT_CONVERGED as f64)
-            as u64;
+        let times = |gain: Gain| {
+            (gain.pct / gain.good_pct)
+                .ceil()
+                .clamp(MORE_WHEN_ROUGH as f64, MORE_WHEN_NOT_CONVERGED as f64) as u64
+        };
         // (Against a model more iterations help only where the gain itself is not good.)
-        let to_do = (gain.pct > gain.good_pct)
-            .then(|| more(iterations.max(1) as u64 * times, "iterations"));
-        let known = if iterations == 0 {
-            Known::NotMeasured(NotGood::NOT_SOLVED.into())
-        } else {
-            Known::Gain(gain)
+        let to_do = gain
+            .filter(|gain| gain.pct > gain.good_pct)
+            .map(|gain| more(iterations.max(1) as u64 * times(gain), "iterations"));
+        let known = match gain {
+            _ if iterations == 0 => Known::NotMeasured(NotGood::NOT_SOLVED.into()),
+            Some(gain) => Known::of(gain.of, Limit::Counted, Some(gain.pct)),
+            None => Known::NotMeasured(quality::POT_WORTH_NOTHING.into()),
         };
         Quality::of(Measured {
-            pot_value: Some(pot.value),
+            pot_value: share.and_then(|(_, pot)| pot),
             not_good,
             to_do,
             ..known.into()

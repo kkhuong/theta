@@ -959,6 +959,7 @@ export function preflopPage() {
     for (const s of steps) {
       const k = Object.keys(s)[0];
       if (k === 'unlock') run.locks = (run.locks || []).filter((l) => !(l.node === p && (s.unlock.action == null || l.action === s.unlock.action)));
+      else if (k === 'frequency_lock' && s[k].targets.every((share) => share < 0) && !s[k].edge?.some(Boolean)) run.locks = (run.locks || []).filter((lock) => lock.node !== p); // (Every box empty: the nodelocks there are gone.)
       else if (['lock', 'set_strategy', 'frequency_lock', 'best_response'].includes(k)) run.locks = [...(run.locks || []).filter((l) => !(l.node === p && l.action === s[k].action)), { node: p, action: s[k].action, where, label }];
     }
     toast(mc() && !its && steps.some((s) => !s.reset) ? `${label}. Sample more (Run options) so the others adapt.` : label);
@@ -1044,7 +1045,7 @@ export function preflopPage() {
   function quiz() {
     if (!quizData) return;
     const { cells, deco, fixed, who, unit, dealt, pot } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt, pot), unit, fixed });
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt, pot), unit, fixed, sampled: mc() });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

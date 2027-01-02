@@ -5718,7 +5718,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 2.6% of the pot here by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on from this decision, to 0.1% of the pot here",
+          "text": "quality: not converged: a player could still win 2.6% of the pot here by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on from this decision, to 0.05% of the pot here",
           "gain": {
             "of": "decision",
             "pct": 2.62628029,
@@ -5735,13 +5735,13 @@
           ],
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.1% of the pot here",
-            "accuracy": 0.1
+            "text": "Solve on from this decision, to 0.05% of the pot here",
+            "accuracy": 0.0499302952
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 2.6% of the pot here by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on from this decision, to 0.1% of the pot here",
+        "quality: not converged: a player could still win 2.6% of the pot here by playing otherwise; hardly any hand comes here, and the solver hardly worked on it: the numbers are not a strategy. Solve on from this decision, to 0.05% of the pot here",
         "r:0:c:c:Ac  (OOP Check, IP Check, Ac)",
         "OOP to act on Ks7s2h5hAc, pot 100, to call 0",
         "  Check                  62.7%   EV 76.569",

@@ -164,6 +164,10 @@
             }
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "quality": {
           "verdict": "not_converged",
           "text": "quality: not converged: a player could still win 4.1% of the pot by playing otherwise. Solve on: about 540 more iterations",

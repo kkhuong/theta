@@ -8,6 +8,7 @@
 //! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
 //! - [`satellite`]: satellite seats (regular and milestone);
 //! - [`evunits`]: ICM EV units (GTO Wizard's CSTE, CSTE % of pot, TEQ) from a $EV;
+//! - [`pot`]: what a pot is worth to a player;
 //! - [`ladder`]: payout ladders: the standard ladder of a field, and one given by place.
 
 // The modules were written inside theta-preflop and name these as `crate::...`.
@@ -24,5 +25,6 @@ pub mod ladder;
 pub mod mtt;
 pub mod mtt_de;
 pub mod mttstacks;
+pub mod pot;
 pub mod quad;
 pub mod satellite;

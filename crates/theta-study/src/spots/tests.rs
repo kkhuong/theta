@@ -420,7 +420,7 @@ fn the_weaker_side_under_a_trusted_read() {
     let h = r["handle"].as_str().unwrap().to_string();
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.0, 0.0, 1.0]}, "max_iterations": 3, "accuracy": 0})).unwrap();
     let args = json!({"handle": h, "hero": "ip", "trust": 0.4, "max_iterations": 10, "accuracy": 0});
-    let t = exploit::call("postflop_trust", &args).unwrap().unwrap().json;
+    let t = exploit::trust(&args).unwrap().json;
     let p = &t["points"][0];
     let g = |k: &str| p["gaps"][k].as_f64().unwrap();
     let villain = 0.4 * g("read") + 0.6 * g("adapting");
@@ -466,7 +466,7 @@ fn a_last_iterate_above_its_target_says_so() {
         let shown = || results_json(&get(&h).unwrap().lock().unwrap())["last_iterate_note"].as_str().map(String::from);
         assert_eq!(shown().as_ref(), Some(&note));
         for (accuracy, stays) in [(60.0, false), (0.0001, true)] {
-            exploit::call("postflop_resolve", &json!({"handle": h, "accuracy": accuracy, "max_iterations": 10})).unwrap().unwrap();
+            exploit::resolve_op(&json!({"handle": h, "accuracy": accuracy, "max_iterations": 10})).unwrap();
             assert_eq!(shown().is_some(), stays, "{storage}, solved on to {accuracy} %");
         }
         if storage == "low_memory" {
@@ -560,7 +560,7 @@ fn linear_runs_without_prune_and_says_so() {
     assert!((opened.json["exploitability"].as_f64().unwrap() - now).abs() < 1e-6);
     assert!(opened.json["file_info"]["notes"].to_string().contains(sentence) && opened.json["spot"]["prune"] == false, "{}", opened.json["file_info"]["notes"]);
     let handle = opened.json["handle"].as_str().unwrap();
-    exploit::call("postflop_resolve", &json!({"handle": handle, "accuracy": 0, "max_iterations": 40})).unwrap().unwrap();
+    exploit::resolve_op(&json!({"handle": handle, "accuracy": 0, "max_iterations": 40})).unwrap();
     let spot = get(handle).unwrap();
     let mut spot = spot.lock().unwrap();
     save_spot(&mut spot, &path("new.theta"), false).unwrap();

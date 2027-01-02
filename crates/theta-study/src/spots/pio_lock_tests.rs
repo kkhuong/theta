@@ -394,7 +394,7 @@ fn a_lock_and_go_in_one_call() {
 #[test]
 fn every_edit_is_refused_beside_a_lock_of_pios() {
     type Op = fn(&Value) -> Result<Output, String>;
-    let ladder: Op = |a| ladder::call("postflop_ladder", a).unwrap();
+    let ladder: Op = ladder::ladder;
     let profile = json!({"name": "m", "version": 1});
     let edits: Vec<(&str, Op, Value)> = vec![
         ("nodelock", lock, json!({"line": "check", "strategy": {"QQ": [0.2, 0.8]}})),
@@ -412,7 +412,7 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         ("a player model off", as_model::run, json!({"off": true, "player": "ip"})),
         ("a trusted read", exploit::trust, json!({"trust": 0.5, "hero": "oop"})),
         ("a trusted read off", exploit::trust, json!({})),
-        ("why, with a private copy", |a| exploit::call("postflop_why", a).unwrap(), json!({"line": "check"})),
+        ("why, with a private copy", exploit::why, json!({"line": "check"})),
         ("a ladder", ladder, json!({"line": "check", "leak": "overfold", "steps": [5]})),
     ];
     for hands in [None, Some("AQ")] {
@@ -442,7 +442,7 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
             assert!(spot.kept.nodelocks.is_empty(), "refused, and yet on the list");
         }
         // Read, and explained, it can be.
-        exploit::call("postflop_why", &json!({"handle": h, "line": "check", "aside": false})).unwrap().unwrap();
+        exploit::why(&json!({"handle": h, "line": "check", "aside": false})).unwrap();
         lock(&json!({"handle": h, "line": "", "unlock": true, "max_iterations": 2000, "accuracy": 0.05})).unwrap();
         assert!(get(&h).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty());
         assert!(get(&h).unwrap().lock().unwrap().results.exploitability < 0.06);

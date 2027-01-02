@@ -92,6 +92,9 @@
         "y_title?": "string"
       }
     },
+    "pot_swings": {
+      "[]": "number"
+    },
     "quality": {
       "about_equal_ev": "number",
       "gain": {

@@ -208,7 +208,7 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
     let on = |extra: Value| {
         let mut a = json!({"handle": "contents", "max_iterations": 20, "accuracy": 0});
         a.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        exploit::call("postflop_resolve", &a).unwrap()
+        exploit::resolve_op(&a)
     };
     let e = on(json!({})).unwrap_err();
     assert!(e.contains("strategies only") && e.contains("from_start"), "{e}");
@@ -231,7 +231,7 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
     let climb = |file: &str, cached: bool| {
         let open = json!({"file": file, "handle": "contents"});
         if cached { load_cached(&open) } else { load(&open) }.unwrap();
-        ladder::call("postflop_ladder", &json!({"handle": "contents", "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 20})).unwrap()
+        ladder::ladder(&json!({"handle": "contents", "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 20}))
     };
     let answer = climb(&small, true).unwrap().json;
     assert_eq!(answer["rows"].as_array().map(Vec::len), Some(1), "{answer}");
@@ -342,8 +342,8 @@ fn a_file_changes_its_rule_only_with_a_solve() {
     let nodelock = |n: u32| json!({"line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": n});
     type Op = fn(&Value) -> Result<Output, String>;
     let (lock, model_on): (Op, Op) = (lock::lock, as_model::run);
-    let trust: Op = |a| exploit::call("postflop_trust", a).unwrap();
-    let resolve: Op = |a| exploit::call("postflop_resolve", a).unwrap();
+    let trust: Op = exploit::trust;
+    let resolve: Op = exploit::resolve_op;
     for (what, op, args, solves) in [
         ("unlock, not solved", lock, json!({"line": "check", "unlock": true, "max_iterations": 0}), false),
         ("nodelock, not solved", lock, nodelock(0), false),
@@ -394,7 +394,7 @@ fn a_count_that_starts_again_hides_no_solve_and_makes_none() {
                 out.json["run"].clone()
             } else {
                 lock::lock(&json!({"handle": h, "line": "check", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": 0})).unwrap();
-                exploit::call("postflop_trust", &json!({"handle": h, "trust": 0.5, "max_iterations": 0, "accuracy_of": "largest gain"})).unwrap().unwrap().json
+                exploit::trust(&json!({"handle": h, "trust": 0.5, "max_iterations": 0, "accuracy_of": "largest gain"})).unwrap().json
             };
             let spot = get(&h).unwrap();
             let mut spot = spot.lock().unwrap();
@@ -855,7 +855,7 @@ fn a_trusted_read_is_in_the_file() {
         let handle = register(None, spot);
         let line = if hero == "oop" { "check" } else { "" };
         lock(&json!({"handle": handle, "line": line, "strategy": {"all": [1, 3]}, "max_iterations": 0})).unwrap();
-        exploit::call("postflop_trust", &json!({"handle": handle, "trust": 0.3, "hero": hero, "accuracy": 0, "max_iterations": 20})).unwrap().unwrap();
+        exploit::trust(&json!({"handle": handle, "trust": 0.3, "hero": hero, "accuracy": 0, "max_iterations": 20})).unwrap();
         let spot = get(&handle).unwrap();
         let mut spot = spot.lock().unwrap();
         let all = |s: &mut Spot| (read(s), format!("{:?} {:?}", s.engine.trust().unwrap(), s.engine.trust_readout(1).unwrap()));
@@ -880,7 +880,7 @@ fn a_trusted_read_is_in_the_file() {
         same(pct(&mut small), pct(&mut spot));
         drop(spot);
         // A step of a tenth of a point is next to nothing.
-        let r = ladder::call("postflop_ladder", &json!({"handle": handle, "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 100, "save_to": d.join("steps").to_string_lossy()})).unwrap().unwrap();
+        let r = ladder::ladder(&json!({"handle": handle, "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 100, "save_to": d.join("steps").to_string_lossy()})).unwrap();
         let moved = r.json["rows"][0]["change"]["oop"].as_f64().unwrap();
         assert!(moved.abs() < 0.1, "{what}: a step of 0.1 points moved the game value by {moved}");
         assert!(r.json.get("warnings").is_none());

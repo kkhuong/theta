@@ -304,7 +304,7 @@ fn lists_the_operations_of_the_api_crate() {
     let listed = listed["operations"].as_array().unwrap();
     let expected = theta_api::operations();
     assert_eq!(listed.len(), expected.len());
-    for (got, want) in listed.iter().zip(&expected) {
+    for (got, want) in listed.iter().zip(expected) {
         assert_eq!(got["name"], want.name);
         assert_eq!(got["description"], want.description);
         assert_eq!(got["input_schema"], want.input_schema);

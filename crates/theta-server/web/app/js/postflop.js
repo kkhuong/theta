@@ -45,7 +45,7 @@ import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { inNodeOrder, oneTyped, planOf, sharesOf, shownShares } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, stopRule, studyMode } from './settings.js';
-import { heldPct, STOP_RULES } from './stoprule.js';
+import { heldPct, STOP_RULES, wayGone } from './stoprule.js';
 import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, againArgs, targetFields, typeHow, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { POSITIONS } from './positions.js';
@@ -110,7 +110,7 @@ export function postflopPage() {
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
-  const again = () => argumentsOf(formBody, () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
+  const again = () => argumentsOf(formBody, () => againArgs(f, ruleTyped));
   /** What solves the spot, by a button or by a key. It goes by numbers of the form, so it fails while one cannot be read, as a job fails. `build` makes its arguments. */
   const solveJob = (op, build, onProgress) => {
     try { return runJob(op, argumentsOf(formBody, build), onProgress); } catch (why) { return { promise: Promise.reject(why), cancel() {} }; }
@@ -593,7 +593,6 @@ export function postflopPage() {
     setBusy(true);
     pb.set(null, 'Solving to the Default accuracy…');
     job = solveJob('postflop_solve', () => args, (p) => progress(p, started));
-    job.exact = true;
     try {
       const r = await job.promise;
       handle = r.handle;
@@ -672,13 +671,9 @@ export function postflopPage() {
     if (estimate?.memory_bytes) standing += `, ${fmtMb(estimate.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let share_done = report.fraction ?? null;
-    // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
-    const target = studyMode() === 'fast' && !job?.exact ? SOLVER.fastAccuracy : accuracyOf();
-    const gain_pct_of_pot = heldPct(report, report.accuracy_of);
-    if (gain_pct_of_pot > 0 && target > 0) {
-      const start = Math.max(gain_pct_of_pot, startPct ??= gain_pct_of_pot * 1.0001);
-      share_done = Math.max(share_done || 0, Math.min(1, Math.log(start / gain_pct_of_pot) / Math.log(start / target)));
-    }
+    startPct ??= heldPct(report, report.accuracy_of);
+    const share_of_way = wayGone(report, startPct);
+    if (share_of_way != null) share_done = Math.max(share_done || 0, share_of_way);
     pb.set(share_done, standing);
     const mini = progressBar();
     mini.set(share_done, '');
@@ -760,6 +755,7 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
+        quiz: (raw, at) => openQuiz(raw, at, () => sims?.node?.path === at),
         noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: solvedFromHere,
         solveOn: async (todo) => {
@@ -1493,11 +1489,12 @@ export function postflopPage() {
     if (noLock()) { toast(noLock()); return; }
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
+    let goingOn; // (One reading of the form for what the panel says and what it runs.)
+    try { goingOn = again(); } catch (why) { toast(why, 'error'); return; }
     openNodelock({
       names: (() => { const n = sideNames(); return { OOP: n.oop, IP: n.ip }; })(),
-      handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
+      handle, path: lockedPath, node, deco, goingOn,
       runLock: async (args) => {
-        const goingOn = again(); // (Read before the locks are: as in doLock.)
         return locks.around(async () => {
           pb.el.hidden = false;
           pb.set(null, 'Nodelocking and solving again…');
@@ -1718,16 +1715,21 @@ export function postflopPage() {
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
-  /** Trainer at this decision: hands dealt from the range of the player to act. */
-  async function quiz() {
+  /** Trainer at this decision, with the hands the study filter leaves. */
+  function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
+    openQuiz(at, path, () => node === at, (hand) => study.matches(hand));
+  }
+  /** Trainer at the decision `at`, postflop_node's answer for `line`: hands dealt from the range of the player to act. `still`: it is the one on screen. */
+  async function openQuiz(at, line, still, keep = () => true) {
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
-    if (node !== at) return;
-    const deco = decoOf(node);
-    const where = `${nameOf(node.player)} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board, fixed: !!node.locked || (!!model && model.player === node.player) });
+    if (!still()) return;
+    const deco = decoOf(at);
+    const steps = line.split(':').slice(2); // (After "r:0".)
+    const where = `${nameOf(at.player)} on ${at.board}${steps.length ? ` after ${steps.join(' ')}` : ''}`;
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, keep), unit: at.ev_units === 'payout' ? '$' : amountUnit(), board: at.board, fixed: !!at.locked || (!!model && model.player === at.player) });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */

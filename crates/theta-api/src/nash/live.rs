@@ -896,17 +896,17 @@ impl Worker {
     /// [`Self::steps_inner`], with what the range parser ignored in the steps' ranges as
     /// `"range_warnings"` of the outcome (as [`crate::call`] adds them).
     fn steps(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
-        let mut said = vec![];
-        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps, &mut said));
+        let mut heard = session::Heard::default();
+        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps, &mut heard));
         let (mut last, changed) = outcome?;
-        theta_runtime::warnings::say(&said, &mut last);
+        theta_runtime::warnings::say(&heard.warnings, &mut last);
         if !warnings.is_empty() {
             last["range_warnings"] = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
         }
         Ok((last, changed))
     }
 
-    fn steps_inner(&mut self, steps: &[session::Step], said: &mut Vec<Warning>) -> Result<(Value, bool), Broken> {
+    fn steps_inner(&mut self, steps: &[session::Step], heard: &mut session::Heard) -> Result<(Value, bool), Broken> {
         let of = steps.len();
         let outcome = |applied: usize, error: Option<String>| {
             let mut last = json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": null});
@@ -918,7 +918,7 @@ impl Worker {
         // A step that is refused must leave the hand as it was, so such steps are done to a copy.
         if !steps.iter().any(|step| matches!(step, session::Step::Iterate(_))) {
             let mut copy = self.solver.clone();
-            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor, said) {
+            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor, heard) {
                 Ok(_) => {
                     self.solver = copy;
                     (outcome(of, None), of > 0)
@@ -930,6 +930,7 @@ impl Worker {
         for (index, step) in steps.iter().enumerate() {
             match step {
                 session::Step::Iterate(run) => {
+                    heard.iterated();
                     let count = match session::begin_iterate(run, &mut self.solver, self.seed) {
                         Ok(count) => count,
                         Err(error) => return Ok((outcome(index, Some(error)), changed)),
@@ -942,7 +943,7 @@ impl Worker {
                 }
                 other => {
                     let mut copy = self.solver.clone();
-                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor, said) {
+                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor, heard) {
                         Ok(_) => self.solver = copy,
                         Err(error) => return Ok((outcome(index, Some(error)), changed)),
                     }

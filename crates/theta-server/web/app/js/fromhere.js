@@ -5,13 +5,13 @@ import { run } from './api.js';
 import { h, clear, runJob, toast, problemEl } from './ui.js';
 import { pct } from './simsmodel.js';
 import { qualityNote } from './qualitynote.js';
-import { exactText, markHere, solvedOnLines, movedActions } from './fromheremodel.js';
+import { canGetExacter, exactText, markHere, solvedOnLines, movedActions } from './fromheremodel.js';
 import { markLine, noteClass } from './rarenote.js';
 
 /** How long a decision is looked at before it is measured, ms: the measuring holds the spot, and who only passes by would wait for it at the next decision. */
 const PAUSE = 500;
 
-/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, ranges_text: string | null, quality: object }} At */
+/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, solve_on: { accuracy: number, to_text: string }, ranges_text: string | null, quality: object }} At */
 
 /**
  * @param {{ handle: string, off: () => string, before: <A>(question: () => Promise<A>) => Promise<A>, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
@@ -72,9 +72,9 @@ export function createFromHere({ handle, off, before, onSolved }) {
       answer?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
       answer || !at.ranges_text ? null : h('p', null, at.ranges_text),
       moved.length ? h('p', null, `Before and now: ${moved.map((action) => `${action.label} ${pct(action.before)} → ${pct(action.after)}`).join(', ')}.`) : null,
-      at.can_solve_on && (!answer || answer.ending === 'cancelled') ? h('p', null, h('button', {
+      canGetExacter(at) && (!answer || answer.ending === 'cancelled') ? h('p', null, h('button', {
         type: 'button', class: 'sm-linkbtn', onclick: () => solveOn(node, el, at),
-        title: 'Makes the play from this decision on very exact, usually in about a second. Everything before it stays as it is.',
+        title: `Solves the play from this decision on ${at.solve_on.to_text}, usually in about a second. Everything before it stays as it is.`,
       }, 'Solve on from here')) : null);
   }
 
