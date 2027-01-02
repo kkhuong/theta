@@ -36,7 +36,8 @@ stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/ans
 ## Which number it is
 
 - **An open spot of two players** (`postflop_solve`, `postflop_load`, ...): the larger gain of the two, with nodelocks kept.
-- **A decision after the flop** (`postflop_node`, `postflop_study`, `postflop_why`, ...): the decision's own gain, as `postflop_accuracy_at` measures it. A solve good as a whole can hold a decision nobody comes to, which is
+- **A decision after the flop** (`postflop_node`, `postflop_study`, `postflop_why`, ...): the decision's own gain, as `postflop_accuracy_at` measures it. On a flop that takes seconds, so there it is the whole hand's (`gain.of` is `hand`, and the text says so), unless hardly anybody comes to the decision (under 1 % of the time: it is
+  measured) or you ask with `postflop_accuracy_at` or `postflop_quiz`. A solve good as a whole can hold a decision nobody comes to, which is
   not solved.
 - **Other sizes at a decision** (`postflop_other_sizes`): the least good of the two solves and the solved hand there.
 - **Three players and more**: the largest gain, of the whole hand: what can be won from one decision on is not measured there. Each decision says how often the betting comes there (`reached`); under 1 % it is (and above it the gain is still the whole hand's, as the text says: of 2,817 such decisions in good hands 446 had more than 0.3 % of their own, 5.7 % at worst)

@@ -8,6 +8,8 @@ const quality = (more) => ({ verdict: 'rough', text: 'quality: …', gain: { of:
 // A good answer, and one that says nothing of itself, have no note.
 assert.equal(qualityWords(quality({ verdict: 'good' })), null);
 assert.equal(qualityWords(null), null);
+// (A flop decision has the number of the whole hand, and says so; its own says "here".)
+for (const [of, later, says] of [['hand', true, true], ['hand', false, false], ['decision', true, false]]) assert.equal(qualityWords(quality({ gain: { of, pct: 1, good_pct: 0.05, rough_pct: 2 } }), { later }).text.includes('the whole hand'), says);
 
 const rough = qualityWords(quality({ not_good: [{ what: 'stopped', text: 'it was stopped' }] }));
 assert.equal(rough.title, 'Rough');

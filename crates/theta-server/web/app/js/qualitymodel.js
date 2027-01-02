@@ -50,16 +50,17 @@ const OF_THE_HAND = ['later_streets', 'fewer_hands'];
 /**
  * The note of an answer that is not good: { kind, title, text, more: what else is not good, todo }; null where it is, and where the server said nothing.
  * @param {Quality | null | undefined} quality
- * @param {{ marked?: boolean, gain?: boolean }} [beside] what stands beside the note: the mark of a rare decision; `gain` false: how much can still be won
+ * @param {{ marked?: boolean, gain?: boolean, later?: boolean }} [beside] what stands beside the note: the mark of a rare decision; `gain` false: how much can still be won;
+ *   `later`: a decision after the first, where the hand's number is said to be the hand's
  */
-export function qualityWords(quality, { marked = false, gain = true } = {}) {
+export function qualityWords(quality, { marked = false, gain = true, later = false } = {}) {
   if (!quality || quality.verdict === 'good') return null;
   const others = (quality.not_good || []).filter((problem) => !(marked && OF_THE_MARK.includes(problem.what)));
   const measured = quality.gain && quality.gain.pct <= quality.gain.good_pct && !(quality.moved && quality.moved.pp > quality.moved.target_pp);
   if (marked && measured && others.every((problem) => OF_THE_HAND.includes(problem.what))) return null;
   const [title, lead] = WORDS[quality.verdict];
   const more = others.map((problem) => `${problem.text[0].toUpperCase()}${problem.text.slice(1)}.`);
-  return { kind: quality.verdict, title, text: [lead, gain ? measuredText(quality) : ''].filter(Boolean).join(' '), more, todo: quality.to_do || null };
+  return { kind: quality.verdict, title, text: [lead, gain ? measuredText(quality) : '', gain && later && quality.gain?.of === 'hand' ? 'That is for the whole hand.' : ''].filter(Boolean).join(' '), more, todo: quality.to_do || null };
 }
 
 /** What the button that helps is called; '' where nothing on this page does. @param {ToDo | null} todo @param {boolean} [sampled] */

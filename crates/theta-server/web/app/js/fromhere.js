@@ -11,7 +11,7 @@ import { markLine, noteClass } from './rarenote.js';
 /** How long a decision is looked at before it is measured, ms: the measuring holds the spot, and who only passes by would wait for it at the next decision. */
 const PAUSE = 500;
 
-/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, ranges_text: string | null }} At */
+/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, ranges_text: string | null, quality: object }} At */
 
 /**
  * @param {{ handle: string, off: () => string, before: <A>(question: () => Promise<A>) => Promise<A>, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
@@ -66,7 +66,7 @@ export function createFromHere({ handle, off, before, onSolved }) {
     // (What was put in says its accuracy itself.)
     clear(el,
       // (The first decision's is the whole hand's: the page says it. What is rare here and how exact it is stand below.)
-      answer || node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, to_do: null }, { marked: !!mark, gain: false }),
+      answer || node.path === 'r:0' ? null : qualityNote({ .../** @type {import('./qualitymodel.js').Quality} */ (at.quality), to_do: null }, { marked: !!mark, gain: false }),
       markLine(mark),
       answer ? solvedOnLines(answer).map((line) => h('p', null, line)) : null,
       answer?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
@@ -88,7 +88,7 @@ export function createFromHere({ handle, off, before, onSolved }) {
       };
       if (read.has(node.path) || last?.path === node.path) measure();
       // (On a flop it is nearly the whole hand to go through.)
-      else if (node.street === 'flop') el.append(h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: measure }, 'How exact is this spot?')));
+      else if (node.street === 'flop') clear(el, node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, to_do: null }, { later: true }), h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: measure }, 'How exact is this spot?')));
       else {
         el.append(h('p', null, 'How exact is this spot…'));
         setTimeout(() => { if (el.isConnected) measure(); }, PAUSE);

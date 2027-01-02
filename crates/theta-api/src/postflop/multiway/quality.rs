@@ -2,14 +2,12 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use theta_study::rarespots::lines::reached_text;
 use theta_runtime::gains::max64;
 use theta_runtime::quality::{
     Gain, GainOf, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,
 };
-
-/// A decision the hand comes to less often than this is not vouched for by the gain of the hand.
-const SELDOM: f64 = 0.01;
+use theta_study::rarespots::lines::reached_text;
+use theta_study::spots::quality::SELDOM;
 
 /// What is said beside the hand's gain at a decision. (Of 2,817 decisions the hand comes to more often than [`SELDOM`], in hands that are good, 446 had a gain
 /// of their own above 0.3 %, 5.7 % at worst.)

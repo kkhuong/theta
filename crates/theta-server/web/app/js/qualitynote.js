@@ -9,8 +9,8 @@ import { qualityWords, helpLabel } from './qualitymodel.js';
 /**
  * The note, or null where the answer is good.
  * @param {Quality | null | undefined} quality
- * @param {{ help?: ((todo: ToDo) => void) | null, sampled?: boolean, marked?: boolean, gain?: boolean }} [o] help: does what the note says would help (none: the page can't);
- *   marked, gain: what the page says beside it (qualitymodel.js)
+ * @param {{ help?: ((todo: ToDo) => void) | null, sampled?: boolean, marked?: boolean, gain?: boolean, later?: boolean }} [o] help: does what the note says would help (none: the page can't);
+ *   marked, gain, later: what the page says beside it (qualitymodel.js)
  */
 export function qualityNote(quality, { help = null, sampled = false, ...beside } = {}) {
   const words = qualityWords(quality, beside);

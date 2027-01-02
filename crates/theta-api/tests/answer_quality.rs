@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use theta_api::{call, live, operations};
-use theta_runtime::quality::{Problem, Quality, Verdict};
+use theta_runtime::quality::{GainOf, Problem, Quality, Verdict};
 use theta_runtime::tempdir::TempDir;
 
 /// Operations without a strategy or an EV of a solve of ours in their answers, and why.
@@ -233,6 +233,44 @@ fn an_open_spot_says_it_wherever_it_is_shown() {
     asked(
         "postflop_turn_cards",
         json!({"handle": "q-flop", "line": "check, check"}),
+    );
+}
+
+/// A flop decision shows at once: with the whole hand's number, which is said to be that, unless the hand seldom comes there or its own is asked for.
+#[test]
+fn a_flop_decision_has_the_hand_s_number_until_its_own_is_asked_for() {
+    // (OOP has nothing to bet with: IP is ahead with every hand.)
+    let mut args = spot("q-at-once", 0.5, 400);
+    args["board"] = json!("QsJd6c");
+    args["oop_range"] = json!("3c3s,4c4s,5c5s");
+    args["ip_range"] = json!("QhQc,JhJc,AdAs");
+    args["bets"] = json!({"flop": "50", "turn": "50", "river": "75"});
+    asked("postflop_solve", args);
+    let at = |name: &str, line: &str| asked(name, json!({"handle": "q-at-once", "line": line}));
+    let of = |q: &Quality| q.gain.unwrap().of;
+    let (node, checked) = at("postflop_node", "check");
+    assert_eq!(of(&checked), GainOf::Hand, "{checked:?}");
+    assert!(checked.text.contains("the whole hand's"), "{checked:?}");
+    for (name, line) in [
+        ("postflop_accuracy_at", "check"),
+        ("postflop_quiz", "check"),
+        ("postflop_node", "bet 50"),
+        ("postflop_node", "check, check, 2c"),
+    ] {
+        let (_, own) = at(name, line);
+        assert_eq!(of(&own), GainOf::Decision, "{name} {line}: {own:?}");
+        assert!(!own.text.contains("the whole hand's"), "{own:?}");
+    }
+    // Which EVs are about equal goes by the pot of the decision.
+    let (after, bet) = at("postflop_node", "check, bet 50");
+    let pots = |node: &Value| node["pot"].as_f64().unwrap();
+    assert_eq!(of(&bet), GainOf::Hand, "{bet:?}");
+    let times = bet.about_equal_ev.unwrap() / checked.about_equal_ev.unwrap();
+    assert!(
+        (times - pots(&after) / pots(&node)).abs() < 1e-6,
+        "{times} {} {}",
+        pots(&after),
+        pots(&node)
     );
 }
 

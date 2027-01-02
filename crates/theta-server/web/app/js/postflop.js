@@ -934,7 +934,7 @@ export function postflopPage() {
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: nameOf(opp), weights: ow }], opp);
     const onHand = node.quality?.to_do?.do === 'solve_on' && !job && !strategiesAlone();
-    const quality = qualityNote(node.quality, { help: onHand ? (todo) => resolveAgain(todo.accuracy) : null });
+    const quality = qualityNote(node.quality, { later: node.path !== 'r:0', help: onHand ? (todo) => resolveAgain(todo.accuracy) : null });
     if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl), alt.panel);
     else clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     studyNode(deco);
