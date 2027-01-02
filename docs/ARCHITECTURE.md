@@ -132,8 +132,8 @@ Hands, line stats, quizzes, player models, the review of imported hands; theta-l
 descriptions, schemas), parses arguments, dispatches, and keeps the sessions (open postflop spots, live preflop
 sessions, jobs), the solve cache and the JSON of the operations whose work is an engine's. A service keeps an
 operation's argument type and schema beside its work where it has one. The study services solve on the API's postflop
-sessions through `theta_study::host` (theta-api installs itself); theta-preflop's FGS review takes a `ReviewHand`
-that theta-study builds from a parsed hand, and decision grading is `theta_grade::grade` (Play and My Hands, which
+sessions through `theta_study::host` (theta-api installs itself); the review of imported hands is theta-study's `review`, which
+asks theta-preflop's `fgs::decision`, and decision grading is `theta_grade::grade` (Play and My Hands, which
 may not use each other). **One resource manager** (`theta_runtime::registry`) owns every in-memory registry: open
 postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
 report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs

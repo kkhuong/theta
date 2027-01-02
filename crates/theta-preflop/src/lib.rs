@@ -2,7 +2,7 @@
 //! ported from HoldemResources Calculator 4.1.0. Preflop trees and betting rules, equity tables, Nash solvers
 //! (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, continuation and realization
 //! (`realize`, was theta-realize). Hand-history parsing moved to theta-history
-//! (refactor phase 4); the FGS review of imported hands takes a [`fgs::review::ReviewHand`] built above.
+//! (refactor phase 4); the review of imported hands is theta-study's and asks [`fgs::decision::PushFoldHand`].
 //!
 //! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
 //! them under their old paths (`theta_preflop::tuning`, `crate::cards`, ...).

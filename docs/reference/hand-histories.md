@@ -100,7 +100,7 @@ what the hero did minus the equity of the alternative, so a negative number is a
   exact card removal (`qJ`, `qK`). Tolerances: 0.15%, 0.4% and 0.8% for push, call and overcall.
 - `--json --full` adds the range and the equity difference of all 169 hand classes.
 
-`theta_preflop::fgs::review` holds the port. Checked with `re/harness/compare_review.py`, which runs
+`theta_study::review` holds the port, `theta_preflop::fgs::decision` what it asks of the solver. Checked with `re/harness/compare_review.py`, which runs
 HRC's `bW` on the same files (`review.sh`, `ReviewHarness.java`) and compares bit for bit:
 whether each hand is reviewed and the message if not, EQDiff, the verdict, and the range and the
 value of every hand class. Identical for the parser samples (48 hands reviewed, 115 skipped)
