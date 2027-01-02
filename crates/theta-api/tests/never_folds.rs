@@ -107,26 +107,23 @@ fn nor_as_a_model_nor_on_the_ladder() {
     call("postflop_close", json!({"handle": "nf-4"}));
 }
 
-/// A nodelock written for exact hands is what was written; one the app filled to a number (`filled`) is not.
+/// A nodelock written for exact hands is what was written; one of shares of the range (`frequencies`) is not.
 #[test]
 fn as_written_or_filled() {
     solve("nf-5", "Kh7d2c5s9h", WITH_THE_STRAIGHT);
-    let lock = |filled: Option<Value>| {
-        let mut a = json!({"handle": "nf-5", "line": LINE, "strategy": {"all": [1, 0, 0]}, "max_iterations": 0});
-        if let Some(x) = filled {
-            a["filled"] = x;
-        }
-        call("postflop_lock", a)
-    };
-    lock(None);
+    let lock = |how: &str, x: Value| call("postflop_lock", json!({"handle": "nf-5", "line": LINE, how: x, "max_iterations": 0}));
+    lock("strategy", json!({"all": [1, 0, 0]}));
     assert_eq!(folds("nf-5", "8s6s").0, 1.0);
-    let r = lock(Some(json!([1, 0, 0])));
+    let r = lock("frequencies", json!([1, 0, 0]));
     assert_eq!(folds("nf-5", "8s6s").0, 0.0);
     assert!(r["fit"]["why"].is_string(), "{}", r["fit"]);
-    // Missed for another reason (the shares and the strategy do not agree): said, and not as the fit nobody asked for.
-    let r = lock(Some(json!([0.5, 0.5, 0])));
-    let said = r["warnings"][0].as_str().unwrap_or_else(|| panic!("{}", r["fit"]));
-    assert!(r["fit"]["met"] == false && !said.contains("exploit") && said.contains("50.0 %"), "{said}");
+    let r = lock("frequencies", json!([0.5, 0.5, 0]));
+    assert!((folds("nf-5", "8s6s").1 - 0.5).abs() < 1e-3 && r["fit"].is_null(), "{}", r["fit"]);
+    // A preview of the same: the hands it would set, and nothing changes.
+    let before = call("postflop_node", json!({"handle": "nf-5", "line": LINE, "hands": true}));
+    let shown = call("postflop_lock", json!({"handle": "nf-5", "line": LINE, "frequencies": [1, 0, 0], "preview": true}))["strategy"].clone();
+    assert!(shown["8s6s"][0] == 0.0 && shown["KsKd"][0] == 1.0, "{shown}");
+    assert_eq!(before, call("postflop_node", json!({"handle": "nf-5", "line": LINE, "hands": true})));
     let named = call("postflop_locks", json!({"handle": "nf-5", "line": LINE}))["unbeaten"].clone();
     assert!(named.as_array().unwrap().iter().any(|h| h == "8s6s") && !named.as_array().unwrap().iter().any(|h| h == "KsKd"), "{named}");
     call("postflop_close", json!({"handle": "nf-5"}));

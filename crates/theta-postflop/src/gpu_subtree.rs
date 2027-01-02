@@ -564,7 +564,7 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     bool travdec = kind == ACTION && ((vn.kp >> 8) & 15u) == c.t;
     // A node that is not the traverser's decision and that no opponent hand reaches is worth 0 (a terminal needs no
     // check: no opponent reach gives a total of 0 and the CPU's zeros). It is still walked while the traverser reaches
-    // it: its decisions below learn (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23).
+    // it: its decisions below learn (the CPU's `street::nodes`, results/b200_stall_2026-12-23).
     // With tiers (`TIERS`) a leaf of an upper walk is read without asking its reach, as on CubeCL: the walk below it wrote 0
     // where no hand reaches it.
     bool leaf = c.top && v != c.s0 && (vn.kp & 0x1000u);

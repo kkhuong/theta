@@ -12,12 +12,13 @@
 
 
 #[path = "fast.rs"]
-mod fast;
+pub(crate) mod fast;
 use theta_runtime::error::{Context, Error};
 use crate::deals::{Clash, NoDeal};
 use crate::lock_error::LockError;
 use crate::tree::NoNode;
 use theta_runtime::err;
+pub use fast::positive_shares;
 pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
@@ -1500,6 +1501,15 @@ impl Game {
     /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
     /// below answers for every card, as on the full tree, without expanding it.
     pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, Error> {
+        self.walk_path_filled(path, 0.0, &[]).map(|(there, _)| there)
+    }
+
+    /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), its hands take it
+    /// more often, all by as much as is missing. Those of `as_they_are` (by hand; past its end: no) do not. Also whether anything was filled.
+    pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32, as_they_are: &[bool]) -> Result<(PathNode<'_>, bool), Error> {
+        let tokens = crate::tree::path_tokens(path)?;
+        let last = tokens.len().saturating_sub(1);
+        let mut filled = false;
         // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
         let mut board = match &self.root {
@@ -1511,15 +1521,19 @@ impl Game {
         let mut perm: Option<[Vec<u32>; 2]> = None;
         let at = |perm: &Option<[Vec<u32>; 2]>, p: usize, h: usize| perm.as_ref().map_or(h, |q| q[p][h] as usize);
         let mut node = &self.root;
-        for tok in crate::tree::path_tokens(path)? {
+        for (step, tok) in tokens.into_iter().enumerate() {
             node = match node {
                 Node::Action(a) => {
                     let i = crate::tree::child_index(node, &tok).ok_or_else(|| crate::tree::missing(node, &tok, path))?;
                     let n = self.t.hands[a.player].len();
                     let mut avg = vec![0.0f32; a.actions.len() * n];
                     fast::average_of(a, n, &mut avg);
+                    let took = |h: usize| avg[i * n + at(&perm, a.player, h)];
+                    let fills = |h: usize| !as_they_are.get(h).copied().unwrap_or(false);
+                    let missing = if at_least > 0.0 && step == last { missing_to(at_least, &reach[a.player], took, fills) } else { 0.0 };
+                    filled |= missing > 0.0;
                     for (h, r) in reach[a.player].iter_mut().enumerate() {
-                        *r *= avg[i * n + at(&perm, a.player, h)];
+                        *r *= took(h) + if fills(h) { missing } else { 0.0 };
                     }
                     &a.children[i]
                 }
@@ -1549,7 +1563,7 @@ impl Game {
                 _ => return Err(NoNode::PastTheEnd { path: path.into() }.into()),
             };
         }
-        Ok(PathNode { node, reach, board, perm, map })
+        Ok((PathNode { node, reach, board, perm, map }, filled))
     }
 
     /// The child tokens of the node at `path` as on the full tree: actions (`c`, `f`, `bN`) or,
@@ -1857,10 +1871,10 @@ impl UnitWalker {
 }
 
 #[derive(Clone, Copy)]
-struct Discount {
-    pos: f32,
-    neg: f32,
-    strat: f32,
+pub(crate) struct Discount {
+    pub(crate) pos: f32,
+    pub(crate) neg: f32,
+    pub(crate) strat: f32,
 }
 
 /// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
@@ -1963,7 +1977,7 @@ fn cfr(
     par: bool,
 ) -> Vec<f64> {
     // Worth 0 without opponent reach; the traverser's decisions below still learn (regret discount, own reach into
-    // the strategy sums) while it reaches them itself: `fast::zero_opponent`, results/b200_stall_2026-12-23.
+    // the strategy sums) while it reaches them itself: `street::nodes`, results/b200_stall_2026-12-23.
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
         let zero = vec![0.0; g.hands[trav].len()];
         if reach_t.iter().all(|&r| r == 0.0) {
@@ -2329,6 +2343,15 @@ pub fn showdown_values(
         v[h] = (pot + invested) * win - invested * lose + pot / 2.0 * tie;
     }
     v
+}
+
+/// How much more often (a share of the time) each hand of `reach` that `fills` takes an action: as much as every hand would have to for the whole
+/// range to take it `at_least` of the time, where each takes it `took`. Where some hands do not fill, the range stays below that: the few others must
+/// not make up for them, or one hand alone would be half of the range. 0: it is taken that often, or no hand fills.
+fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32, fills: impl Fn(usize) -> bool) -> f32 {
+    let sum = |part: &dyn Fn(usize) -> f32| reach.iter().enumerate().map(|(h, &r)| r as f64 * part(h) as f64).sum::<f64>();
+    let (all, taking, filling) = (sum(&|_| 1.0), sum(&took), sum(&|h| fills(h) as u8 as f32));
+    if filling <= 0.0 { 0.0 } else { (at_least as f64 - taking / all).max(0.0) as f32 }
 }
 
 #[cfg(test)]

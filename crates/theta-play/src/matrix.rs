@@ -18,6 +18,7 @@
 //! what it put in since the root. They sum to the dead pot at the root (zero-sum).
 
 use rayon::prelude::*;
+use theta_postflop::solver::positive_shares;
 use theta_runtime::gains::{Gains, Rule};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -264,14 +265,7 @@ impl MGame {
         let p = node.player.unwrap();
         let n = self.mat.n[p];
         let k = node.children.len();
-        let r = &self.regrets[i];
-        let mut s = vec![0.0f32; k * n];
-        for h in 0..n {
-            let sum: f32 = (0..k).map(|a| r[a * n + h].max(0.0)).sum();
-            for a in 0..k {
-                s[a * n + h] = if sum > 0.0 { r[a * n + h].max(0.0) / sum } else { 1.0 / k as f32 };
-            }
-        }
+        let mut s = positive_shares(&self.regrets[i], k, n);
         self.tremble(i, &mut s);
         s
     }
@@ -300,14 +294,7 @@ impl MGame {
         let p = node.player.expect("a decision");
         let n = self.mat.n[p];
         let k = node.children.len();
-        let s = &self.ssum[i];
-        let mut out = vec![0.0f32; k * n];
-        for h in 0..n {
-            let sum: f32 = (0..k).map(|a| s[a * n + h]).sum();
-            for a in 0..k {
-                out[a * n + h] = if sum > 0.0 { s[a * n + h] / sum } else { 1.0 / k as f32 };
-            }
-        }
+        let mut out = positive_shares(&self.ssum[i], k, n);
         self.tremble(i, &mut out);
         out
     }
