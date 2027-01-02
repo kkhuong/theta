@@ -226,13 +226,33 @@ fn no_room(path: &str, error: String) -> String {
         .text(format!("{path} is locked by a PioSolver command in the file, and a spot solved again in the file's storage cannot hold that lock: with plain: true it is solved without the file's locks"))
 }
 
-/// After UPI commands, which may have done anything to the tree: the nodelocks are those that it still has.
-pub(in crate::spots) fn after_upi(spot: &mut Spot) {
-    if spot.kept.nodelocks.is_empty() {
-        return;
-    }
-    if spot.fast {
-        // A tree built anew has none of Theta's nodelocks (one of Pio's may lie at the same decision).
+/// UPI commands that put another tree in the place of the one there, or none.
+const NEW_TREE: [&str; 7] = [
+    "build_tree",
+    "build_preflop_tree",
+    "rebuild_tree",
+    "load_tree",
+    "free_tree",
+    "load_script",
+    "load_script_silent",
+];
+
+/// After UPI commands, which may have done anything to the tree: what the spot knows is what the tree still has. Of a tree that is another one now, nothing:
+/// no nodelock, no model, no bonus, and no edit to undo. `done`: the commands that were carried out.
+pub(in crate::spots) fn after_upi<'a>(
+    spot: &mut Spot,
+    handle: &str,
+    mut done: impl Iterator<Item = &'a str>,
+) {
+    let new_tree = done.any(|line| {
+        line.split_whitespace()
+            .next()
+            .is_some_and(|command| NEW_TREE.contains(&command))
+    });
+    let had = !spot.kept.nodelocks.is_empty();
+    if new_tree {
+        spot.kept.nodelocks.keep(|_| false);
+    } else if had && spot.fast {
         if !spot
             .engine
             .game(|g| tp::locks::has_nodelocks(g))
@@ -240,15 +260,16 @@ pub(in crate::spots) fn after_upi(spot: &mut Spot) {
         {
             spot.kept.nodelocks.keep(|_| false);
         }
-    } else {
+    } else if had {
         // (A spot of Pio's algorithms is nodelocked by Pio's own locks: there only the decisions tell.)
         let there = spot.engine.locked_paths().unwrap_or_default();
         spot.kept
             .nodelocks
             .keep(|path| there.iter().any(|locked| locked == path));
     }
-    if spot.kept.nodelocks.is_empty() {
+    if new_tree || had && spot.kept.nodelocks.is_empty() {
         (spot.kept.stale, spot.kept.model, spot.nodelocks) = Default::default();
+        crate::spots::as_model::forget(handle);
     }
 }
 

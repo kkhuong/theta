@@ -262,3 +262,35 @@ fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
     }
     assert!(undone > 20, "{undone}");
 }
+
+/// A tree that UPI builds anew has nothing of what was on the one before it: no nodelock, no model, no bonus, and nothing that undo would put there.
+#[test]
+fn a_tree_built_anew_by_upi_starts_with_nothing() {
+    for on in ["nodelock", "model", "bonus"] {
+        let args = json!({"board": "Kh7d2c5s9h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KK,77,A7,QJs,JT", "ip_range": "AK,QQ,JJ,T9s,86s",
+                          "bets": {"river": {"bet": "50"}}, "threads": 1, "device": "cpu", "accuracy": 1.0, "max_iterations": 60});
+        let solved = build_and_solve(&crate::parse(&args).unwrap(), None)
+            .unwrap()
+            .0;
+        let handle = register(None, solved);
+        match on {
+            "nodelock" => lock(&json!({"handle": handle, "line": "check", "strategy": one_action(&handle, "check", true), "max_iterations": 0})),
+            "model" => crate::spots::as_model::run(&model(&handle, "ip")),
+            _ => incentives(&json!({"handle": handle, "line": "check", "incentives": [0.0, 1.0]})),
+        }
+        .unwrap();
+        crate::spots::upi::upi(&json!({"handle": handle, "commands": "build_tree"})).unwrap();
+        in_step(&handle, &format!("a new tree after a {on}"));
+        let spot = with(&handle);
+        let spot = spot.lock().unwrap();
+        assert!(
+            spot.kept.model.is_none()
+                && crate::spots::as_model::player(&handle).is_none()
+                && spot.nodelocks.edits.is_empty(),
+            "{on}: {} edits",
+            spot.nodelocks.edits.len()
+        );
+        drop(spot);
+        spots().remove(&handle);
+    }
+}
