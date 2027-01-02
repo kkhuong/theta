@@ -8,8 +8,8 @@ What is true of an operation is written where it is used, by its name:
 
 | Fact | Where | Entries |
 |---|---|---|
-| name, description, arguments | `operations()` in `lib.rs` and 9 more files of theta-api | 108 |
-| what runs it | `call_op`'s match in `lib.rs`; 8 tables and matches of its tail | 108 |
+| name, description, arguments | `operations()` in `lib.rs` and 8 more files of theta-api | 108 |
+| what runs it | `call_op`'s match in `lib.rs`, and the tables and matches of its tail in 7 files | 108 |
 | files it writes | `door/files.rs` `FILES` | 23 |
 | files it names at all | theta-server `files.rs` `PATH_KEYS` and `kind`: guessed by the argument's key, two operations excepted by name | 13 keys |
 | arguments of another operation inside its own | `door.rs` `INSIDE` | 9 |
@@ -83,7 +83,7 @@ Stays by name, because it is about that one operation: `cache.rs`'s key of a pre
 
 ## Commits, and the other branches
 
-Of the branches with new work 16 change theta-api or this golden; 12 change `lib.rs` itself and 13 `ops_json.txt`.
+Of the recent branches 17 change theta-api or this golden (the slow flop too); 11 change `lib.rs` itself and 13 `ops_json.txt`.
 
 1. **The golden, alone, and into main first.** `ops_json.txt` (one line, 520,000 characters) becomes `tests/golden/ops/<name>.json`, one file an operation, indented, and `ops_json` checks that the
    command prints what the files say. No Rust in `src` changes. A branch that changed the old file gets one conflict, for the last time: delete it, `GOLDEN_UPDATE=1`.
