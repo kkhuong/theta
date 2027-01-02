@@ -205,7 +205,8 @@ pub(crate) fn operations() -> Vec<Operation> {
         Operation {
             name: "badugi_play_review",
             description: "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
-                          strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
+                          strategy, the value of every option in chips, the loss against the best option and a verdict by value alone: best, close (less than 1% of the pot or than twice the error: loss 0), mistake, \
+                          or not_judged (outside_choices: a discard the solver was never offered); words: the verdict as a player reads it. \
                           source says what judged it: exact (last round), blueprint and table (played out many times, with the error), \
                           check-down (approximate) or none. rough: the strategy never comes to that decision with this hand, so its values there are rough, mostly too low. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),

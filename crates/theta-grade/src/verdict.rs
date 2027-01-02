@@ -35,7 +35,7 @@ pub struct Choice<'a> {
     pub pot: Option<f64>,
     /// The standard error of what the choice costs, where the EVs are sampled; 0: they are not.
     pub standard_error: f64,
-    /// The decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV alone judges.
+    /// The mix is no answer: the EV alone judges. The decision is nodelocked, its player plays as a model, or the strategy was hardly trained.
     pub fixed: bool,
 }
 
