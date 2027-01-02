@@ -15,10 +15,16 @@
 //! places; a last entry of 0 marks the first unpaid place.
 
 use crate::jfmt::{fixed, Gson};
+use crate::library_file::{json, list, number, object, text, LibraryFileError};
+use crate::organize::OrganizeError;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 use theta_history::jtext;
+use theta_runtime::error::{Context, Error};
+
+mod error;
+pub use error::StructureError;
 
 /// `oM`. In JSON: `"NONE"`, `"KO"`, `"PKO"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,64 +81,41 @@ impl Default for TournamentStructure {
     }
 }
 
-/// What Gson's `Double` adapter accepts: a number or a string holding one.
-fn gson_double(v: &Value, what: &str) -> Result<Option<f64>, String> {
-    match v {
-        Value::Null => Ok(None),
-        Value::Number(n) => n
-            .as_f64()
-            .map(Some)
-            .ok_or_else(|| format!("{what}: not a number")),
-        Value::String(s) => jtext::parse_double(Some(s))
-            .map(Some)
-            .map_err(|_| format!("{what}: \"{s}\" is not a number")),
-        _ => Err(format!("{what}: expected a number")),
-    }
-}
-
-/// What Gson's `String` adapter accepts: a string, a number or a boolean.
-fn gson_string(v: &Value, what: &str) -> Result<Option<String>, String> {
-    match v {
-        Value::Null => Ok(None),
-        Value::String(s) => Ok(Some(s.clone())),
-        Value::Number(n) => Ok(Some(n.to_string())),
-        Value::Bool(b) => Ok(Some(b.to_string())),
-        _ => Err(format!("{what}: expected a string")),
-    }
-}
-
 impl TournamentStructure {
     /// A structure from its JSON form, as Gson fills the Java class: absent
     /// members keep their defaults, unknown members are ignored.
-    pub fn from_json(v: &Value) -> Result<Self, String> {
-        let o = v.as_object().ok_or("a structure must be a JSON object")?;
+    pub fn from_json(v: &Value) -> Result<Self, LibraryFileError> {
+        let o = object(v, "a structure")?;
         let mut s = TournamentStructure::default();
         if let Some(x) = o.get("name") {
-            s.raw_name = gson_string(x, "name")?;
+            s.raw_name = text(x, "name")?;
         }
         if let Some(x) = o.get("bountyType") {
-            s.bounty_type = gson_string(x, "bountyType")?.and_then(|n| BountyType::from_name(&n));
+            s.bounty_type = text(x, "bountyType")?.and_then(|n| BountyType::from_name(&n));
         }
         if let Some(x) = o.get("bounty") {
-            s.bounty = gson_double(x, "bounty")?;
+            s.bounty = number(x, "bounty")?;
         }
         if let Some(x) = o.get("progressiveFactor") {
-            s.progressive_factor = gson_double(x, "progressiveFactor")?;
+            s.progressive_factor = number(x, "progressiveFactor")?;
         }
         if let Some(x) = o.get("chips") {
-            s.chips = gson_double(x, "chips")?;
+            s.chips = number(x, "chips")?;
         }
         if let Some(x) = o.get("prizes") {
             let p = x
                 .as_object()
-                .ok_or("prizes: expected an object of place: prize")?;
+                .ok_or(LibraryFileError::OtherKind {
+                    name: "prizes",
+                    expected: "an object of place: prize",
+                })?;
             s.prizes.clear();
             for (k, v) in p {
                 let place = jtext::parse_int(Some(k))
-                    .map_err(|_| format!("prizes: \"{k}\" is not a place"))?;
-                let prize = gson_double(v, "prizes")?.ok_or("prizes: a prize is null")?;
+                    .map_err(|_| LibraryFileError::NoPlace(k.clone()))?;
+                let prize = number(v, "prizes")?.ok_or(LibraryFileError::NoPrize)?;
                 if s.prizes.insert(place, prize).is_some() {
-                    return Err(format!("prizes: duplicate place {place}"));
+                    return Err(LibraryFileError::PlaceTwice(place));
                 }
             }
         }
@@ -140,8 +123,8 @@ impl TournamentStructure {
     }
 
     /// Parses the JSON text of one structure.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        Self::from_json(&serde_json::from_str::<Value>(text).map_err(|e| format!("not JSON: {e}"))?)
+    pub fn parse(text: &str) -> Result<Self, LibraryFileError> {
+        Self::from_json(&json(text)?)
     }
 
     /// The JSON tree HRC writes (`oN`): `bounty` only for knockouts,
@@ -179,10 +162,8 @@ impl TournamentStructure {
     }
 
     /// The structure as a library files it (HRC's copy constructor): stored under the name it is shown by.
-    pub fn filed(&self) -> Result<Self, String> {
-        let name = self
-            .name()
-            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
+    pub fn filed(&self) -> Result<Self, OrganizeError> {
+        let name = self.name().ok_or(OrganizeError::UnnamedCopy)?;
         Ok(TournamentStructure {
             raw_name: Some(name),
             ..self.clone()
@@ -230,10 +211,10 @@ impl TournamentStructure {
     /// The prize of every paid place, first place first (`createStructure`).
     /// This is what the equity models are given. An error where HRC throws:
     /// places that start after the first, or below one.
-    pub fn payouts(&self) -> Result<Vec<f64>, String> {
+    pub fn payouts(&self) -> Result<Vec<f64>, StructureError> {
         let n = self.paid_spots();
         if n < 0 {
-            return Err("the structure pays a negative number of places".into());
+            return Err(StructureError::NegativePlaces);
         }
         (1..=n)
             .map(|place| {
@@ -241,7 +222,7 @@ impl TournamentStructure {
                     .range(..=place)
                     .next_back()
                     .map(|(_, &v)| v)
-                    .ok_or_else(|| format!("no prize is defined for place {place}"))
+                    .ok_or(StructureError::NoPrize(place))
             })
             .collect()
     }
@@ -323,7 +304,7 @@ impl StructureEditor {
     /// `new oP(structure)`: the structure's prizes entered one by one, so
     /// that redundant steps disappear; a first place is added if missing.
     /// An error where HRC throws (a structure whose first entry is a prize of 0).
-    pub fn from_structure(s: &TournamentStructure) -> Result<Self, String> {
+    pub fn from_structure(s: &TournamentStructure) -> Result<Self, StructureError> {
         let mut e = StructureEditor {
             prizes: BTreeMap::new(),
             ..Default::default()
@@ -345,13 +326,13 @@ impl StructureEditor {
     /// `setStructure`: sets the prize from `place` on. Negative prizes are
     /// ignored, and so is a 0 after the end of a structure that already ends
     /// in 0. HRC throws when the editor has no entry and the prize is 0.
-    pub fn set_prize(&mut self, place: i32, prize: f64) -> Result<(), String> {
+    pub fn set_prize(&mut self, place: i32, prize: f64) -> Result<(), StructureError> {
         if prize < 0.0 {
             return Ok(());
         }
         if prize == 0.0 {
             let Some((&last, &last_prize)) = self.prizes.iter().next_back() else {
-                return Err("the first prize of a structure cannot be 0".into());
+                return Err(StructureError::FirstPrizeIsZero);
             };
             if !(place <= last || last_prize != 0.0) {
                 return Ok(());
@@ -402,10 +383,10 @@ impl StructureEditor {
     }
 
     /// The prize of every paid place (`createStructure`).
-    pub fn payouts(&self) -> Result<Vec<f64>, String> {
+    pub fn payouts(&self) -> Result<Vec<f64>, StructureError> {
         let n = self.number_prizes();
         if n < 0 {
-            return Err("the structure pays a negative number of places".into());
+            return Err(StructureError::NegativePlaces);
         }
         let mut out = Vec::with_capacity(n as usize);
         for place in 1..=n {
@@ -413,7 +394,7 @@ impl StructureEditor {
                 out.push(self.prizes.get(&1).copied().unwrap_or(0.0));
             } else {
                 let v = self.prizes.range(..=place).next_back().map(|(_, &v)| v);
-                out.push(v.ok_or_else(|| format!("no prize is defined for place {place}"))?);
+                out.push(v.ok_or(StructureError::NoPrize(place))?);
             }
         }
         Ok(out)
@@ -421,7 +402,7 @@ impl StructureEditor {
 
     /// Sum of the prizes (`getStructureTotal`), added up as Java's
     /// `DoubleStream.sum` does.
-    pub fn total(&self) -> Result<f64, String> {
+    pub fn total(&self) -> Result<f64, StructureError> {
         Ok(stream_sum(&self.payouts()?))
     }
 
@@ -452,7 +433,7 @@ impl StructureEditor {
     }
 
     /// `getStructureDescription`, the text of HRC's hand setup page.
-    pub fn description(&self) -> Result<String, String> {
+    pub fn description(&self) -> Result<String, StructureError> {
         let bounty = match self.bounty_type {
             Some(BountyType::None) => String::new(),
             Some(BountyType::Ko) => match self.raw_bounty {
@@ -462,10 +443,10 @@ impl StructureEditor {
             Some(BountyType::Pko) => {
                 let f = self
                     .raw_progressive_factor
-                    .ok_or("the progressive factor is not set")?;
+                    .ok_or(StructureError::NoFactor)?;
                 format!("\n\tPKO bounties ({}%)", fixed(100.0 * f, 0, false))
             }
-            None => return Err("the bounty type is not set".into()),
+            None => return Err(StructureError::NoBountyType),
         };
         Ok(format!(
             "Structure:\n\t{} spots paid\n\t{}$ total regular prizes {}",
@@ -476,7 +457,7 @@ impl StructureEditor {
     }
 
     /// `verify`: HRC's message if the structure cannot be used, else `None`.
-    pub fn verify(&self) -> Result<Option<String>, String> {
+    pub fn verify(&self) -> Result<Option<String>, StructureError> {
         let p = self.payouts()?;
         if p.is_empty() {
             return Ok(Some("Define at least one payout.".into()));
@@ -531,23 +512,17 @@ impl StructureFolder {
         self.raw_name.as_deref().map(shown_name)
     }
 
-    pub fn from_json(v: &Value) -> Result<Self, String> {
-        let o = v
-            .as_object()
-            .ok_or("a structure folder must be a JSON object")?;
+    pub fn from_json(v: &Value) -> Result<Self, LibraryFileError> {
+        let o = object(v, "a structure folder")?;
         let mut f = StructureFolder::default();
         if let Some(x) = o.get("name") {
-            f.raw_name = gson_string(x, "name")?;
+            f.raw_name = text(x, "name")?;
         }
-        if let Some(x) = o.get("folders").filter(|x| !x.is_null()) {
-            for e in x.as_array().ok_or("folders: expected an array")? {
-                f.folders.push(StructureFolder::from_json(e)?);
-            }
+        for folder in list(o, "folders")? {
+            f.folders.push(StructureFolder::from_json(folder)?);
         }
-        if let Some(x) = o.get("structures").filter(|x| !x.is_null()) {
-            for e in x.as_array().ok_or("structures: expected an array")? {
-                f.structures.push(TournamentStructure::from_json(e)?);
-            }
+        for structure in list(o, "structures")? {
+            f.structures.push(TournamentStructure::from_json(structure)?);
         }
         Ok(f)
     }
@@ -607,37 +582,38 @@ impl StructureFolder {
 /// "@prize", "@prizeBountyComponent"}, ..]}}`); `None` if the text is not
 /// that. A prize is taken without its bounty part, and any bounty part makes
 /// the structure a progressive knockout with factor 0.5.
-pub fn parse_sharkscope(v: &Value) -> Result<Option<TournamentStructure>, String> {
+pub fn parse_sharkscope(v: &Value) -> Result<Option<TournamentStructure>, Error> {
+    let other = |name, expected| LibraryFileError::OtherKind { name, expected };
     let Some(t) = v.get("CompletedTournament") else {
         return Ok(None);
     };
     let t = t
         .as_object()
-        .ok_or("CompletedTournament: expected an object")?;
+        .ok_or(other("CompletedTournament", "an object"))?;
     let name = match t.get("@name") {
-        Some(n) => Some(as_string(n).ok_or("@name: expected a string")?),
+        Some(n) => Some(as_string(n).ok_or(other("@name", "a string"))?),
         None => None,
     };
     let entries = t
         .get("TournamentEntry")
         .and_then(Value::as_array)
-        .ok_or("TournamentEntry: expected an array")?;
+        .ok_or(other("TournamentEntry", "an array"))?;
     let mut editor = StructureEditor::default();
     let mut bounties = false;
     for e in entries {
-        let e = e.as_object().ok_or("TournamentEntry: expected objects")?;
+        let e = e
+            .as_object()
+            .ok_or(other("TournamentEntry", "objects"))?;
         let Some(position) = e.get("@position") else {
             continue;
         };
-        let position = as_int(position).ok_or("@position: expected an integer")?;
-        let number = |key: &str| -> Result<f64, String> {
-            match e.get(key) {
-                None => Ok(0.0),
-                Some(x) => as_double(x).ok_or_else(|| format!("{key}: expected a number")),
-            }
+        let position = as_int(position).ok_or(other("@position", "an integer"))?;
+        let amount = |name: &'static str| match e.get(name) {
+            None => Ok(0.0),
+            Some(x) => as_double(x).ok_or(other(name, "a number")),
         };
-        let prize = number("@prize")?;
-        let bounty = number("@prizeBountyComponent")?;
+        let prize = amount("@prize")?;
+        let bounty = amount("@prizeBountyComponent")?;
         if bounty > 0.0 {
             bounties = true;
         }
@@ -653,7 +629,7 @@ pub fn parse_sharkscope(v: &Value) -> Result<Option<TournamentStructure>, String
         editor.bounty_type = Some(BountyType::None);
     }
     // HRC fails on a tournament without a name.
-    let name = name.ok_or("the tournament has no @name")?;
+    let name = name.ok_or(LibraryFileError::UnnamedTournament)?;
     Ok(Some(editor.structure_data(&name)))
 }
 
@@ -700,10 +676,10 @@ fn as_int(v: &Value) -> Option<i32> {
 
 /// `parseStructures`: a library file, or a SharkScope tournament, which
 /// becomes a folder `/` holding its structure.
-pub fn parse_structures(text: &str) -> Result<StructureFolder, String> {
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+pub fn parse_structures(text: &str) -> Result<StructureFolder, Error> {
+    let v = json(text)?;
     if !v.is_object() {
-        return Err("expected a JSON object".into());
+        return Err(LibraryFileError::NoObject.into());
     }
     if let Some(s) = parse_sharkscope(&v)? {
         return Ok(StructureFolder {
@@ -712,7 +688,7 @@ pub fn parse_structures(text: &str) -> Result<StructureFolder, String> {
             structures: vec![s],
         });
     }
-    StructureFolder::from_json(&v)
+    Ok(StructureFolder::from_json(&v)?)
 }
 
 /// `saveStructures`: the text of a library file.
@@ -727,11 +703,12 @@ pub fn save_structures(folder: &StructureFolder) -> String {
 pub fn add_custom_structure(
     root: &mut StructureFolder,
     mut s: TournamentStructure,
-) -> Result<(), String> {
-    let name = s.name().ok_or("the structure has no name")?;
+) -> Result<(), OrganizeError> {
+    let item = "structure";
+    let name = s.name().ok_or(OrganizeError::Unnamed { item })?;
     let parts = name_parts(&name);
     let Some((last, folders)) = parts.split_last() else {
-        return Err("the structure's name is too short".into());
+        return Err(OrganizeError::ShortName { item });
     };
     let mut at = root;
     for part in folders {
@@ -742,7 +719,7 @@ pub fn add_custom_structure(
             .iter()
             .any(|f| f.name().as_deref() == Some(part.as_str()));
         if at.folders.iter().any(|f| f.raw_name.is_none()) || (!found && at.raw_name.is_none()) {
-            return Err("a folder of the library has no name".into());
+            return Err(OrganizeError::UnnamedFolder);
         }
         at = descend(
             at,
@@ -818,12 +795,12 @@ pub fn last_used(text: Option<&str>) -> TournamentStructure {
 }
 
 /// Reads a library file; a missing file is an empty folder `Custom`, as in HRC.
-pub fn read_library(path: &Path) -> Result<StructureFolder, String> {
+pub fn read_library(path: &Path) -> Result<StructureFolder, Error> {
     if !path.exists() {
         return Ok(StructureFolder::new("Custom"));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    parse_structures(&text).map_err(|e| format!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(path).context(path.display())?;
+    parse_structures(&text).context(path.display())
 }
 
 /// Name of the file with HRC's built-in structures, in the data directory.
@@ -833,7 +810,7 @@ pub const BUILTIN_FILE: &str = "structures.json";
 /// "STT Full", "MTSNG", "MTT" and "Bounty". The file is HRC's
 /// `net/holdemresources/calculator/structuredata/structures.json`, looked for
 /// in `$THETA_DATA_DIR` and then in `theta-preflop`'s `data` directory.
-pub fn builtin() -> Result<StructureFolder, String> {
+pub fn builtin() -> Result<StructureFolder, Error> {
     let text = theta_hrc::data::data_file(BUILTIN_FILE)?;
     parse_structures(&text)
 }

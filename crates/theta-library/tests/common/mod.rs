@@ -11,6 +11,7 @@ use theta_library::structure::{self, StructureEditor, TournamentStructure};
 use theta_library::units::{self, Unit};
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
+use theta_runtime::error::Error;
 
 /// An answer, or "ERR": the cases do not hold the sentences.
 fn put<T: Into<Value>, E>(o: &mut Map<String, Value>, key: &str, v: Result<T, E>) {
@@ -169,27 +170,20 @@ pub fn run_case(c: &Value, full: bool) -> Value {
         }
         "ranges" => {
             let f = ranges::parse_ranges(str_of(c, "text"));
-            put(
-                &mut o,
-                "saved",
-                f.as_ref().map(ranges::save_ranges).map_err(Clone::clone),
-            );
-            put(
-                &mut o,
-                "count",
-                f.as_ref().map(|f| f.ranges_count()).map_err(Clone::clone),
-            );
+            put(&mut o, "saved", f.as_ref().map(ranges::save_ranges));
+            put(&mut o, "count", f.as_ref().map(|f| f.ranges_count()));
         }
         "add_range" => {
-            let saved = ranges::parse_ranges(str_of(c, "root")).and_then(|mut root| {
+            let add = || -> Result<String, Error> {
+                let mut root = ranges::parse_ranges(str_of(c, "root"))?;
                 let r = SavedRange {
                     name: c["name"].as_str().map(str::to_string),
                     range: Some(str_of(c, "range").to_string()),
                 };
                 ranges::add_custom_range(&mut root, r)?;
                 Ok(ranges::save_ranges(&root))
-            });
-            put(&mut o, "saved", saved);
+            };
+            put(&mut o, "saved", add());
         }
         "fmt" => {
             let x = c["x"].as_f64().unwrap();
@@ -265,7 +259,7 @@ pub fn run_case(c: &Value, full: bool) -> Value {
         }
         "hand" => {
             if let Err(e) = hand(c, full, &mut o) {
-                o.insert("error".into(), e.into());
+                set(&mut o, "error", e.to_string());
             }
         }
         _ => {
@@ -276,7 +270,7 @@ pub fn run_case(c: &Value, full: bool) -> Value {
 }
 
 /// The enumerated hand of a "hand" case, solved as the harness solves it.
-fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), String> {
+fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), Error> {
     let longs = |v: &Value| -> Vec<i64> {
         v.as_array()
             .unwrap()
@@ -301,7 +295,7 @@ fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), String>
         let s = TournamentStructure::from_json(&eq["structure"])?;
         let bounty = match s.bounty_type {
             Some(structure::BountyType::Pko) => Some(Bounty::Progressive {
-                bounties: bounties.clone().ok_or("bounties missing")?,
+                bounties: bounties.clone().expect("bounties"),
                 factor: s.progressive_factor.unwrap_or(0.5),
             }),
             _ if s.bounty.unwrap_or(0.0) > 0.0 => Some(Bounty::Knockout(s.bounty.unwrap())),

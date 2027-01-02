@@ -26,6 +26,7 @@
 //! `PairrdUploadJob`) is deliberately not ported: it sends the user's licence
 //! key to a web service.
 
+use crate::export::ExportError;
 use crate::jfmt::{double_to_string, float_to_string, Gson};
 use crate::structure::stream_sum;
 use theta_preflop::positions::hrc_names;
@@ -36,6 +37,10 @@ use theta_preflop::jmath;
 use theta_preflop::mc::{or_nothing, McSolver};
 use theta_preflop::nash::{EquityModel, Solver};
 use theta_preflop::range::{format_range, fraction, Range};
+use theta_runtime::error::Error;
+
+mod json_error;
+pub use json_error::JsonError;
 
 pub use theta_preflop::mc::BucketsOf;
 
@@ -62,7 +67,7 @@ pub trait ExportTree {
     fn played(&self, node: usize, bucket: usize) -> Vec<f64>;
     /// The EV of each action per bucket (`DecisionNode.m1554_d`), or `None`
     /// for a decision that keeps none.
-    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String>;
+    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error>;
     /// How the player acts at a decision after the flop over all hands
     /// (`NodeStrategyStore.m1818_b`), if the node keeps that.
     fn node_average(&self, node: usize) -> Option<Vec<f64>>;
@@ -72,7 +77,7 @@ pub trait ExportTree {
         false
     }
     /// The weight of each hand class in a player's range at a node (`TreeNode.m1709_f`).
-    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, String>;
+    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error>;
     /// The weight of each combo in a player's range at a decision after the flop (`ReachRanges.m1739_a`).
     fn reach_combos(
         &self,
@@ -80,13 +85,13 @@ pub trait ExportTree {
         player: usize,
         boards: &[CardSet],
         buckets: &mut BucketsOf,
-    ) -> Result<Vec<f64>, String>;
+    ) -> Result<Vec<f64>, Error>;
     /// How often each bucket takes an action of a decision (`DecisionNode.m1551_b`), as a range has it: a hand that is not
     /// solved is not in it.
-    fn action_strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String> {
+    fn action_strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
         let buckets = self
             .buckets(node)
-            .ok_or("the file has no strategies for this decision (HRC's export fails here too)")?;
+            .ok_or(ExportError::NoStrategies)?;
         Ok((0..buckets)
             .map(|bucket| or_nothing(self.played(node, bucket)[action]))
             .collect())
@@ -123,8 +128,8 @@ impl ExportTree for McSolver {
             .expect("a decision")
             .shown(bucket)
     }
-    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
-        let d = self.nodes[node].decision().ok_or("not a decision")?;
+    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error> {
+        let d = self.nodes[node].decision().ok_or(ExportError::NoDecision)?;
         Ok((0..d.buckets())
             .map(|bucket| d.action_values(bucket))
             .collect())
@@ -132,7 +137,7 @@ impl ExportTree for McSolver {
     fn node_average(&self, node: usize) -> Option<Vec<f64>> {
         self.nodes[node].decision()?.node_average()
     }
-    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, String> {
+    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
         Ok(McSolver::reach_classes(self, node, player))
     }
     fn reach_combos(
@@ -141,8 +146,8 @@ impl ExportTree for McSolver {
         player: usize,
         boards: &[CardSet],
         buckets: &mut BucketsOf,
-    ) -> Result<Vec<f64>, String> {
-        McSolver::reach_combos(self, node, player, boards, buckets)
+    ) -> Result<Vec<f64>, Error> {
+        Ok(McSolver::reach_combos(self, node, player, boards, buckets)?)
     }
 }
 
@@ -182,8 +187,8 @@ impl ExportTree for Solver {
             .map(|s| s[bucket])
             .collect()
     }
-    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
-        let d = self.nodes[node].decision().ok_or("not a decision")?;
+    fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, Error> {
+        let d = self.nodes[node].decision().ok_or(ExportError::NoDecision)?;
         let per_action = d
             .children
             .iter()
@@ -198,7 +203,7 @@ impl ExportTree for Solver {
     fn node_average(&self, _node: usize) -> Option<Vec<f64>> {
         None
     }
-    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, String> {
+    fn reach_classes(&self, node: usize, player: usize) -> Result<Vec<f64>, Error> {
         let mut steps = Vec::new();
         let mut at = node;
         while let Some((parent, child)) = self.nodes[at].parent {
@@ -209,7 +214,7 @@ impl ExportTree for Solver {
         for &(parent, child) in steps.iter().rev() {
             let p = self.nodes[parent]
                 .decision()
-                .ok_or("a parent is a decision")?;
+                .ok_or(ExportError::ParentNoDecision)?;
             if p.actor == player {
                 for (r, s) in reach.iter_mut().zip(&p.strategy[child]) {
                     *r *= s;
@@ -224,8 +229,8 @@ impl ExportTree for Solver {
         _player: usize,
         _boards: &[CardSet],
         _buckets: &mut BucketsOf,
-    ) -> Result<Vec<f64>, String> {
-        Err("a hand of the enumerated engine has no decisions after the flop".into())
+    ) -> Result<Vec<f64>, Error> {
+        Err(ExportError::AfterTheFlop.into())
     }
 }
 
@@ -313,7 +318,7 @@ fn passes(
     scope: &Scope,
     threshold: f64,
     node: usize,
-) -> Result<bool, String> {
+) -> Result<bool, Error> {
     let tree = hand.tree;
     let Some((_, street, _)) = tree.decision(node) else {
         return Ok(false);
@@ -341,7 +346,7 @@ fn passes(
             if street_of(tree, parent) == 0 {
                 let strategy = tree.action_strategy(parent, action)?;
                 if strategy.len() != NUM_CLASSES {
-                    return Err("a preflop decision without hand classes".into());
+                    return Err(ExportError::NoClasses.into());
                 }
                 let mut range: Range = [0.0; NUM_CLASSES];
                 for (r, s) in range.iter_mut().zip(strategy) {
@@ -353,11 +358,7 @@ fn passes(
                     Some(average) => threshold <= average[action],
                     None if tree.filter_without_average() => true,
                     // HRC has no such frequencies for some stores and fails there (a null array).
-                    None => {
-                        return Err("the node filter needs the overall action frequencies of a decision after the flop, which \
-                                    this hand does not keep (HRC's export fails here too); use threshold 0"
-                            .into())
-                    }
+                    None => return Err(ExportError::NoNodeAverage.into()),
                 }
             }
         }
@@ -371,13 +372,13 @@ fn passes(
     Ok(frequent && street <= last_street)
 }
 
-fn check_scope(hand: &Hand, scope: &Scope) -> Result<(), String> {
+fn check_scope(hand: &Hand, scope: &Scope) -> Result<(), ExportError> {
     let count = hand.tree.node_count();
     let decision = |node: usize| {
         if node < count && hand.tree.decision(node).is_some() {
             Ok(())
         } else {
-            Err(format!("node {node} is not a decision"))
+            Err(ExportError::NodeNoDecision(node))
         }
     };
     match scope {
@@ -390,7 +391,7 @@ fn check_scope(hand: &Hand, scope: &Scope) -> Result<(), String> {
 /// The decisions the dialog exports (`JsonExportDialog.m131_a`), in the
 /// archive's order: the selection as given, or the tree from the root down
 /// (`TreeWalker.m1694_a`), not going below a decision the filter refuses.
-pub fn nodes(hand: &Hand, scope: &Scope, threshold: f64) -> Result<Vec<usize>, String> {
+pub fn nodes(hand: &Hand, scope: &Scope, threshold: f64) -> Result<Vec<usize>, Error> {
     check_scope(hand, scope)?;
     let mut out = Vec::new();
     if let Scope::Selected(selected) = scope {
@@ -472,11 +473,11 @@ fn node_document(
     ids: &[(usize, usize)],
     factor: f64,
     buckets: &mut BucketsOf,
-) -> Result<Gson, String> {
+) -> Result<Gson, Error> {
     let tree = hand.tree;
     let (actor, street, children) = tree
         .decision(node)
-        .ok_or_else(|| format!("node {node} is not a decision"))?;
+        .ok_or(ExportError::NodeNoDecision(node))?;
     let actions = children.len();
     let mut out = vec![
         member("player", Gson::Int(actor as i64)),
@@ -485,7 +486,7 @@ fn node_document(
     ];
     if street > 0 {
         if hand.boards[0] != 0 {
-            return Err("the first board must be empty".into());
+            return Err(ExportError::FirstBoard.into());
         }
         out.push(member("board", Gson::Str(board_text(hand.boards, street))));
     }
@@ -539,18 +540,13 @@ fn node_document(
         let weight = tree.reach_classes(node, actor)?;
         match tree.buckets(node) {
             Some(NUM_CLASSES) => {}
-            Some(_) => return Err("a preflop decision without hand classes".into()),
-            None => {
-                return Err(
-                    "the file has no strategies for this decision (HRC's export fails here too)"
-                        .into(),
-                )
-            }
+            Some(_) => return Err(ExportError::NoClasses.into()),
+            None => return Err(ExportError::NoStrategies.into()),
         }
         // HRC fails on a node whose store keeps no EVs (a null array).
         let values = tree
             .values(node)?
-            .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
+            .ok_or(ExportError::NoEvs)?;
         for class in 0..NUM_CLASSES {
             let evs = evs(&values[class]);
             hands.push((
@@ -565,7 +561,7 @@ fn node_document(
     } else {
         // `ReachRanges.m1740_a`: the range the player gets here with, and strategy and EVs of each combo's bucket.
         if hand.boards.len() < 2 {
-            return Err("the board has no flop".into());
+            return Err(ExportError::NoFlop.into());
         }
         let weight = tree.reach_combos(node, actor, hand.boards, buckets)?;
         // A decision of a viewer save without a record has no hands: HRC finds no strategy for any combo.
@@ -580,7 +576,7 @@ fn node_document(
                 }
                 let b = bucket[combo] as usize;
                 if b >= count {
-                    return Err("the abstraction has more buckets than the node".into());
+                    return Err(ExportError::MoreBuckets.into());
                 }
                 let mut o = vec![
                     member("weight", rounded(weight[combo], 10000.0)),
@@ -598,23 +594,19 @@ fn node_document(
 }
 
 /// `equity.json`; `None` for a chip-EV hand.
-fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
+fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, Error> {
     let tree = hand.tree;
     let payouts = match tree.model() {
         EquityModel::ChipEv { .. } => return Ok(None),
-        EquityModel::Milestone { .. } => {
-            return Err("HRC's JSON export has no milestone satellites".into())
-        }
+        EquityModel::Milestone { .. } => return Err(ExportError::Milestone.into()),
         EquityModel::Icm { payouts, .. }
         | EquityModel::MttIcm { payouts, .. }
         | EquityModel::Fgs { payouts, .. } => payouts,
-        EquityModel::Continuation { .. } => {
-            return Err("HRC's JSON export has no continuation model".into())
-        }
+        EquityModel::Continuation { .. } => return Err(ExportError::Continuation.into()),
     };
     let n = tree.setup().players();
     if hand.pre_hand.len() < n {
-        return Err("the hand has no equities before the hand".into());
+        return Err(ExportError::NoEquities.into());
     }
     // Both factors are single-precision numbers in HRC.
     let float = |x: f64| Gson::Raw(float_to_string(x as f32));
@@ -671,7 +663,7 @@ pub fn files(
     nodes: &[usize],
     pretty: bool,
     buckets: &mut BucketsOf,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<(String, String)>, Error> {
     let write = |document: &Gson| {
         if pretty {
             document.pretty()
@@ -693,11 +685,8 @@ pub fn files(
     for &(node, _) in &ids {
         if let Some((_, street, _)) = hand.tree.decision(node) {
             if street > 0 && hand.boards.len() <= street {
-                return Err(format!(
-                    "decision {} is on the {} and needs board cards up to that street (board)",
-                    theta_preflop::betting::format_path(hand.tree.path(node)),
-                    ["preflop", "flop", "turn", "river"][street.min(3)]
-                ));
+                let path = hand.tree.path(node).to_vec();
+                return Err(ExportError::DecisionWithoutBoard { path, street }.into());
             }
         }
     }
@@ -715,13 +704,13 @@ pub fn files(
 /// action that is not a fold, indented by its depth, with the action's
 /// letter, its amount in big blinds, the seat and the range that takes it;
 /// below every preflop decision the filter lets through, folds last.
-pub fn text(hand: &Hand, scope: &Scope, threshold: f64) -> Result<String, String> {
+pub fn text(hand: &Hand, scope: &Scope, threshold: f64) -> Result<String, Error> {
     check_scope(hand, scope)?;
     let tree = hand.tree;
     let parents = parents(tree);
     let setup = tree.setup();
     let names = hrc_names(setup.players(), setup.skip_sb)
-        .ok_or("HRC has no seat names for this many players")?;
+        .ok_or(ExportError::NoSeatNames)?;
     let mut out = String::new();
     // Nodes still to visit, last first.
     let mut stack = vec![0usize];
@@ -745,7 +734,7 @@ pub fn text(hand: &Hand, scope: &Scope, threshold: f64) -> Result<String, String
                     }
                     range
                 } else {
-                    return Err("the text format lists ranges per hand class, which only decisions before the flop have".into());
+                    return Err(ExportError::ClassesOnly.into());
                 };
                 out.push_str(&format!(
                     "{}\t{}\t{}\t{}\n",
@@ -777,13 +766,13 @@ pub fn text(hand: &Hand, scope: &Scope, threshold: f64) -> Result<String, String
 /// keep their spelling, object members that are `null` are left out (Gson
 /// does not write them), and of two members with the same name the last
 /// value stays in the first one's place.
-pub fn parse_gson(text: &str) -> Result<Gson, String> {
+pub fn parse_gson(text: &str) -> Result<Gson, JsonError> {
     let chars: Vec<char> = text.chars().collect();
     let mut at = 0;
     let value = parse_value(&chars, &mut at)?.unwrap_or(Gson::Raw("null".into()));
     skip_space(&chars, &mut at);
     if at != chars.len() {
-        return Err(format!("JSON: unexpected text at character {at}"));
+        return Err(JsonError::MoreText { at });
     }
     Ok(value)
 }
@@ -794,16 +783,16 @@ fn skip_space(chars: &[char], at: &mut usize) {
     }
 }
 
-fn parse_string(chars: &[char], at: &mut usize) -> Result<String, String> {
+fn parse_string(chars: &[char], at: &mut usize) -> Result<String, JsonError> {
     let mut out = String::new();
     *at += 1;
     loop {
-        let c = *chars.get(*at).ok_or("JSON: unterminated string")?;
+        let c = *chars.get(*at).ok_or(JsonError::OpenString)?;
         *at += 1;
         match c {
             '"' => return Ok(out),
             '\\' => {
-                let e = *chars.get(*at).ok_or("JSON: unterminated string")?;
+                let e = *chars.get(*at).ok_or(JsonError::OpenString)?;
                 *at += 1;
                 match e {
                     'n' => out.push('\n'),
@@ -812,15 +801,15 @@ fn parse_string(chars: &[char], at: &mut usize) -> Result<String, String> {
                     'b' => out.push('\u{8}'),
                     'f' => out.push('\u{c}'),
                     'u' => {
-                        let unit = |at: &mut usize| -> Result<u32, String> {
+                        let unit = |at: &mut usize| -> Result<u32, JsonError> {
                             let hex: String = chars
                                 .get(*at..*at + 4)
-                                .ok_or("JSON: bad \\u escape")?
+                                .ok_or(JsonError::BadEscape)?
                                 .iter()
                                 .collect();
                             *at += 4;
                             u32::from_str_radix(&hex, 16)
-                                .map_err(|_| "JSON: bad \\u escape".to_string())
+                                .map_err(|_| JsonError::BadEscape)
                         };
                         let mut code = unit(at)?;
                         if (0xd800..0xdc00).contains(&code)
@@ -844,10 +833,10 @@ fn parse_string(chars: &[char], at: &mut usize) -> Result<String, String> {
 }
 
 /// `None` for `null`.
-fn parse_value(chars: &[char], at: &mut usize) -> Result<Option<Gson>, String> {
+fn parse_value(chars: &[char], at: &mut usize) -> Result<Option<Gson>, JsonError> {
     skip_space(chars, at);
     match chars.get(*at) {
-        None => Err("JSON: unexpected end".into()),
+        None => Err(JsonError::EndOfText),
         Some('"') => Ok(Some(Gson::Str(parse_string(chars, at)?))),
         Some('[') => {
             *at += 1;
@@ -860,7 +849,7 @@ fn parse_value(chars: &[char], at: &mut usize) -> Result<Option<Gson>, String> {
                 }
                 if !items.is_empty() {
                     if chars.get(*at) != Some(&',') {
-                        return Err(format!("JSON: expected , at character {at}"));
+                        return Err(JsonError::Missing { what: ",", at: *at });
                     }
                     *at += 1;
                 }
@@ -884,18 +873,21 @@ fn parse_value(chars: &[char], at: &mut usize) -> Result<Option<Gson>, String> {
                 }
                 if !members.is_empty() {
                     if chars.get(*at) != Some(&',') {
-                        return Err(format!("JSON: expected , at character {at}"));
+                        return Err(JsonError::Missing { what: ",", at: *at });
                     }
                     *at += 1;
                     skip_space(chars, at);
                 }
                 if chars.get(*at) != Some(&'"') {
-                    return Err(format!("JSON: expected a name at character {at}"));
+                    return Err(JsonError::Missing {
+                        what: "a name",
+                        at: *at,
+                    });
                 }
                 let name = parse_string(chars, at)?;
                 skip_space(chars, at);
                 if chars.get(*at) != Some(&':') {
-                    return Err(format!("JSON: expected : at character {at}"));
+                    return Err(JsonError::Missing { what: ":", at: *at });
                 }
                 *at += 1;
                 let value = parse_value(chars, at)?;

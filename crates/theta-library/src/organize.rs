@@ -10,10 +10,16 @@
 //! `"0.2"` the third sub-folder of its first sub-folder, and `"0.2#1"` the
 //! second range (or structure) in that folder.
 
+use crate::library_file::LibraryFileError;
 use crate::ranges::{parse_ranges, save_ranges, RangeFolder, SavedRange};
 use crate::structure::{
     parse_structures, sanitize_name, save_structures, StructureFolder, TournamentStructure,
 };
+
+use theta_runtime::error::Error;
+
+mod error;
+pub use error::OrganizeError;
 
 /// A folder of either library.
 pub trait Folder: Sized + Clone {
@@ -35,7 +41,7 @@ pub trait Folder: Sized + Clone {
     const KIND: &'static str;
     const LIST: &'static str;
     const ITEM: &'static [&'static str];
-    fn parse(text: &str) -> Result<Self, String>;
+    fn parse(text: &str) -> Result<Self, Error>;
     fn text(&self) -> String;
     /// Items in this folder and below.
     fn count(&self) -> usize {
@@ -78,8 +84,8 @@ impl Folder for RangeFolder {
     const KIND: &'static str = "ranges";
     const LIST: &'static str = "ranges";
     const ITEM: &'static [&'static str] = &["name", "range"];
-    fn parse(text: &str) -> Result<Self, String> {
-        parse_ranges(text)
+    fn parse(text: &str) -> Result<Self, Error> {
+        Ok(parse_ranges(text)?)
     }
     fn text(&self) -> String {
         save_ranges(self)
@@ -121,7 +127,7 @@ impl Folder for StructureFolder {
     const KIND: &'static str = "structures";
     const LIST: &'static str = "structures";
     const ITEM: &'static [&'static str] = &["name", "bountyType", "bounty", "progressiveFactor", "chips", "prizes"];
-    fn parse(text: &str) -> Result<Self, String> {
+    fn parse(text: &str) -> Result<Self, Error> {
         parse_structures(text)
     }
     fn text(&self) -> String {
@@ -137,10 +143,8 @@ pub struct Address {
 }
 
 impl Address {
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let bad = || {
-            format!("\"{text}\" is not an address (\"\" for the root, \"0.2\" for a folder, \"0.2#1\" for an item)")
-        };
+    pub fn parse(text: &str) -> Result<Self, OrganizeError> {
+        let bad = || OrganizeError::NoAddress(text.to_string());
         let (path, item) = match text.split_once('#') {
             Some((path, item)) => (path, Some(item.parse::<usize>().map_err(|_| bad())?)),
             None => (text, None),
@@ -182,25 +186,28 @@ impl Address {
     }
 }
 
-fn folder_at<'a, F: Folder>(root: &'a mut F, path: &[usize]) -> Result<&'a mut F, String> {
+fn folder_at<'a, F: Folder>(root: &'a mut F, path: &[usize]) -> Result<&'a mut F, OrganizeError> {
     let mut at = root;
     for (depth, &i) in path.iter().enumerate() {
         let count = at.folders().len();
         at = at.folders_mut().get_mut(i).ok_or_else(|| {
-            let shown: Vec<String> = path[..=depth].iter().map(|p| p.to_string()).collect();
-            format!(
-                "no folder \"{}\" (the folder above has {count})",
-                shown.join(".")
-            )
+            let address = Address {
+                folders: path[..=depth].to_vec(),
+                item: None,
+            };
+            OrganizeError::NoFolder {
+                address,
+                above: count,
+            }
         })?;
     }
     Ok(at)
 }
 
-fn check<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
+fn check<F: Folder>(root: &mut F, address: &Address) -> Result<(), OrganizeError> {
     let folder = folder_at(root, &address.folders)?;
     match address.item {
-        Some(i) if i >= folder.items().len() => Err(format!("no item \"{}\"", address.text())),
+        Some(i) if i >= folder.items().len() => Err(OrganizeError::NoItem(address.clone())),
         _ => Ok(()),
     }
 }
@@ -217,7 +224,7 @@ pub fn new_folder<F: Folder>(
     root: &mut F,
     selected: Option<&Address>,
     name: &str,
-) -> Result<Address, String> {
+) -> Result<Address, OrganizeError> {
     if let Some(selected) = selected {
         check(root, selected)?;
     }
@@ -239,7 +246,7 @@ pub fn add_item<F: Folder>(
     selected: Option<&Address>,
     item: F::Item,
     after_selected: bool,
-) -> Result<Address, String> {
+) -> Result<Address, OrganizeError> {
     if let Some(selected) = selected {
         check(root, selected)?;
     }
@@ -257,12 +264,12 @@ pub fn add_item<F: Folder>(
 }
 
 /// "Rename". HRC's dialogs want 1 to 100 characters.
-pub fn rename<F: Folder>(root: &mut F, address: &Address, name: &str) -> Result<(), String> {
+pub fn rename<F: Folder>(root: &mut F, address: &Address, name: &str) -> Result<(), OrganizeError> {
     if name.is_empty() {
-        return Err("Enter a name.".into());
+        return Err(OrganizeError::EmptyName);
     }
     if name.encode_utf16().count() > 100 {
-        return Err("Name is too long.".into());
+        return Err(OrganizeError::LongName);
     }
     check(root, address)?;
     let folder = folder_at(root, &address.folders)?;
@@ -274,7 +281,7 @@ pub fn rename<F: Folder>(root: &mut F, address: &Address, name: &str) -> Result<
 }
 
 /// "Delete": the selection from its last entry to its first; the root stays.
-pub fn delete<F: Folder>(root: &mut F, addresses: &[Address]) -> Result<usize, String> {
+pub fn delete<F: Folder>(root: &mut F, addresses: &[Address]) -> Result<usize, OrganizeError> {
     for a in addresses {
         check(root, a)?;
     }
@@ -341,7 +348,7 @@ fn find<F: Folder>(root: &mut F, mark: &str, path: &mut Vec<usize>) -> Option<Ad
 fn name_of<'a, F: Folder>(
     root: &'a mut F,
     address: &Address,
-) -> Result<&'a mut Option<String>, String> {
+) -> Result<&'a mut Option<String>, OrganizeError> {
     let folder = folder_at(root, &address.folders)?;
     Ok(match address.item {
         Some(i) => F::item_raw_name(&mut folder.items_mut()[i]),
@@ -355,7 +362,7 @@ enum Node<F: Folder> {
     Folder(F),
 }
 
-fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
+fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), OrganizeError> {
     match address.item {
         Some(i) => {
             folder_at(root, &address.folders)?.items_mut().remove(i);
@@ -364,7 +371,7 @@ fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
             let (last, above) = address
                 .folders
                 .split_last()
-                .ok_or("the root cannot be removed")?;
+                .ok_or(OrganizeError::RootRemoved)?;
             folder_at(root, above)?.folders_mut().remove(*last);
         }
     }
@@ -389,18 +396,18 @@ pub fn move_nodes<F: Folder>(
     selection: &[Address],
     target: &Address,
     position: Position,
-) -> Result<usize, String> {
+) -> Result<usize, OrganizeError> {
     for a in selection.iter().chain([target]) {
         check(root, a)?;
     }
     if selection.iter().any(Address::is_root) {
-        return Err("the library's root cannot be moved".into());
+        return Err(OrganizeError::RootMoved);
     }
     if target.is_root() && position != Position::On {
-        return Err("nothing can be put before or after the root".into());
+        return Err(OrganizeError::BesideRoot);
     }
     if target.item.is_some() && selection[..selection.len().saturating_sub(1)].contains(target) {
-        return Err("the node dropped on is part of the selection and not its last node".into());
+        return Err(OrganizeError::OntoSelection);
     }
     // A node inside a selected folder goes with the folder.
     let inside = |a: &Address| {
@@ -410,7 +417,7 @@ pub fn move_nodes<F: Folder>(
     };
     // Positions change with every move: the nodes are marked by name and found again.
     let mut marked: Vec<(String, Option<String>)> = Vec::new();
-    let mut mark = |root: &mut F, address: &Address| -> Result<String, String> {
+    let mut mark = |root: &mut F, address: &Address| -> Result<String, OrganizeError> {
         let name = name_of(root, address)?;
         if let Some(old) = name.as_deref().filter(|n| n.starts_with(MARK)) {
             return Ok(old.to_string());
@@ -499,7 +506,7 @@ pub fn move_nodes<F: Folder>(
 /// The folder a selection becomes on HRC's clipboard and in an export
 /// (`aE.c()`, `StructureManagerEditor.a()`, `writeRanges(File, List, String)`):
 /// its ranges or structures and its folders under `name`.
-pub fn gather<F: Folder>(root: &mut F, selection: &[Address], name: &str) -> Result<F, String> {
+pub fn gather<F: Folder>(root: &mut F, selection: &[Address], name: &str) -> Result<F, OrganizeError> {
     let mut out = F::named(name);
     for a in selection {
         check(root, a)?;
@@ -519,9 +526,9 @@ pub fn copy_text<F: Folder>(
     root: &mut F,
     selection: &[Address],
     wrap_single_folder: bool,
-) -> Result<String, String> {
+) -> Result<String, OrganizeError> {
     if selection.is_empty() {
-        return Err("nothing is selected".into());
+        return Err(OrganizeError::NothingSelected);
     }
     if let [only] = selection {
         if only.item.is_none() && !wrap_single_folder {
@@ -539,7 +546,7 @@ pub fn paste<F: Folder>(
     root: &mut F,
     selected: Option<&Address>,
     text: &str,
-) -> Result<usize, String> {
+) -> Result<usize, Error> {
     if let Some(selected) = selected {
         check(root, selected)?;
     }
@@ -557,7 +564,7 @@ pub fn paste<F: Folder>(
 
 /// "Import Ranges" (`aX`): the file's folder is added to the root as it is.
 /// One without a name or with an empty one is called "Imported".
-pub fn import_ranges(root: &mut RangeFolder, text: &str) -> Result<usize, String> {
+pub fn import_ranges(root: &mut RangeFolder, text: &str) -> Result<usize, LibraryFileError> {
     let mut imported = parse_ranges(text)?;
     if imported.name.as_deref().is_none_or(str::is_empty) {
         imported.name = Some("Imported".into());
@@ -571,7 +578,7 @@ pub fn import_ranges(root: &mut RangeFolder, text: &str) -> Result<usize, String
 /// dialog, in order. A file whose folder is called `/` or `Custom` becomes
 /// the folder "Imported", or is emptied into an existing one; any other
 /// folder goes into "Imported" whole.
-pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result<usize, String> {
+pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result<usize, Error> {
     let files: Vec<StructureFolder> = texts
         .iter()
         .map(|t| parse_structures(t))
@@ -580,10 +587,10 @@ pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result
     for file in files {
         count += file.structure_count();
         if file.raw_name.is_none() {
-            return Err("a file's folder has no name (HRC fails there)".into());
+            return Err(OrganizeError::UnnamedImport.into());
         }
         if root.folders.iter().any(|f| f.raw_name.is_none()) {
-            return Err("a folder of the library has no name (HRC fails there)".into());
+            return Err(OrganizeError::UnnamedFolderAtImport.into());
         }
         let plain = matches!(file.name().as_deref(), Some("/") | Some("Custom"));
         let mut file = filed(file)?;
@@ -607,7 +614,7 @@ pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result
 }
 
 /// An imported folder with every structure in it and below as a library files it.
-fn filed(folder: StructureFolder) -> Result<StructureFolder, String> {
+fn filed(folder: StructureFolder) -> Result<StructureFolder, OrganizeError> {
     Ok(StructureFolder {
         structures: folder
             .structures
@@ -633,7 +640,7 @@ pub fn export<F: Folder>(
     selection: &[Address],
     name: Option<&str>,
     first_only: bool,
-) -> Result<F, String> {
+) -> Result<F, OrganizeError> {
     let selection = if first_only {
         &selection[..selection.len().min(1)]
     } else {

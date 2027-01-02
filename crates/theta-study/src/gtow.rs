@@ -7,6 +7,8 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use theta_preflop::hands::{class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_library::gtow;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Where a GTO Wizard range comes from: its range text, a 1326-number combo array (GTO Wizard's
 /// order is theta's), or a saved `kk/1` tree with the action line and the player.
@@ -38,16 +40,16 @@ pub fn source_schema() -> Value {
 }
 
 /// The 1326 weights of a source.
-pub fn weights(s: &Source) -> Result<Vec<f64>, String> {
+pub fn weights(s: &Source) -> Result<Vec<f64>, Error> {
     match (&s.text, &s.combos, &s.file) {
         (Some(t), None, None) => gtow::range_from_text(t),
-        (None, Some(c), None) => gtow::range_from_combos(c),
+        (None, Some(c), None) => Ok(gtow::range_from_combos(c)?),
         (None, None, Some(f)) => {
-            let actor = s.actor.as_deref().ok_or("a GTO Wizard tree range needs the actor")?;
+            let actor = s.actor.as_deref().ok_or_else(|| err!("a GTO Wizard tree range needs the actor"))?;
             let tree = gtow::Tree::load(f)?;
             Ok(gtow::combos_of(&tree.range(s.line.as_deref().unwrap_or(""), actor)?))
         }
-        _ => Err("a GTO Wizard range takes exactly one of text, combos, file".into()),
+        _ => Err(err!("a GTO Wizard range takes exactly one of text, combos, file")),
     }
 }
 
