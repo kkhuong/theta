@@ -1,6 +1,6 @@
 //! `open_decision.rs`: many groups a walk against one at a time, groups that add up to the whole range, twins that a turn parts.
 
-use super::PlaysOn;
+use super::{group_walk::MAX_COLS, PlaysOn};
 use crate::bunching::{Bunching, BunchingMethod};
 use crate::bunching_spots;
 use crate::cards::{card_str, parse_board};
@@ -8,6 +8,7 @@ use crate::range::Range;
 use crate::solver::BuildOptions;
 use crate::tree::TreeConfig;
 use crate::Game;
+use theta_runtime::interrupt;
 
 const OOP: &str = "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s";
 const IP: &str = "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s";
@@ -52,7 +53,7 @@ fn many_groups_a_walk_give_the_numbers_of_one() {
             for path in ["r:0", "r:0:c"] {
                 let at = g.open_decision(path).unwrap();
                 let groups = at.smallest_groups();
-                assert!(groups.len() > 48, "{board}: one walk takes them all");
+                assert!(groups.len() > MAX_COLS, "{board}: one walk takes them all");
                 let answers = at.next(&[1]).unwrap().expect("he can answer a bet").1.len();
                 let bet_and_answers = (0..answers).map(|answer| vec![1, answer]);
                 for after in [vec![0], vec![1]].into_iter().chain(bet_and_answers) {
@@ -202,4 +203,62 @@ fn what_cannot_be_answered_is_refused() {
         .values(&[0], &groups, PlaysOn::Best { as_solved })
         .is_err());
     assert!(at.values(&[0], &groups, PlaysOn::AsSolved).is_ok());
+}
+
+/// By the best play too a walk of many groups gives each the numbers of a walk of its own, to the bit: what the groups share (the best reply to the
+/// whole range) does not depend on which of them are walked together.
+#[test]
+fn the_best_play_is_the_same_in_every_company() {
+    for (board, isomorphic, iterations) in [("Ks9d5c2h2d", false, 60), ("Ks9s5s2h", true, 30)] {
+        for bunched in [false, true] {
+            let mut g = game(board, isomorphic);
+            if bunched {
+                g.set_bunching(&bunching_spots::weights(board, 6)).unwrap();
+            }
+            (0..iterations).for_each(|_| g.iterate());
+            let at = g.open_decision("r:0").unwrap();
+            let groups = at.smallest_groups();
+            // (Some of each, suit twins alike.)
+            let ranks = |&(a, b): &(u8, u8)| (a / 4 + b / 4) % 2 == 0;
+            let as_solved: Vec<bool> = at.hands(at.player).iter().map(ranks).collect();
+            let worth = |groups: &[Vec<usize>]| {
+                let as_solved = &as_solved;
+                at.values(&[1], groups, PlaysOn::Best { as_solved })
+                    .unwrap()
+            };
+            let together = worth(&groups);
+            for (group, together) in groups.iter().zip(&together).step_by(7) {
+                let alone = &worth(std::slice::from_ref(group))[0];
+                let same = alone
+                    .iter()
+                    .zip(together)
+                    .all(|(x, y)| x.to_bits() == y.to_bits());
+                assert!(same, "{board}, bunched {bunched}: {group:?}");
+            }
+        }
+    }
+}
+
+/// Work that is told to stop gives no numbers, not a part of them: by both ways of counting.
+#[test]
+fn a_count_that_is_given_up_says_so() {
+    let mut g = game("Ks9s5s2h", true);
+    g.iterate();
+    let count = |g: &Game| {
+        let at = g.open_decision("r:0").unwrap();
+        at.values(&[1], &at.smallest_groups(), PlaysOn::AsSolved)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    let mut group_by_group = game("Ks9s5s2h", false);
+    let folded = [Range::parse("22+,A2s+,KTs+,QTs+,ATo+").unwrap()];
+    let board = group_by_group.cfg.board.clone();
+    let weights = Bunching::new(&folded, &board, BunchingMethod::Separable).unwrap();
+    group_by_group.set_bunching(&weights).unwrap();
+    for g in [&g, &group_by_group] {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        assert_eq!(count(g), Ok(()));
+        let _watch = interrupt::for_now(Some(interrupt::Watch { stop, phase: None }));
+        assert_eq!(count(g), Err(interrupt::STOPPED.to_string()));
+    }
 }

@@ -9,6 +9,7 @@
 //! opponent's hands outside the pieces. Re-implemented on theta's walks (`br_walk`), not copied: a
 //! column here is a piece (one combo or a suit orbit), so without a best reply a column gives
 //! exactly the numbers of `br_walk` with `avg` on that piece's reach.
+//! This file walks the flop and the turn; a river is `group_river`'s, where most of the work is.
 //!
 //! **Same answers.** Per column the arithmetic is `br_walk`'s, in the same order: f32 values,
 //! `o += c * s` at the traverser's decisions, `copy + add` in child order at the opponent's,
@@ -28,8 +29,9 @@ use crate::solver::Tables;
 use crate::tree::{ActionNode, ChanceNode, Node};
 use crate::twins::left_out;
 
-/// Most columns a walk takes.
-pub(crate) const MAX_COLS: usize = 64;
+/// The columns of a walk: how many groups share its work on what they have in common (the strategies, the best reply to the whole range). On
+/// Kh7d2c with 500 hands a player 48 took 28 % more time, 96 7 %, 192 about the same and 256 5 % (2027-01-02); each costs memory.
+pub(crate) const MAX_COLS: usize = 128;
 
 /// A batch of opponent pieces: column `c` holds the opponent hands `members[off[c]..off[c + 1]]`.
 pub(crate) struct Cols<'a> {
@@ -77,8 +79,23 @@ impl<'a> Cols<'a> {
         Cols::new(g, trav, self.members.iter().map(|&j| swap[j as usize]).collect(), self.off, self.hand_cards)
     }
 
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.off.len() - 1
+    }
+
+    /// The members of a column: from, to.
+    pub(super) fn place(&self, column: usize) -> (usize, usize) {
+        (self.off[column], self.off[column + 1])
+    }
+
+    /// The card mask of a hand of the traverser.
+    pub(super) fn cards_of_ours(&self, hand: usize) -> u64 {
+        self.hand_cards[hand]
+    }
+
+    /// The opponent's hand that a member is.
+    pub(super) fn hand(&self, member: usize) -> usize {
+        self.members[member] as usize
     }
 }
 
@@ -94,6 +111,8 @@ pub(crate) struct Walk<'w> {
     pub trav: usize,
     pub cols: &'w Cols<'w>,
     pub apart: &'w AtomicU64,
+    /// Whether the work was given up: then nothing more is walked, and what comes out means nothing.
+    pub given_up: &'w (dyn Fn() -> bool + Sync),
 }
 
 // One method per kind of node, compiled as one function: apart they cost WHY about 1 % more time.
@@ -104,7 +123,10 @@ impl Walk<'_> {
     /// `whole`: given, `trav` plays on with the best reply to all the opponent's hands in place of the average strategy, the same play against
     /// every column, so that the columns still add up. `out` then has one more column for the best reply's values against them all (`br_walk`'s).
     pub(crate) fn walk(&self, node: &Node, reach: &[f32], whole: Option<Whole>, pay: Pay<'_>, out: &mut [f32]) {
-        let Walk { g, trav, cols, apart } = *self;
+        if (self.given_up)() {
+            return out.fill(0.0);
+        }
+        let Walk { g, trav, cols, apart, .. } = *self;
         let (k, _, n) = self.columns(whole, out);
         let against_all = |out: &mut [f32]| {
             if let Some(w) = whole {
@@ -123,12 +145,14 @@ impl Walk<'_> {
             return against_all(out);
         }
         match node {
-            Node::Fold { .. } | Node::Showdown { .. } => {
+            Node::Showdown { .. } => self.river(node, reach, whole, pay, out),
+            Node::Action(a) if a.board.len() == 5 => self.river(node, reach, whole, pay, out),
+            Node::Fold { .. } => {
                 against_all(out);
                 let out = &mut out[..k * n];
                 match g.bunching.as_deref().and_then(|b| b.at(pay.board).marginal()) {
                     None => terminal(g, node, trav, cols, reach, pay, &live[..k], out),
-                    // Marginal bunching, as `fold_terminal` / `showdown_terminal`: the members' reach and our values times the
+                    // Marginal bunching, as `fold_terminal`: the members' reach and our values times the
                     // hands' weights on this board.
                     Some((rb, q)) => {
                         let mut weighed = Buf::copy_of(reach);
@@ -175,7 +199,7 @@ impl Walk<'_> {
     /// A card is dealt: the values after each, added up.
     #[inline(always)]
     fn cards_dealt(&self, ch: &ChanceNode, reach: &[f32], whole: Option<Whole>, pay: Pay<'_>, live: &[bool], out: &mut [f32]) {
-        let Walk { g, trav, cols, apart } = *self;
+        let Walk { g, trav, cols, apart, .. } = *self;
         let (k, columns, n) = self.columns(whole, out);
         let mut rows = Buf::new(ch.cards.len() * columns * n);
         let reps = iso_reps(g, &ch.board, &ch.cards);
@@ -274,7 +298,7 @@ impl Walk<'_> {
 
 /// The traverser's strategy `play` (the average; actions x hands) made the best reply: each hand takes the action worth most to it, `value(i)` what action
 /// `i` is worth to each hand. A hand that a lock holds keeps its play, as in `br_walk`.
-fn play_best<'v>(a: &ActionNode, value: impl Fn(usize) -> &'v [f32], play: &mut [f32]) {
+pub(super) fn play_best<'v>(a: &ActionNode, value: impl Fn(usize) -> &'v [f32], play: &mut [f32]) {
     let na = a.children.len();
     let n = play.len() / na;
     let held = a.plays_its_rows();
@@ -285,7 +309,7 @@ fn play_best<'v>(a: &ActionNode, value: impl Fn(usize) -> &'v [f32], play: &mut 
     a.play_locked(play);
 }
 
-/// [`Walk::walk`] at a fold or a showdown (`reach` with the bunching weights in, `live` the columns with reach).
+/// [`Walk::walk`] at a fold (`reach` with the bunching weights in, `live` the columns with reach).
 #[allow(clippy::too_many_arguments)]
 fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pay: Pay<'_>, live: &[bool], out: &mut [f32]) {
     let n = out.len() / cols.len();
@@ -327,77 +351,6 @@ fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pa
                 }
             }
         }
-        Node::Showdown { pot, invested, table, .. } => {
-            let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            let hm = cols.hand_cards;
-            let (mine, theirs) = (&table.strength[trav], &table.strength[1 - trav]);
-            let mut sums = Buf64::new(3 * n);
-            for (c, col) in out.chunks_exact_mut(n).enumerate() {
-                let (lo, hi) = (cols.off[c], cols.off[c + 1]);
-                // The sweep's `cum`: reach of the members off the board.
-                let cum: f64 = cols.member_cards[lo..hi]
-                    .iter()
-                    .zip(&reach[lo..hi])
-                    .filter(|(&mj, _)| pay.board & mj == 0)
-                    .map(|(_, &r)| r as f64)
-                    .sum();
-                col.fill(0.0);
-                if !live[c] || cum == 0.0 {
-                    continue;
-                }
-                if hi - lo == 1 {
-                    // One hand (on the board or of zero reach gave `cum == 0`): four values,
-                    // `cw * W + cl * L + cm * matched` with each of W, L, matched `0 + r` or `0 + 0`.
-                    // Our hands off the board, weakest first: below the member's strength they
-                    // lose, equal tie, above win; then the hands sharing a card with it.
-                    let (r, t) = (reach[lo] as f64, theirs[cols.members[lo] as usize]);
-                    let win = (cw * r + cl * 0.0 + cm * r) as f32;
-                    let lose = (cw * 0.0 + cl * r + cm * r) as f32;
-                    let tie = (cw * 0.0 + cl * 0.0 + cm * r) as f32;
-                    let blocked = (cw * 0.0 + cl * 0.0 + cm * 0.0) as f32;
-                    let order = &table.order[trav];
-                    let below = order.partition_point(|&h| mine[h as usize] < t);
-                    let upto = below + order[below..].partition_point(|&h| mine[h as usize] == t);
-                    for (range, v) in [(&order[..below], lose), (&order[below..upto], tie), (&order[upto..], win)] {
-                        for &h in range {
-                            col[h as usize] = v;
-                        }
-                    }
-                    let (x, y) = g.hands[1 - trav][cols.members[lo] as usize];
-                    for card in [x, y] {
-                        for &h in &g.card_hands[trav][card as usize] {
-                            if hm[h as usize] & pay.board == 0 {
-                                col[h as usize] = blocked;
-                            }
-                        }
-                    }
-                    continue;
-                }
-                // W (weaker), L (stronger) and all compatible members of each hand, in member
-                // order; a hand on the board, or a member on it or of zero reach, adds nothing.
-                sums.fill(0.0);
-                let (w, rest) = sums.split_at_mut(n);
-                let (l, matched) = rest.split_at_mut(n);
-                for ((&j, &mj), &r) in cols.members[lo..hi].iter().zip(&cols.member_cards[lo..hi]).zip(&reach[lo..hi]) {
-                    if mj & pay.board != 0 || r == 0.0 {
-                        continue;
-                    }
-                    let (r, t) = (r as f64, theirs[j as usize]);
-                    for h in 0..n {
-                        let ok = hm[h] & (mj | pay.board) == 0;
-                        let s = mine[h];
-                        matched[h] += if ok { r } else { 0.0 };
-                        w[h] += if ok && t < s { r } else { 0.0 };
-                        l[h] += if ok && t > s { r } else { 0.0 };
-                    }
-                }
-                for (h, o) in col.iter_mut().enumerate() {
-                    if hm[h] & pay.board == 0 {
-                        *o = (cw * w[h] + cl * l[h] + cm * matched[h]) as f32;
-                    }
-                }
-            }
-        }
-        _ => unreachable!("a fold or a showdown"),
+        _ => unreachable!("a fold"),
     }
 }
