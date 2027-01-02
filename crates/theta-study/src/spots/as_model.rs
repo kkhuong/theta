@@ -173,6 +173,7 @@ fn take_off(a: Args) -> Result<Output, String> {
     let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
     forget(handle);
     (spot.kept.model, spot.nodelocks.put) = (None, None);
+    super::lock::forget_the_model(&mut spot);
     let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(handle)))?;
     let mut text = format!("model off: {removed} decisions unlocked");
     crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
@@ -222,6 +223,7 @@ fn put_on(a: Args) -> Result<Done, String> {
         spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
         forget(&handle);
         (spot.kept.model, spot.nodelocks.put) = (None, None);
+        super::lock::forget_the_model(&mut spot);
         // (Also where the new model is only to be nodelocked.)
         let first = Again { max: a.max_iterations.filter(|n| *n > 0), ..again };
         let run = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;

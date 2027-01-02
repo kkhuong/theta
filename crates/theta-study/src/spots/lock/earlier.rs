@@ -76,6 +76,7 @@ pub(super) fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: 
             continue;
         }
         edit.remember(spot, &p)?;
+        let model = model_beneath(spot, &p)?;
         let strat = spot.strategy(&p)?;
         if spot.fast {
             spot.engine.fast_lock(&p, &strat, None)?;
@@ -84,7 +85,7 @@ pub(super) fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: 
             spot.engine.cmd(&format!("set_strategy {p} {}", numbers.join(" ")))?;
             spot.engine.cmd(&format!("lock_node {p}"))?;
         }
-        spot.kept.nodelocks.put(&p, Asked::EarlierPlay);
+        spot.kept.nodelocks.put(&p, Asked::EarlierPlay, model);
         out.push(p);
     }
     Ok(out)

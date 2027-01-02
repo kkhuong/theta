@@ -1371,7 +1371,7 @@ export function postflopPage() {
   /** A nodelock's warnings (a number out of reach, a bet the solve hardly ever makes): said at once, and kept beside the decision. */
   function heedWarnings(r, lockedPath) {
     lockSays = { handle, path: lockedPath, texts: r.warnings || [] };
-    for (const text of lockSays.texts) toast(text);
+    for (const text of [...lockSays.texts, ...(r.model_note ? [r.model_note] : [])]) toast(text);
   }
 
   async function doLock(extra) {

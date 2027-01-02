@@ -26,7 +26,7 @@ pub use bonus::*;
 pub(super) use book::*;
 use earlier::*;
 pub use list::*;
-pub(super) use nodelock::{Asked, Nodelocks};
+pub(super) use nodelock::{Asked, Nodelock, Nodelocks};
 pub(crate) use play::*;
 pub use request::*;
 pub(crate) use worth::*;
@@ -145,6 +145,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut doubts = Doubts::default();
     let mut edit = Edit::new();
     let mut left_out = Vec::new();
+    let mut then = Vec::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
     let applied = (|| -> Result<(), String> {
@@ -152,7 +153,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             if raw {
                 // (No edit for undo: it knows Theta's nodelocks.)
                 spot.engine.unlock_raw(target)?;
-                spot.kept.nodelocks.take_off(target);
+                spot.kept.nodelocks.keep(|other| other != target);
                 continue;
             }
             let actions = spot.actions(target)?;
@@ -162,12 +163,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             }
             edit.remember(&spot, target)?;
             if request.unlock {
-                if spot.fast {
-                    spot.engine.fast_unlock(target)?;
-                } else {
-                    spot.engine.cmd(&format!("unlock_node {target}"))?;
-                }
-                spot.kept.nodelocks.take_off(target);
+                then.push(take_off(&mut spot, target)?);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
@@ -192,6 +188,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             let NodeKind::Decision { player, .. } = spot.node(target)? else { return Err(format!("{target} is not a decision")) };
             let shares = set_shares::set(&mut spot, target, player, &actions, &asked, &strategy)?;
             frozen.extend(hold_earlier(&mut spot, target, earlier, &mut edit)?);
+            let model = model_beneath(&mut spot, target)?;
             if spot.fast {
                 spot.engine.fast_lock(target, &strategy, if request.partial { Some(&named) } else { None })?;
             } else {
@@ -212,7 +209,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             // (Those named before count on, where it goes on.)
             let before = spot.kept.nodelocks.named(target).filter(|_| goes_on);
             let named = named.iter().enumerate().map(|(hand, &now)| now || before.is_some_and(|before| before[hand])).collect();
-            spot.kept.nodelocks.put(target, Asked::Set { named, shares });
+            spot.kept.nodelocks.put(target, Asked::Set { named, shares }, model);
         }
         if left_out.len() == targets.len() { Err(exploit::no_hand_gets_to(&path)) } else { Ok(()) }
     })();
@@ -261,6 +258,10 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     if !left_out.is_empty() {
         out["runouts_without_hands"] = json!(left_out);
+    }
+    if let Some(note) = model_note(&then) {
+        text.push_str(&format!("\n{note}"));
+        out["model_note"] = json!(note);
     }
     let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut text));
     out["run"] = json!(run);

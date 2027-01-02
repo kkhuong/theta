@@ -1,6 +1,7 @@
 //! What the session knows of the nodelocks of a spot, and the edits to undo.
 
 use super::*;
+use crate::spots::engine::NodeLock;
 
 /// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
@@ -36,8 +37,8 @@ pub(super) struct Prior {
     pub(super) path: String,
     pub(super) lock: Option<(Vec<Vec<f64>>, Vec<bool>)>,
     pub(super) incentives: Option<Vec<f32>>,
-    /// What was known of its nodelock; None: it had none.
-    pub(super) asked: Option<Asked>,
+    /// What was known of its nodelock; None: it had none, and `lock` is a player model's.
+    pub(super) nodelock: Option<Nodelock>,
 }
 
 impl Edit {
@@ -54,7 +55,7 @@ impl Edit {
             path: path.to_string(),
             lock: spot.engine.lock_at(path)?,
             incentives: spot.engine.incentives_at(path)?,
-            asked: spot.kept.nodelocks.at(path).map(|nodelock| nodelock.asked.clone()),
+            nodelock: spot.kept.nodelocks.at(path).cloned(),
         });
         Ok(())
     }
@@ -90,21 +91,96 @@ impl Edit {
 /// Puts a decision back as `prior` recorded it.
 pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     let path = &prior.path;
-    match &prior.lock {
-        Some((rows, mask)) => spot.engine.fast_lock(path, rows, Some(mask))?,
+    match &prior.nodelock {
+        Some(nodelock) => {
+            let model = model_beneath(spot, path)?;
+            let (rows, mask) = prior.lock.as_ref().ok_or_else(|| format!("{path}: the nodelock to undo to is gone"))?;
+            spot.engine.fast_lock(path, rows, Some(mask))?;
+            spot.kept.nodelocks.put(path, nodelock.asked.clone(), model);
+        }
+        None if spot.kept.nodelocks.has(path) => {
+            take_off(spot, path)?;
+        }
+        // (A model's play that somebody took off. Without one, a model that came on since keeps its own.)
         None => {
-            spot.engine.fast_unlock(path)?;
+            if let Some((rows, mask)) = &prior.lock {
+                spot.engine.fast_lock(path, rows, Some(mask))?;
+            }
         }
     }
     if spot.engine.incentives_at(path)? != prior.incentives {
         spot.engine.set_incentives(path, prior.incentives.clone())?;
     }
-    match &prior.asked {
-        Some(asked) => spot.kept.nodelocks.put(path, asked.clone()),
-        None => spot.kept.nodelocks.take_off(path),
-    }
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
+}
+
+/// How the player model plays at `path`, for a nodelock that is put over it. None: no model is on its player, or the decision is the user's already.
+pub(super) fn model_beneath(spot: &mut Spot, path: &str) -> Result<Option<NodeLock>, Error> {
+    let Some(player) = modelled_player(spot).filter(|_| !spot.kept.nodelocks.has(path)) else { return Ok(None) };
+    match spot.node(path)? {
+        NodeKind::Decision { player: acts, .. } if acts == player => Ok(spot.engine.lock_at(path)?),
+        _ => Ok(None),
+    }
+}
+
+fn modelled_player(spot: &Spot) -> Option<usize> {
+    spot.kept.model.as_ref().filter(|_| spot.fast).map(|model| model.player as usize)
+}
+
+/// What is at a decision once the nodelock is off.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Then {
+    /// It is solved.
+    Free,
+    /// The player model plays there.
+    Model,
+    /// It is solved, though its player plays as a model elsewhere: the model was put on after the nodelock and left it out.
+    FreeBesideTheModel,
+}
+
+/// Takes the nodelock at `path` off, in the tree and off the list; the player model that was there before it plays again.
+pub(super) fn take_off(spot: &mut Spot, path: &str) -> Result<Then, Error> {
+    let known = spot.kept.nodelocks.at(path).cloned();
+    if !spot.fast {
+        spot.engine.cmd(&format!("unlock_node {path}"))?;
+    } else {
+        spot.engine.fast_unlock(path)?;
+    }
+    spot.kept.nodelocks.keep(|other| other != path);
+    let (Some(known), Some(player)) = (known, modelled_player(spot)) else { return Ok(Then::Free) };
+    if let Some((rows, mask)) = &known.model {
+        spot.engine.fast_lock(path, rows, Some(mask))?;
+        return Ok(Then::Model);
+    }
+    let acts = matches!(spot.node(path)?, NodeKind::Decision { player: acts, .. } if acts == player);
+    Ok(if acts { Then::FreeBesideTheModel } else { Then::Free })
+}
+
+/// What the answer says of the decisions that were taken off, where a player plays as a model. None: nothing to say.
+pub(super) fn model_note(then: &[Then]) -> Option<String> {
+    let count = |what: Then| then.iter().filter(|then| **then == what).count();
+    let at = |count: usize| if then.len() == 1 { "here".to_string() } else { format!("at {count} of these decisions") };
+    let back = Some(count(Then::Model)).filter(|count| *count > 0).map(|count| match then.len() {
+        1 => "the player model plays here again".to_string(),
+        _ => format!("the player model plays again {}", at(count)),
+    });
+    let left_out = Some(count(Then::FreeBesideTheModel)).filter(|count| *count > 0).map(|count| {
+        format!("the player model does not play {}: it was put on after the nodelock and left that out; put it on again to have it there too", at(count))
+    });
+    let notes: Vec<String> = back.into_iter().chain(left_out).collect();
+    (!notes.is_empty()).then(|| notes.join(". "))
+}
+
+/// The player model on the spot goes off, or another comes on: no nodelock and no undo brings the old one back.
+pub(in crate::spots) fn forget_the_model(spot: &mut Spot) {
+    spot.kept.nodelocks.forget_the_model();
+    for prior in spot.nodelocks.edits.iter_mut().flat_map(|edit| &mut edit.nodes) {
+        match &mut prior.nodelock {
+            Some(nodelock) => nodelock.model = None,
+            None => prior.lock = None,
+        }
+    }
 }
 
 pub(super) fn set_listed(list: &mut Vec<String>, path: &str, on: bool) {
@@ -125,6 +201,7 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
     }
     let before = results_json(spot);
     let mut changed: Vec<String> = Vec::new();
+    let mut then = Vec::new();
     if a.unlock_all {
         let mut edit = Edit::new();
         if !spot.fast && spot.kept.nodelocks.locked().iter().any(|p| p.split(':').any(is_card_name)) {
@@ -132,11 +209,7 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
         }
         for t in spot.kept.nodelocks.locked() {
             edit.remember(spot, &t)?;
-            if spot.fast {
-                spot.engine.fast_unlock(&t)?;
-            } else {
-                spot.engine.cmd(&format!("unlock_node {t}"))?;
-            }
+            then.push(take_off(spot, &t)?);
             changed.push(t);
         }
         if !spot.fast {
@@ -192,6 +265,10 @@ pub(super) fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String>
     run.iter().flat_map(crate::accuracy::went_to).for_each(|l| text.push_str(&format!("\n{l}")));
     let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.kept.nodelocks.locked(), "held": spot.kept.nodelocks.held(), "edits": spot.nodelocks.edits.len(),
                           "before": before, "after": after, "run": run});
+    if let Some(note) = model_note(&then) {
+        text.push_str(&format!("\n{note}"));
+        json["model_note"] = json!(note);
+    }
     if a.undo_all && spot.nodelocks.dropped > 0 {
         // The oldest edits were not kept (the caps): the nodelocks are as they were after them, not as solved.
         text.push_str(&format!("; {} older edit(s) were not kept, so their nodelocks stay (unlock_all clears every nodelock)", spot.nodelocks.dropped));
