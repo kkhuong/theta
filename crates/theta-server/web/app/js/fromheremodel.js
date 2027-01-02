@@ -19,7 +19,7 @@ export function exactText(here) {
 }
 
 /** The mark of a decision hardly anybody comes to: { kind, title, text }; null: none. @param {Here} here */
-export const markHere = (here) => markOf({ ...here, mark: here.mark ?? undefined, mark_text: here.mark_text ?? undefined }, { seats: [], unit: { each: 1, name: '' } }, '');
+export const markHere = ({ mark, mark_text, reached_text }) => markOf({ mark: mark ?? undefined, mark_text: mark_text ?? undefined, reached_text }, { seats: [], unit: { each: 1, name: '' } }, '');
 
 /** What solving on from here did, in lines. `r`: postflop_solve_on's answer. @param {Pick<SolvedOn, 'ending' | 'said' | 'before' | 'after' | 'whole_before' | 'whole_after' | 'reached' | 'ran_out'>} r @returns {string[]} */
 export function solvedOnLines(r) {
