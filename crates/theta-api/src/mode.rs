@@ -9,19 +9,18 @@ use theta_study::mode::{self, Mode, Source};
 /// A call of `postflop_solve` or `nash` that names a mode.
 pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> {
     let dflt = mode::default_args(args);
-    if m == Mode::Fast {
-        // Solved before in Default mode (a fast pack): that exact answer, at once.
-        if let Some(c) = cache::Cache::from_env() {
-            if let Some(mut hit) = c.answer(name, &dflt) {
-                mode::describe(name, m, Source::DefaultFromCache, &mut hit.json, &mut hit.text)?;
-                return Ok(hit);
-            }
-        }
-    }
     let run = match m {
-        Mode::Default => dflt,
+        Mode::Default => dflt.clone(),
         Mode::Fast => mode::fast_args(name, args)?,
     };
+    // Solved before in Default mode (a fast pack): that exact answer, at once. Where the call itself says how far to solve, both modes ask the same: what is
+    // kept is this call's own answer then, and says so as a solve does.
+    if run != dflt {
+        if let Some(mut hit) = cache::Cache::from_env().and_then(|kept| kept.answer(name, &dflt)) {
+            mode::describe(name, m, Source::DefaultFromCache, &mut hit.json, &mut hit.text)?;
+            return Ok(hit);
+        }
+    }
     let mut out = cache::through(name, &run, |a| crate::call_uncached(name, a))?;
     mode::describe(name, m, Source::Asked, &mut out.json, &mut out.text)?;
     Ok(out)
