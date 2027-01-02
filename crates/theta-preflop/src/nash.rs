@@ -114,7 +114,7 @@ pub enum EquityModel {
 
 /// ICM equity for the stacks at the start of a hand; bounties still in play
 /// are shared out in proportion to chips (`kE`, `ll.b`).
-pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>) -> Vec<f64> {
+pub fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>) -> Vec<f64> {
     let mut out = equity::icm(&equity::to_chips(stacks), payouts);
     add_bounty_pool(&mut out, stacks, bounty);
     out

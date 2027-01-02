@@ -27,8 +27,6 @@ pub mod gpu_need;
 pub mod fp8;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).
 pub mod eqr;
-/// Exploit view, trust levels, the least-exploitable fit.
-pub mod exploit;
 pub mod payoff;
 /// An independent, deliberately slow reference solver the fast walks are checked against (tests and the `reference` feature).
 #[cfg(any(test, feature = "reference"))]
@@ -139,7 +137,6 @@ pub mod method;
 pub mod line;
 pub mod lock_error;
 pub mod other_game;
-pub mod unbeaten;
 pub mod decision_numbers;
 pub mod file_words;
 pub mod save;

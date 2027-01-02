@@ -17,8 +17,8 @@ crates/theta-postflop/src/realize3.rs | payoffs | 1 | setup | three players' rea
 crates/theta-postflop/src/gpu_multiway_check.rs | payoffs | 1 | check | spots of the GPU and bunching checks
 crates/theta-preflop/src/nash.rs | values | 1 | engine | the FGS payoffs of a hand's setup (Valuation::new), what every setup's hand is paid by
 crates/theta-preflop/src/fgs.rs | hand | 1 | engine | the hands that follow, solved for their value
-crates/theta-preflop/src/fgs/review.rs | hand | 1 | engine | review_hands: a played hand's push/fold thresholds, searched seat by seat as HRC does; no Nash solve of a spot, no file
-crates/theta-preflop/src/fgs/review.rs | values | 1 | engine | review_hands: the prizes at the hand's end (depth 0: plain ICM), as HRC's review takes them
+crates/theta-preflop/src/fgs/decision.rs | hand | 1 | engine | review_hands: a played hand's push/fold thresholds, searched seat by seat as HRC does; no Nash solve of a spot, no file
+crates/theta-preflop/src/fgs/decision.rs | values | 1 | engine | review_hands: the prizes at the hand's end (depth 0: plain ICM), as HRC's review takes them
 crates/theta-preflop/src/fgs/gpu.rs | hand | 2 | check | hands made up to measure and test the GPU's kernel
 crates/theta-preflop/src/fgs/gpu.rs | hand | 1 | engine | the hands that follow, solved on the GPU
 crates/theta-preflop/src/fgs/gpu.rs | values | 2 | check | the same

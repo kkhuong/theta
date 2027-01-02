@@ -559,11 +559,11 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
+use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step};
 
 /// What a mark says of a decision of the Monte Carlo engine.
 pub(crate) struct Sampled<'a> {
-    /// As [`theta_preflop::rare::LineReach::mark`] takes it.
+    /// As [`theta_study::rarespots::lines::LineReach::mark`] takes it.
     solved: bool,
     /// Every hand has a strategy there.
     whole: bool,
@@ -640,19 +640,19 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
 
 /// Rare-line marks on the decisions of the enumerated engine's result (`nodes`, by `path`).
 pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut [Value], seats: &[String]) {
-    let by_path = theta_preflop::rare::exact_decisions(solver);
+    let by_path = theta_study::rarespots::lines::exact_decisions(solver);
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
-        let steps = theta_preflop::rare::exact_line(solver, at);
+        let steps = theta_study::rarespots::lines::exact_line(solver, at);
         mark_rare(node, &steps, None, seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, detail: &Detail, table: f64, nodes: &mut [Value], seats: &[String]) {
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_study::rarespots::lines::McLines, detail: &Detail, table: f64, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
@@ -676,7 +676,7 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, sampled: Sampl
             return;
         }
         let Some(child) = children[k] else { return };
-        steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
+        steps.push(Step { parent, actor: usize::from(*player), label: theta_study::rarespots::lines::step_label(&save.nodes[child].actions), strategy });
     }
     mark_rare(node, &steps, Some(sampled), seats, seats.len(), path_of);
 }

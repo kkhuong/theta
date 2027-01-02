@@ -528,7 +528,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     let boards = match &a.board {
         _ if d.street == 0 => Vec::new(),
         Some(text) => {
-            let board = Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("export.board: three to five cards, like As9c7h")?.streets;
+            let board = Board::given(text).map_err(|rule| format!("export.board: {rule}"))?.streets;
             if own.as_ref().is_some_and(|own| own.len() > board.len() || own.iter().zip(&board).any(|(a, b)| a != b)) {
                 return Err("export.board: it must start with the board of the calculation".into());
             }
