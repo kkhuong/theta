@@ -439,9 +439,7 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let d = Discount::weighted(self.iteration, averaging);
-        // (`Step::held`.)
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) { Discount { pos: 1.0, ..d } } else { d }
+        Discount::held(self.iteration, averaging, self.kernel.hold_from)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless

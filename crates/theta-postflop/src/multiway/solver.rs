@@ -903,7 +903,7 @@ impl Game {
 
     /// What the rule says for this round (`iterations`, from 1).
     pub(super) fn disc(&self) -> Disc {
-        // (`support.rs` refuses the rules this walk does not have.)
+        debug_assert!(crate::support::variants(crate::support::Solver::ManyCpu).any(|v| v == self.algorithm), "`support.rs` refuses {}", self.algorithm.name());
         Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate }
     }
 
