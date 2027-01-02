@@ -493,7 +493,7 @@ impl Payoffs {
         let grain = self.setup.grain;
         let chips = grain.chips(table) + elsewhere.iter().map(|&s| grain.outer(s)).sum::<f64>() + pot;
         let players = self.behind.len() + elsewhere.len();
-        Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
+        Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)).map_err(String::from))
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).

@@ -33,7 +33,10 @@
 //! **A lobby's ladder** ([`given`]): the prize of each place or range of places, as numbers. Reading the text of a lobby is the app's (`js/typed.js` `readLobby`).
 
 use serde::Deserialize;
-use theta_runtime::{err, error::Error};
+use std::fmt;
+use theta_runtime::err;
+use theta_runtime::error::{Case, Error};
+use theta_runtime::fault::Fault;
 
 /// The owner's default share of the field paid (2026-12-17).
 pub const DEFAULT_PAID_SHARE: f64 = 0.125;
@@ -94,20 +97,49 @@ fn standard_bands(paid: usize) -> Vec<(usize, usize)> {
     out
 }
 
+/// Why there is no standard ladder.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LadderError {
+    NoEntries,
+    TooManyEntries(usize),
+    PrizePool,
+    PaidShare,
+}
+
+impl fmt::Display for LadderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use LadderError::*;
+        match self {
+            NoEntries => f.write_str("entries must be at least 1"),
+            TooManyEntries(entries) => write!(f, "{entries} entries are too many (at most {MOST_ENTRIES})"),
+            PrizePool => f.write_str("the prize pool must be a positive number"),
+            PaidShare => f.write_str("the share paid must be above 0 and at most 1 (0.125 = 12.5 %)"),
+        }
+    }
+}
+
+impl std::error::Error for LadderError {}
+
+impl Case for LadderError {
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
+}
+
 /// A standard ladder: `places_paid(entries, paid_share)` prizes from 1st down, summing to `prize_pool`
 /// (module docs).
-pub fn standard(entries: usize, prize_pool: f64, paid_share: f64) -> Result<Vec<f64>, String> {
+pub fn standard(entries: usize, prize_pool: f64, paid_share: f64) -> Result<Vec<f64>, LadderError> {
     if entries == 0 {
-        return Err("entries must be at least 1".into());
+        return Err(LadderError::NoEntries);
     }
     if entries > MOST_ENTRIES {
-        return Err(format!("{entries} entries are too many (at most {MOST_ENTRIES})"));
+        return Err(LadderError::TooManyEntries(entries));
     }
     if !(prize_pool.is_finite() && prize_pool > 0.0) {
-        return Err("the prize pool must be a positive number".into());
+        return Err(LadderError::PrizePool);
     }
     if !(paid_share.is_finite() && paid_share > 0.0 && paid_share <= 1.0) {
-        return Err("the share paid must be above 0 and at most 1 (0.125 = 12.5 %)".into());
+        return Err(LadderError::PaidShare);
     }
     let paid = places_paid(entries, paid_share);
     let mut p = curve(entries, prize_pool, paid);
