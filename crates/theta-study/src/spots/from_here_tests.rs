@@ -404,7 +404,7 @@ fn all_of(h: &str, line: &str) -> (Value, Value, [f64; 2]) {
 }
 
 /// Solved on from a bet that loose hands make, the whole hand would be less exact: it is left as it was, to the bit. And so it is where the decision itself got
-/// no better (one iteration).
+/// no better (one iteration), also where hardly anybody comes, so that the whole hand does not show it.
 #[test]
 fn what_makes_the_hand_worse_is_taken_back() {
     let small =
@@ -414,6 +414,11 @@ fn what_makes_the_hand_worse_is_taken_back() {
         (
             300,
             "check, check, 7h",
+            json!({"accuracy": 1e-6, "max_iterations": 1}),
+        ),
+        (
+            300,
+            "bet 66, call, 7h",
             json!({"accuracy": 1e-6, "max_iterations": 1}),
         ),
     ] {
@@ -443,6 +448,28 @@ fn what_makes_the_hand_worse_is_taken_back() {
         );
         spots().remove(&h);
     }
+}
+
+/// The memory it asks for has the parts and the numbers to go back to: two parts after the first decision, one at it.
+#[test]
+fn the_memory_it_needs_has_the_way_back_in_it() {
+    let h = turn(12, json!({}));
+    let spot = get(&h).unwrap();
+    for (path, copies) in [("r:0", 2), ("r:0:c:c:7c", 3)] {
+        let (need, one) = spot
+            .lock()
+            .unwrap()
+            .engine
+            .with_game(|g| {
+                (
+                    bytes_to_solve_on(g, path).unwrap(),
+                    g.cut_out_bytes(path, &[]).unwrap(),
+                )
+            })
+            .unwrap();
+        assert!(one > 0 && need == copies * one, "{path}: {need}, {one}");
+    }
+    spots().remove(&h);
 }
 
 /// At the first decision nobody can come with other hands, so it gets as exact as was asked.

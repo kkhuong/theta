@@ -413,17 +413,14 @@ pub(super) fn stopped() -> std::sync::Arc<dyn Fn() -> bool + Send + Sync> {
         .stopped()
 }
 
-/// Refuses a part of a hand that does not fit the memory, `copies` of it at once.
-pub(super) fn refuse_if_too_big(
-    spot: &Spot,
-    path: &str,
-    more_sizes: &[f64],
-    copies: u64,
-) -> Result<(), Error> {
-    let need = copies
-        * spot
-            .engine
-            .with_game(|game| game.cut_out_bytes(path, more_sizes))??;
+/// What solving on from `path` holds at once: its parts, and the hand's own numbers there to go back to.
+fn bytes_to_solve_on(game: &theta_postflop::Game, path: &str) -> Result<u64, Error> {
+    let copies = game.safe_parts(path)?.len() as u64 + 1;
+    Ok(copies * game.cut_out_bytes(path, &[])?)
+}
+
+/// Refuses to solve from `path` on where the `need` bytes that takes do not fit the memory.
+pub(super) fn refuse_if_too_big(path: &str, need: u64) -> Result<(), Error> {
     match theta_runtime::resources::memory_limit(None) {
         Some(limit) if need > limit => {
             let [need, limit] = [need, limit].map(|bytes| bytes as f64 / 1e6);
@@ -484,9 +481,10 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     } = if before.here.largest_pct() <= accuracy {
         Attempt::nothing_done(Ending::ExactAlready)
     } else {
-        // (The parts, and the hand's own numbers to go back to.)
-        let parts = spot.engine.with_game(|game| game.safe_parts(&path))??.len() as u64;
-        refuse_if_too_big(&spot, &path, &[], parts + 1)?;
+        let need = spot
+            .engine
+            .with_game(|game| bytes_to_solve_on(game, &path))??;
+        refuse_if_too_big(&path, need)?;
         try_to_solve_on(&mut spot, &path, accuracy, cap, &before.here)?
     };
     spot.engine.release_pool();

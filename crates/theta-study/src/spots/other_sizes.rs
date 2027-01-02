@@ -315,7 +315,10 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     let (path, line, at) = named(&mut spot, &asked.line)?;
     let (here, whole) = (exactness(&spot, &path)?, Whole::of(&spot));
     here.refuse_if_nobody_comes()?;
-    refuse_if_too_big(&spot, &path, &asked.sizes, 1)?;
+    let need = spot
+        .engine
+        .with_game(|game| game.cut_out_bytes(&path, &asked.sizes))??;
+    refuse_if_too_big(&path, need)?;
     let (pot, pot_value) = (at.pot_now(), spot.worth_of(at.pot_now()));
     let solve = Solve {
         path: &path,
