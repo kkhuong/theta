@@ -470,6 +470,12 @@ impl Payoffs {
         Ok(theta_preflop::pot::pot_swing(player, &won_by?))
     }
 
+    /// Whether the pot is worth nothing to both: [`Self::pot_value`] is then only something to divide by, and is not said.
+    pub fn pot_is_nothing(&self, pot: f64) -> Result<bool, theta_runtime::error::Error> {
+        let swings = [self.pot_swing(0, self.start(), pot)?, self.pot_swing(1, self.start(), pot)?];
+        Ok(swings.iter().all(Option::is_none))
+    }
+
     /// What the pot is worth in the model's units: half of each player's value of winning it over
     /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
     /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
@@ -776,5 +782,7 @@ mod tests {
         assert_eq!(p.icm_method(), None);
         let nothing = payoffs(json!({"model": "icm", "payouts": [10, 10]}), vec![]).pot_value(100.0).unwrap();
         assert!((nothing / 1e-11 - 1.0).abs() < 1e-3, "{nothing:e}");
+        let said = |payouts: serde_json::Value| payoffs(json!({"model": "icm", "payouts": payouts}), vec![]).pot_is_nothing(100.0).unwrap();
+        assert_eq!([said(json!([10, 10])), said(json!([10, 5]))], [true, false]);
     }
 }

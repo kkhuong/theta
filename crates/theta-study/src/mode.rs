@@ -366,6 +366,7 @@ struct Preflop {
     #[serde(default)]
     iterations: Value,
     exploitability: Option<Vec<Option<f64>>>,
+    start_equity: Option<Vec<Option<f64>>>,
     /// What the pot before the first action is worth to each player.
     pot_swings: Option<Vec<Option<f64>>>,
     unit: Option<Unit>,
@@ -399,7 +400,8 @@ fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     let shares = gains.iter().flatten().zip(out.pot_swings.iter().flatten()).filter_map(|(gain, pot)| Some((gain / (*pot).filter(|pot| *pot > 0.0)? * 100.0, (*pot)?)));
     let (pct, pot) = shares.reduce(|most, next| if next.0 > most.0 { next } else { most }).unzip();
     // (Where the pot is worth nothing to anybody there is no share; and where nobody gains either, nothing is off.)
-    let nothing_to_gain = worst.is_some_and(|gain| gain < crate::tolerances::NOT_ZERO);
+    let held = out.start_equity.iter().flatten().flatten().fold(0.0f64, |most, equity| most.max(equity.abs()));
+    let nothing_to_gain = worst.is_some_and(|gain| gain <= crate::tolerances::NOT_ZERO * held);
     let pct = pct.or(nothing_to_gain.then_some(0.0));
     let unit = out.unit.and_then(|u| u.symbol).unwrap_or_default();
     let text = match (worst, pct) {

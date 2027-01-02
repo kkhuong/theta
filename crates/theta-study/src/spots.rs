@@ -1619,6 +1619,12 @@ impl Spot {
         self.results.exploitability / self.scale * 100.0
     }
 
+    /// `value`, what a pot of the spot is worth, as an answer says it: null where that is nothing.
+    fn pot_value_said(&self, value: f64) -> Option<f64> {
+        let nothing = self.payoffs.as_ref().is_some_and(|payoffs| payoffs.pot_is_nothing(self.pot).unwrap_or(false));
+        (!nothing).then_some(value)
+    }
+
     fn sides(&self) -> Sides {
         Sides::of(self.results.gain, self.scale, &bunching::two_seats(self.kept.typed.as_deref()))
     }
@@ -1633,7 +1639,7 @@ fn results_json(spot: &Spot) -> Value {
         "exploitability_pct": spot.exploitability_pct(),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
-        "pot_value": spot.scale,
+        "pot_value": spot.pot_value_said(spot.scale),
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.kept.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
@@ -2222,7 +2228,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["pot"] = json!(pot + invested[0] + invested[1]);
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
-            out["pot_value"] = json!(node.pot_value);
+            out["pot_value"] = json!(spot.pot_value_said(node.pot_value));
             if let Some(payoffs) = &spot.payoffs {
                 let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
                 node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
