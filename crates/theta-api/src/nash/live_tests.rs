@@ -324,7 +324,7 @@ fn a_session_that_made_room_leaves_nothing_behind() {
     let before = set_limits(Limits { max_sessions: 1, ..super::limits() });
     let first = create(&hand).unwrap();
     wait(&first).unwrap();
-    let answer = result(&first, None).unwrap();
+    let answer = &result(&first, None).unwrap()["result"];
     assert!(answer["mode"] == "fast" && answer["accuracy"].is_object(), "{answer}");
     let kept = std::sync::Arc::downgrade(&super::find(&first).unwrap().0);
     let second = create(&hand).unwrap();
