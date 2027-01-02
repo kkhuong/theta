@@ -4,6 +4,8 @@
 //! Multiplayer CFR has no Nash guarantee; what is measured is each player's best-response gain
 //! against the others' average strategies (`exploitability`), computed exactly.
 
+use crate::by_decision::ByDecision;
+use crate::kernel::Remembered;
 use theta_runtime::error::Error;
 use crate::lock_error::LockError;
 use crate::kernel::Step;
@@ -507,6 +509,8 @@ pub struct Game {
     pub iterations: u32,
     /// Whether a round gave a hand a value that is not a number.
     pub(crate) broke_down: BrokeDown,
+    /// What a rule that predicts remembers of every decision between rounds (made on first use).
+    pub(crate) remembered: Option<ByDecision<Remembered>>,
     /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
     pub drawn: u64,
     pub algorithm: CfrVariant,
@@ -529,9 +533,27 @@ pub struct Game {
 
 /// How a round learns: the rule's numbers (`CfrVariant::step`, the one table) and whether the game keeps strategy sums (not in low-memory mode).
 #[derive(Clone, Copy)]
-pub(super) struct Disc {
+pub(super) struct Disc<'a> {
     pub(super) step: Step,
     pub(super) sums: bool,
+    /// What a rule that predicts remembers of every decision; None for the others.
+    pub(super) remembered: Option<&'a ByDecision<Remembered>>,
+}
+
+impl Disc<'_> {
+    /// What the rule, one that predicts, plays at `a`: the match of what it expects its `regrets` to be; before the first round of a decision, of the regrets.
+    /// (The prediction is not in the stored rows, so suit twins are tied here.)
+    pub(super) fn match_expected(&self, a: &ActionNode, regrets: &[f32], hands: usize, strategy: &mut [f32]) {
+        let slot = self.remembered.map(|all| all.get(a.id));
+        let Some(kept) = slot.as_ref().and_then(|slot| slot.as_deref()) else {
+            return crate::solver::fast::regret_match_into(regrets, hands, strategy);
+        };
+        let sums = Some(&kept.misses_and_moves[..]).filter(|sums| sums.len() == 2 * hands);
+        crate::street::match_expected(regrets, (&kept.prediction, sums), &self.step, hands, strategy);
+        if let Some(twins) = &a.twins {
+            twins.tie(strategy);
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -744,6 +766,7 @@ impl Game {
             root,
             iterations: 0,
             broke_down: BrokeDown::default(),
+            remembered: None,
             drawn: 0,
             algorithm: CfrVariant::Dcfr,
             action_nodes: built.action_nodes,
@@ -897,15 +920,34 @@ impl Game {
     }
 
     /// What the rule says for this round (`iterations`, from 1).
-    pub(super) fn disc(&self) -> Disc {
+    pub(super) fn disc<'a>(&self, remembered: Option<&'a ByDecision<Remembered>>) -> Disc<'a> {
         debug_assert!(crate::support::variants(crate::support::Solver::ManyCpu).any(|v| v == self.algorithm), "`support.rs` refuses {}", self.algorithm.name());
-        Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate }
+        Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate, remembered }
+    }
+
+    /// What the rule remembers, lent to a round: empty places on first use. Put it back in `remembered`.
+    pub(super) fn lend_memory(&mut self) -> Option<ByDecision<Remembered>> {
+        let none_yet = self.remembered.is_none() && self.algorithm.predictive();
+        none_yet.then(|| ByDecision::new(self.action_nodes)).or_else(|| self.remembered.take())
+    }
+
+    /// The strategy that the rule whose round is `step`, one that predicts, plays at `a`, a decision of this game's tree; None where nothing is remembered.
+    pub fn plays_expected(&self, a: &ActionNode, step: Step) -> Option<Buf> {
+        let all = self.remembered.as_ref()?;
+        all.get(a.id).as_deref()?;
+        let regrets = a.regrets_f32();
+        let mut strategy = Buf::zeroed(regrets.len());
+        let rule = Disc { step, sums: true, remembered: Some(all) };
+        rule.match_expected(a, &regrets, self.ctx.hands[a.player].len(), &mut strategy);
+        crate::street::play_locked(a, &mut strategy);
+        Some(strategy)
     }
 
     /// One iteration (every player updates once).
     pub fn iterate(&mut self) {
         self.iterations += 1;
-        let d = self.disc();
+        let remembered = self.lend_memory();
+        let d = self.disc(remembered.as_ref());
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {
@@ -913,6 +955,7 @@ impl Game {
             super::river::learn_round(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
             self.broke_down.look(self.iterations, &out, &self.ctx.init[trav]);
         }
+        self.remembered = remembered;
     }
 
     /// Model the bunching effect: `rho(dead)` is the folded players' weight of holding none of the

@@ -239,7 +239,8 @@ pub(crate) fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u1
 /// A decision's rows of the free villain: regrets, sums.
 type Free<T> = Option<(T, T)>;
 
-fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Option<&FreeRows>, precision: Precision, out: &mut Vec<u8>) {
+/// The record of `a`, with what is kept of it beside the tree: in `remembered`, and the `free` villain's rows.
+fn record(a: &crate::tree::ActionNode, remembered: Option<&ByDecision<Remembered>>, free: Option<&ByDecision<FreeRows>>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
@@ -255,6 +256,8 @@ fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Op
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
+    let (remembered, free) = (remembered.map(|all| all.get(a.id)), free.map(|all| all.get(a.id)));
+    let (remembered, free) = (remembered.as_ref().and_then(|slot| slot.as_deref()), free.as_ref().and_then(|slot| slot.as_deref()));
     let remembered = remembered.filter(|kept| !kept.prediction.is_empty() && kind != KIND_STRATEGY16);
     let acc = remembered.is_some_and(|kept| !kept.misses_and_moves.is_empty());
     put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(remembered.is_some()) << 2 | u32::from(acc) << 3 | u32::from(free.is_some()) << 4 | u32::from(a.frozen().is_some()) << 5);
@@ -375,22 +378,44 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         }
         (words.storage, words.averaging, words.method) = (solve.storage, solve.averaging, solve.method.clone());
     }
-    let mut meta = serde_json::json!(words);
     // (A report has the words of the method in `game`.)
-    meta["game"] = in_words(game, &caller);
-    meta["settings"] = Caller::taken_out(settings);
-    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default()))?;
-    let mut tables = Tables::new(stored::header::begin(&mut w, &summary)?);
-    let row = |i: usize, out: &mut Vec<u8>| {
-        let decision = list[i].1;
-        let kept = remembered.map(|all| all.get(decision.id));
-        let free = free.map(|all| all.get(decision.id));
-        record(decision, kept.as_ref().and_then(|slot| slot.as_deref()), free.as_ref().and_then(|slot| slot.as_deref()), options.precision, out)
-    };
-    tables.write(&mut w, &groups, options.level, row, |i| Some(&list[i].0))?;
-    let dir = tables.directory(&meta, &[])?;
-    stored::header::end(&mut w, stored::header::TWO_PLAYERS, &summary, tables.offset, &dir, &game.notes.remarks)
+    let said = Said { kind: stored::header::TWO_PLAYERS, words: serde_json::json!(words), game: in_words(game, &caller), settings, summary: caller.summary };
+    said.write(&mut w, &game.notes, (&list, &groups), options, |a, out| record(a, remembered, free, options.precision, out))
+}
+
+/// What a file of a solve, of any number of players, says beside its decisions.
+pub(crate) struct Said {
+    /// `stored::header`'s.
+    pub kind: u16,
+    /// The engine's words, `game` (the spot and the method in words) not among them.
+    pub words: serde_json::Value,
+    pub game: serde_json::Value,
+    /// The caller's settings as given.
+    pub settings: serde_json::Value,
+    /// What the caller adds to the summary.
+    pub summary: Option<stored::SpotSummary>,
+}
+
+impl Said {
+    /// Writes the file: the summary, the decisions of `list` (the line of each, and what `record` puts) in `groups`, a chunk each, and the directory.
+    pub fn write<Decision: Sync, W: Write + Seek>(
+        self,
+        w: &mut W,
+        notes: &theta_runtime::file_notes::Notes,
+        (list, groups): (&[(String, &Decision)], &[std::ops::Range<usize>]),
+        options: Options,
+        record: impl Fn(&Decision, &mut Vec<u8>) + Sync,
+    ) -> Result<(), Error> {
+        let mut meta = self.words;
+        meta["game"] = self.game;
+        meta["settings"] = Caller::taken_out(self.settings);
+        notes.write(&mut meta, options.precision == Precision::Strategy16);
+        let summary = serde_json::to_vec(&stored::summary(&meta, &self.summary.unwrap_or_default()))?;
+        let mut tables = Tables::new(stored::header::begin(w, &summary)?);
+        tables.write(w, groups, options.level, |i, out| record(list[i].1, out), |i| Some(&list[i].0))?;
+        let directory = tables.directory(&meta, &[])?;
+        stored::header::end(w, self.kind, &summary, tables.offset, &directory, &notes.remarks)
+    }
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them (the bytes are in this module's comment).

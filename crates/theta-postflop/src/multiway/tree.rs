@@ -27,7 +27,6 @@ use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
 use crate::street_sizes::StreetSizes;
-use crate::kernel::{CfrVariant, Step};
 use crate::solver::fast::{average_into, regret_match_into};
 
 pub const UNIT: i64 = 100;
@@ -176,6 +175,8 @@ pub fn fmt_units(u: i64, chip: i64) -> String {
 }
 
 pub struct ActionNode {
+    /// The decision's number: depth-first from 0 at the root (the key of what is kept beside the tree: `by_decision.rs`).
+    pub id: u32,
     pub player: usize,
     pub actions: Seq<Act>,
     pub children: Seq<Node>,
@@ -191,10 +192,6 @@ pub struct ActionNode {
     pub lock: Option<Box<Lock>>,
     /// 16-bit storage (then `regrets` and `strat_sum` are empty), in the tree's node arena.
     pub packed: Option<NodeBox<Packed>>,
-    /// Predictive CFR+: the last instantaneous regrets (empty otherwise).
-    pub pred: Vec<f32>,
-    /// APCFR+ / APDCFR+: per hand, the sum of |r_t - r_t-1|^2, then of |R_t+1 - R_t|^2 (2 x hands).
-    pub acc: Vec<f32>,
     /// On a tree with suits reduced, where the swaps still hold (`Ctx::twins`): the acting player's hands that are kept
     /// equal to their suit twin. `None`: every hand is its own.
     pub twins: Option<std::sync::Arc<Twins>>,
@@ -439,7 +436,7 @@ pub struct Lock {
 }
 
 /// A slice of regrets: the f32 row itself, or the 16-bit row decoded into a scratch buffer.
-enum Decoded<'a> {
+pub(super) enum Decoded<'a> {
     Row(&'a [f32]),
     Buf(Buf),
 }
@@ -468,7 +465,7 @@ impl ActionNode {
         }
     }
 
-    fn regrets_f32(&self) -> Decoded<'_> {
+    pub(super) fn regrets_f32(&self) -> Decoded<'_> {
         match &self.packed {
             Some(p) => Decoded::Buf(p.regrets_buf()),
             None => Decoded::Row(&self.regrets),
@@ -550,34 +547,12 @@ impl ActionNode {
         // Only the regrets (decoded when packed).
         let r = self.regrets_f32();
         let mut s = Buf::zeroed(r.len());
-        // (A prediction, if there is one, counts whole: as PCFR+ plays.)
-        self.match_expected(&r, nh, &CfrVariant::PcfrPlus.step(1), &mut s);
+        regret_match_into(&r, nh, &mut s);
         self.apply_lock(&mut s);
         (s, match r {
             Decoded::Buf(b) => Some(b),
             Decoded::Row(_) => None,
         })
-    }
-
-    /// The strategy an iteration of a rule that predicts plays. (The prediction is not in the stored rows, so suit twins are tied here.)
-    pub fn played_strategy(&self, nh: usize, step: &Step) -> Buf {
-        let r = self.regrets_f32();
-        let mut s = Buf::zeroed(r.len());
-        self.match_expected(&r, nh, step, &mut s);
-        self.apply_lock(&mut s);
-        s
-    }
-
-    /// The match of what `step` expects its `regrets` to be; no prediction stored: of the regrets.
-    pub(crate) fn match_expected(&self, regrets: &[f32], nh: usize, step: &Step, strategy: &mut [f32]) {
-        if self.pred.is_empty() {
-            return regret_match_into(regrets, nh, strategy);
-        }
-        let sums = Some(&self.acc[..]).filter(|sums| sums.len() == 2 * nh);
-        crate::street::match_expected(regrets, (&self.pred, sums), step, nh, strategy);
-        if let Some(t) = &self.twins {
-            t.tie(strategy);
-        }
     }
 
     /// Average strategy with the lock applied.
@@ -935,6 +910,7 @@ impl<'a> Builder<'a> {
     }
 
     fn action(&mut self, s: State) -> Result<Node, Error> {
+        let id = self.action_nodes as u32;
         self.action_nodes += 1;
         if self.action_nodes + self.terminals > self.limit {
             return Err(err!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
@@ -957,6 +933,7 @@ impl<'a> Builder<'a> {
         }
         let (actions, children) = (acts, children.finish());
         Ok(Node::Action(body.init(ActionNode {
+            id,
             player: p,
             actions,
             children,
@@ -967,8 +944,6 @@ impl<'a> Builder<'a> {
             work: 0,
             lock: None,
             packed: None,
-            pred: vec![],
-            acc: vec![],
             twins: None,
         })))
     }

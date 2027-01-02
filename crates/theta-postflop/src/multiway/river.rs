@@ -18,8 +18,8 @@ use super::showdown::{is_one_number, Route, Terminal};
 use super::solver::{chance_factor, chance_sum, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
-use crate::street::learn::{update, Memory};
-use crate::street::measure::{best_actions, come_to_answer, deal_apart, each_row, repeat, Measured, Worth};
+use crate::street::learn::update;
+use crate::street::measure::{best_actions, deal_apart, each_row, repeat, Measured, Worth};
 use crate::street::{self, take};
 use crate::tree::Mirror;
 use crate::twins::{self, Own};
@@ -130,14 +130,14 @@ struct Walk<'a> {
 /// A player's walk in a round, for the one loop (`street.rs`).
 struct Round<'a> {
     walk: Walk<'a>,
-    rule: Rule,
+    rule: Rule<'a>,
 }
 
 /// What a walk does at the player's decisions.
 #[derive(Clone, Copy)]
-enum Rule {
+enum Rule<'a> {
     /// A round's update.
-    Learn(Disc),
+    Learn(Disc<'a>),
     /// His best answer to what the others play on average is written into his average strategy.
     Answer,
     /// Nothing: it measures.
@@ -145,7 +145,7 @@ enum Rule {
 }
 
 /// `trav`'s values at `node` into `out`, his regrets and strategy sums updated.
-pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
+pub(super) fn learn_round(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc<'_>, board: u64) {
     change(&Round { walk: Walk { ctx, trav, board, purpose: Purpose::Learn }, rule: Rule::Learn(d) }, node, reach, out)
 }
 
@@ -218,12 +218,15 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         jobs.push(Job { pay: t.pay, river: t.river, reach: std::array::from_fn(|p| reach.get(p).copied().unwrap_or(0)), out, route });
         true
     }
-    fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-        match &self.rule {
-            Rule::Learn(Disc { step, .. }) if step.predictive => street::play_by(a, base, unpacked, |regrets, strat| a.match_expected(regrets, n, step, strat), strat, reach),
-            Rule::Answer => come_to_answer(a, a.player == self.walk.trav, n, base, reach),
-            _ => street::play(a, n, base, unpacked, strat, reach),
+    fn answers(&self) -> bool {
+        matches!(self.rule, Rule::Answer)
+    }
+    fn expects(&self, a: &ActionNode, regrets: &[f32], hands: usize, strat: &mut [f32]) -> bool {
+        let Rule::Learn(rule) = &self.rule else { return false };
+        if rule.step.predictive {
+            rule.match_expected(a, regrets, hands, strat);
         }
+        rule.step.predictive
     }
     /// Every street from three players on: a street's all-ins share their sweeps. Four players go node by node where a decision is worth several threads: in
     /// phases its street's decisions sit on one (a turn 4 % slower on 4 threads, results/one_loop_2027-01-01). Two players have no lanes here, nothing to
@@ -307,22 +310,15 @@ impl<const N: usize> street::Game<N> for Round<'_> {
         let step = rule.step;
         let (strategy, unpacked, reach) = down;
         street::played_value(action_values, strategy, hand_values);
-        let (entries, hands) = (action_values.len(), hand_values.len());
-        let (mut prediction, mut misses_and_moves) = (std::mem::take(&mut decision.pred), std::mem::take(&mut decision.acc));
-        if step.predictive && prediction.len() != entries {
-            prediction = vec![0.0; entries];
-        }
-        if step.adaptive.is_some() && misses_and_moves.len() != 2 * hands {
-            misses_and_moves = vec![0.0; 2 * hands];
-        }
-        // The first round counts, against a prediction of 0, as with two players and in the
-        // paper (arXiv 2503.12770, eq. 10: the sums start at round 1, with r^0 = 0).
-        let memory = step.predictive.then(|| Memory {
-            prediction: &mut prediction,
-            misses_and_moves: step.adaptive.is_some().then_some(&mut misses_and_moves[..]),
+        // (The first round counts, against a prediction of 0, as with two players and in the
+        // paper: arXiv 2503.12770, eq. 10, where the sums start at round 1, with r^0 = 0.)
+        let mut slot = rule.remembered.filter(|_| step.predictive).map(|all| all.slot(decision.id));
+        let memory = slot.as_mut().map(|slot| {
+            let kept = slot.get_or_insert_default();
+            kept.fit(&step, decision.actions.len(), hand_values.len());
+            kept.memory()
         });
         update(decision, (&step, rule.sums), (unpacked, reach), action_values, hand_values, memory, None);
-        (decision.pred, decision.acc) = (prediction, misses_and_moves);
         decision.tie();
     }
 }
@@ -798,7 +794,7 @@ mod tests {
                     // Both widths on every target, whatever its default.
                     v::WIDEST_NOW.set([4, 8][(t as usize + trav) % 2]);
                     let step = crate::kernel::Step { pos: 0.9, strat: t as f32 / (t as f32 + 1.0), ..crate::method::CfrVariant::Dcfr.step(2) };
-                    let d = Disc { step, sums: true };
+                    let d = Disc { step, sums: true, remembered: None };
                     let n = a.ctx.hands[trav].len();
                     let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
                     let run = |g: &mut Game, out: &mut [f32], phases: bool| {

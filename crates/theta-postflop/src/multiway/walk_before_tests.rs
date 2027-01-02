@@ -10,7 +10,9 @@ use super::solver::{
     chance_factor, chance_sum, deal, terminal_refs, values, Ctx, Disc, Mode, PAR_WORK,
 };
 use super::tree::{ActionNode, Node, MAX_PLAYERS};
+use crate::by_decision::ByDecision;
 use crate::cards::Card;
+use crate::kernel::Remembered;
 
 /// `cfr` at one node, its children through `cfr`.
 pub(super) fn cfr_node(
@@ -178,10 +180,14 @@ fn learn(
     }
     let outv: &[f32] = out;
     // APCFR+: the old prediction for |r_t - r_t-1|^2; 0 in the first round, which counts (arXiv 2503.12770, eq. 10), as with two players.
-    let mut acc = std::mem::take(&mut a.acc);
+    let kept = d
+        .remembered
+        .and_then(|all| all.slot(a.id).take())
+        .map_or_else(Default::default, |kept| *kept);
+    let (mut pred, mut acc) = (kept.prediction, kept.misses_and_moves);
     let old_pred = step.adaptive.map(|_| {
-        if a.pred.len() == na * nh {
-            a.pred.clone()
+        if pred.len() == na * nh {
+            pred.clone()
         } else {
             vec![0.0; na * nh]
         }
@@ -190,10 +196,10 @@ fn learn(
         acc = vec![0.0; 2 * nh];
     }
     if step.predictive {
-        if a.pred.len() != na * nh {
-            a.pred = vec![0.0; na * nh];
+        if pred.len() != na * nh {
+            pred = vec![0.0; na * nh];
         }
-        for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
+        for (prow, v) in pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
             for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
                 *q = x - o;
             }
@@ -250,7 +256,12 @@ fn learn(
             }
         }
     });
-    a.acc = acc;
+    if let Some(all) = d.remembered.filter(|_| step.predictive) {
+        *all.slot(a.id) = Some(Box::new(Remembered {
+            prediction: pred,
+            misses_and_moves: acc,
+        }));
+    }
 }
 
 /// The locked hands' rows, written out here: the walk under test has `street::play_locked`.
@@ -267,6 +278,7 @@ fn play_locked_before(a: &ActionNode, strategy: &mut [f32]) {
 /// What a rule that predicts played, before `street::match_expected`: the match of `hat x R + w x m`, `w` fixed or by hand.
 fn played_strategy_before(
     a: &ActionNode,
+    remembered: Option<&ByDecision<Remembered>>,
     nh: usize,
     hat: f32,
     fixed: f32,
@@ -275,13 +287,18 @@ fn played_strategy_before(
     let r = a.packed.as_ref().map(|p| p.regrets_buf());
     let r = r.as_deref().unwrap_or(&a.regrets[..]);
     let mut s = Buf::zeroed(r.len());
-    if a.pred.is_empty() {
+    let kept = remembered.and_then(|all| all.get(a.id).as_deref().cloned());
+    let Remembered {
+        prediction: pred,
+        misses_and_moves: acc,
+    } = kept.unwrap_or_default();
+    if pred.is_empty() {
         crate::solver::fast::regret_match_into(r, nh, &mut s);
         return s;
     }
     let w = |h: usize| match adaptive {
-        Some(amax) if a.acc.len() == 2 * nh => {
-            let (num, den) = (a.acc[h], a.acc[nh + h]);
+        Some(amax) if acc.len() == 2 * nh => {
+            let (num, den) = (acc[h], acc[nh + h]);
             1.0 / (1.0
                 + if den > 0.0 {
                     (num / den).sqrt().min(amax)
@@ -294,7 +311,7 @@ fn played_strategy_before(
     };
     let expected: Vec<f32> = r
         .iter()
-        .zip(&a.pred)
+        .zip(&pred)
         .enumerate()
         .map(|(i, (r, m))| r * hat + m * w(i % nh))
         .collect();
@@ -309,7 +326,8 @@ fn played_strategy_before(
 pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
     let step = d.step;
     if step.predictive {
-        let mut strategy = played_strategy_before(a, nh, step.hat, step.pred, step.adaptive);
+        let mut strategy =
+            played_strategy_before(a, d.remembered, nh, step.hat, step.pred, step.adaptive);
         play_locked_before(a, &mut strategy);
         return (strategy, None);
     }
@@ -816,8 +834,6 @@ mod tests {
                 a.regrets
                     .iter()
                     .chain(a.strat_sum.iter())
-                    .chain(&a.pred)
-                    .chain(&a.acc)
                     .map(|x| x.to_bits()),
             );
             if let Some(p) = &a.packed {
@@ -923,7 +939,8 @@ mod tests {
                 for trav in 0..players {
                     let run = |g: &mut Game, walk: LearningWalk, measure: MeasuringWalk| {
                         g.iterations = round;
-                        let (d, reach) = (g.disc(), g.ctx.init.clone());
+                        let remembered = g.lend_memory();
+                        let (d, reach) = (g.disc(remembered.as_ref()), g.ctx.init.clone());
                         let reach: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
                         let mut out = vec![1.0f32; reach[trav].len()];
                         walk(
@@ -951,6 +968,18 @@ mod tests {
                             );
                         }
                         kept.extend(played.iter().chain(&best).map(|x| (x + 0.0).to_bits()));
+                        for id in 0..remembered.as_ref().map_or(0, |all| all.len()) {
+                            let all = remembered.as_ref().expect("asked above");
+                            if let Some(of) = all.get(id as u32).as_deref() {
+                                kept.extend(
+                                    of.prediction
+                                        .iter()
+                                        .chain(&of.misses_and_moves)
+                                        .map(|x| x.to_bits()),
+                                );
+                            }
+                        }
+                        g.remembered = remembered;
                         rows(&g.root, &mut kept);
                         // (+ 0.0: a zero has no sign that anybody reads.)
                         (

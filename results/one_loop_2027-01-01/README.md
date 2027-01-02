@@ -297,3 +297,8 @@ has every hand twice, as the read and as the free player, and an end is valued a
 once for both (`river.rs: cards_walked, cards_measured_by`).
 
 60 solves, both heroes, trust 0, 0.3 and 1, rivers, turns and flops, suits reduced, rake, bonuses, some hands locked: everything the readout says and the strategies are the same to the bit as before.
+
+# The general solver keeps its predictions by decision too (2027-01-02)
+
+What a predicting rule remembers lay on every decision of the general solver as two lists, empty for the other rules. It is in the same store as two players' now (`by_decision.rs`, `kernel.rs: Remembered`), by the decision's number, and a decision is 40 bytes smaller. The same bits with
+dcfr, cfr+, pcfr+, pdcfr+, sapcfr+, apcfr+ and apdcfr+ for two players, three and four on a turn and three on a river (every hand's values after some rounds). A reader of the current strategy no longer mixes a prediction in; only tests and two examples asked it.

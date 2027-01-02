@@ -145,7 +145,22 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
     ) {
         deal_apart(self, deals, rows, vals, split);
     }
-    /// What `a`'s player (of `n` hands, here with `base`) plays this round: `play`, unless the rule predicts.
+    /// Whether the walker's best answer is written, and nobody learns.
+    fn answers(&self) -> bool {
+        false
+    }
+    /// What a rule that predicts plays at `a` from its `regrets`, into `strat`; whether the rule is one.
+    fn expects(
+        &self,
+        _a: &<Self::Node as Node>::Decision,
+        _regrets: &[f32],
+        _hands: usize,
+        _strat: &mut [f32],
+    ) -> bool {
+        false
+    }
+    /// What `a`'s player (of `n` hands, here with `base`) plays in this walk, and his reach after it.
+    #[inline(always)]
     fn plays(
         &self,
         a: &<Self::Node as Node>::Decision,
@@ -155,7 +170,15 @@ pub(crate) trait Game<const N: usize>: Sync + Sized {
         strat: &mut [f32],
         reach: &mut [f32],
     ) {
-        play(a, n, base, unpacked, strat, reach)
+        if self.answers() {
+            return measure::come_to_answer(a, a.player() == self.walker(), n, base, reach);
+        }
+        let matched = |regrets: &[f32], strat: &mut [f32]| {
+            if !self.expects(a, regrets, n, strat) {
+                regret_match_into(regrets, n, strat);
+            }
+        };
+        play_by(a, base, unpacked, matched, strat, reach)
     }
     /// The actions of a decision of the walker that this round leaves out (pruning; only where the walk goes node by node). Their values are 0.
     fn skips(

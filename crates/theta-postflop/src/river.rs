@@ -25,8 +25,8 @@ use crate::simd::v;
 use crate::cards::Card;
 use crate::by_decision::Slot;
 use crate::kernel::{Pruning, Remembered};
-use crate::street::learn::{match_expected, unknown_values, update, Memory, Pruned, Skipped};
-use crate::street::measure::{come_to_answer, Measured, Worth};
+use crate::street::learn::{match_expected, unknown_values, update, Pruned, Skipped};
+use crate::street::measure::{Measured, Worth};
 use crate::street::{self, DownRows, Pair, Reaches};
 use crate::tree::{ActionNode, Node, Showdown};
 use crate::twins::left_out;
@@ -334,13 +334,16 @@ impl street::Game<2> for Ctx<'_> {
         self.count_ends(jobs.shows.len() + jobs.folds.len());
         terminals(self.g, self.trav, jobs, rows, vals);
     }
-    #[inline]
-    fn plays(&self, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-        match &self.rule {
-            Rule::Learn(on) if on.step.predictive => play_expected(on, a, n, base, unpacked, strat, reach),
-            Rule::Answer => come_to_answer(a, a.player == self.trav, n, base, reach),
-            _ => street::play(a, n, base, unpacked, strat, reach),
-        }
+    fn answers(&self) -> bool {
+        matches!(self.rule, Rule::Answer)
+    }
+    fn expects(&self, a: &ActionNode, regrets: &[f32], hands: usize, strat: &mut [f32]) -> bool {
+        let Rule::Learn(on) = &self.rule else { return false };
+        let Some(mut kept) = remembered(on, a) else { return false };
+        let kept = kept.get_or_insert_default();
+        kept.fit(&on.step, a.children.len(), hands);
+        match_expected(regrets, (&kept.prediction, Some(&kept.misses_and_moves).filter(|sums| !sums.is_empty()).map(|sums| &sums[..])), &on.step, hands, strat);
+        true
     }
     #[inline(always)]
     fn skips(&self, a: &ActionNode, base: &[f32], strat: &[f32], unpacked: Option<&[f32]>) -> Skipped {
@@ -373,16 +376,6 @@ impl street::Game<2> for Ctx<'_> {
 /// Where a rule that predicts keeps what it remembers of `decision`.
 fn remembered<'k>(on: &variants::Ctx<'k>, decision: &ActionNode) -> Option<RwLockWriteGuard<'k, Slot<Remembered>>> {
     on.step.predictive.then(|| on.k.remembered.as_ref().expect("`iterate_with` made the places").slot(decision.id))
-}
-
-/// `street::play` of a rule that predicts.
-fn play_expected(on: &variants::Ctx<'_>, decision: &ActionNode, hands: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-    let mut kept = remembered(on, decision).expect("a rule that predicts");
-    let kept = kept.get_or_insert_default();
-    kept.fit(&on.step, decision.children.len(), hands);
-    let Memory { prediction, misses_and_moves } = kept.memory();
-    let matched = |regrets: &[f32], strat: &mut [f32]| match_expected(regrets, (prediction, misses_and_moves.as_deref()), &on.step, hands, strat);
-    street::play_by(decision, base, unpacked, matched, strat, reach)
 }
 
 /// A decision of the walker after its children, by any rule.
