@@ -159,8 +159,8 @@ export function preflopPage() {
       wasAsked(PREFLOP_FORMS[form.kind]);
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
-    } catch (e) {
-      showProblem(formErr, e, scope());
+    } catch (error) {
+      showProblem(formErr, error, scope());
     }
   }
 
@@ -1107,17 +1107,17 @@ export function preflopPage() {
     if (!p) return;
     try { await routeOpen(p, 'preflop', openHand); } catch (e) { toast(e, 'error'); }
   }
-  async function openHand(p) {
+  async function openHand(file_path) {
     if (solver.busy()) { toast(WAIT); return; }
     if (!(await keepUnsaved())) return;
     path = null;
     resetHand();
-    await openFile(p, {
-      openSpot: (k, f) => form.openSpot(k, f),
-      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || p.split(/[\\/]/).pop()]); toSims = redesign(); solver.solve(spot); stale.clear(); },
+    await openFile(file_path, {
+      openSpot: (kind, f) => form.openSpot(kind, f),
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${file_path.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || file_path.split(/[\\/]/).pop()]); toSims = redesign(); solver.solve(spot); stale.clear(); },
       entry: null,
     });
-    recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
+    recent.add({ path: file_path, kind: 'preflop', format: file_path.split('.').pop() });
   }
 
   // ---------- the redesign's views: the Sims screen and the tournament setup (the three panes stay the browser) ----------

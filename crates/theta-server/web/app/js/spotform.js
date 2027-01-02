@@ -630,15 +630,15 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return `${a.stacks.length}-handed, ${stacks} bb${ante}${extras ? `, ${extras}` : ''}, ${model}${a.equity?.rake ? ', raked' : ''}, ${tree}${spot.engine === 'monte_carlo' ? ' (Monte Carlo)' : ' (exact)'}`;
   }
 
-  async function openSpot(k, f) {
-    kind = k;
-    let form = f;
-    if (f?.nash && k !== 'quick') form = await formFromArgs(k, f.nash, f.name || '');
-    if (k === 'quick') qForm = { ...defaultQuick(), ...(f?.nash ? { ...formFromSpotFile(f.nash), name: f.name || '' } : form) };
-    else if (k === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
+  async function openSpot(to_kind, given) {
+    kind = to_kind;
+    let form = given;
+    if (given?.nash && to_kind !== 'quick') form = await formFromArgs(to_kind, given.nash, given.name || '');
+    if (to_kind === 'quick') qForm = { ...defaultQuick(), ...(given?.nash ? { ...formFromSpotFile(given.nash), name: given.name || '' } : form) };
+    else if (to_kind === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
     else tForm = { ...defaultForm(), ...keptForm(form), bet: { ...defaultBet(), ...(form.bet || {}) } };
     saveForms();
-    kindSeg.setValue(k);
+    kindSeg.setValue(to_kind);
     drawForm();
   }
 

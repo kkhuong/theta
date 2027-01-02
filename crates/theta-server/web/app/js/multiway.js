@@ -201,15 +201,15 @@ export function multiwayPage() {
     if (job) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = request(); asksAnte(f); } catch (e) { formError(e); return; }
+    try { args = request(); asksAnte(f); } catch (error) { formError(error); return; }
     const before = JSON.stringify([f.folded, f.bunching, f.live]);
     if (!await askFolds(f) || job) return;
     if (JSON.stringify([f.folded, f.bunching, f.live]) !== before) redraw();
-    try { args = request(); } catch (e) { formError(e); return; }
+    try { args = request(); } catch (error) { formError(error); return; }
     try {
-      const e = await sizeOf(args);
-      if (!e.fits_in_memory || e.est_seconds > 300) {
-        const ok = await dialog({ title: e.fits_in_memory ? 'This will take a while' : 'This tree does not fit in memory', body: h('p', null, `${sizeText(e)}. ${e.fits_in_memory ? 'It may stop earlier, at the accuracy.' : 'Use fewer sizes, a lower cap, narrower ranges, or start on a later street.'}`), buttons: e.fits_in_memory ? [['Cancel', null], ['Solve', true, 'primary']] : [['Close', null, 'primary']] });
+      const size = await sizeOf(args);
+      if (!size.fits_in_memory || size.est_seconds > 300) {
+        const ok = await dialog({ title: size.fits_in_memory ? 'This will take a while' : 'This tree does not fit in memory', body: h('p', null, `${sizeText(size)}. ${size.fits_in_memory ? 'It may stop earlier, at the accuracy.' : 'Use fewer sizes, a lower cap, narrower ranges, or start on a later street.'}`), buttons: size.fits_in_memory ? [['Cancel', null], ['Solve', true, 'primary']] : [['Close', null, 'primary']] });
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
@@ -221,10 +221,10 @@ export function multiwayPage() {
       solving = JSON.stringify(args);
       store.set('multiway.form', f);
       wasAsked('multiway.form');
-      job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => progress(p, started));
+      job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (report) => progress(report, started));
       job.id.then((id) => store.set('multiway.job', { id, own: true }));
       await solveDone(args, file);
-    } catch (e) { formError(e); busy(false); }
+    } catch (error) { formError(error); busy(false); }
   }
   /** A solve the server has already, begun by this page before a reload or by another tab. */
   async function followSolve({ id, own = false, asked = null }) {
@@ -289,18 +289,18 @@ export function multiwayPage() {
     letGo(`file:${solved.file}`).catch(() => {});
   }
 
-  function open(r, args, file, question = null, asked = question) {
+  function open(result, args, file, question = null, asked = question) {
     // A cached answer points at the file it was written to then; read from the one just asked for when it is there.
     // (The answer came in the unit on screen until now, by the blinds of its own question: api.js.)
     const came = arrived(args);
     showIn(f, args);
-    reUnit(r, came);
-    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, asked, unit: viewed(), ctx: ctxOf(args) };
+    reUnit(result, came);
+    solved = { result, args, file: result.saved?.file || file, work: !!question, question, asked, unit: viewed(), ctx: ctxOf(args) };
     store.set('multiway.last', { file: solved.file, args, question, asked });
     if (solved.work) holders.hold(`file:${solved.file}`);
     sims = null;
-    const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
-    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(r)));
+    const rough = bunchingLabel({ run: { bunching: result.bunching } })?.warning;
+    clear(accEl, h('span', null, `Solved: ${M.gainsText(result)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(result)));
     accEl.hidden = false;
     stale();
     drawMiddle();
@@ -360,18 +360,18 @@ export function multiwayPage() {
     if (!ok) return;
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (e) { toast(e, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (error) { toast(error, 'error'); return; }
     solving = old.asked;
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
       const file = await newWorkFile();
-      job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
-      const r = await job.promise;
+      job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (report) => pb.set(report.fraction ?? null, report.status || (report.iterations != null ? `${fmt.num(report.iterations, 0)} it` : '')));
+      const result = await job.promise;
       forget();
-      open(r, old.args, file, old.question, old.asked);
+      open(result, old.args, file, old.question, old.asked);
       if (!old.question) { solved.work = true; holders.hold(`file:${solved.file}`); }
-    } catch (e) { formError(e); } finally { job = null; busy(false); }
+    } catch (error) { formError(error); } finally { job = null; busy(false); }
   }
 
   // ---------- reading decisions from the file ----------
@@ -519,8 +519,8 @@ export function multiwayPage() {
     if (job) { toast(WAIT); return true; }
     setStatus(`Opening ${path}…`);
     try {
-      const r = await run('postflop_load_multiway', { file: path, detail_depth: 1, hand_evs: true });
-      const { fields, note } = M.requestFields(r.spot);
+      const opened = await run('postflop_load_multiway', { file: path, detail_depth: 1, hand_evs: true });
+      const { fields, note } = M.requestFields(opened.spot);
       startOver(formBody);
       f = M.spotForm(f, fields);
       store.set('multiway.form', f);
@@ -528,13 +528,13 @@ export function multiwayPage() {
       letSolveGo('multiway.job');
       drawForm();
       forget();
-      open(r, r.spot, path, null, note ? null : now());
+      open(opened, opened.spot, path, null, note ? null : now());
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
-      sayInPassing(answerSays(r));
+      sayInPassing(answerSays(opened));
       return true;
-    } catch (e) { toast(e, 'error'); return false; } finally { setStatus(); }
+    } catch (error) { toast(error, 'error'); return false; } finally { setStatus(); }
   }
 
   drawForm();
@@ -565,8 +565,8 @@ export function multiwayPage() {
     if (own) await holders.hold(own);
     try {
       await fs.stat(last.file);
-      const r = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
-      if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question);
+      const opened = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
+      if (!solved && !job) open(opened, last.args, last.file, last.question, last.asked ?? last.question);
       else if (own && solved?.file !== last.file) letGo(own).catch(() => {});
     } catch {
       if (own) holders.release(own);

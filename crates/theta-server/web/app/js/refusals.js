@@ -196,24 +196,24 @@ const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') 
 let say = () => {};
 /** @param {typeof say} show */
 export const showRefusalsBy = (show) => { say = show; };
-/** Stops what starts work while a field of its form is refused, and goes to that field; while the server still reads one, it waits. @param {Event} e @param {HTMLElement | null} from
+/** Stops what starts work while a field of its form is refused, and goes to that field; while the server still reads one, it waits. @param {Event} event @param {HTMLElement | null} from
  *  @param {() => unknown} press does it again */
-function guard(e, from, press) {
+function guard(event, from, press) {
   const scope = formOf(from);
   if (!scope) return;
   const fields = unansweredIn(scope);
   if (fields.length) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
+    event.preventDefault();
+    event.stopImmediatePropagation();
     afterAnswers(scope, fields, press);
     return;
   }
   try { readable(scope); } catch (why) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
+    event.preventDefault();
+    event.stopImmediatePropagation();
     /** The form's own line for what is wrong, the nearest to the button. @type {HTMLElement | null} */
     let line = null;
-    for (let p = from?.parentElement; p && !line; p = p === scope ? null : p.parentElement) line = [...p.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((x) => !x.closest('.fld')) ?? null;
+    for (let part = from?.parentElement; part && !line; part = part === scope ? null : part.parentElement) line = [...part.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((shown) => !shown.closest('.fld')) ?? null;
     say(why, line, scope);
   }
 }

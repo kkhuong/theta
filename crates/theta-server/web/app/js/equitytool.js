@@ -32,49 +32,49 @@ export function outcomeRows(result) {
 }
 
 function rangePanel(name, initial, onChange) {
-  const ta = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', 'aria-label': `${name}'s range` });
-  ta.value = initial;
+  const typed = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', 'aria-label': `${name}'s range` });
+  typed.value = initial;
   const info = h('span', { class: 'small muted' });
-  const rv = createRangeViewer({ title: name, compact: true, showDetail: false });
+  const viewer = createRangeViewer({ title: name, compact: true, showDetail: false });
   let ok = false;
   let read = ''; // the range as the calculation gets it
   let seq = 0;
   async function readRangeNow() {
     const mine = ++seq;
-    if (!ta.value.trim()) { ok = false; info.textContent = 'Empty'; rv.setRange(new Float64Array(169)); onChange(); return; }
+    if (!typed.value.trim()) { ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); onChange(); return; }
     try {
-      const w = (await readHands(ta.value)).classes;
+      const weights = (await readHands(typed.value)).classes;
       if (mine !== seq) return;
-      rv.setRange(w, { label: 'In range' });
+      viewer.setRange(weights, { label: 'In range' });
       ok = true;
-      read = rangeText(w);
-      info.textContent = `${fmt.pct1(rangeShare(w))}, ${fmt.combos(rangeCombos(w))} combos`;
+      read = rangeText(weights);
+      info.textContent = `${fmt.pct1(rangeShare(weights))}, ${fmt.combos(rangeCombos(weights))} combos`;
       info.className = 'small muted';
-    } catch (e) {
+    } catch (error) {
       if (mine !== seq) return;
       ok = false;
-      info.textContent = e.message;
+      info.textContent = error.message;
       info.className = 'small err';
     }
     onChange();
   }
-  const parse = checkedByServer(ta, 300, readRangeNow);
-  const set = (t) => { ta.value = t; parse(); };
+  const parse = checkedByServer(typed, 300, readRangeNow);
+  const set = (text) => { typed.value = text; parse(); };
   const tools = h('div', { class: 'rin-btns' },
-    button('Saved…', async () => { const r = await pickSavedRange({ title: `${name}: a saved range` }); if (r) set(r.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
+    button('Saved…', async () => { const chosen = await pickSavedRange({ title: `${name}: a saved range` }); if (chosen) set(chosen.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
     button('Edit…', async () => {
       const { openRangeEditor } = await import('./editor.js');
       let initial = null;
-      try { if (ta.value.trim()) initial = (await readHands(ta.value)).classes; } catch (e) { toast(e, 'error'); return; }
-      const w = await openRangeEditor({ title: `${name}'s range`, initial });
-      if (!w) return;
-      const pio = comboRangeText(w, 'pio');
+      try { if (typed.value.trim()) initial = (await readHands(typed.value)).classes; } catch (error) { toast(error, 'error'); return; }
+      const weights = await openRangeEditor({ title: `${name}'s range`, initial });
+      if (!weights) return;
+      const pio = comboRangeText(weights, 'pio');
       set(pio ? (await run('range', { range: pio })).notation : '');
     }, { kind: 'sm', title: 'Paint it in the range editor' }),
     button('Clear', () => set(''), { kind: 'ghost sm' }));
-  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, ta), h('div', { class: 'row tl-head' }, info, tools), rv.el);
+  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, typed), h('div', { class: 'row tl-head' }, info, tools), viewer.el);
   parse();
-  return { el, text: () => ta.value.trim(), range: () => read, usable: () => ok, set };
+  return { el, text: () => typed.value.trim(), range: () => read, usable: () => ok, set };
 }
 
 export function equityTool() {

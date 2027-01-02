@@ -322,10 +322,10 @@ export function postflopPage() {
     if (job || closing) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = argsOf(); asksAnte(f); } catch (e) { formError(e); return; }
+    try { args = argsOf(); asksAnte(f); } catch (error) { formError(error); return; }
     if (!await foldsKnown() || job || closing) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
-    try { args = argsOf(); } catch (e) { formError(e); return; }
+    try { args = argsOf(); } catch (error) { formError(error); return; }
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -367,9 +367,9 @@ export function postflopPage() {
     stale.solved(args);
     // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
     // keep the list of who shows what.)
-    await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
+    await Promise.race([closing, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
     closing = null;
-    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job = runJob('postflop_solve', args, (report) => progress(report, started));
     job.id.then((id) => store.set('postflop.job', { id, own: true, nodelocks }));
     await solveDone(args, started, nodelocks, goingOn);
   }
@@ -642,28 +642,28 @@ export function postflopPage() {
     startSolve();
   }
 
-  function progress(p, started) {
-    const elapsed = (Date.now() - started) / 1000;
-    const est = p.estimate;
-    let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.share(p.exploitability_pct)} exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
-    if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
-    t += `, ${fmt.time(elapsed)}`;
-    if (est?.est_seconds) t += ` of ~${fmt.time(est.est_seconds)}`;
-    if (est?.memory_bytes) t += `, ${fmtMb(est.memory_bytes / 1e6)}`;
+  function progress(report, started) {
+    const elapsed_s = (Date.now() - started) / 1000;
+    const estimate = report.estimate;
+    let standing = report.status || '';
+    if (report.exploitability_pct != null) standing = `${fmt.share(report.exploitability_pct)} exploitable on average${weakerBeside(report)}, ${fmt.num(report.iterations, 0)} it`;
+    if (report.spike_guard) standing += `, spike guard to ${fmt.num(report.spike_guard.max_iterations, 0)} it`;
+    standing += `, ${fmt.time(elapsed_s)}`;
+    if (estimate?.est_seconds) standing += ` of ~${fmt.time(estimate.est_seconds)}`;
+    if (estimate?.memory_bytes) standing += `, ${fmtMb(estimate.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
-    let frac = p.fraction ?? null;
+    let share_done = report.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
     const target = studyMode() === 'fast' && !job?.exact ? SOLVER.fastAccuracy : accuracyOf();
-    const held = heldPct(p, p.accuracy_of);
-    if (held > 0 && target > 0) {
-      const start = Math.max(held, startPct ??= held * 1.0001);
-      frac = Math.max(frac || 0, Math.min(1, Math.log(start / held) / Math.log(start / target)));
+    const gain_pct_of_pot = heldPct(report, report.accuracy_of);
+    if (gain_pct_of_pot > 0 && target > 0) {
+      const start = Math.max(gain_pct_of_pot, startPct ??= gain_pct_of_pot * 1.0001);
+      share_done = Math.max(share_done || 0, Math.min(1, Math.log(start / gain_pct_of_pot) / Math.log(start / target)));
     }
-    pb.set(frac, t);
+    pb.set(share_done, standing);
     const mini = progressBar();
-    mini.set(frac, '');
-    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed)}`), mini.el);
+    mini.set(share_done, '');
+    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed_s)}`), mini.el);
   }
   let startPct = null;
 
@@ -1595,23 +1595,23 @@ export function postflopPage() {
     setStatus(`Opening ${path}…`);
     try {
       let study = false;
-      const r = await run('postflop_load', { file: path }).catch(async (e) => {
+      const opened = await run('postflop_load', { file: path }).catch(async (error) => {
         // Too large here, but its strategies fit (the server names the argument).
-        if (e.code !== 'memory' || e.field !== 'contents') throw e;
+        if (error.code !== 'memory' || error.field !== 'contents') throw error;
         setStatus();
-        study = await dialog({ title: 'This file does not fit in memory', body: [h('p', null, e.plain), h('p', null, 'Its strategies fit. Opened to study, it cannot be solved further; the file stays as it is.')], buttons: [['Cancel', null], ['Open to study', true, 'primary']] });
+        study = await dialog({ title: 'This file does not fit in memory', body: [h('p', null, error.plain), h('p', null, 'Its strategies fit. Opened to study, it cannot be solved further; the file stays as it is.')], buttons: [['Cancel', null], ['Open to study', true, 'primary']] });
         return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
       });
-      if (!r) return false;
+      if (!opened) return false;
       letSolveGo('postflop.job');
       // A file is shown in its own chips, one at 0.5 / 1 in big blinds. (It came in the unit on screen until now.)
-      const came = arrived(r.spot);
-      showIn({ amounts: (r.spot?.big_blind ?? 1) === 1 ? 'bb' : 'chips' }, r.spot);
-      reUnit(r, came);
+      const came = arrived(opened.spot);
+      showIn({ amounts: (opened.spot?.big_blind ?? 1) === 1 ? 'bb' : 'chips' }, opened.spot);
+      reUnit(opened, came);
       ladderReset();
       letGo();
-      handle = r.handle;
-      solveInfo = r;
+      handle = opened.handle;
+      solveInfo = opened;
       accEl.hidden = true; // the spot before's
       store.set('postflop.handle', handle);
       holders.hold(`spot:${handle}`);
@@ -1620,7 +1620,7 @@ export function postflopPage() {
       trustState = { level: 1, points: [], on: false, hero: null };
       clearProblem(formErr, formBody);
       showAccuracy(null);
-      const spot = { oop: 'OOP', ip: 'IP', big_blind: r.spot?.big_blind ?? 1, model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
+      const spot = { oop: 'OOP', ip: 'IP', big_blind: opened.spot?.big_blind ?? 1, model: opened.spot?.equity && opened.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: opened.spot?.pot ?? opened.pot, stack: opened.spot?.stack ?? opened.stack, board: opened.board, file: path };
       store.set('postflop.solvedArgs', null);
       store.set('postflop.solvedSpot', spot);
       stale.clear();
@@ -1631,13 +1631,13 @@ export function postflopPage() {
       treeFile = /\.theta$/i.test(path) && !study ? path : null;
       treeAuto = null;
       markTree(false);
-      if (r.spot) {
+      if (opened.spot) {
         // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
-        delete r.spot.isomorphic;
-        const { fields, note } = solveSpotFields(r.spot, 1, undefined, r.inputs?.tree);
+        delete opened.spot.isomorphic;
+        const { fields, note } = solveSpotFields(opened.spot, 1, undefined, opened.inputs?.tree);
         ruleTyped = null;
         startOver(formBody);
-        f = spotForm(f, { ...fields, ...targetFields(r.target) });
+        f = spotForm(f, { ...fields, ...targetFields(opened.target) });
         store.set('postflop.form', f);
         wasAsked('postflop.form');
         drawForm();
@@ -1650,9 +1650,9 @@ export function postflopPage() {
       await go('r:0');
       if (simOn) showSims('r:0');
       // (The Sims screen keeps them under "Solved with".)
-      for (const note of fileSays(r)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
+      for (const note of fileSays(opened)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
       return true;
-    } catch (e) { toast(e, 'error'); return false; } finally { setStatus(); }
+    } catch (error) { toast(error, 'error'); return false; } finally { setStatus(); }
   }
 
   /** The open spot read from the server again, at `p`: the page opened again, or its amounts wanted in the other unit. */
