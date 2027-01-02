@@ -434,6 +434,8 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
     }
     let Kind { path, engine, save } = crate::parse(args)?;
     let monte_carlo = path.is_some() || engine.as_deref() == Some("monte_carlo");
+    // (Said once the session is there: what is wrong with the arguments, its own reader says.)
+    let stops = theta_study::mode::DefaultStops::of(args);
     let args = &match mode {
         Some(theta_study::mode::Mode::Fast) if !monte_carlo => {
             theta_study::mode::fast_args("nash", args)?
@@ -461,22 +463,24 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
     if let Some(m) = mode {
-        modes().lock().unwrap().insert(id.clone(), m);
+        modes().lock().unwrap().insert(id.clone(), (m, stops?));
     }
     Ok(id)
 }
 
-/// The study mode a session was created with (for the result's `accuracy`).
-fn modes() -> &'static Mutex<HashMap<String, theta_study::mode::Mode>> {
-    static MODES: OnceLock<Mutex<HashMap<String, theta_study::mode::Mode>>> = OnceLock::new();
+/// The study mode a session was created with, and where Default would stop its call (for the result's `accuracy`).
+type Asked = (theta_study::mode::Mode, theta_study::mode::DefaultStops);
+
+fn modes() -> &'static Mutex<HashMap<String, Asked>> {
+    static MODES: OnceLock<Mutex<HashMap<String, Asked>>> = OnceLock::new();
     MODES.get_or_init(Default::default)
 }
 
 /// Adds `mode` and `accuracy` to the hand a session shows, as `nash` has them, when it was created with a mode.
 fn describe_mode(id: &str, mut shown: Shown) -> Result<Shown, Error> {
-    let mode = modes().lock().unwrap().get(id).copied();
-    if let Some(m) = mode.filter(|_| shown.of_the_hand) {
-        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
+    let mode = modes().lock().unwrap().get(id).cloned();
+    if let Some((m, stops)) = mode.filter(|_| shown.of_the_hand) {
+        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
     }
     Ok(shown)
 }

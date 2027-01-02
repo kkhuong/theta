@@ -4,11 +4,13 @@
 
 use crate::{cache, Output};
 use serde_json::Value;
-use theta_study::mode::{self, Mode, Source};
+use theta_study::mode::{self, DefaultStops, Mode, Source};
 
 /// A call of `postflop_solve` or `nash` that names a mode.
 pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> {
     let dflt = mode::default_args(args);
+    // (Its fault is told after the operation has read the call: what is wrong with the arguments, the operation says.)
+    let stops = DefaultStops::of(&dflt);
     let run = match m {
         Mode::Default => dflt.clone(),
         Mode::Fast => mode::fast_args(name, args)?,
@@ -17,12 +19,12 @@ pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> 
     // kept is this call's own answer then, and says so as a solve does.
     if run != dflt {
         if let Some(mut hit) = cache::Cache::from_env().and_then(|kept| kept.answer(name, &dflt)) {
-            mode::describe(name, m, Source::DefaultFromCache, &mut hit.json, &mut hit.text)?;
+            mode::describe(name, m, Source::DefaultFromCache, &stops?, &mut hit.json, &mut hit.text)?;
             return Ok(hit);
         }
     }
     let mut out = cache::through(name, &run, |a| crate::call_uncached(name, a))?;
-    mode::describe(name, m, Source::Asked, &mut out.json, &mut out.text)?;
+    mode::describe(name, m, Source::Asked, &stops?, &mut out.json, &mut out.text)?;
     Ok(out)
 }
 
