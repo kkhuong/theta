@@ -77,6 +77,8 @@ itself. The cut is a script, `scripts/cut-postflop-page.mjs`, tried on the page 
 Each has its test first and is green alone.
 
 1. The test "shown = kept = sent": every field typed, kept, loaded again, read from a file, shown by Show. Its list of failures may only get shorter.
+   Done for the settings in the tables of Postflop and 3-way (`tests/shown_kept_sent.mjs`, 228 values, none fails); Preflop's wait for the seat names, the fields that are
+   read and written by hand come in as they move into a table.
 2. `treeform.js`: a name the schema lacks is said, an old one renamed in one table. (A field showed 2.3bb while 3bb was sent.)
 3. `solvestate.js` under Postflop, 3-way and Preflop, a commit each. Test: in every state the page, the top bar and the list agree (smoke page `solve-states`).
    Postflop and 3-way are done. Preflop waits for the seat names; a fault known today ends there: its page asks twice a second from another page too, as it is the page that
