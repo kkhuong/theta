@@ -286,19 +286,8 @@ struct Source<'a> {
 
 /// The buckets of a saved hand's own abstraction, read when first needed.
 fn saved_buckets(settings: &Value) -> impl FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, String> + '_ {
-    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
-    move |boards: &[CardSet], street: usize, player: usize| {
-        if source.is_none() {
-            source = Some(crate::nash::bucket_source(settings)?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(theta_preflop::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = boards.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    }
+    let mut groups = theta_preflop::abstraction::OpenedWhenAsked::new(|| crate::nash::bucket_source(settings));
+    move |boards: &[CardSet], street: usize, player: usize| groups.buckets_on(boards, street, player)
 }
 
 pub fn json_export(a: ExportArgs) -> Result<Output, String> {
@@ -391,7 +380,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let Source { tree, settings, pre_hand, own, decision, buckets: buckets_on, quality } = source;
     let boards = match &a.board {
         Some(text) => {
-            let board = Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?.streets;
+            let board = Board::given(text)?.streets;
             // HRC refuses a board that does not continue the calculation's own.
             if own.as_ref().is_some_and(|own| own.len() > board.len() || own.iter().zip(&board).any(|(a, b)| a != b)) {
                 return Err("board: it must start with the board of the calculation".into());

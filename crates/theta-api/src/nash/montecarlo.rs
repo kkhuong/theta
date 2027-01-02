@@ -124,7 +124,7 @@ pub(crate) fn mc_lock_frequencies(
     if d.street == 0 {
         return Err("a board is for decisions after the flop".into());
     }
-    let cards = theta_preflop::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+    let cards = theta_preflop::cards::Board::given(board)?;
     let buckets = solver.board_buckets(node, &cards.streets)?;
     let per_combo = combo_weights(range)?;
     // (What is not solved has no frequency to keep: it stays open, as `lock_current` leaves it.)
@@ -157,7 +157,7 @@ pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: u
     };
     let parsed = match parse_board(&text) {
         Err(NoBoard::Twice(_)) => return Err("board: a card is there twice".into()),
-        cards => cards.ok().and_then(|c| Board::of(&c)).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?,
+        _ => Board::given(&text)?,
     };
     let fits = parsed.streets.len() >= own.streets.len() && own.streets.iter().zip(&parsed.streets).all(|(a, b)| a == b);
     if !fits {

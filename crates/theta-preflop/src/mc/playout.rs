@@ -105,14 +105,7 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Classes(branch)
             }
             Some(boards) => {
-                let mut ranges = Vec::with_capacity(n);
-                for player in 0..n {
-                    let range = solver.reach_combos(node, player, &boards, buckets)?;
-                    if range.iter().all(|&w| w == 0.0) {
-                        return Err(format!("{} never gets here on this board", solver.seats()[player]));
-                    }
-                    ranges.push(Some(range));
-                }
+                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| format!("{} never gets here on this board", solver.seats()[player]))?;
                 Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
             }
         };

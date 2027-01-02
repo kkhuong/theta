@@ -55,7 +55,7 @@ fn as_range(r: &[f64]) -> Range {
 }
 
 /// Each class's (EQ, matchup weight) against one range (exact two-way table).
-fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
+fn against_one(villain: &Range) -> Equities {
     (0..NUM_CLASSES)
         .map(|h| {
             let (mut num, mut den) = (0.0, 0.0);
@@ -73,7 +73,7 @@ fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
 
 /// The same against two ranges at once (exact three-way table): the first player's share of each
 /// outcome, as `rangetools::class_equity` adds them up.
-fn against_two(a: &Range, b: &Range) -> Result<Vec<(Option<f64>, f64)>, String> {
+fn against_two(a: &Range, b: &Range) -> Result<Equities, String> {
     let table = preflop3::table()?;
     let first: Vec<usize> = (0..NUM_CLASSES).filter(|&y| a[y] > 0.0).collect();
     let second: Vec<usize> = (0..NUM_CLASSES).filter(|&z| b[z] > 0.0).collect();
@@ -92,28 +92,83 @@ fn against_two(a: &Range, b: &Range) -> Result<Vec<(Option<f64>, f64)>, String> 
         .collect())
 }
 
-/// EQ / EQR at the decision reached by `path` where `actor` acts. `reach(seat)`: that seat's reach
-/// per class at the decision; `strategy[a][class]`; `ev_vs_first[a][class]`: each action's EV
-/// minus the first action's, in chips (`None` when the solver has none); `first_is_fold`; `chip_ev`:
-/// the hand is valued in chips.
-#[allow(clippy::too_many_arguments)]
-pub fn node_eq(
-    setup: &HandSetup,
-    path: &[theta_preflop::betting::Action],
-    actor: usize,
-    reach: &dyn Fn(usize) -> Result<Vec<f64>, String>,
-    strategy: &[Vec<f64>],
-    ev_vs_first: Option<&[Vec<f64>]>,
-    first_is_fold: bool,
-    chip_ev: bool,
-) -> Result<NodeEq, String> {
-    let state = BettingState::after(setup, path);
+/// A solved decision before the flop, for [`node_eq`].
+pub struct Decision<'a> {
+    pub setup: &'a HandSetup,
+    /// The actions before it.
+    pub path: &'a [theta_preflop::betting::Action],
+    pub actor: usize,
+    /// A seat's reach per class.
+    pub reach: &'a dyn Fn(usize) -> Result<Vec<f64>, String>,
+    /// `[action][class]`.
+    pub strategy: &'a [Vec<f64>],
+    /// Each action's EV minus the first action's, in chips, `[action][class]`; `None` when the solver has none.
+    pub ev_vs_first: Option<&'a [Vec<f64>]>,
+    pub first_is_fold: bool,
+    /// The hand is valued in chips.
+    pub chip_ev: bool,
+}
+
+/// The equity of each class and the weight it has.
+type Equities = Vec<(Option<f64>, f64)>;
+
+impl Decision<'_> {
+    /// The equity of every class against those still in the hand, and the weight it has there; else why there is none.
+    fn equities(&self, opponents: &[usize]) -> Result<Result<Equities, String>, String> {
+        let range = |seat: usize| Ok::<_, String>(as_range(&(self.reach)(seat)?));
+        Ok(match *opponents {
+            [] => Err("nobody else is in the hand here".into()),
+            [one] => Ok(against_one(&range(one)?)),
+            [one, two] => against_two(&range(one)?, &range(two)?).map_err(|e| format!("EQ against two players needs the three-way table: {e}")),
+            _ => Err(format!("EQ is computed against one or two other players; {} are still in the hand here", opponents.len())),
+        })
+    }
+
+    /// The EVs an EQR is measured from; else why there is none.
+    fn evs_over_folding(&self) -> Result<&[Vec<f64>], &'static str> {
+        if !self.chip_ev {
+            return Err("EQR needs chip EV: under a tournament model the EVs are prize money, which has no share of the pot");
+        }
+        if !self.first_is_fold {
+            return Err("EQR is measured from the EV of folding: this decision has no fold");
+        }
+        self.ev_vs_first.ok_or("the solver has no EVs at this decision")
+    }
+
+    /// What a class earns with its own mix of actions, over folding.
+    fn ev_of_class(&self, evs: &[Vec<f64>], h: usize) -> Option<f64> {
+        let mut v = 0.0;
+        for (a, row) in self.strategy.iter().enumerate() {
+            let s = row[h];
+            if s > 0.0 {
+                let e = evs.get(a).map_or(f64::NAN, |r| r[h]);
+                if !e.is_finite() {
+                    return None;
+                }
+                v += s * e;
+            }
+        }
+        Some(v)
+    }
+}
+
+/// The mean of `value` over the classes that have one, by `weight`.
+fn mean(weight: &[f64], value: impl Fn(usize) -> Option<f64>) -> Option<f64> {
+    let values: Vec<f64> = (0..weight.len()).map(|h| value(h).unwrap_or(f64::NAN)).collect();
+    crate::spots::mean(&values, weight, &(0..weight.len()).collect::<Vec<_>>())
+}
+
+/// EQ and EQR at a decision.
+pub fn node_eq(at: &Decision) -> Result<NodeEq, String> {
+    let setup = at.setup;
+    let state = BettingState::after(setup, at.path);
     let n = setup.players();
     let pot = (0..n).map(|p| (setup.stacks[p] - state.stacks[p]) as f64).sum::<f64>() / 100.0;
-    let opponents: Vec<usize> = (0..n).filter(|&p| p != actor && !state.is_folded(p)).collect();
-    let mine = reach(actor)?;
+    let opponents: Vec<usize> = (0..n).filter(|&p| p != at.actor && !state.is_folded(p)).collect();
+    let mine = (at.reach)(at.actor)?;
+    let equities = at.equities(&opponents)?;
     let mut out = NodeEq {
-        opponents: opponents.clone(),
+        opponents,
         pot,
         eq: vec![None; NUM_CLASSES],
         weight: vec![0.0; NUM_CLASSES],
@@ -124,92 +179,34 @@ pub fn node_eq(
         range_eqr: None,
         note: None,
     };
-    let per_class = match opponents.len() {
-        1 => against_one(&as_range(&reach(opponents[0])?)),
-        2 => match against_two(&as_range(&reach(opponents[0])?), &as_range(&reach(opponents[1])?)) {
-            Ok(x) => x,
-            Err(e) => {
-                out.note = Some(format!("EQ against two players needs the three-way table: {e}"));
-                return Ok(out);
-            }
-        },
-        0 => {
-            out.note = Some("nobody else is in the hand here".into());
+    match equities {
+        Ok(equities) => (out.eq, out.weight) = equities.into_iter().unzip(),
+        Err(why) => {
+            out.note = Some(why);
             return Ok(out);
         }
-        k => {
-            out.note = Some(format!("EQ is computed against one or two other players; {k} are still in the hand here"));
+    }
+    let weight: Vec<f64> = mine.iter().zip(&out.weight).map(|(m, w)| m * w).collect();
+    out.range_eq = mean(&weight, |h| out.eq[h]);
+    let evs = match at.evs_over_folding() {
+        Ok(evs) => evs,
+        Err(why) => {
+            out.note = Some(why.into());
             return Ok(out);
         }
     };
-    for (h, (eq, w)) in per_class.into_iter().enumerate() {
-        out.eq[h] = eq;
-        out.weight[h] = w;
-    }
-    let mean = |v: &dyn Fn(usize) -> Option<f64>| -> Option<f64> {
-        let (mut s, mut d) = (0.0, 0.0);
-        for h in 0..NUM_CLASSES {
-            let w = mine[h] * out.weight[h];
-            if let (true, Some(x)) = (w > 0.0, v(h)) {
-                if x.is_finite() {
-                    s += w * x;
-                    d += w;
-                }
-            }
-        }
-        (d > 0.0).then(|| s / d)
-    };
-    out.range_eq = mean(&|h| out.eq[h]);
-    let why_not = if !chip_ev {
-        Some("EQR needs chip EV: under a tournament model the EVs are prize money, which has no share of the pot")
-    } else if !first_is_fold {
-        Some("EQR is measured from the EV of folding: this decision has no fold")
-    } else if ev_vs_first.is_none() {
-        Some("the solver has no EVs at this decision")
-    } else {
-        None
-    };
-    if let Some(why) = why_not {
-        out.note = Some(why.into());
-        return Ok(out);
-    }
-    let evs = ev_vs_first.unwrap();
-    let share: Vec<Option<f64>> = (0..NUM_CLASSES)
-        .map(|h| {
-            if !(mine[h] > 0.0) {
-                return None;
-            }
-            let mut v = 0.0;
-            for (a, row) in strategy.iter().enumerate() {
-                let s = row[h];
-                if s > 0.0 {
-                    let e = evs.get(a).map_or(f64::NAN, |r| r[h]);
-                    if !e.is_finite() {
-                        return None;
-                    }
-                    v += s * e;
-                }
-            }
-            Some(v)
-        })
-        .collect();
-    let eqr: Vec<Option<f64>> = (0..NUM_CLASSES)
-        .map(|h| match (share[h], out.eq[h]) {
-            (Some(v), Some(q)) if q > 0.0 && pot > 0.0 => Some(v / (q * pot)),
-            _ => None,
-        })
-        .collect();
-    // The range: pot-share EV over (EQ x pot), both over the classes that have both.
-    let both = |h: usize| share[h].is_some() && out.eq[h].is_some();
-    let ev_r = mean(&|h| if both(h) { share[h] } else { None });
-    let eq_r = mean(&|h| if both(h) { out.eq[h] } else { None });
-    out.range_ev_share = mean(&|h| share[h]);
-    out.range_eqr = match (ev_r, eq_r) {
+    let share: Vec<Option<f64>> = (0..NUM_CLASSES).map(|h| if mine[h] > 0.0 { at.ev_of_class(evs, h) } else { None }).collect();
+    // The EV over the share of the pot the equity stands for.
+    let realised = |ev: Option<f64>, eq: Option<f64>| match (ev, eq) {
         (Some(v), Some(q)) if q > 0.0 && pot > 0.0 => Some(v / (q * pot)),
         _ => None,
     };
+    out.eqr = Some((0..NUM_CLASSES).map(|h| realised(share[h], out.eq[h])).collect());
+    // The range: over the classes that have both.
+    let both = |h: usize| share[h].is_some() && out.eq[h].is_some();
+    out.range_ev_share = mean(&weight, |h| share[h]);
+    out.range_eqr = realised(mean(&weight, |h| share[h].filter(|_| both(h))), mean(&weight, |h| out.eq[h].filter(|_| both(h))));
     out.ev_share = Some(share);
-    out.eqr = Some(eqr);
     Ok(out)
 }
 
