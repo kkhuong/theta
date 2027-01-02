@@ -35,6 +35,7 @@ N-max is the players dealt in, N-way those left in a pot after the betting befor
 | `2max-20bb-4bets` | the first 2-max run, 4 bets a round, in the older file format | 20 big blinds | 2-way |
 | `2max-60bb`, `2max-12bb`, `2max-8bb`, `2max-5bb` | 2-max (heads-up), 8 bets a round | as named; 60 stands for every stack of 48 or more | 2-way |
 | `3max-deep` | 3-max | 24 big blinds or more | 3-way, and 2-way after a fold, by seat |
+| `3max-10bb` and the like | 3-max to 6-max | as named, all equal | as the deep table of that size |
 | `4max-deep` | 4-max | 24 big blinds or more | 4-way down to 2-way; 2-way by seat |
 | `5max-deep` | 5-max | 24 big blinds or more | 5-way down to 2-way; 2-way by seat |
 | `6max-deep` | 6-max | 24 big blinds or more | 6-way down to 2-way; 2-way by seat |
