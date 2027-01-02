@@ -14,6 +14,8 @@ pub enum Act {
     Check,
     /// A raise to this many big blinds.
     Raise(f64),
+    /// A raise of all there is, to this many big blinds.
+    AllIn(f64),
 }
 
 /// The tokens of a line ("" is the first decision).
@@ -59,10 +61,14 @@ pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, String> {
             .find(|&s| !folded[s] && !allin[s])
     };
     for &act in acts {
+        let act = match act {
+            Act::Raise(x) if x >= depth - 1.0 => Act::AllIn(x),
+            act => act,
+        };
         let s = next(seat, &folded, &allin).ok_or("the line goes on after everybody acted")?;
         match act {
             Act::Fold => folded[s] = true,
-            Act::Raise(x) if x >= depth - 1.0 => allin[s] = true,
+            Act::AllIn(_) => allin[s] = true,
             _ => {}
         }
         steps.push((s, act));
@@ -147,15 +153,19 @@ fn bb(x: f64) -> String {
 
 /// Names the decision after `line` of an n-handed table of `depth` big blinds, `hero` the seat to act.
 pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<SpotName, String> {
+    Ok(name_of(&walk(acts, players, depth)?.steps, players, hero))
+}
+
+/// The same of a line whose seats are known, and which raises are all-in: a table of any stacks.
+pub fn name_of(steps: &[(usize, Act)], players: usize, hero: usize) -> SpotName {
     let names = theta_preflop::positions::names(players);
     let seat = |s: usize| names.get(s).copied().unwrap_or("?").to_string();
-    let w = walk(acts, players, depth)?;
     let mut raises = 0usize;
     let mut words = Vec::new();
     let mut voluntary: Vec<usize> = Vec::new();
     let mut last_raiser = None;
     let mut limper = None;
-    for &(s, act) in &w.steps {
+    for &(s, act) in steps {
         let who = seat(s);
         match act {
             Act::Fold | Act::Check => continue,
@@ -164,14 +174,14 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
                 limper.get_or_insert(s);
             }
             Act::Call => words.push(format!("{who} call")),
-            Act::Raise(x) => {
+            Act::Raise(x) | Act::AllIn(x) => {
                 raises += 1;
                 let what = match raises {
                     1 if limper.is_some() => "iso".to_string(),
                     1 => "open".to_string(),
                     n => format!("{}-bet", n + 1),
                 };
-                words.push(if x >= depth - 1.0 {
+                words.push(if matches!(act, Act::AllIn(_)) {
                     format!("{who} {what} all-in {}", bb(x))
                 } else {
                     format!("{who} {what} to {}", bb(x))
@@ -227,13 +237,13 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
     } else {
         words.join(", ")
     };
-    Ok(SpotName {
+    SpotName {
         title,
         sub,
         hero: hero_name,
         villain,
         kind,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -281,6 +291,8 @@ mod tests {
         assert_eq!((s.title.as_str(), s.kind), ("BB vs SB limp", Kind::VsLimp));
         let s = named("F-F-F-F-F-R25", 8, 25.0);
         assert_eq!(s.sub, "BTN open all-in 25bb");
+        let short = [(0, Act::AllIn(10.0)), (1, Act::Raise(24.0))];
+        assert_eq!(name_of(&short, 8, 2).sub, "U8 open all-in 10bb, U7 3-bet to 24bb");
         let s = named("R2-C", 8, 25.0);
         assert_eq!(s.kind, Kind::Multiway);
         let s = named("", 2, 15.0);
