@@ -2,6 +2,7 @@
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
 import { blindOf, shown, stepOf } from './amounts.js';
+import { boardCards } from './boardtext.js';
 import { treeSettings, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
 import { seatsArg } from './seats.js';
@@ -15,7 +16,7 @@ export const GROUPS = [
 ];
 
 /** @param {Form} f */
-const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
+const cards = (f) => boardCards(f.board).length;
 /** @param {Form} f */
 const pio = (f) => (f.algorithm && f.algorithm !== 'theta' ? 'only with Theta\'s algorithm' : '');
 /** The answer is the last iterate, not an average: low memory and compact storage. @param {Form} f */

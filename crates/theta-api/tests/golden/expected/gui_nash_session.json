@@ -420,7 +420,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -446,7 +446,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -586,7 +586,7 @@
             "series": [
               {
                 "player": 0,
-                "seat": "BU",
+                "seat": "BTN",
                 "range": 0.318681687,
                 "points": {
                   "$array_len": 74,
@@ -821,7 +821,7 @@
             "series": [
               {
                 "player": 0,
-                "seat": "BU",
+                "seat": "BTN",
                 "points": {
                   "$array_len": 170,
                   "$sha": "dde0fd1c889b4607",
@@ -940,11 +940,11 @@
         ]
       },
       "text": [
-        "BU    start    10.0000  ev    10.2416  (+0.2416)  exploitable by 0.000236",
+        "BTN   start    10.0000  ev    10.2416  (+0.2416)  exploitable by 0.000236",
         "SB    start    10.0000  ev     9.9148  (-0.0852)  exploitable by 0.000496",
         "BB    start    10.0000  ev     9.8436  (-0.1564)  exploitable by 0.000516",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         68.1%  K5s:0.928, K4s-K2s, K9o-K2o, Q7s:0.928, Q6s:0.928, Q5s-Q2s, Q9o-Q2o, J7s:0.928, J6s-J2s, J9o:0.928, J8o-J2o, T7s:0.928, T6s-T2s, T9o:0.928, T8o-T2o, 96s:0.928, 95s-92s, 92o+, 86s:0.928, 85s-82s, 82o+, 76s:0.859, 75s-72s, 72o+, 65s:0.928, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  R10       31.9%  22+, A2s+, A2o+, K6s+, K5s:0.072, KTo+, Q8s+, Q7s:0.072, Q6s:0.072, QTo+, J8s+, J7s:0.072, JTo, J9o:0.072, T8s+, T7s:0.072, T9o:0.072, 97s+, 96s:0.072, 87s, 86s:0.072, 76s:0.141, 65s:0.072",
         "",
@@ -976,7 +976,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -1002,7 +1002,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -1304,7 +1304,7 @@
             "series": [
               {
                 "player": 0,
-                "seat": "BU",
+                "seat": "BTN",
                 "best_response": false,
                 "axis": "ev",
                 "points": {
@@ -1384,7 +1384,7 @@
               },
               {
                 "player": 0,
-                "seat": "BU",
+                "seat": "BTN",
                 "best_response": true,
                 "axis": "ev",
                 "points": {
@@ -1511,11 +1511,11 @@
         ]
       },
       "text": [
-        "BU    start    10.0000  ev    10.2416  (+0.2416)  exploitable by 0.000236",
+        "BTN   start    10.0000  ev    10.2416  (+0.2416)  exploitable by 0.000236",
         "SB    start    10.0000  ev     9.9148  (-0.0852)  exploitable by 0.000496",
         "BB    start    10.0000  ev     9.8436  (-0.1564)  exploitable by 0.000516",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         68.1%  K5s:0.928, K4s-K2s, K9o-K2o, Q7s:0.928, Q6s:0.928, Q5s-Q2s, Q9o-Q2o, J7s:0.928, J6s-J2s, J9o:0.928, J8o-J2o, T7s:0.928, T6s-T2s, T9o:0.928, T8o-T2o, 96s:0.928, 95s-92s, 92o+, 86s:0.928, 85s-82s, 82o+, 76s:0.859, 75s-72s, 72o+, 65s:0.928, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  R10       31.9%  22+, A2s+, A2o+, K6s+, K5s:0.072, KTo+, Q8s+, Q7s:0.072, Q6s:0.072, QTo+, J8s+, J7s:0.072, JTo, J9o:0.072, T8s+, T7s:0.072, T9o:0.072, 97s+, 96s:0.072, 87s, 86s:0.072, 76s:0.141, 65s:0.072",
         "",

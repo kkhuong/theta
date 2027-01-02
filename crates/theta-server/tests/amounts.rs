@@ -35,6 +35,8 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     let file = d.join(format!("{h}.theta")).to_string_lossy().into_owned();
     call("postflop_save", &json!({"handle": h, "save": file}));
     ask("postflop_load", json!({"file": file, "device": "cpu"}));
+    ask("postflop_play_as_model", json!({"handle": h, "model": json!({"name": "station", "postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.02, "raise_vs_bet": 0.0}}}), "player": "ip", "max_iterations": 40, "accuracy": 0}));
+    ask("postflop_trust", json!({"handle": h, "sweep": [1, 0.5], "max_iterations": 40, "accuracy": 0}));
     if !payouts {
         let players = json!([{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ"}, {"name": "BB", "stack": 8.0 * x, "range": "AA,KJ"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,22"}]);
         let file = d.join(format!("{h}-3.theta")).to_string_lossy().into_owned();

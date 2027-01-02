@@ -390,7 +390,7 @@ impl McSolver {
 
     /// The seats' names, for the words of a refusal.
     pub(super) fn seats(&self) -> Vec<String> {
-        crate::positions::seat_names(self.setup.players(), self.setup.skip_sb)
+        crate::named::seats_of(&self.setup)
     }
 
     /// The ranges by hand class with which the players reach `node`, and

@@ -120,7 +120,7 @@ fn pots_are_named_as_pokerstars_names_them() {
         collected(&text),
         [
             ("SB".into(), "600 from side pot-1".into()),
-            ("BU".into(), "900 from main pot".into())
+            ("BTN".into(), "900 from main pot".into())
         ]
     );
     assert!(
@@ -199,7 +199,7 @@ fn short_ante_is_all_the_player_posts() {
     let text = write(&setup, &hands, "3c4d8hTs9c", &actions, None);
     assert!(text.contains("SB: posts the ante 0.50 and is all-in\nBB: posts the ante 1\nBB: posts big blind 100\n"), "{text}");
     assert!(!text.contains("posts small blind"), "{text}");
-    assert!(text.contains("BU: calls 100\nBB: checks\n"), "{text}");
+    assert!(text.contains("BTN: calls 100\nBB: checks\n"), "{text}");
     assert!(
         text.contains("Seat 2: SB (small blind) showed [Ks Kh] and lost"),
         "{text}"
@@ -248,7 +248,7 @@ fn bounty_after_an_elimination() {
     let hands = ["AsAh", "7c2d", "KsKh"];
     let text = write(&setup, &hands, "3c4d8hTs9c", &actions, Some(Bounty::Knockout(7.5)));
     assert!(
-        text.contains("BU wins $7.50 for the elimination of BB\n"),
+        text.contains("BTN wins $7.50 for the elimination of BB\n"),
         "{text}"
     );
 }

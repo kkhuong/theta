@@ -11,15 +11,11 @@
 // The numbers are the server's; this module only draws them.
 
 import { run } from './api.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
+import { h, clear, fmt, field, listField, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
-
-const list = (t, name) => {
-  const v = String(t || '').split(/[\s,;]+/).filter(Boolean).map((x) => Number(x.replace(/[$%]/g, '')));
-  if (v.some((x) => !Number.isFinite(x) || x < 0)) throw new Error(`${name}: numbers separated by commas.`);
-  return v;
-};
+import { listIn, othersIn, prizesIn } from './typed.js';
 
 /** Bubble factors on a log scale from 1 (chip EV) to 10, risk premiums from 0 to 40 %: the same darkness from spot to spot. */
 const bfScale = (v) => Math.log(Math.max(1, v)) / Math.log(10);
@@ -83,7 +79,7 @@ export function bubbleTool() {
   const calcBtn = button('Calculate', () => calculate(), { kind: 'primary', keys: '⌘↵' });
 
   function draw() {
-    const txt = (key, attrs = {}) => { const el = h('input', { type: 'text', value: f[key], spellcheck: 'false', autocomplete: 'off', class: 'mono', ...attrs }); el.addEventListener('input', () => { f[key] = el.value; save(); }); return el; };
+    const txt = (key, attrs = {}) => { const el = listField(h('input', { type: 'text', value: f[key], spellcheck: 'false', autocomplete: 'off', class: 'mono', ...attrs })); el.addEventListener('input', () => { f[key] = el.value; save(); }); return el; };
     const check = (key, label, tip) => h('label', { class: 'check', title: tip }, h('input', { type: 'checkbox', checked: !!f[key], onchange: (e) => { f[key] = e.target.checked; save(); } }), label);
     const parts = [];
     if (f.path) {
@@ -91,12 +87,11 @@ export function bubbleTool() {
     } else {
       const model = segmented([['icm', 'ICM'], ['mtt_icm', 'Multi-table ICM']], f.model, (v) => { f.model = v; save(); draw(); }, { label: 'Equity model', small: true });
       const bounty = select([['none', 'No bounties'], ['ko', 'Knockout (KO)'], ['pko', 'Progressive KO (PKO)']], f.bounty, (v) => { f.bounty = v; save(); draw(); }, { label: 'Bounties' });
-      const other = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'Stacks of the players at the other tables' });
-      other.value = f.other;
+      const other = listField(h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'Stacks of the players at the other tables', value: f.other }));
       other.addEventListener('input', () => { f.other = other.value; save(); });
       parts.push(
         field('Stacks (chips)', txt('stacks'), 'In action order, ending with the blinds: …, BTN, SB, BB.'),
-        h('div', { class: 'grid2' }, field('Big blind', num(f.bigBlind, { min: 0, onInput: (v) => { f.bigBlind = v; save(); } }), 'Only for the stacks in bb.'), h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Equity model'), model)),
+        h('div', { class: 'grid2' }, field('Big blind', num(f.bigBlind, { needs: true, min: 0, onInput: (v) => { f.bigBlind = v; save(); } }), 'Only for the stacks in bb.'), h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Equity model'), model)),
         field('Prizes, first place first', txt('payouts')),
         h('div', { class: 'rin-btns' }, button('Pick a structure…', () => pick(), { kind: 'sm', title: 'The prizes and bounty rules of a built-in or saved structure' })),
         f.model === 'mtt_icm' ? field('Other tables\' stacks (chips)', other, 'Separated by commas or new lines.') : null,
@@ -127,16 +122,16 @@ export function bubbleTool() {
   }
   function args() {
     if (f.path) return { path: f.path };
-    const stacks = list(f.stacks, 'Stacks');
+    const stacks = listIn(f.stacks, 'Stacks');
     if (stacks.length < 2) throw new Error('Enter two or more stacks.');
     if (stacks.length > 10) throw new Error('At most 10 stacks at the table.');
-    const prizes = list(f.payouts, 'Prizes');
+    const prizes = prizesIn(f.payouts, 'Prizes');
     if (!prizes.length) throw new Error('Enter the prizes, or pick a structure.');
     const equity = { model: f.model, payouts: prizes };
-    if (f.model === 'mtt_icm') equity.other_stacks = list(f.other, 'Other tables\' stacks');
+    if (f.model === 'mtt_icm') equity.other_stacks = othersIn(f.other);
     if (f.bounty === 'ko') equity.bounty = { type: 'knockout', amount: Number(f.ko) || 0 };
     if (f.bounty === 'pko') {
-      const each = list(f.bounties, 'Bounties');
+      const each = listIn(f.bounties, 'Bounties');
       if (each.length !== stacks.length) throw new Error(`Enter one bounty per player: ${stacks.length} stacks, ${each.length} bounties.`);
       equity.bounty = { type: 'progressive', bounties: each, factor: (Number(f.factor) || 0) / 100 };
     }
@@ -147,14 +142,14 @@ export function bubbleTool() {
   async function calculate() {
     errEl.hidden = true;
     let a;
-    try { a = args(); } catch (e) { showProblem(errEl, e); return; }
+    try { a = argumentsOf(errEl, args); } catch (e) { showProblem(errEl, e); return; }
     calcBtn.disabled = true;
     clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
     try { resultView(a, await compute(a), out); } catch (e) { clear(out); showProblem(errEl, e); } finally { calcBtn.disabled = false; }
   }
   draw();
-  calculate();
   const el = h('div', { class: 'tl-cols' }, h('div', { class: 'tl-left' }, form), out);
+  calculate();
   return { el, run: calculate };
 }
 

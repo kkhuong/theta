@@ -8,9 +8,10 @@
 import { run } from './api.js';
 import { h, clear, fmt, field, button, toast, store, copyText, showProblem } from './ui.js';
 import { createRangeViewer } from './rangeviewer.js';
-import { CLASS_NAMES, CLASS_INDEX, comboRangeText } from './range.js';
+import { CLASS_NAMES, comboRangeText, rangeCombos, rangeShare, rangeText } from './range.js';
+import { readHands } from './rangetext.js';
 import { heatGrid169, heatLegend } from './heat.js';
-import { pickSavedRange, rangeWarnings } from './libmanager.js';
+import { pickSavedRange } from './libmanager.js';
 
 const NAMES = ['Hero', 'Villain', 'Third'];
 const DEFAULTS = { hero: 'TT+, AQs+, AKo', villain: '22+, A2s+, K9s+, QTs+, JTs, ATo+, KQo', third: 'JJ+, AKs, AKo', three: false };
@@ -33,30 +34,27 @@ function rangePanel(name, initial, onChange) {
   const ta = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', 'aria-label': `${name}'s range` });
   ta.value = initial;
   const info = h('span', { class: 'small muted' });
-  const warn = rangeWarnings();
   const rv = createRangeViewer({ title: name, compact: true, showDetail: false });
   let ok = false;
+  let read = ''; // the range as the calculation gets it
   let timer = null;
   let seq = 0;
   async function parse() {
     const mine = ++seq;
-    if (!ta.value.trim()) { ok = false; info.textContent = 'Empty'; warn.clear(); rv.setRange(new Float64Array(169)); onChange(); return; }
+    if (!ta.value.trim()) { ok = false; info.textContent = 'Empty'; rv.setRange(new Float64Array(169)); onChange(); return; }
     try {
-      const r = await run('range', { range: ta.value });
+      const w = (await readHands(ta.value)).classes;
       if (mine !== seq) return;
-      const w = new Float64Array(169);
-      for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) w[k] = x; }
       rv.setRange(w, { label: 'In range' });
-      ok = r.combos > 0;
-      info.textContent = `${fmt.pct1(r.fraction)}, ${fmt.combos(r.combos)} combos`;
+      ok = true;
+      read = rangeText(w);
+      info.textContent = `${fmt.pct1(rangeShare(w))}, ${fmt.combos(rangeCombos(w))} combos`;
       info.className = 'small muted';
-      warn.show(r);
     } catch (e) {
       if (mine !== seq) return;
       ok = false;
       info.textContent = e.message;
       info.className = 'small err';
-      warn.clear();
     }
     onChange();
   }
@@ -66,17 +64,17 @@ function rangePanel(name, initial, onChange) {
     button('Saved…', async () => { const r = await pickSavedRange({ title: `${name}: a saved range` }); if (r) set(r.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
     button('Edit…', async () => {
       const { openRangeEditor } = await import('./editor.js');
-      let initialW = null;
-      try { const r = await run('range', { range: ta.value || 'AA:0' }); initialW = new Float64Array(169); for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) initialW[k] = x; } } catch { /* empty */ }
-      const w = await openRangeEditor({ title: `${name}'s range`, initial: initialW });
+      let initial = null;
+      try { if (ta.value.trim()) initial = (await readHands(ta.value)).classes; } catch (e) { toast(e, 'error'); return; }
+      const w = await openRangeEditor({ title: `${name}'s range`, initial });
       if (!w) return;
       const pio = comboRangeText(w, 'pio');
       set(pio ? (await run('range', { range: pio })).notation : '');
     }, { kind: 'sm', title: 'Paint it in the range editor' }),
     button('Clear', () => set(''), { kind: 'ghost sm' }));
-  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, ta), warn.el, h('div', { class: 'row tl-head' }, info, tools), rv.el);
+  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, ta), h('div', { class: 'row tl-head' }, info, tools), rv.el);
   parse();
-  return { el, text: () => ta.value.trim(), usable: () => ok, set };
+  return { el, text: () => ta.value.trim(), range: () => read, usable: () => ok, set };
 }
 
 export function equityTool() {
@@ -119,8 +117,8 @@ export function equityTool() {
     calcBtn.disabled = true;
     if (f.three) clear(out, h('p', { class: 'small muted' }, 'Calculating three-way equity…'));
     try {
-      const a = { hero: panels[0].text(), villain: panels[1].text(), by_hand: true };
-      if (f.three) a.third = panels[2].text();
+      const a = { hero: panels[0].range(), villain: panels[1].range(), by_hand: true };
+      if (f.three) a.third = panels[2].range();
       const r = await run('equity', a);
       if (mine !== seq) return;
       last = r;

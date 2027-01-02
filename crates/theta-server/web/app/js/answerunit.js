@@ -39,7 +39,7 @@ const pays = (spot) => !!spot.equity && spot.equity.model !== 'chip_ev';
 const CHIPS = new Set(['pot', 'stack', 'amount', 'to', 'street_to', 'to_call', 'behind', 'put', 'smallest_bet', 'pot_start', 'invested', 'eqr_pot', 'chip_ev', 'hand_chip_ev', 'cste', 'chips_in_play', 'chips_per_payout']);
 /** What is chips under chip EV and prize money under payouts. */
 const VALUES = new Set(['ev', 'other_ev', 'action_ev', 'hand_ev', 'hand_evs', 'game_value', 'best_response', 'exploitability', 'gain', 'pot_value', 'node_ev', 'node_ev_change', 'best_ev', 'parts', 'bet_parts',
-  'ev_vs_read', 'ev_vs_adapting', 'ev_vs_mix', 'villain_best_response', 'gaps', 'incentives', 'best_response_gain', 'max_gain']);
+  'ev_vs_read', 'ev_vs_adapting', 'ev_vs_mix', 'worst_case', 'villain_best_response', 'gaps', 'incentives', 'best_response_gain', 'max_gain']);
 /** The question as it was asked. */
 const ASKED = new Set(['spot', 'file_info', 'saved', 'loaded']);
 

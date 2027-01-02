@@ -137,9 +137,10 @@ pub fn player_names(
     prefix: Option<&str>,
     postfix: Option<&str>,
 ) -> Result<Vec<String>, String> {
-    let names = theta_preflop::positions::hrc_names(players, skip_sb)
-        .ok_or("position names exist for 1 to 10 players")?;
-    Ok(names
+    if !(1..=10).contains(&players) {
+        return Err("position names exist for 1 to 10 players".into());
+    }
+    Ok(theta_preflop::named::shown_names(players, skip_sb)
         .iter()
         .map(|name| format!("{}{name}{}", prefix.unwrap_or(""), postfix.unwrap_or("")))
         .collect())
@@ -424,12 +425,12 @@ impl Writer {
             Format::Tournament => {
                 let _ = writeln!(
                     out,
-                    "PokerStars Hand #{number}: Tournament #{}, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - \
+                    "PokerStars Hand #{number}: Tournament #{}, $100+$5 USD THETA TOURNAMENT SELFPLAY Hold'em No Limit - \
                      Level I ({small}/{big}) - {}",
                     self.created + file,
                     self.date
                 );
-                "1"
+                "1".to_string()
             }
             Format::Cash => {
                 let _ = writeln!(
@@ -437,7 +438,7 @@ impl Writer {
                     "PokerStars Game #{number}:  Hold'em No Limit ({small}/{big}) - {}",
                     self.date
                 );
-                "HRC CASHGAME SELFPLAY"
+                "THETA CASHGAME SELFPLAY".to_string()
             }
         };
         let _ = writeln!(
@@ -844,11 +845,11 @@ mod tests {
     fn names() {
         assert_eq!(
             player_names(3, false, Some("HRC|"), None).unwrap(),
-            ["HRC|BU", "HRC|SB", "HRC|BB"]
+            ["HRC|BTN", "HRC|SB", "HRC|BB"]
         );
         assert_eq!(
             player_names(3, true, None, Some("!")).unwrap(),
-            ["CO!", "BU!", "BB!"]
+            ["CO!", "BTN!", "BB!"]
         );
         assert!(player_names(11, false, None, None).is_err());
     }

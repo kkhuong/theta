@@ -29,7 +29,7 @@ export default async function (t) {
   if (d) {
     const sel = d.querySelector('select');
     sel.value = '0'; sel.dispatchEvent(new w.Event('change'));
-    input(d.querySelectorAll('input[type=number]')[0], 200000);
+    input(d.querySelectorAll('input.num-in')[0], 200000);
     click('Sample', d.querySelector('footer'));
   }
   await until(() => $$('button').find((b) => /^Stop$/.test(b.textContent.trim()) && !b.hidden), 5000);
@@ -56,7 +56,7 @@ export default async function (t) {
   await sleep(200);
   d = dialog();
   check('frequency lock dialog', /Frequency lock/.test(text(d)));
-  if (d) { input(d.querySelectorAll('input[type=number]')[0], 30); click(/^Lock$/, d.querySelector('footer')); }
+  if (d) { input(d.querySelectorAll('input.num-in')[0], 30); click(/^Lock$/, d.querySelector('footer')); }
   check('frequency lock applied', await until(() => /Frequency lock set/.test(text('.pane-r')) || $$('.act-btn.locked').length > 0, 120000), text('.pane-r').slice(0, 200));
 
   // Keys: copy range / strategy, best response, paste strategy.

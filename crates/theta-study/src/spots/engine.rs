@@ -277,7 +277,7 @@ impl Engine {
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        let mut file = super::opening::save_file(path)?;
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 
@@ -355,7 +355,7 @@ impl Engine {
 
     /// [`Self::load_native`] of the strategies alone.
     pub fn load_strategies(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        let mut file = super::opening::save_file(path)?;
         self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 

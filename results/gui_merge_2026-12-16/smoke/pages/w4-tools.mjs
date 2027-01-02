@@ -35,7 +35,7 @@ export default async function (t) {
   check('cmd-enter calculates with the field', await until(() => /Field 1/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Satellite seats');
   await sleep(200);
-  input($$('.tl-form input[type=number]').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
+  input($$('.tl-form input.num-in').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
   click('Calculate', $('.tl-form'));
   check('satellite seat chances', await until(() => /Seat chance/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Payout list');
@@ -99,7 +99,7 @@ export default async function (t) {
   three.checked = false; three.dispatchEvent(new w.Event('change'));
   const ta = $$('.tl-rp textarea')[1];
   input(ta, 'AA, KK, AAA');
-  check('range warnings', await until(() => $$('.tl-rp .rwarn:not([hidden]) li').length > 0, 5000));
+  check('a range with something unread is refused by name', await until(() => $$('.tl-rp .err').some((x) => /AAA/.test(text(x))), 5000), $$('.tl-rp').map((x) => text(x).slice(0, 200)).join(' | '));
   click('Edit…', $$('.tl-rp')[0]);
   check('edit opens the range editor', await until(() => dialog() && /Hero/.test(text(dialog().querySelector('h2'))), 5000));
   closeDialogs();

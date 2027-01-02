@@ -35,7 +35,7 @@ interface Base {
 }
 
 /** A table of text fields. */
-export type Grid = { kind: 'grid'; def?: string; rows: Array<[string, string]>; cols: Array<[string, string]>; rowOff?(row: string, f: Form): string; colOff?: Record<string, (f: Form) => string> };
+export type Grid = { kind: 'grid'; def?: string; rows: Array<[string, string]>; cols: Array<[string, string]>; rowOff?(row: string, f: Form): string; colOff?: Record<string, (f: Form) => string>; look?(row: string): (typed: string) => { why?: string; shown?: string } };
 
 export type Setting = Base & (
   | { kind: 'num'; def?: number | string | null; min?: number; max?: number; int?: boolean; scale?: number; step?: boolean; chips?: boolean }

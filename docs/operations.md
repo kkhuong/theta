@@ -57,7 +57,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`bubble_export`](#bubble_export) | The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factors: "Copy BF as CSV", "Copy RP as CSV" (risk premiums), "Copy as JSON" (stacks in big blinds and the factors), and "Export Grid" into a .csv or .json file. |
 | [`library_edit`](#library_edit) | Organise a saved-ranges library or a structure library file as the bookmarks panel of HRC's range editor and its Structure Manager do: list the tree, new category, add, rename, delete, move (drag and drop), copy, cut and paste, import a ranges or structures file, export selected ranges or structures to a file. |
 | [`mtt_stacks`](#mtt_stacks) | The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stacks of the players at the other tables from the total chips or chip average, the number of remaining players and the shape of a log-normal distribution), the page's summary of other tables, active table and total, and its warning when the average stack or bounty of the tournament is far from the active table's. |
-| [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
+| [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
 | [`library_spots`](#library_spots) | The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). |
@@ -89,6 +89,18 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), denial (folds out worse, which before the river had equity), draw (called or raised by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
 | [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved 2-way postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
 | [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
+| [`badugi_hand`](#badugi_hand) | Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). |
+| [`badugi_deal`](#badugi_deal) | Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed. |
+| [`badugi_draw`](#badugi_draw) | Replace named cards of a 4-card Badugi hand. |
+| [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
+| [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
+| [`badugi_study`](#badugi_study) | One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
+| [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
+| [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
+| [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
+| [`badugi_play_next`](#badugi_play_next) | Heads-up Badugi Play: deal the next hand once this one is over. |
+| [`badugi_play_review`](#badugi_play_review) | Heads-up Badugi Play: review your decisions in the hand just finished. |
+| [`badugi_play_state`](#badugi_play_state) | Heads-up Badugi Play: the current table, without acting. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -456,7 +468,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | object |  |  | Seat (as in the result's seats, BTN = BU) -> model name or profile. |
+| `seats` | object |  |  | Seat (as in the result's seats; UTG, UTG+1 and BU are taken too) -> model name or profile. |
 | `hero` | string |  |  | The seat that exploits the models (needed for the trust readout). |
 | `trust` | number |  |  | Trust the read; leave out for the locked solve. |
 | `dir` | string |  |  | The models folder. |
@@ -1112,7 +1124,7 @@ Play hands from a solved Monte Carlo hand (.hrcz) and write them as PokerStars h
 | `hands` | integer |  | `100` | Number of hands to play (HRC's dialog starts at 100000). |
 | `batch_size` | integer |  | `5000` | Hands per text file: 1.txt, 2.txt, .. (HRC allows 500 to 50000). |
 | `format` | "tournament" \| "cash" |  |  | Header and amounts of a tournament hand or of a cash game hand. Default: cash for a raked chip-EV hand, else tournament, as in HRC. |
-| `prefix` | string |  | `"HRC\|"` | Put before every position name to make the player names. |
+| `prefix` | string |  | `""` | Put before every position name to make the player names. |
 | `postfix` | string |  | `""` | Put after every position name. |
 | `output` | string |  |  | Write a zip archive of the text files here. Without it the text is returned. |
 | `seed` | integer |  | `1` | Seed; every file has its own generator derived from it. |
@@ -2179,17 +2191,25 @@ The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stack
 
 ## payout_ladder
 
-The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.
+The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.
 
 `theta --json call payout_ladder '{..}'` · `POST /api/payout_ladder` · MCP tool `payout_ladder`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `text` | string |  |  | A lobby's payout table pasted as text: one place or range of places per line, then the prize ("1 $1,234,567", "10-12 $40,000", "1st: €12.500,00", tabs or commas, any currency; "25%" with prize_pool). Read into the exact ladder; the real ladder always wins over a standard one. |
-| `entries` | integer |  |  | Without text: the field's entries (a Day 1 flight: that flight's entries). |
-| `prize_pool` | number |  |  | Without text: the prize pool to pay out (a Day 1 flight: what that flight collected). With text: turns percentages into amounts. |
+| `prizes` | array of object |  |  | The lobby's ladder by place, in any order, without gaps: {"first": 1, "prize": 1234567}, {"first": 10, "last": 12, "prize": 40000}. The real ladder always wins over a standard one. |
+| `entries` | integer |  |  | Without prizes: the field's entries (a Day 1 flight: that flight's entries). |
+| `prize_pool` | number |  |  | Without prizes: the prize pool to pay out (a Day 1 flight: what that flight collected). |
 | `paid_share` | number |  |  | Share of the field paid, 0 to 1. Default 0.125 (12.5 %), or 0.15 with wsop. |
 | `wsop` | boolean |  | `false` | A WSOP event: 15 % of the field paid. |
+
+#### `prizes` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `first` | integer | yes |  | The place, 1 for the winner; with last the first of several that are paid the same. |
+| `last` | integer |  |  | Default: first, one place. |
+| `prize` | number | yes |  | What each of these places is paid, in money. |
 
 
 ## sizing_notation
@@ -2724,6 +2744,153 @@ The exploit ladders of an open postflop spot (postflop_ladder; saved in its .the
 | `file` | string |  |  | With index: write the export to this file. |
 | `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
 | `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
+
+
+## badugi_hand
+
+Rank a 4-card Badugi hand (WSOP: aces low, straights and flushes do not count). Returns the Badugi size, name, live cards and a strength key (larger is better).
+
+`theta --json call badugi_hand '{..}'` · `POST /api/badugi_hand` · MCP tool `badugi_hand`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+
+
+## badugi_deal
+
+Deal one or two non-overlapping 4-card Badugi hands from a deck shuffled with seed.
+
+`theta --json call badugi_deal '{..}'` · `POST /api/badugi_deal` · MCP tool `badugi_deal`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Shuffle seed. The same seed always deals the same cards. |
+| `hands` | integer |  | `1` | 1 or 2 hands. |
+
+
+## badugi_draw
+
+Replace named cards of a 4-card Badugi hand. Drawn cards come from the remaining deck, shuffled with seed. An empty discard stands pat. With other, a second hand draws too, from the same deck: no card is in both hands, and nobody draws a card either held.
+
+`theta --json call badugi_draw '{..}'` · `POST /api/badugi_draw` · MCP tool `badugi_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3dKc". |
+| `discard` | string | yes |  | Cards to throw, e.g. "Kc". Empty stands pat. |
+| `seed` | integer | yes |  | Shuffle seed for the remaining deck. |
+| `other` | string |  |  | A second hand, whose cards are not in the deck. The answer has it as other. |
+| `other_discard` | string |  | `""` | Cards the second hand throws. |
+
+
+## badugi_showdown
+
+Compare two 4-card Badugi hands. Returns 1 if hero wins, -1 if villain wins, 0 on a split. The hands must not share a card.
+
+`theta --json call badugi_showdown '{..}'` · `POST /api/badugi_showdown` · MCP tool `badugi_showdown`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `hero` | string | yes |  | Hero's four cards. |
+| `villain` | string | yes |  | Villain's four cards. |
+
+
+## badugi_solve_last_round
+
+Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random deal with no betting. Returns the average strategy of one hand at the first action, exploitability in chips, and bunching: none.
+
+`theta --json call badugi_solve_last_round '{..}'` · `POST /api/badugi_solve_last_round` · MCP tool `badugi_solve_last_round`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `cards` | string | yes |  | Four cards, e.g. "As2h3d4c". |
+| `iterations` | integer |  | `40` | CFR iterations, 1 to 500. More is slower and tighter. |
+| `cap` | boolean |  | `true` | Raise cap of one bet and four raises. Heads-up Play turns the cap off. |
+
+
+## badugi_study
+
+One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. All else is only read: tables lists the table sizes this computer has, stacks_bb the stacks of this size in big blinds, everyone the same, and stack_bb is the one shown. Above deep_above_bb nobody can be all in, so every stack above it, equal or not, is the same game and has one strategy. seats are the players still in, in the order they act after a draw. history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, or after draw 1 where this computer has the net that values what follows (draw2.net beside the tables), so exact can solve the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. unseen is the share of the range that training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; at larger tables each folded range is held against each hand by itself.
+
+`theta --json call badugi_study '{..}'` · `POST /api/badugi_study` · MCP tool `badugi_study`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. Heads-up the button acts first before the first draw, the big blind first after it. |
+| `exact` | boolean |  | `false` | Solve draw 1 with the net, the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null. |
+| `exact_target_pct` | number |  | `0.2` | With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer. |
+| `players` | integer |  | `2` | Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats. |
+| `stack_bb` | integer |  |  | Stack of each player in big blinds: one of stacks_bb, or any above deep_above_bb where stacks_bb has one. Left out: 20 heads-up, deep at larger tables. |
+
+
+## badugi_play_new
+
+Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
+
+`theta --json call badugi_play_new '{..}'` · `POST /api/badugi_play_new` · MCP tool `badugi_play_new`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seed` | integer | yes |  | Deal seed. |
+| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+
+
+## badugi_play_act
+
+Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
+
+`theta --json call badugi_play_act '{..}'` · `POST /api/badugi_play_act` · MCP tool `badugi_play_act`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+| `action` | string | yes |  | fold, check, call, bet or raise. |
+
+
+## badugi_play_draw
+
+Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
+
+`theta --json call badugi_play_draw '{..}'` · `POST /api/badugi_play_draw` · MCP tool `badugi_play_draw`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+| `discard` | string | yes |  | Cards to throw, e.g. "KcQh". Empty stands pat. |
+
+
+## badugi_play_next
+
+Heads-up Badugi Play: deal the next hand once this one is over. The button moves.
+
+`theta --json call badugi_play_next '{..}'` · `POST /api/badugi_play_next` · MCP tool `badugi_play_next`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+
+
+## badugi_play_review
+
+Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
+
+`theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
+
+
+## badugi_play_state
+
+Heads-up Badugi Play: the current table, without acting.
+
+`theta --json call badugi_play_state '{..}'` · `POST /api/badugi_play_state` · MCP tool `badugi_play_state`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | integer | yes |  | Session id from badugi_play_new. |
 
 
 ## play_new

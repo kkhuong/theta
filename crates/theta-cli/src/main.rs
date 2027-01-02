@@ -279,8 +279,8 @@ enum Command {
         /// Default: cash for a raked chip-EV hand, else tournament.
         #[arg(long, value_parser = ["tournament", "cash"])]
         format: Option<String>,
-        /// Put before every position name to make the player names.
-        #[arg(long, default_value = "HRC|")]
+        /// Put before every position name to make the player names (HRC puts HRC| there).
+        #[arg(long, default_value = "")]
         prefix: String,
         /// Put after every position name.
         #[arg(long, default_value = "")]
@@ -2403,6 +2403,27 @@ fn nothing_stays_open(e: Error) -> Error {
     ))
 }
 
+/// Ends the program with what clap says of the arguments; of a number that is not read, in words a player understands.
+fn refuse_arguments(e: clap::Error) -> ! {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    use std::error::Error;
+    use theta_runtime::number_text::{no_number, Asked};
+    let named = |kind| match e.get(kind) {
+        Some(ContextValue::String(text)) => Some(text.as_str()),
+        _ => None,
+    };
+    let asked = e.source().and_then(|why| match () {
+        () if why.is::<std::num::ParseIntError>() => Some(Asked::Whole),
+        () if why.is::<std::num::ParseFloatError>() => Some(Asked::Any),
+        () => None,
+    });
+    if let (ErrorKind::ValueValidation, Some(asked), Some(argument), Some(text)) = (e.kind(), asked, named(ContextKind::InvalidArg), named(ContextKind::InvalidValue)) {
+        eprintln!("error: {argument}: {}", no_number(text, asked));
+        std::process::exit(2);
+    }
+    e.exit()
+}
+
 fn main() {
     // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
@@ -2411,7 +2432,7 @@ fn main() {
         eprintln!("error: \"{word}\" is not a finite number");
         std::process::exit(2);
     }
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|e| refuse_arguments(e));
     if cli.no_tune {
         theta_api::tune::set_auto(false);
     }

@@ -38,6 +38,7 @@
 pub mod bridge;
 
 use crate::fault::{Code, Fault};
+use crate::number_text::{no_number, Asked};
 use serde_json::{json, Value};
 use std::any::Any;
 use std::fmt::{self, Display};
@@ -298,7 +299,27 @@ impl Fault {
 /// Arguments an operation does not take, and why.
 #[track_caller]
 pub fn invalid_arguments(why: impl Into<Error>) -> Error {
-    why.into().context("invalid arguments").or_fault(crate::fault::said::bad_request)
+    in_plain_words(why.into()).context("invalid arguments").or_fault(crate::fault::said::bad_request)
+}
+
+/// What serde says of a value, in words a player understands where it has words of its own.
+pub(crate) fn in_plain_words(why: Error) -> Error {
+    match a_text_for_a_number(&why.to_string()) {
+        Some(plain) => why.reworded(|_| plain),
+        None => why,
+    }
+}
+
+/// serde's `invalid type: string "1,5", expected f64` in words a player understands. (Read from serde's own sentence: the arguments go to a hundred structs, and
+/// only it knows at which field of which one it stopped. Another wording of serde's loses these words, not the refusal, and typed_numbers.rs of theta-api fails.)
+fn a_text_for_a_number(why: &str) -> Option<String> {
+    let (before, rest) = why.split_once("invalid type: string \"")?;
+    let (text, expected) = rest.split_once("\", expected ")?;
+    let (kind, behind) = expected.split_once(' ').map_or((expected, ""), |(kind, _)| (kind, &expected[kind.len()..]));
+    /// The numbers serde names, with what is asked for.
+    const NUMBERS: [(&[&str], Asked); 2] = [(&["f64", "f32"], Asked::Any), (&["usize", "u64", "u32", "u16", "u8", "i64", "i32"], Asked::Whole)];
+    let asked = NUMBERS.iter().find(|(kinds, _)| kinds.contains(&kind))?.1;
+    Some(format!("{before}{}, without quotes{behind}", no_number(text, asked)))
 }
 
 /// Adds the context to the error of a `Result`.
@@ -443,5 +464,11 @@ mod tests {
         let e = invalid_arguments("missing field `x`");
         assert_eq!((e.to_string().as_str(), e.is(Code::BadRequest)), ("invalid arguments: missing field `x`", true));
         assert!(invalid_arguments(said::rake().error("test 5: rake 2")).is(Code::Rake));
+        let plain = |why: &'static str| invalid_arguments(why).to_string();
+        assert_eq!(plain("invalid type: string \"1,5\", expected f64"), "invalid arguments: \"1,5\" is no number: write 1.5, without quotes");
+        assert_eq!(plain("trust: invalid type: string \"100\", expected u32 at line 1 column 9"), "invalid arguments: trust: \"100\" is no whole number: write 100, without quotes at line 1 column 9");
+        for other in ["invalid type: string \"1,5\", expected a sequence", "invalid type: null, expected f64"] {
+            assert_eq!(plain(other), format!("invalid arguments: {other}"));
+        }
     }
 }

@@ -161,7 +161,7 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Answer
 
 impl Done {
     fn of(aimed: Aimed, solver: &McSolver) -> Self {
-        let seats = seat_names(solver.setup.players(), solver.setup.skip_sb);
+        let seats = theta_preflop::named::shown_names(solver.setup.players(), solver.setup.skip_sb);
         let refused = aimed.refused.into_iter().filter_map(|(at, why)| {
             let node = &solver.nodes[at];
             node.decision().map(|d| Refused {

@@ -5,14 +5,17 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
-import { AMOUNTS, blindFields, blindOf, exact, NO_MIN_BET, sayBlinds } from './amounts.js';
+import { AMOUNTS, blindFields, blindOf, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { betsArg, formSizes } from './betsizes.js';
 import { MULTIWAY_SETTINGS } from './multiwaysettings.js';
 import { bunchingFields, capOf, capOfRaises, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
-import { PAYOUT_DEFAULTS, equityFields, numbersIn, round } from './payouts.js';
+import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
+import { exact, listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
-import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
+import { PASSIVE } from './actions.js';
+import { boardCards } from './boardtext.js';
+import { bb, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -114,8 +117,9 @@ const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }
 /** The form as postflop_solve_multiway takes it; throws a readable error with the setting's name. @param {Form} form */
 export function requestOf(form) {
   const f = settle(structuredClone(form));
-  const board = String(f.board || '').replace(/\s+/g, '');
-  if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) fail('board', 'Pick 3 to 5 board cards.');
+  const cards = boardCards(f.board);
+  const n = cards.length;
+  if (n < 3 || n > 5) fail('board', 'Pick 3 to 5 board cards.');
   if (!(Number(f.pot) > 0)) fail('pot', 'Enter the pot.');
   if (new Set(f.live).size < f.live.length) fail('players', `Two players are in the ${f.live.find((/** @type {string} */ p, /** @type {number} */ i) => f.live.indexOf(p) !== i)}.`);
   /** @type {string[]} */
@@ -135,10 +139,9 @@ export function requestOf(form) {
     // (With a player all-in, shares nobody typed are the server's to fill in: typed, the big blind's would have an ante in it.)
     return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...((early ? said(p) : equity) ? { invested: put } : {}), ...(equity ? { seat: table?.seats?.[i] } : {}) };
   });
-  const n = board.length / 2;
   /** @type {Arguments['postflop_solve_multiway']} */
   const args = {
-    board, pot: Number(f.pot), players, bets: betsArg(f.bets, n),
+    board: cards.join(''), pot: Number(f.pot), players, bets: betsArg(f.bets, n),
     cap: capOf(f.cap, APP.cap),
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
@@ -156,8 +159,7 @@ export function requestOf(form) {
     }
   }
   Object.assign(args, foldArgs(f));
-  const foldedPut = numbersIn(f.foldedPut);
-  if (foldedPut.some((x) => !(x >= 0))) fail('folded_invested', 'What folded players put in: numbers of at least 0, one for each.');
+  const foldedPut = listIn(f.foldedPut, 'What folded players put in', { field: 'folded_invested' });
   if (early && foldedPut.length) args.folded_invested = foldedPut;
   if (f.locks?.length) args.locks = f.locks;
   const out = sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));
@@ -239,9 +241,6 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
 export const stepsOf = (path) => (path ? String(path).split('-') : []);
 /** @param {string[]} steps */
 export const joinSteps = (steps) => steps.join('-');
-
-/** @type {Record<string, string>} */
-const PASSIVE = { x: 'check', c: 'call', f: 'fold' };
 
 /** A report of a decision (`nodes[]` or `lines[]` of the answer) as the Sims screen's node.
  *  @param {RawNode} raw @param {{ board: string, players: Array<{ pos: string }>, locks?: Array<{ line?: string | null }> }} ctx @returns {MultiwayDecision | MultiwayOther} */
