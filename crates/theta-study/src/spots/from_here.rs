@@ -63,13 +63,8 @@ impl Exactness {
                 &bunching::two_seats(spot.kept.typed.as_deref()),
             )
         });
-        let solved = sides
-            .worst_gain
-            .as_ref()
-            .is_some_and(|side| side.gain_pct <= ROUGH_GAIN_PCT);
         let reached = at.reached();
-        let mark = Mark::of(reached, solved);
-        Exactness {
+        let here = Exactness {
             gain: at.gain.map(PerPlayer::from),
             exploitability_pct: at
                 .gain
@@ -80,10 +75,21 @@ impl Exactness {
             comes: at.comes.into(),
             reached,
             reached_text: reached_text(reached),
+            mark: None,
+            mark_text: None,
+        };
+        let mark = Mark::of(reached, here.is_solved());
+        let means = |mark| rare_words::in_full(mark, at.gain.is_none(), TooLittle::Work);
+        Exactness {
             mark,
-            mark_text: mark
-                .map(|mark| rare_words::in_full(mark, at.gain.is_none(), TooLittle::Work)),
+            mark_text: mark.map(means),
+            ..here
         }
+    }
+
+    /// Whether the decision itself is solved, however often the betting comes here. (Not where nobody comes.)
+    pub fn is_solved(&self) -> bool {
+        self.largest_pct() <= ROUGH_GAIN_PCT
     }
 
     /// (No number where nobody comes.)
@@ -159,8 +165,9 @@ impl Whole {
     }
 
     /// What to know of a decision that is exact where the hand is not. (Measured: play there gets nearer to that of the solved hand, the EVs do not.)
-    fn ranges_text(&self) -> Option<String> {
-        self.is_loose().then(|| format!("The hands that get here are from a hand that is still {}. Solve the whole hand further for EVs to trust.", crate::mode::off_text(self.exploitability_pct)))
+    /// Not at the first decision, whose ranges are those the spot was given.
+    fn ranges_text(&self, path: &str) -> Option<String> {
+        (path != FIRST && self.is_loose()).then(|| format!("The hands that get here are from a hand that is still {}. Solve the whole hand further for EVs to trust.", crate::mode::off_text(self.exploitability_pct)))
     }
 }
 
@@ -294,8 +301,8 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
         && may_solve_on(&spot, 1).is_ok();
     let whole = Whole::of(&spot);
     let ranges_text = whole
-        .ranges_text()
-        .filter(|_| here.largest_pct() <= SOLVED_PCT);
+        .ranges_text(&path)
+        .filter(|_| here.is_solved());
     let text = [
         Some(format!("{path}: {}", here.text())),
         ranges_text.clone(),
@@ -492,7 +499,7 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     }
     let ranges_text = after
         .whole
-        .ranges_text()
+        .ranges_text(&path)
         .filter(|_| matches!(ending, Ending::PutIn | Ending::ExactAlready));
     let text = format!(
         "{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average{}",

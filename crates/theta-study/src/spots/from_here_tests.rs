@@ -366,6 +366,30 @@ fn stopped_it_is_as_it_was() {
     spots().remove(&h);
 }
 
+/// A decision counts as solved for its mark and for the word on its ranges alike, also between the limit of the whole hand and its own.
+#[test]
+fn a_decision_solved_roughly_says_whose_hands_come() {
+    // (How far the turn is after so many iterations: the river decision at some 3.3%, then at some 1.6% of the pot.)
+    for (iterations, solved) in [(20, false), (28, true)] {
+        let h = turn(iterations, json!({}));
+        let at = |line: &str| run(accuracy_at, json!({"handle": h, "line": line})).unwrap();
+        let river = at(RIVER);
+        let gain = largest(&river["here"]);
+        assert!(
+            gain > SOLVED_PCT && (gain <= ROUGH_GAIN_PCT) == solved,
+            "{river}"
+        );
+        assert!(river["whole"]["exploitability_pct"].as_f64().unwrap() > SOLVED_PCT);
+        assert_eq!(river["ranges_text"].is_string(), solved, "{river}");
+        let first = at("");
+        assert!(
+            first["ranges_text"].is_null(),
+            "its ranges are the spot's own: {first}"
+        );
+        spots().remove(&h);
+    }
+}
+
 /// A bet nobody makes: the decision after it is marked, as not solved while it is not, then as a rare line.
 #[test]
 fn a_decision_hardly_anybody_comes_to_is_marked() {
