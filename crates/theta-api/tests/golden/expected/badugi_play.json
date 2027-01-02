@@ -16,6 +16,16 @@
       }
     },
     {
+      "op": "badugi_tables",
+      "only": {
+        "/files": []
+      }
+    },
+    {
+      "op": "badugi_table_get",
+      "error": "file: ../other.bin is no name of badugi_tables"
+    },
+    {
       "op": "badugi_play_new",
       "only": {
         "/hand_no": 1,

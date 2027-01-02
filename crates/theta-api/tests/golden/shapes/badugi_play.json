@@ -279,5 +279,11 @@
         "freq": "number"
       }
     }
+  },
+  "badugi_tables": {
+    "files": {
+      "[]": []
+    },
+    "folder": "null"
   }
 }

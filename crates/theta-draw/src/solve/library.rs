@@ -15,6 +15,8 @@ use std::hash::Hash;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, SystemTime};
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_runtime::registry::{Limits, Registry};
 
 /// A table a strategy is of: how many are dealt in, and the stack of each in big blinds.
@@ -155,18 +157,18 @@ fn slot<K: Eq + Hash + Clone + Send + 'static, T: Send + 'static>(
 type Stamp = (u64, Option<SystemTime>);
 
 /// What a file says, or why it cannot be read: looked at again only when it is another file.
-type Filed<T> = (Stamp, Result<Arc<T>, String>);
+type Filed<T> = (Stamp, Result<Arc<T>, Error>);
 
 fn filed<T>(
     slot: &Slot<Filed<T>>,
     path: &Path,
-    read: impl FnOnce() -> Result<T, String>,
-) -> Result<Option<Arc<T>>, String> {
+    read: impl FnOnce() -> Result<T, Error>,
+) -> Result<Option<Arc<T>>, Error> {
     let Ok(about) = std::fs::metadata(path) else {
         return Ok(None);
     };
     let stamp = (about.len(), about.modified().ok());
-    let mut known = slot.wait().map_err(|e| e.to_string())?;
+    let mut known = slot.wait()?;
     let now = match known.take() {
         Some(known) if known.0 == stamp => known.1,
         _ => read().map(Arc::new),
@@ -176,7 +178,7 @@ fn filed<T>(
 }
 
 /// The strategy of `table`. None when this computer has no file of it, an error when it has one that cannot be read.
-pub fn strategy(table: Table) -> Result<Option<Arc<TableStrategy>>, String> {
+pub fn strategy(table: Table) -> Result<Option<Arc<TableStrategy>>, Error> {
     static READ: OnceLock<&Kept<Table, Filed<TableStrategy>>> = OnceLock::new();
     let Some(folder) = folder() else {
         return Ok(None);
@@ -185,7 +187,7 @@ pub fn strategy(table: Table) -> Result<Option<Arc<TableStrategy>>, String> {
     let path = folder.join(table.file());
     filed(&slot, &path, || {
         TableStrategy::open_filed(table.spec(), &path)
-            .map_err(|e| format!("{} cannot be read: {e}", table.file()))
+            .map_err(|e| err!("{} cannot be read: {e}", table.file()))
     })
 }
 
@@ -193,7 +195,7 @@ pub fn strategy(table: Table) -> Result<Option<Arc<TableStrategy>>, String> {
 const NET: &str = "draw2.net";
 
 /// That net for `strategy`. None when this computer has none, or it is of another game; an error when its file cannot be read.
-pub fn net(strategy: &TableStrategy) -> Result<Option<Arc<Net>>, String> {
+pub fn net(strategy: &TableStrategy) -> Result<Option<Arc<Net>>, Error> {
     static READ: OnceLock<&Kept<u64, Filed<Net>>> = OnceLock::new();
     let Some(folder) = folder().filter(|_| Net::knows(strategy)) else {
         return Ok(None);
@@ -205,7 +207,7 @@ pub fn net(strategy: &TableStrategy) -> Result<Option<Arc<Net>>, String> {
     );
     let path = folder.join(NET);
     filed(&slot, &path, || {
-        Net::open_for(strategy, &path).map_err(|e| format!("{NET} cannot be used: {e}"))
+        Net::open_for(strategy, &path).map_err(|e| err!("{NET} cannot be used: {e}"))
     })
 }
 
@@ -461,16 +463,16 @@ mod tests {
             filed(&slot, &path, || {
                 reads.set(reads.get() + 1);
                 let text = std::fs::read_to_string(&path).unwrap();
-                text.parse::<u32>().map_err(|e| e.to_string())
+                text.parse::<u32>().map_err(|e| err!("{e}"))
             })
         };
-        assert_eq!(read(), Ok(None));
+        assert!(matches!(read(), Ok(None)));
         std::fs::write(&path, "broken").unwrap();
         assert!(read().is_err() && read().is_err());
         assert_eq!(reads.get(), 1);
         std::fs::write(&path, "12").unwrap();
-        assert_eq!(read(), Ok(Some(Arc::new(12))));
-        assert_eq!(read(), Ok(Some(Arc::new(12))));
+        assert_eq!(read().unwrap(), Some(Arc::new(12)));
+        assert_eq!(read().unwrap(), Some(Arc::new(12)));
         assert_eq!(reads.get(), 2);
     }
 

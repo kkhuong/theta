@@ -4496,7 +4496,7 @@ export interface Answers {
     strategy: Array<{ action: string; freq: number; }>;
   };
   badugi_study: never;
-  badugi_tables: never;
+  badugi_tables: { files: Array<never>; folder: null; };
   badugi_table_get: never;
   badugi_play_new: {
     actor: number;
