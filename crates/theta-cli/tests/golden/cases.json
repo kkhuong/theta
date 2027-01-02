@@ -327,13 +327,6 @@
   ]
  },
  {
-  "name": "ops_json",
-  "args": [
-   "ops",
-   "--json"
-  ]
- },
- {
   "name": "range",
   "args": [
    "range",

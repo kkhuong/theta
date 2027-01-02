@@ -1,0 +1,182 @@
+{
+  "name": "postflop_lock",
+  "description": "Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand re-solves; line, player, or streets: Pio's lock_up_to). Or unlock it, unlock_all, undo the last edit (or one decision's: Pio's undo_edit), undo_all. Then solves again (a job reports progress), so the rest of the tree adapts, and returns the game values and the node before and after (compare).",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "line": {
+        "type": "string",
+        "description": "The decision to nodelock, as postflop_node's line. Needed except with unlock_all, undo_all, or undo of the last edit."
+      },
+      "strategy": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "description": "Frequencies of the node's actions in postflop_node's order, per \"all\" (every hand), hand class (\"AKs\", \"AK\", \"QQ\") or hand (\"AhKh\"); the more specific wins and rows are normalised. Also \"combos\": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once."
+      },
+      "ranges": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "A range per action (key: an action as in a line: \"check\", \"bet 33\", \"allin\", \"f\", or its token \"b33\"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {\"bet 75\": \"AA,KK,AK,65s:0.5\", \"check\": \"QQ-22\"}."
+      },
+      "frequency": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "frequency"
+        ],
+        "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. Folds to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least fold, against a range filled up to 1 % (every hand bets more often, by as much as is missing), not against the few hands the solve happened to leave there. Only the bet faced counts, not the play before it; hands whose bet somebody nodelocked bet as they were set to. A bet or raise the solve makes under 3 % of the time: warnings in the answer says how rarely, and that which hands make it and the EV against it depend on the solve.",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "frequency": {
+            "type": "number",
+            "minimum": 0,
+            "description": "How often: 1 is always."
+          }
+        }
+      },
+      "painted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "hands"
+        ],
+        "description": "The hands of one action, painted: how often each takes it. What is left of a hand goes to the other actions as it shared it in the solve; of a hand that took none of them, to the best of them by EV. On the river a hand that nothing in the other range beats never folds, unless the fold is the action painted. Hands left out play as they did (with partial they stay free).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "As in a line (\"call\", \"bet 33\") or its token."
+          },
+          "hands": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "Per \"all\", hand class (\"AKs\") or hand (\"AhKh\"), 0 to 1; the more exact wins."
+          }
+        }
+      },
+      "partial": {
+        "type": "boolean",
+        "default": false,
+        "description": "Lock only the hands named (strategy, ranges or painted); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."
+      },
+      "unlock": {
+        "type": "boolean",
+        "default": false,
+        "description": "Unlock the node instead."
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "description": "Iterations of the new solve at most (0: lock only). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river.",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "hands": {
+        "type": "boolean",
+        "default": false
+      },
+      "freeze_line": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. The same as earlier: \"line\"."
+      },
+      "earlier": {
+        "type": "string",
+        "enum": [
+          "none",
+          "line",
+          "player",
+          "streets"
+        ],
+        "default": "none",
+        "description": "Which earlier play stays as solved (nodelocked at its current strategy unless nodelocked already): \"none\" re-solves the whole hand (earlier decisions adjust too; Pio's default, GTO Wizard's \"Don't lock previous nodes\"); \"line\" every decision on the way to this one, both players (GTO Wizard's \"Lock all previous nodes\"); \"player\" this player's decisions on the way (GTO Wizard's \"Lock this player's previous nodes\"); \"streets\" every decision of the tree on the earlier streets (Pio's lock_up_to)."
+      },
+      "all_runouts": {
+        "type": "boolean",
+        "default": false,
+        "description": "The same nodelock (or unlock) at this action line on every turn and river card, not only the cards of the line (Pio's lock_line / unlock_line)."
+      },
+      "unlock_all": {
+        "type": "boolean",
+        "default": false,
+        "description": "Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_play_as_model) stays."
+      },
+      "undo": {
+        "type": "boolean",
+        "default": false,
+        "description": "Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit)."
+      },
+      "undo_all": {
+        "type": "boolean",
+        "default": false,
+        "description": "Undo every nodelock edit since the solve (Pio's undo_all_edits)."
+      },
+      "fit": {
+        "type": "string",
+        "enum": [
+          "ev",
+          "scale",
+          "exploit"
+        ],
+        "default": "ev",
+        "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion, or, where it hardly took any of them (under 0.1 % together), its best other one; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). On the river a hand that nothing in the other player's range beats (the nuts, a tie for them) never folds, with any fit: where the number is then out of reach, fit in the answer says what was asked, what was reached and why."
+      },
+      "frequencies": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "description": "Several actions' shares of the range at once (0..1), in postflop_node's order; null: left to the others, which share what remains of each hand as in the solve. With none null they add up to 1. The range gives up as little EV as it can for every number to be met, the fold being one action like the others; only against a bet the solve makes under 1 % of the time the folds are given out before the rest, by what the call is worth. A hand that never folds (fit) does not here either."
+      },
+      "preview": {
+        "type": "boolean",
+        "default": false,
+        "description": "Only answer the strategy this would set: strategy {hand: [share per action]}, and its warnings. Nothing is nodelocked, unlocked or solved."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

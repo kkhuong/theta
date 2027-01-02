@@ -1,0 +1,33 @@
+{
+  "name": "rename_hand",
+  "description": "HRC's \"Rename Hand\" for a hand in a file: checks the name as HRC's dialog does (1 to 100 characters, none of \\ / ' \" < >) and renames the file, keeping folder and extension.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "path",
+      "name"
+    ],
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The hand's file (.hrcz, .hrcv or a hand config .json)."
+      },
+      "name": {
+        "type": "string",
+        "description": "The new name: 1 to 100 characters, none of \\ / ' \" < >. The file keeps its folder and extension."
+      },
+      "check": {
+        "type": "boolean",
+        "default": false,
+        "description": "Only check the name, as HRC's dialog does while typing."
+      },
+      "overwrite": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replace a file that already has the new name."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

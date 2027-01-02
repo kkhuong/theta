@@ -1,0 +1,29 @@
+{
+  "name": "badugi_solve_last_round",
+  "description": "Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. Pot 8, bet 2, stacks 20. Both ranges are the hands reached after three draws from a random deal with no betting. Returns the average strategy of one hand at the first action, exploitability in chips, and bunching: none.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "cards": {
+        "type": "string",
+        "description": "Four cards, e.g. \"As2h3d4c\"."
+      },
+      "iterations": {
+        "type": "integer",
+        "default": 40,
+        "description": "CFR iterations, 1 to 500. More is slower and tighter.",
+        "minimum": 0
+      },
+      "cap": {
+        "type": "boolean",
+        "default": true,
+        "description": "Raise cap of one bet and four raises. Heads-up Play turns the cap off."
+      }
+    },
+    "required": [
+      "cards"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

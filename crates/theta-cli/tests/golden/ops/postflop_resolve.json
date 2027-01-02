@@ -1,0 +1,45 @@
+{
+  "name": "postflop_resolve",
+  "description": "Solve an open postflop spot further as it stands (its locks and trust level): after lock edits made without solving (postflop_lock with max_iterations 0), or to reach a tighter accuracy. Run it as a job.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string"
+      },
+      "accuracy_of": {
+        "type": "string",
+        "enum": [
+          "largest gain",
+          "mean gain"
+        ],
+        "description": "What the accuracy is held against (as postflop_solve's accuracy_of): \"largest gain\", every player's mistake, or \"mean gain\", the average of the two. Default: as the spot was solved last."
+      },
+      "accuracy": {
+        "type": "number",
+        "description": "Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged).",
+        "minimum": 0
+      },
+      "max_iterations": {
+        "type": "integer",
+        "description": "More iterations at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river.",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "from_start": {
+        "type": "boolean",
+        "default": false,
+        "description": "Solve again from iteration 0, the nodelocks kept: for a spot whose file holds the strategies only (file_info.contents \"strategy\"), which cannot be gone on from."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

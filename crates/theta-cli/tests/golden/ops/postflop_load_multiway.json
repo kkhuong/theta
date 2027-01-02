@@ -1,0 +1,84 @@
+{
+  "name": "postflop_load_multiway",
+  "description": "Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file"
+    ],
+    "properties": {
+      "file": {
+        "type": "string",
+        "description": "A multiway .theta file (postflop_solve_multiway with save)."
+      },
+      "iterations": {
+        "type": "integer",
+        "default": 0,
+        "description": "More iterations after the saved ones (0: read the saved solution as it is).",
+        "minimum": 0
+      },
+      "target_exploitability": {
+        "type": "number",
+        "description": "With iterations: stop when every player's gain is at most this % of the pot (default: the saved setting).",
+        "minimum": 0
+      },
+      "check_every": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Iterations between two looks at the accuracy."
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Full reports of these decisions (as postflop_solve_multiway)."
+      },
+      "hand_evs": {
+        "type": "boolean"
+      },
+      "detail_depth": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "0 or more."
+      },
+      "threads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Threads; 0: THETA_THREADS, else every core."
+      },
+      "memory_limit_mb": {
+        "type": "number",
+        "minimum": 0,
+        "description": "MB."
+      },
+      "device": {
+        "type": "string",
+        "enum": [
+          "cpu",
+          "gpu",
+          "gpu_only",
+          "auto"
+        ],
+        "default": "auto",
+        "description": "Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer."
+      },
+      "save": {
+        "type": "string",
+        "description": "Write the game again (after the new iterations) to this .theta file."
+      },
+      "save_precision": {
+        "enum": [
+          "f32",
+          "strategy16"
+        ]
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

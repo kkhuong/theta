@@ -1,0 +1,31 @@
+{
+  "name": "postflop_node",
+  "description": "Any node of a solved postflop spot, by action line (\"check, bet 33, call, Ah, bet 75\") or Pio path (\"r:0:c:b33:c:Ah\"): who acts, pot, pot_start (when the street began), to_call, behind (both players' stacks), spr (of the street: effective stack to pot when it began), the actions with their frequency and EV, the 13x13 grid of the player to act (combos, strategy, EV, equity, EV of each action per hand class), both players' ranges, EVs and equities there; with hands, every hand. A chance node lists the cards that can come.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "line"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "description": "A spot solved by postflop_solve (or loaded)."
+      },
+      "file": {
+        "type": "string",
+        "description": "Instead of handle: a saved .theta file, kept open under \"file:<path>\" and read again when it was written again."
+      },
+      "line": {
+        "type": "string",
+        "description": "The actions from the root, comma separated: \"check, bet 33, call, Ah, bet 75\" (\"bet 33\" is the size nearest 33% of the pot, \"b120\" bets to 120 chips invested, \"allin\", \"x\"/\"check\", \"c\"/\"call\", \"f\"/\"fold\", a card for a chance node), or a Pio path \"r:0:c:b33:c:Ah\". \"\" is the root."
+      },
+      "hands": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

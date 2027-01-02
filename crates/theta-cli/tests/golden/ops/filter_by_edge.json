@@ -1,0 +1,37 @@
+{
+  "name": "filter_by_edge",
+  "description": "\"Filter by Edge\" of HRC's range editor: from the per-hand EVs of an action (nash or load with detail [\"evs\"]), the range of the hands whose EV is at least an edge, and the limits of the dialog's slider.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "ev",
+      "edge"
+    ],
+    "properties": {
+      "ev": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "minItems": 169,
+        "maxItems": 169,
+        "description": "The EV of each hand class, as an action's \"ev\" of nash or load with detail [\"evs\"] (null: none)."
+      },
+      "edge": {
+        "type": "number",
+        "description": "Keep the hands whose EV is at least this, in the unit of ev."
+      },
+      "factor": {
+        "type": "number",
+        "default": 1,
+        "description": "The factor of the display unit the EVs are in (\"unit.factor\" of the result they come from); 1 without display.",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

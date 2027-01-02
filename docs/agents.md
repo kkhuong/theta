@@ -743,7 +743,7 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
 - GPU tests have time limits on lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.
 - Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`
-  (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops_json` / `help_*`
+  (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops/` / `help_*`
   (`GOLDEN_UPDATE=1`).
 - No new `default:` on existing op schema fields (it changes `spot_fingerprint`).
 - App-smoke (`scripts/app-smoke.sh`) for UI changes.

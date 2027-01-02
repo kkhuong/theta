@@ -1,0 +1,36 @@
+{
+  "name": "fgs_depth",
+  "description": "HRC's \"Auto Depth\" for Future Game Simulation: the calculation depth its depth rules give for a number of players (preference page \"Future Game Sim.\"), with the rules as HRC lists them. The nash operation applies the same with equity.depth_rules.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "players"
+    ],
+    "properties": {
+      "players": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 10,
+        "description": "Players in the hand."
+      },
+      "rules": {
+        "type": "string",
+        "default": "2,4,3;5,7,2;2,10,1",
+        "description": "HRC's depth rules, the preference \"Depth selection rules\": \"min players,max players,depth\" separated by \";\" (HRC's list texts \"Players: 2 - 4 => Depth: 3\" and \"Else => Depth: 1\" are read too). The first rule that holds the number of players gives the depth; 1 if none does. In HRC's rule dialog players are 2 to 10 and the depth 0 to 20."
+      },
+      "enabled": {
+        "type": "boolean",
+        "default": true,
+        "description": "HRC's \"Enable depth rules\". Off: the depth is `depth`, at least 1."
+      },
+      "depth": {
+        "type": "integer",
+        "default": 1,
+        "description": "The fixed depth used when the rules are off (HRC's \"Depth\" field).",
+        "minimum": 0
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

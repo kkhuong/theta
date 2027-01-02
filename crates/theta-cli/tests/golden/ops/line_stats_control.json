@@ -1,0 +1,29 @@
+{
+  "name": "line_stats_control",
+  "description": "Pauses, resumes or stops a running line_stats that was started with a session name: paused, it keeps everything sampled and shows it; resumed, it goes on adding hands (HRC's \"Pause Sampling\" and \"Resume Sampling\").",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "session",
+      "action"
+    ],
+    "properties": {
+      "session": {
+        "type": "string",
+        "description": "The name a running line_stats was started with (its argument session)."
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "pause",
+          "resume",
+          "stop",
+          "ping"
+        ],
+        "description": "pause: stop dealing and keep everything sampled (HRC's \"Pause Sampling\"); resume: go on adding hands (\"Resume Sampling\"); stop: end the sampling with the result so far; ping: nothing, but like every call it says that somebody still wants the sampling: one that is paused, or has no end (hands: 0), stops when its session is not heard from for five minutes."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

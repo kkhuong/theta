@@ -1,0 +1,54 @@
+{
+  "name": "play_act",
+  "description": "Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. Returns the table as play_new.",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "session": {
+        "type": "string",
+        "description": "Session id from play_new."
+      },
+      "state": {
+        "type": "object",
+        "description": "The whole session (stateless use): the state returned by the previous call."
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "fold",
+          "check",
+          "call",
+          "bet",
+          "raise",
+          "allin",
+          "deal",
+          "pause",
+          "resume"
+        ],
+        "description": "deal starts the next hand; pause / resume stop and restart a tournament's clock (nothing can be played while paused)."
+      },
+      "to": {
+        "type": "number",
+        "description": "Bet or raise: the total for the street in chips.",
+        "minimum": 0
+      },
+      "to_bb": {
+        "type": "number",
+        "description": "The same in big blinds.",
+        "minimum": 0
+      },
+      "auto": {
+        "type": "string",
+        "enum": [
+          "theta",
+          "call",
+          "raise_pot",
+          "odd_size"
+        ],
+        "description": "Testing: play the human's move by a policy (theta's own strategy, always call/check, always raise the pot, bet sizes theta's trees lack) instead of action."
+      }
+    },
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}

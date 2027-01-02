@@ -1,0 +1,42 @@
+{
+  "name": "range",
+  "description": "Parse a preflop range in HRC notation (e.g. \"22+, A2s+, KTo+, 76s:0.5\") and return its size, canonical notation and the frequency of each hand class. With fill, first bring it to a share of all hands by a ranking, as the slider and the percent field of HRC's range editor do (\"top 15%\": range \"\", fill 0.15).",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "range": {
+        "type": "string"
+      },
+      "fill": {
+        "type": "number",
+        "description": "Bring the range to this share of all hands (0 to 1) by a ranking, as HRC's range editor does.",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "fill_mode": {
+        "type": "string",
+        "enum": [
+          "exact",
+          "slider"
+        ],
+        "default": "exact",
+        "description": "exact: HRC's percent field; the best hands in full and one hand class in part, the given range is ignored. slider: HRC's slider; whole hand classes are added to the given range from the top of the ranking, or removed from the bottom."
+      },
+      "ranking": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "description": "A value per hand class (169, in theta's class index order: the order of the classes in range's hands), higher is better: HRC ranks by the EV of each hand in the range being edited. Classes with null come last, in the order of HRC's sklansky.range, which is the ranking without this."
+      }
+    },
+    "required": [
+      "range"
+    ],
+    "additionalProperties": false,
+    "description": "A field that is null counts as left out, where null is not one of its values."
+  }
+}
