@@ -61,7 +61,7 @@ theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
 theta-study word 186
-theta-study string-error 497
+theta-study string-error 469
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -83,7 +83,7 @@ theta-library copied 234
 theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
-theta-postflop copied 3538
+theta-postflop copied 3523
 theta-preflop copied 1321
 theta-runtime copied 79
 theta-save copied 77
@@ -91,7 +91,7 @@ theta-script copied 19
 theta-server copied 80
 theta-study copied 473
 theta-update copied 38
-app one-letter 5669
+app one-letter 5668
 theta-api one-letter 3376
 theta-cards one-letter 551
 theta-check one-letter 123
@@ -106,12 +106,12 @@ theta-library one-letter 551
 theta-payout one-letter 295
 theta-pio one-letter 1515
 theta-play one-letter 894
-theta-postflop one-letter 6607
+theta-postflop one-letter 6591
 theta-preflop one-letter 2510
 theta-runtime one-letter 1169
 theta-save one-letter 314
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4696
+theta-study one-letter 4689
 theta-tracker one-letter 11
 theta-update one-letter 52

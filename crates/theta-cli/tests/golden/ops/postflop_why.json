@@ -24,6 +24,14 @@
         "type": "string",
         "description": "The action to explain (\"bet 75\", \"allin\", \"call\", a token), louder than the base. Default: the bet or raise the range uses most. A call has no reply: its gain over the fold splits into value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses) and bloat (ahead, still loses), and each hand's kind is a kind of call (closes: true)."
       },
+      "also": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "More actions to explain beside target: the answer has also, what each of them alone would give, in this order. What they share (the worth of the base, who is ahead) is counted once, so the bet sizes of a decision take little longer than one."
+      },
       "hands": {
         "type": "boolean",
         "default": true,

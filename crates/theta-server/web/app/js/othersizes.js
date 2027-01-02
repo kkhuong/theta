@@ -10,9 +10,10 @@ import { typedSizes, sizeRows, worthText } from './othersizesmodel.js';
 
 /**
  * The dialog of one decision.
- * @param {{ handle: string, node: import('./simsmodel.js').DecisionNode, amount: (ev: number) => string }} o  node: simsmodel.js postflopNode; amount: writes an EV
+ * @param {{ handle: string, node: import('./simsmodel.js').DecisionNode, amount: (ev: number) => string, before: <A>(question: () => Promise<A>) => Promise<A> }} o
+ *   node: simsmodel.js postflopNode; amount: writes an EV; before: asks ahead of the spot's slow questions (slowquestions.js)
  */
-export async function tryOtherSizes({ handle, node, amount }) {
+export async function tryOtherSizes({ handle, node, amount, before }) {
   /** @type {{ cancel: () => unknown } | null} */
   let job = null;
   const stop = () => job?.cancel();
@@ -48,7 +49,7 @@ export async function tryOtherSizes({ handle, node, amount }) {
     job = solve;
     go.textContent = 'Stop';
     clear(out, h('p', null, node.street === 'flop' ? 'Solving from here on, twice. On a flop this takes about as long as the whole hand did…' : 'Solving from here on, twice…'));
-    try { show(await solve.promise); } catch (err) { clear(out, problemEl(err, { small: true })); }
+    try { show(await before(() => solve.promise)); } catch (err) { clear(out, problemEl(err, { small: true })); }
     job = null;
     go.textContent = 'Try';
   }

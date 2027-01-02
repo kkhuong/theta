@@ -18,6 +18,7 @@ use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::preflop;
 use theta_preflop::preflop3;
 use theta_preflop::range::Range;
+use theta_runtime::error::Error;
 
 /// The showdown outcomes of two players in the order of [`two_way`]: each
 /// digit is a player's place (`EvalResultHandler.ResultIndex2w`).
@@ -77,7 +78,7 @@ pub fn two_way(a: &Range, b: &Range) -> [f64; 3] {
 
 /// The same for three ranges and [`OUTCOMES_3`] (`pk.a(float[], float[], float[])`).
 /// Needs the three-way table (`3wh.dat`).
-pub fn three_way(a: &Range, b: &Range, c: &Range) -> Result<[f64; 13], String> {
+pub fn three_way(a: &Range, b: &Range, c: &Range) -> Result<[f64; 13], Error> {
     let table = preflop3::table()?;
     let mut out = [0.0f64; 13];
     let (first, second, third) = (played(a), played(b), played(c));
@@ -115,7 +116,7 @@ pub fn equities(outcomes: &[f64]) -> Vec<f64> {
 /// Equity of one hand class against one or two ranges, as HRC's "H/C
 /// Distribution" view computes it (`dp`): the class alone as a range.
 /// `None` where the class cannot be dealt against the ranges.
-pub fn class_equity(class: usize, first: &Range, second: Option<&Range>) -> Result<Option<f64>, String> {
+pub fn class_equity(class: usize, first: &Range, second: Option<&Range>) -> Result<Option<f64>, Error> {
     let mut alone = [0.0f32; NUM_CLASSES];
     alone[class] = 1.0;
     let (outcomes, shares): (Vec<f64>, &[f32]) = match second {

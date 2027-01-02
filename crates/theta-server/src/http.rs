@@ -116,6 +116,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/defaults.js", "text/javascript; charset=utf-8"),
     asset!("app/js/positions.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflopsettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/slowquestions.js", "text/javascript; charset=utf-8"),
     asset!("app/js/spotparts.js", "text/javascript; charset=utf-8"),
     asset!("app/js/usedmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/usedsettings.js", "text/javascript; charset=utf-8"),
@@ -678,8 +679,9 @@ fn send(mut stream: &TcpStream, reply: &Reply, keep_alive: bool, head_only: bool
 /// To a caller that closed its side of the connection and reads on: from here it looks as one that has gone.
 const HUNG_UP: &str = "stopped: your side of the connection was closed before the answer was there; keep it open until it is, or run it in the background (POST /api/jobs/<operation>)";
 
-/// How often it is looked whether a caller is still there.
-const STILL_THERE: Duration = Duration::from_millis(250);
+/// How often it is looked whether a caller is still there. (A look is one system call. A page gives a count up by hanging up, and its next question
+/// to the same spot waits until that was seen: no longer than a person notices.)
+const STILL_THERE: Duration = Duration::from_millis(20);
 
 /// Does `work` while its caller waits at the other end of `caller`, and sets its flag when nobody is there any more: a program that gave up (its own
 /// time limit, a closed page) would else leave a solve on every core that nobody reads. Returns what came of it, and whether the caller had left.

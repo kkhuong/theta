@@ -17,6 +17,8 @@ use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
 use theta_preflop::range::{format_range, fraction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 fn evs_schema() -> Value {
     json!({
@@ -82,12 +84,12 @@ fn one() -> f64 {
 }
 
 /// The EVs in the engine's unit and single precision, as `RangeWithEv` holds them.
-fn engine_evs(ev: &[Option<f64>], factor: f64) -> Result<Vec<f32>, String> {
+fn engine_evs(ev: &[Option<f64>], factor: f64) -> Result<Vec<f32>, Error> {
     if ev.len() != NUM_CLASSES {
-        return Err(format!("ev: {} values, expected one per hand class ({NUM_CLASSES})", ev.len()));
+        return Err(err!("ev: {} values, expected one per hand class ({NUM_CLASSES})", ev.len()));
     }
     if !(factor.is_finite() && factor != 0.0) {
-        return Err("factor must be a number other than 0".into());
+        return Err(err!("factor must be a number other than 0"));
     }
     Ok(ev.iter().map(|e| e.map_or(f32::NAN, |e| (e / factor) as f32)).collect())
 }

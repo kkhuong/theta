@@ -1157,7 +1157,7 @@ fn hand_sizes(h: &Hand, flop_pot: f64) -> Value {
 /// hero's combo is not in the split.
 fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Action>, hero_cards: &str, per_bb: f64) -> Option<Why> {
     let token = |a: Option<&Action>| a.map(|a| a.token.clone());
-    let ask = WhyArgs { handle: handle.into(), line: path.into(), base: token(base), target: token(target), hands: true, threads: None, aside: false };
+    let ask = WhyArgs { handle: handle.into(), line: path.into(), base: token(base), target: token(target), also: Vec::new(), hands: true, threads: None, aside: false };
     let (w, _) = explain(ask).ok()?;
     let row = w.hands?.into_iter().find(|x| same_combo(&x.hand, hero_cards))?;
     let bb = |x: Option<f64>| r3(x.unwrap_or(0.0) / per_bb);

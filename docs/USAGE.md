@@ -1043,7 +1043,8 @@ at the node, before and after):
   Against whole hands solved with the size, which the other player has too, a player's EV was off by up to that `ranges_off_pct` and how often the size is used by 23 points and more; with ranges of a few hands by
   far more ([measured](design/solve_on_from_here_2027-01-01.md)). To be sure, solve the hand with the size. At the first decision of the spot there is no such difference. Refused where nobody
   gets to the decision. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
-- `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
+- `postflop_why` (the app calls it Insights; `also` explains more actions in the same call, for little more than the time of one; on a flop
+  it takes seconds, and ends at once when told to stop): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
@@ -1072,7 +1073,7 @@ at the node, before and after):
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
-  second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
+  second; a flop seconds, on a big tree a minute.
   Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service

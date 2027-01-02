@@ -1961,13 +1961,6 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
     rows.as_ref().ok().and_then(|r| r.get(i)).filter(|r| r.len() == NUM_COMBOS).cloned()
 }
 
-/// The seats of an open spot's two players, OOP and IP, where its settings name them.
-pub(crate) fn seats_of(handle: &str) -> crate::worst_gain::Seats {
-    let spot = get(handle).ok()?;
-    let spot = spot.lock().unwrap();
-    bunching::two_seats(spot.kept.typed.as_deref())
-}
-
 /// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
 /// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
 /// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
@@ -2431,10 +2424,31 @@ pub fn node_schema() -> Value {
 
 /// A node of an open spot or a file, for the operations that read several, and the spot's name.
 pub(crate) fn node_at(handle: &Option<String>, file: &Option<String>, line: &str, hands: bool) -> Result<(String, action::Node), String> {
+    while_held(handle, file, |mut spot| Ok((spot.handle.to_string(), spot.node(line, hands)?)))?
+}
+
+/// A spot held for an answer that reads several of its nodes: all are of the same solve, whoever locks, solves on or closes it meanwhile.
+pub(crate) struct Held<'s> {
+    pub handle: &'s str,
+    spot: std::sync::MutexGuard<'s, Spot>,
+}
+
+impl Held<'_> {
+    pub fn node(&mut self, line: &str, hands: bool) -> Result<action::Node, theta_runtime::error::Error> {
+        let (path, labels) = resolve(&mut self.spot, line)?;
+        Ok(read_node(&mut self.spot, &path, labels, hands)?)
+    }
+
+    pub fn seats(&self) -> crate::worst_gain::Seats {
+        bunching::two_seats(self.spot.kept.typed.as_deref())
+    }
+}
+
+/// `answer` from the spot of `handle`, or of `file`. (It must not ask for the spot by its handle: that waits for itself.)
+pub(crate) fn while_held<R>(handle: &Option<String>, file: &Option<String>, answer: impl FnOnce(Held) -> R) -> Result<R, theta_runtime::error::Error> {
     let (handle, spot) = spot_for(handle, file)?;
-    let mut spot = spot.lock().unwrap();
-    let (path, labels) = resolve(&mut spot, line)?;
-    Ok((handle, read_node(&mut spot, &path, labels, hands)?))
+    let spot = spot.lock().unwrap();
+    Ok(answer(Held { handle: &handle, spot }))
 }
 
 pub fn node(args: &Value) -> Result<Output, String> {
@@ -2699,6 +2713,8 @@ pub fn close(args: &Value) -> Result<Output, String> {
     Ok(Output { text: format!("closed: {}\nopen: {}", closed.join(", "), open.join(", ")), json: json!({"closed": closed, "open": open}) })
 }
 
+#[cfg(test)]
+mod held_tests;
 #[cfg(test)]
 mod cfr_tests;
 #[cfg(test)]

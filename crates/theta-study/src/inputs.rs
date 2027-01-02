@@ -14,13 +14,14 @@
 
 use crate::spots::{bunching, runout};
 use serde_json::{json, Value};
+use theta_runtime::error::{Context, Error};
 
 /// Operations whose arguments are a postflop spot (or hold one under `spot`).
 const SPOTS: [&str; 4] = ["postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
 
 /// The arguments with every file they name replaced by its content; as given where there is none (then nothing is
 /// read or copied but the arguments). An error names the file that cannot be read.
-pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
+pub fn resolve(name: &str, args: &Value) -> Result<Value, Error> {
     let mut a = args.clone();
     if !SPOTS.contains(&name) {
         return Ok(a);
@@ -37,7 +38,7 @@ pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
 
 /// [`resolve`] of a spot's own arguments. A spot without `bunching` whose ranges name the preflop line gets the line's
 /// folded players ([`bunching::from_ranges`]), one whose `seats` say where the players sat the charts' ([`bunching::from_seats`]).
-pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
+pub fn resolve_spot(spot: &mut Value) -> Result<(), Error> {
     // Nothing said of the folded players (at most a method): the ranges' line may name them.
     if spot.get("bunching").is_none_or(|b| b.is_null() || bunching::names_nobody(b)) {
         let seats = bunching::from_seats(spot)?;
@@ -57,12 +58,12 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     }
     for who in ["oop_range", "ip_range"] {
         if let Some(range) = spot.get_mut(who) {
-            resolve_range(range).map_err(|e| format!("{who}: {e}"))?;
+            resolve_range(range).context(who)?;
         }
     }
     for (i, p) in spot.get_mut("players").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
         if let Some(range) = p.get_mut("range") {
-            resolve_range(range).map_err(|e| format!("players[{i}].range: {e}"))?;
+            resolve_range(range).context(format_args!("players[{i}].range"))?;
         }
     }
     if let Some(b) = spot.get_mut("bunching").filter(|b| !b.is_null()) {
@@ -87,9 +88,9 @@ pub fn without_paths(args: &mut Value) {
 }
 
 /// `{"gtow": {"file": ..}}` as the weights the file gives.
-pub(crate) fn resolve_range(range: &mut Value) -> Result<(), String> {
+pub(crate) fn resolve_range(range: &mut Value) -> Result<(), Error> {
     if range.get("gtow").is_some_and(|g| g.get("file").is_some()) {
-        let src: crate::gtow::Source = theta_runtime::objects::held(&range["gtow"]).map_err(|e| format!("gtow: {e}"))?;
+        let src: crate::gtow::Source = theta_runtime::objects::held(&range["gtow"]).context("gtow")?;
         *range = json!({"gtow": {"combos": crate::gtow::weights(&src)?}});
     }
     Ok(())

@@ -7,6 +7,8 @@ use serde::{de::Error as _, ser::Error as _, Deserialize, Deserializer, Serializ
 use serde_json::{json, Value};
 use crate::worst_gain::{Weaker, Worst};
 use theta_runtime::gains::Rule;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// To five places; None: no number.
 pub(super) fn num(x: f64) -> Option<f64> {
@@ -216,17 +218,17 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Ladder>, D::Er
 
 impl Ladder {
     /// Of a file: numbers a ladder can have. (Its EVs are of any sign, its texts are texts.)
-    pub fn check(&self) -> Result<(), String> {
-        let above = |k: &str, x: Option<f64>, most: f64| if x.is_none_or(|x| (0.0..=most).contains(&x)) { Ok(()) } else { Err(format!("{k}: {} cannot be", x.unwrap_or_default())) };
+    pub fn check(&self) -> Result<(), Error> {
+        let above = |k: &str, x: Option<f64>, most: f64| if x.is_none_or(|x| (0.0..=most).contains(&x)) { Ok(()) } else { Err(err!("{k}: {} cannot be", x.unwrap_or_default())) };
         let shares = |at: &str, n: &[Played]| n.iter().try_for_each(|a| above(&format!("{at}.frequency"), a.frequency, 1.0));
         let replies = |list: &[Reply]| list.iter().try_for_each(|r| {
             shares("replies.actions", &r.actions)?;
             r.grid.iter().try_for_each(|(name, c)| {
                 if !super::grid_classes().iter().any(|x| x == name) {
-                    return Err(format!("replies.grid.{name}: no hand"));
+                    return Err(err!("replies.grid.{name}: no hand"));
                 }
                 if c.strategy.len() != r.actions.len() {
-                    return Err(format!("replies.grid.{name}.strategy: {} numbers for {} actions", c.strategy.len(), r.actions.len()));
+                    return Err(err!("replies.grid.{name}.strategy: {} numbers for {} actions", c.strategy.len(), r.actions.len()));
                 }
                 above(&format!("replies.grid.{name}.combos"), c.combos, 1326.0)?;
                 c.strategy.iter().try_for_each(|x| above(&format!("replies.grid.{name}.strategy"), *x, 1.0))
@@ -239,7 +241,7 @@ impl Ladder {
         shares("theory.node", &self.theory.node)?;
         replies(&self.theory.replies)?;
         if self.rows.len() > self.steps.len() {
-            return Err(format!("rows: {} for {} steps", self.rows.len(), self.steps.len()));
+            return Err(err!("rows: {} for {} steps", self.rows.len(), self.steps.len()));
         }
         self.rows.iter().enumerate().try_for_each(|(i, r)| {
             let (run, worst, weaker) = (&r.run, r.run.worst_gain.as_ref().map(|g| g.gain), r.run.weaker_side.as_ref().map(|g| g.gain_pct));
@@ -247,7 +249,7 @@ impl Ladder {
                 ("run.worst_gain.gain", worst, f64::MAX), ("run.worst_gain.gain_pct", run.worst_gain.as_ref().map(|g| g.gain_pct), f64::MAX), ("run.weaker_side.gain_pct", weaker, f64::MAX)];
             numbers.into_iter().try_for_each(|(k, x, most)| above(k, x, most))?;
             r.lines.iter().try_for_each(|l| above("lines.before", l.before, 1.0).and_then(|()| above("lines.after", l.after, 1.0)))?;
-            shares("node", &r.node).and_then(|()| replies(&r.replies)).map_err(|e| format!("rows[{i}].{e}"))
+            shares("node", &r.node).and_then(|()| replies(&r.replies)).map_err(|e| err!("rows[{i}].{e}"))
         })
     }
 }
@@ -259,7 +261,7 @@ pub(super) fn of_a_file(mut l: Ladder) -> Ladder {
 }
 
 /// Every line a ladder names, by `f`: its own, the decisions nodelocked on the way, the replies measured.
-fn by_line(l: &mut Value, f: &dyn Fn(&str) -> Result<String, String>) -> Result<(), String> {
+fn by_line(l: &mut Value, f: &dyn Fn(&str) -> Result<String, Error>) -> Result<(), Error> {
     match l {
         Value::Object(m) => m.iter_mut().try_for_each(|(k, v)| match v {
             Value::String(s) if k == "path" => f(s).map(|n| *s = n),

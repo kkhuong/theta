@@ -160,7 +160,7 @@ fn my_hands_models_the_players_who_folded() {
 
 /// The folded seats and the bunching a spot is solved with, without solving it.
 fn resolved(spot: Value) -> Result<Value, String> {
-    theta_study::inputs::resolve("postflop_solve", &spot).map(|s| theta_study::spots::bunching::used_by(&s))
+    theta_study::inputs::resolve("postflop_solve", &spot).map(|s| theta_study::spots::bunching::used_by(&s)).map_err(String::from)
 }
 
 /// `seats` with the spot's big blind among them.

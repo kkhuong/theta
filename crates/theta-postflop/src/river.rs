@@ -574,10 +574,16 @@ fn folds<const K: usize>(g: &Tables, trav: usize, batch: &[Fold], rows: &[f32], 
 
 /// `fast::br_walk` through the one loop (`street/measure.rs`).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
+    measure(g, node, trav, reach_o, pay, how.apart, [how.worth()], out)
+}
+
+/// `fast::measure`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn measure<const K: usize>(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, apart: &std::sync::atomic::AtomicU64, ask: [Worth; K], out: &mut [f32]) {
     if no_reach(reach_o) {
         return out.fill(0.0);
     }
-    Ctx { g, trav, rule: Rule::None(how.apart), pay }.measure(node, seats(trav, &g.weights[trav], reach_o), [how.worth()], out)
+    Ctx { g, trav, rule: Rule::None(apart), pay }.measure(node, seats(trav, &g.weights[trav], reach_o), ask, out)
 }
 
 impl Measure<'_> {
