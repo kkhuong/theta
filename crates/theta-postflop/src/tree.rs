@@ -1204,7 +1204,8 @@ impl crate::street::Decision for ActionNode {
             regrets: &mut self.regrets,
             sums: &mut self.strat_sum,
             packed: self.packed.as_deref_mut(),
-            held: learn_mask(&self.extra),
+            not_learning: learn_mask(&self.extra),
+            frozen: self.extra.as_deref().filter(|e| e.lock.is_none()).and_then(|e| e.frozen.as_deref()),
         }
     }
 }

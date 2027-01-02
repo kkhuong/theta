@@ -220,7 +220,7 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
                 add_incentives(g, a, villain, reach_o, pay.board, &mut cfv);
                 played_value(&cfv, &strat, out);
                 learn_regrets(regrets, None, d, &cfv, out);
-                learn_sums(strat_sum, None, d, &reach);
+                learn_sums(strat_sum, None, d.strat, &reach);
             } else {
                 sum_rows(&cfv, out);
             }
