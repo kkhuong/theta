@@ -657,7 +657,8 @@ not depend on the machine.
   the reason; the plain-Rust parts of the same modules run. Tests that only take too long under Miri (a whole
   tree build) are marked the same way. **AddressSanitizer**: `scripts/unsafe-checks.sh --asan-only FILE` per module,
   `--asan-suite` for the whole workspace (nightly, `-Zsanitizer=address`, and `--cfg theta_asan` so the arenas take
-  their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends).
+  their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends), in groups of 25 test files whose
+  programs are deleted once they ran (`scripts/ci-part.mjs --groups`), for a hosted Mac's disk does not hold all at once.
   **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): the harnesses (the `#[kani::proof]` /
   `#[kani::proof_for_contract]` functions of theta-postflop: arena.rs, sweep.rs) are listed in
   `safety/kani_harnesses.toml` with the code each one covers and its CI time; `scripts/kani_plan.py` reads it. All of

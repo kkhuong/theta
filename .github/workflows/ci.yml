@@ -607,7 +607,7 @@ jobs:
         run: bash scripts/path-scan.sh --self-test
       - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
         run: bash scripts/test-integrate.sh
-      - name: unsafe-checks.sh's Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo-kani, seconds)
+      - name: unsafe-checks.sh's AddressSanitizer suite in groups, its Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo, seconds)
         run: bash scripts/test-unsafe-checks.sh
       # The macOS jobs build without GPU features (a hosted Mac has only a paravirtual Metal device), so a WGSL route or
       # a type error in the Mac's GPU code would reach users unseen (the owner 2026-12-24: no WGSL on a Mac).
