@@ -119,12 +119,6 @@ impl super::Accuracy {
     pub fn common(&self) -> impl Iterator<Item = &Learnt> {
         self.decisions.iter().filter(|decision| decision.reached >= COMMON)
     }
-
-    /// The common decision that moved the most, and how far, points. None: of some nobody knows how far it moved.
-    pub fn farthest(&self) -> Option<(&Learnt, f64)> {
-        let moved: Vec<(&Learnt, f64)> = self.common().map(|decision| Some((decision, decision.moved?.points))).collect::<Option<_>>()?;
-        moved.into_iter().max_by(|one, other| one.1.total_cmp(&other.1))
-    }
 }
 
 impl McSolver {

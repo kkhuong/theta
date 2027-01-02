@@ -15,11 +15,12 @@ assert.equal(rough.text, 'This shows which hands do what, not exactly how often.
 assert.deepEqual(rough.more, ['It was stopped.']);
 
 // Sampled: the error is in the number, and what still moves is said.
-const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'all_seats', pct: 2, good_pct: 0.4, rough_pct: 1.6, bb: 0.05, bound: 'at_least' }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
+const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'all_seats', pct: 2, good_pct: 0.4, rough_pct: 1.6, bb: 0.05, bound: 'at_least' }, moved: { pp: 22.4, target_pp: 5, still: false, line: '[]' } }));
 assert.match(sampled.text, /^Don't go by these numbers yet\. The players together could still win at least 0\.05bb, 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
 
 // What hardly moves any more is no reason.
-assert.doesNotMatch(qualityWords(quality({ moved: { pp: 1, target_pp: 5, line: '[]' } })).text, /changing/);
+assert.doesNotMatch(qualityWords(quality({ moved: { pp: 1, target_pp: 5, still: true, line: '[]' } })).text, /changing/);
+assert.doesNotMatch(qualityWords(quality({ moved: { pp: 7, target_pp: 5, still: true, line: '[]' } })).text, /changing/, 'a move that is worth next to nothing');
 
 // Nothing measured never reads as good.
 const unknown = qualityWords(quality({ verdict: 'not_measured', gain: null }));
@@ -49,5 +50,5 @@ const settled = qualityWords(quality({ verdict: 'good_before_the_flop', gain: { 
 assert.deepEqual([settled.title, settled.text, settled.more], ['Good before the flop', 'The players together could still win at most 0.08bb, 3.2% of the pot by playing differently before the flop.', ['How well the play after the flop is solved is not measured.']]);
 const good = { verdict: 'good', gain: { of: 'hand', pct: 0.0013, good_pct: 0.2, rough_pct: 2 } };
 assert.match(goodText(quality(good)), /^Solved\. A player could still win/);
-assert.match(goodText(quality({ ...good, moved: { pp: 1, target_pp: 1.5, line: '[]' } })), /^Good so far\./, 'a sampled hand is not finished by being good');
+assert.match(goodText(quality({ ...good, moved: { pp: 1, target_pp: 1.5, still: true, line: '[]' } })), /^Good so far\./, 'a sampled hand is not finished by being good');
 console.log('quality: ok');

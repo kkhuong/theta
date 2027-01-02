@@ -17,7 +17,7 @@
 //!
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
 
-use super::{Accuracy, Care, Gain, McSolver};
+use super::{Accuracy, Care, Gain, Learnt, McSolver};
 use theta_runtime::error::Error;
 
 /// A solve that stops by itself deals at least this many hands, and looks whether it has settled here and at every doubling.
@@ -77,18 +77,21 @@ impl Farthest {
         self.moved_little() || self.only_its_worth_is_small()
     }
 
+    /// One decision. None: nobody knows how far it moved.
+    pub fn at(decision: &Learnt, big_blind: f64) -> Option<Farthest> {
+        let moved = decision.moved?;
+        Some(Farthest {
+            line: decision.line.clone(),
+            points: moved.points,
+            worth_bb: moved.worth.map(|worth| worth / big_blind),
+        })
+    }
+
     /// None: of some common decision nobody knows how far it moved.
     fn of(accuracy: &Accuracy, big_blind: f64) -> Option<Farthest> {
         let common: Vec<Farthest> = accuracy
             .common()
-            .map(|decision| {
-                let moved = decision.moved?;
-                Some(Farthest {
-                    line: decision.line.clone(),
-                    points: moved.points,
-                    worth_bb: moved.worth.map(|worth| worth / big_blind),
-                })
-            })
+            .map(|decision| Farthest::at(decision, big_blind))
             .collect::<Option<_>>()?;
         common.into_iter().max_by(|one, other| {
             let still = (!one.stands_still()).cmp(&!other.stands_still());
@@ -246,7 +249,7 @@ pub fn value_of_chips(setup: &crate::betting::HandSetup, start: &[f64], amount: 
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Learnt, Moved, Rng, Sampling, COMMON};
+    use super::super::{Moved, Rng, Sampling, COMMON};
     use super::*;
     use crate::betting::HandSetup;
     use crate::nash::EquityModel;

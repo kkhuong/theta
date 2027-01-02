@@ -139,7 +139,7 @@ fn only_new_deals_would_tell(
     gain: &Known,
     not_good: &[NotGood],
 ) -> bool {
-    let settled = moved.as_ref().is_some_and(|x| x.pp <= x.target_pp);
+    let settled = moved.as_ref().is_some_and(|x| x.still);
     settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
 }
 
@@ -217,7 +217,7 @@ impl Sampled<'_> {
             return (Known::NotMeasured(quality::NOBODY_MEASURED.into()), None);
         };
         let in_pct = |won: f64| self.pot.pct(won * self.factor);
-        let (known, one) = what_is_proven(measured, in_pct, self.pot.big_blind / self.factor);
+        let (known, one) = what_is_proven(measured, in_pct, self.big_blind());
         (known, Some(one))
     }
 
@@ -275,9 +275,14 @@ impl Sampled<'_> {
         Quality::of(Measured { to_do, ..known })
     }
 
+    /// One, in the unit of the engine's EVs.
+    fn big_blind(&self) -> f64 {
+        self.pot.big_blind / self.factor
+    }
+
     /// By the rule a solve stops by itself with.
     fn stop_rule(&self) -> Option<StopRule> {
-        let look = Look::of(self.accuracy.filter(|_| self.pot.before_the_flop)?, self.pot.big_blind / self.factor);
+        let look = Look::of(self.accuracy.filter(|_| self.pot.before_the_flop)?, self.big_blind());
         Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.surely_at_most(), still: still(&look, self.setup), missing: missing(&look, self.setup) })
     }
 
@@ -286,8 +291,8 @@ impl Sampled<'_> {
         let common = || self.accuracy.iter().flat_map(|accuracy| accuracy.common());
         let moved = self
             .accuracy
-            .and_then(Accuracy::farthest)
-            .map(|(d, pp)| quality::Moved::at(&d.line, pp, SETTLED_MOVE_POINTS));
+            .and_then(|accuracy| Look::of(accuracy, self.big_blind()).farthest)
+            .map(told_of);
         let few: Vec<&Learnt> = common().filter(|d| !d.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
@@ -318,9 +323,7 @@ impl Sampled<'_> {
             .and_then(|a| a.decisions.iter().find(|d| d.line == line));
         let (mut not_good, mut rare) = (vec![], None);
         let moved = match here {
-            Some(d) => d
-                .moved
-                .map(|m| quality::Moved::at(line, m.points, SETTLED_MOVE_POINTS)),
+            Some(d) => Farthest::at(d, self.big_blind()).map(told_of),
             None if self.accuracy.is_some() => {
                 let by_its_deals = if solved {
                     Mark::RareLine
@@ -365,6 +368,11 @@ impl Sampled<'_> {
             node["quality"] = json!(quality);
         }
     }
+}
+
+/// How far a decision moved, for the verdict: what stands still is the stop rule's to say.
+fn told_of(farthest: Farthest) -> quality::Moved {
+    quality::Moved::at(&farthest.line, farthest.points, SETTLED_MOVE_POINTS, farthest.stands_still())
 }
 
 /// How far the decision moved that is farthest from standing still, and for how much, in words.
@@ -638,6 +646,42 @@ mod tests {
         assert!(by_worth == StillBy::Worth && text.ends_with("moved 5.3 points, worth only 0.0060bb there"), "{text}");
         let moves = look(5.3, 0.06);
         assert!(by(&moves).is_none() && missing(&moves, &setup)[0].ends_with("moved 5.3 points, worth 0.060bb there"));
+    }
+
+    /// What lets a solve stop does not make its answer rough: a decision that moved far for next to nothing is good, of the hand and at the decision.
+    #[test]
+    fn a_move_that_is_worth_next_to_nothing_is_no_fault() {
+        let setup = HandSetup::new(vec![1_000, 1_000], 100, 50, 0);
+        let told = |worth_bb: f64| {
+            let gain = Won { at_least: 1e-4, error: 0.0, at_most: 1e-4 };
+            let decision = Learnt {
+                line: "[F]".into(),
+                reached: 1.0,
+                visited_enough: true,
+                moved: Some(theta_preflop::mc::Moved { points: 5.3, worth: Some(worth_bb), ev_noise: None }),
+            };
+            let measured = Accuracy {
+                learnt_from: MIN_DEALS,
+                deals_each: 1,
+                plays_on: false,
+                holds_a_frequency: false,
+                gains: vec![gain, gain],
+                decisions: vec![decision],
+            };
+            let hand = Sampled {
+                setup: &setup,
+                accuracy: Some(&measured),
+                pot: Pot { value: 1.5, big_blind: 1.0, before_the_flop: true },
+                factor: 1.0,
+                stopped: false,
+                unsolved: false,
+                measured_when: AT_THE_END,
+            };
+            let entry = Entry { kind: Kind::Decision, path: "[F]".into(), mark: None, solvable: false };
+            [hand.hand(), hand.decision(&entry, true)].map(|q| (q.verdict, q.to_do.is_some(), q.moved.unwrap().pp))
+        };
+        assert_eq!(told(0.006), [(Verdict::Good, false, 5.3); 2], "the points are still shown");
+        assert_eq!(told(0.06), [(Verdict::Rough, true, 5.3); 2]);
     }
 
     /// At a rare decision of a good hand the mark says it all: a solved one is as good as its ranges and nothing helps, one that is not solved takes deals of
