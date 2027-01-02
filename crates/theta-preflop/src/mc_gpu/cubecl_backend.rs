@@ -720,8 +720,6 @@ pub struct CubeclBackend {
     tables: Option<Tables>,
 }
 
-
-
 impl CubeclBackend {
     /// The process's CubeCL device.
     pub fn new() -> Result<Self, String> {
