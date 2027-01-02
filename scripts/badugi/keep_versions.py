@@ -1,0 +1,94 @@
+"""Keeps every version of the badugi trainings in the Hugging Face dataset, where a training itself shows only its newest.
+
+    python3 scripts/badugi/keep_versions.py [--every MINUTES] [--states TABLE ...]
+
+Copies training/TABLE/strategy.bin to history/TABLE/PASSES-AVERAGE/ with its game.json, once for each number of passes; nothing
+is sent, the Hub copies it. AVERAGE says how much pass t counts in the strategy: t1, t4, or t1-then-t4. state.bin, to go on from, is ten times as
+large: it is kept for a table in --states and for each whose training has ended. HF_TOKEN is read and never printed.
+"""
+import argparse
+import json
+import re
+import time
+import urllib.request
+
+from huggingface_hub import CommitOperationAdd, CommitOperationCopy, HfApi
+
+DATASET = "kkhuong/theta-badugi"
+BUCKETS = 0x7D778900C1AAF66C
+PLAIN = f"https://huggingface.co/datasets/{DATASET}/resolve/"
+# Until this many passes a table was averaged by t, from there on by t^4. Tables not named here: by t alone.
+SINCE = {"3max-10bb": 53060, "3max-6bb": 2365160, **dict.fromkeys(("3max-15bb", "3max-20bb", "4max-10bb", "4max-6bb", "5max-6bb", "6max-6bb"), 0)}
+
+
+def average(table, passes):
+    since = SINCE.get(table)
+    if since is None or passes <= since:
+        return "t1"
+    return "t1-then-t4" if since else "t4"
+
+
+def read(path, revision):
+    with urllib.request.urlopen(PLAIN + revision + "/" + path, timeout=60) as r:
+        return r.read().decode()
+
+
+def state_passes(path, revision):
+    """Passes of a training's state, which may be older than the strategy beside it. They follow the print of the hand buckets,
+    the batch and the draws sampled (theta-draw, table/file.rs)."""
+    ask = urllib.request.Request(PLAIN + revision + "/" + path, headers={"Range": "bytes=0-300000"})
+    with urllib.request.urlopen(ask, timeout=60) as r:
+        head = r.read()
+    at = head.find(BUCKETS.to_bytes(8, "little"))
+    return int.from_bytes(head[at + 24:at + 32], "little") if at > 0 else None
+
+
+def keep(api, states):
+    revision = api.dataset_info(DATASET).sha
+    files = {f.path for f in api.list_repo_tree(DATASET, repo_type="dataset", recursive=True, revision=revision) if hasattr(f, "size")}
+    work = []
+    for strategy in sorted(f for f in files if re.fullmatch(r"training/[^/]+/strategy\.bin", f)):
+        folder = strategy.rsplit("/", 1)[0]
+        table = folder.split("/")[1]
+        if f"{folder}/game.json" not in files:
+            continue
+        game = json.loads(read(f"{folder}/game.json", revision))
+        if "passes" not in game:
+            continue
+        kept = [("strategy.bin", game["passes"])]
+        if (table in states or "all" in states) and f"{folder}/state.bin" in files:
+            kept.append(("state.bin", state_passes(f"{folder}/state.bin", revision)))
+        for name, passes in kept:
+            if passes is None:
+                print("no passes found in", folder, name, flush=True)
+                continue
+            to = f"history/{table}/{passes}-{average(table, passes)}"
+            if f"{to}/{name}" in files:
+                continue
+            about = {**game, "passes": passes, "average": average(table, passes)}
+            work += [CommitOperationCopy(f"{folder}/{name}", f"{to}/{name}", src_revision=revision),
+                     CommitOperationAdd(f"{to}/game.json", json.dumps(about).encode())]
+            print(time.strftime("%H:%M"), "kept", to, name, flush=True)
+    if work:
+        api.create_commit(DATASET, work, repo_type="dataset", commit_message="versions kept", parent_commit=None)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--every", type=float)
+    p.add_argument("--states", nargs="*", default=[])
+    a = p.parse_args()
+    while True:
+        try:
+            keep(HfApi(), a.states)
+        except Exception as e:  # the Hub is sometimes away: the next turn tries again
+            if a.every is None:
+                raise
+            print("not kept, again:", type(e).__name__, str(e)[:200], flush=True)
+        if a.every is None:
+            return
+        time.sleep(60 * a.every)
+
+
+if __name__ == "__main__":
+    main()
