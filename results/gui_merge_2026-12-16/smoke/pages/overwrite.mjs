@@ -83,7 +83,7 @@ export default async function (t) {
   await live.close(session);
 
   // ---------- the Save dialog has asked already ----------
-  const named = files.saveDialog({ kind: 'postflop', name: 'over' });
+  const named = files.saveDialog({ kind: 'postflop', name: 'over', write: async () => {} }); // (It is written below, to count the questions.)
   await until(() => dialog()?.querySelector('input[aria-label="File name"]'), 8000);
   input(dialog().querySelector('input[aria-label="File name"]'), tree);
   click('Save', dialog().querySelector('footer'));
