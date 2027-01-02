@@ -396,15 +396,12 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
     }
 }
 
-/// An export with how good its numbers are over them, where it is a page. A csv begins with its columns' names, for every program that reads one: how good it is
+/// A page to export with how good its numbers are over them. A csv begins with its columns' names, for every program that reads one: how good it is
 /// stands in the answer beside it.
-fn headed(content: String, format: &str, quality: &Quality) -> String {
-    if format == "csv" {
-        return content;
-    }
-    match content.find("<body").and_then(|at| Some(at + content[at..].find('>')? + 1)) {
-        Some(at) => format!("{}\n<p>{}</p>{}", &content[..at], quality.text, &content[at..]),
-        None => format!("<p>{}</p>\n{content}", quality.text),
+fn headed(page: String, quality: &Quality) -> String {
+    match page.find("<body").and_then(|at| Some(at + page[at..].find('>')? + 1)) {
+        Some(at) => format!("{}\n<p>{}</p>{}", &page[..at], quality.text, &page[at..]),
+        None => format!("<p>{}</p>\n{page}", quality.text),
     }
 }
 
@@ -421,7 +418,7 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
     let content = match a.format.as_str() {
         "html" => {
             let template = export::template()?;
-            match a.action {
+            let page = match a.action {
                 Some(action) => {
                     let r = RangeEv::of_nash(solver, index, action)?;
                     export::html(&template, &r, &unit, &a.title.clone().unwrap_or_else(|| label(action)))
@@ -433,7 +430,8 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
                     }
                     export::html_many(&template, &ranges, &unit)
                 }
-            }
+            };
+            headed(page, quality)
         }
         "csv" => {
             let action = a.action.ok_or("export.action is needed for csv")?;
@@ -441,7 +439,6 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, &a.format, quality);
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
@@ -562,7 +559,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
             let mut range = |action: usize| -> Result<RangeEv, String> {
                 if d.street == 0 { RangeEv::of_mc(solver, index, action) } else { Ok(combos_of(action)?.by_class()) }
             };
-            match a.action {
+            let page = match a.action {
                 Some(action) => export::html(&template, &range(action)?, &unit, &a.title.clone().unwrap_or_else(|| label(action))),
                 None => {
                     let mut ranges = Vec::new();
@@ -571,7 +568,8 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
                     }
                     export::html_many(&template, &ranges, &unit)
                 }
-            }
+            };
+            headed(page, quality)
         }
         "csv" => {
             let action = a.action.ok_or("export.action is needed for csv")?;
@@ -585,7 +583,6 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, &a.format, quality);
     let mut out = json!({"format": a.format, "node": path, "unit": unit.label().trim()});
     if d.street > 0 {
         out["board"] = json!(Board { streets: boards[..=d.street].to_vec() }.to_string_by_street());

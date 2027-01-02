@@ -14,8 +14,11 @@
 
 use theta_preflop::betting::format_path;
 use theta_preflop::hands::NUM_CLASSES;
-use theta_preflop::reach::{play_on, share_of_all_hands, RARE};
+use theta_preflop::reach::{play_on, share_of_all_hands, LEAST_REACH};
 use std::collections::HashMap;
+
+/// A decision the hands reach less often than this is a rare one.
+const RARE: f64 = LEAST_REACH;
 
 /// What there is to say of a rare decision. [`Mark::of`] decides it, and nothing else does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
