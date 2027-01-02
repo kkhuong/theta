@@ -1745,11 +1745,12 @@ mod tests {
 
     #[test]
     fn grading_rules() {
+        use theta_grade::quiz::Verdict;
         let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
-        assert_eq!((g.verdict, g.ev_loss), ("mistake", Some(2.0)));
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict, "close");
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict, "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict, "ok");
+        assert_eq!((g.verdict, g.ev_loss), (Verdict::Mistake, Some(2.0)));
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict, Verdict::Close);
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict, Verdict::Best);
+        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict, Verdict::Ok);
     }
 
     /// A report against a model is shared, but not for a partly trusted read.
