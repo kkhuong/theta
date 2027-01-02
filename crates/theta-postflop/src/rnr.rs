@@ -269,12 +269,12 @@ impl Game {
             ro.extend(w.iter().map(|&x| x * a));
             ro.extend(w.iter().map(|&x| x * b));
             let mut out = vec![0.0f32; self.t.hands[hero].len()];
-            rnr_walk::hero_values(&self.t, &self.root, &t.alt, hero, &ro, pay, self.measure(!br), &mut out);
+            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::Hero, hero, &ro, pay, self.measure(!br), &mut out);
             self.per_pair(hero, &out)
         };
         let villain_at = |br: bool| {
             let mut out = vec![0.0f32; self.t.hands[villain].len()];
-            rnr_walk::villain_values(&self.t, &self.root, &t.alt, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
+            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::FreeVillain, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
             self.per_pair(villain, &out)
         };
         let ev_vs_read = hero_at(1.0, 0.0, false);

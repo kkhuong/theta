@@ -6,7 +6,7 @@
 //! (which IP's regrets answer) had moved, IP's best response called and exploited the stale average, and the
 //! exploitability read 128.7 chips (2.9 % of the pot) after 400 iterations. Metal breadth-first, whose f32 call
 //! frequency stayed a hair above 0, read 0.07. The walks now keep updating the traverser's decisions below a node no
-//! opponent hand reaches (results/b200_stall_2026-12-23, `fast::zero_opponent`), as an unpruned walk does: 0.065.
+//! opponent hand reaches (results/b200_stall_2026-12-23, `street::nodes`), as an unpruned walk does: 0.065.
 
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};

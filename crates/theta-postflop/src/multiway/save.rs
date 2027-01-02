@@ -124,7 +124,7 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     let (regrets, sums) = a.state();
     let current = || {
         let mut s = vec![0f32; regrets.len()];
-        crate::multiway::solver::regret_match(&regrets, actions, hands, &mut s);
+        crate::solver::fast::regret_match_into(&regrets, hands, &mut s);
         s
     };
     let no_sums = sums.is_empty() && !regrets.is_empty();
@@ -145,7 +145,13 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
         }
         _ => {
             // The average strategy without the lock (the lock is stored on its own).
-            let strategy = if no_sums { current() } else { crate::multiway::solver::average(&sums, actions, hands) };
+            let strategy = if no_sums {
+                current()
+            } else {
+                let mut s = vec![0f32; sums.len()];
+                crate::solver::fast::average_into(&sums, hands, &mut s);
+                s
+            };
             put_u16s(out, quantize(&strategy, actions, hands));
         }
     }
