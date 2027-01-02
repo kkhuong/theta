@@ -188,7 +188,7 @@ impl Shared {
 
     /// The hand as it is shown, with the warnings about rounded amounts.
     fn said(&self, mut shown: Shown) -> Value {
-        super::say_rounding(&self.rounded, &mut shown.result, &mut shown.text);
+        super::say_warnings(&self.rounded, &mut shown.result, &mut shown.text);
         json!(shown)
     }
 }
@@ -756,11 +756,12 @@ impl Worker {
         let solving = theta_runtime::tuning::solving();
         // The first run, then the steps of the call, as `nash` does them.
         let (done, cancelled) = worker.iterate(hand.first, hand.traced, None)?;
-        let last = if cancelled {
+        let mut last = if cancelled {
             json!({"applied": 0, "of": hand.steps.len(), "cancelled": true, "partial": done, "error": null})
         } else {
             worker.steps(&hand.steps)?.0
         };
+        theta_runtime::warnings::say(&hand.said, &mut last);
         worker.settle(last, true);
         drop(solving);
         while !worker.gone {
@@ -887,15 +888,17 @@ impl Worker {
     /// [`Self::steps_inner`], with what the range parser ignored in the steps' ranges as
     /// `"range_warnings"` of the outcome (as [`crate::call`] adds them).
     fn steps(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
-        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps));
+        let mut said = vec![];
+        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps, &mut said));
         let (mut last, changed) = outcome?;
+        theta_runtime::warnings::say(&said, &mut last);
         if !warnings.is_empty() {
             last["range_warnings"] = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
         }
         Ok((last, changed))
     }
 
-    fn steps_inner(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
+    fn steps_inner(&mut self, steps: &[session::Step], said: &mut Vec<Warning>) -> Result<(Value, bool), Broken> {
         let of = steps.len();
         let outcome = |applied: usize, error: Option<String>| {
             let mut last = json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": null});
@@ -907,7 +910,7 @@ impl Worker {
         // A step that is refused must leave the hand as it was, so such steps are done to a copy.
         if !steps.iter().any(|step| matches!(step, session::Step::Iterate(_))) {
             let mut copy = self.solver.clone();
-            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor) {
+            return Ok(match session::run_nash(steps, &mut copy, self.seed, self.factor, said) {
                 Ok(_) => {
                     self.solver = copy;
                     (outcome(of, None), of > 0)
@@ -931,7 +934,7 @@ impl Worker {
                 }
                 other => {
                     let mut copy = self.solver.clone();
-                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor) {
+                    match session::run_nash(std::slice::from_ref(other), &mut copy, self.seed, self.factor, said) {
                         Ok(_) => self.solver = copy,
                         Err(error) => return Ok((outcome(index, Some(error)), changed)),
                     }

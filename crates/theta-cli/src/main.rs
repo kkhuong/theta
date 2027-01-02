@@ -1259,7 +1259,7 @@ struct NashArgs {
     /// number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable.
     #[arg(long)]
     frequency_lock: Vec<String>,
-    /// With --lock: iterations to solve before the locks are applied.
+    /// With --lock or --frequency-lock: iterations to solve before the locks are applied.
     #[arg(long, default_value_t = 0)]
     lock_after: usize,
     /// JSON: include the frequency of every hand class and the end nodes.

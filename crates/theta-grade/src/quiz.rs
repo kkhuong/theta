@@ -1,9 +1,10 @@
-//! The quiz's verdict on a choice, the same before and after the flop: how often the solve makes it, and what it costs as a share of the pot. (Play
+//! The quiz's verdict on a choice, the same before and after the flop. The EV decides: what the choice costs, as a share of the pot; how often the solve
+//! makes it only orders what is as good as equal. (Play
 //! and the hand review judge by another rule, [`crate::grade`].)
 
 use serde::Serialize;
 
-/// A rare choice that costs less than this share of the pot is close.
+/// A choice that costs less than this share of the pot is as good as the best.
 pub const CLOSE: f64 = 0.01;
 
 /// EVs this near, as a share of the pot, are the same.
@@ -25,13 +26,13 @@ pub struct Choice<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
-    /// An action with the top EV played 5 % or more, or any action played half the time or more.
+    /// The action worth most, or as good as it ([`CLOSE`]) and played half the time or more.
     Best,
-    /// Played 25 % or more.
+    /// As good as the best, and played 25 % or more.
     Good,
     /// Played 5 % or more.
     Ok,
-    /// Rarer, and it costs less than [`CLOSE`] of the pot.
+    /// As good as the best, and played less.
     Close,
     Mistake,
 }
@@ -77,6 +78,7 @@ pub fn judge(choice: &Choice) -> Graded {
     let loss = ev(choice.chosen).zip(best).map(|(own, best)| best.1 - own);
     let costs_less_than = |share: f64| loss.zip(pot).is_some_and(|(loss, pot)| loss < share * pot);
     let top = loss == Some(0.0) || costs_less_than(SAME);
+    let as_good = top || costs_less_than(CLOSE);
     let frequency = choice
         .strategy
         .get(choice.chosen)
@@ -84,13 +86,13 @@ pub fn judge(choice: &Choice) -> Graded {
         .filter(|share| share.is_finite())
         .unwrap_or(0.0);
     let played = |often: f64| !choice.fixed && frequency >= often;
-    let verdict = if top && (choice.fixed || played(0.05)) || played(0.5) {
+    let verdict = if top || as_good && played(0.5) {
         Verdict::Best
-    } else if played(0.25) {
+    } else if as_good && played(0.25) {
         Verdict::Good
     } else if played(0.05) {
         Verdict::Ok
-    } else if costs_less_than(CLOSE) {
+    } else if as_good {
         Verdict::Close
     } else {
         Verdict::Mistake
@@ -136,20 +138,19 @@ mod tests {
             verdict(&[0.01, 0.99], &evs, 0, 40.0, false),
             (Verdict::Mistake, Some(0.5))
         );
+        // As good as the best: how often it is played orders it. It costs more: it is no good one, however often.
+        let played = |often: f64, pot: f64| verdict(&[often, 1.0 - often], &evs, 0, pot, false).0;
         assert_eq!(
-            verdict(&[0.1, 0.9], &evs, 0, 40.0, false),
-            (Verdict::Ok, Some(0.5))
+            [0.04, 0.1, 0.3, 0.6].map(|often| played(often, 100.0)),
+            [Verdict::Close, Verdict::Ok, Verdict::Good, Verdict::Best]
         );
         assert_eq!(
-            verdict(&[0.3, 0.7], &evs, 0, 40.0, false),
-            (Verdict::Good, Some(0.5))
+            [0.04, 0.1, 0.3, 0.6].map(|often| played(often, 40.0)),
+            [Verdict::Mistake, Verdict::Ok, Verdict::Ok, Verdict::Ok]
         );
+        // What is worth most is the best, however rarely it is played.
         assert_eq!(
-            verdict(&[0.5, 0.5], &evs, 0, 40.0, false),
-            (Verdict::Best, Some(0.5))
-        );
-        assert_eq!(
-            verdict(&[0.9, 0.1], &evs, 1, 40.0, false),
+            verdict(&[0.99, 0.01], &evs, 1, 40.0, false),
             (Verdict::Best, Some(0.0))
         );
     }
@@ -197,7 +198,9 @@ mod tests {
                 )
                 .0
             };
-            let expected = if loss < 0.015 {
+            let expected = if loss == 0.0 {
+                Verdict::Best
+            } else if loss < 0.015 {
                 Verdict::Close
             } else {
                 Verdict::Mistake

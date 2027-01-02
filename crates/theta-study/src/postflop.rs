@@ -755,17 +755,17 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         let strategy: Vec<f64> = data.strategy.iter().map(|row| row[hand]).collect();
         let own: Vec<f64> = data.action_ev.iter().map(|row| row[hand]).collect();
         let evs = crate::spots::values_of_hand(&data.handle, &node.path, &combo_name(hand), &own, &node.actions)?;
-        // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
+        // "close" is a share of the pot in the unit of the EVs (under payouts what the pot is worth to the player to act).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
         let fixed = node.locked || crate::spots::as_model::player(&data.handle) == Some(player);
-        let graded = grade(&strategy, &evs, chosen, node.pot_value, fixed);
+        let graded = grade(&strategy, &evs, chosen, node.pot_swing.unwrap_or(node.pot_value), fixed);
         text = format!(
-            "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
+            "{}\nYou: {} -> {} (solver plays it {:.0}%, {}). Solver: {}",
             text,
             labels[chosen],
             graded.verdict.name(),
             strategy[chosen] * 100.0,
-            graded.ev_loss.unwrap_or(0.0),
+            graded.ev_loss.map_or("its EV is not known".into(), |loss| format!("EV loss {loss:.2}")),
             labels.iter().enumerate().map(|(j, x)| format!("{x} {:.0}% (EV {:.2})", strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")
         );
         out["strategy"] = json!(strategy.iter().map(|x| round(*x, 4)).collect::<Vec<_>>());
@@ -1745,12 +1745,11 @@ mod tests {
 
     #[test]
     fn grading_rules() {
-        use theta_grade::quiz::Verdict;
         let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
-        assert_eq!((g.verdict, g.ev_loss), (Verdict::Mistake, Some(2.0)));
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict, Verdict::Close);
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict, Verdict::Best);
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict, Verdict::Ok);
+        assert_eq!((g.verdict.name(), g.ev_loss), ("mistake", Some(2.0)));
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict.name(), "close");
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict.name(), "best");
+        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict.name(), "ok");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.

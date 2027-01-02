@@ -5,13 +5,14 @@
 //
 //   openTrainer({ title, deal: () => hand | null, unit, board, fixed })   fixed: the decision is nodelocked, or its player plays as a model
 //   hand: { label, cards?: "AhKh" | null, note, actions: decorated actions, strategy: [per action index],
-//           aev: [per action index], pot: what the pot is worth in the unit of the EVs (the server's pot_value) }
+//           aev: [per action index], pot: what the pot is worth in the unit of the EVs (the server's pot_swing) }
 //
 // The server judges (quiz_grade), before and after the flop by the same rule: how often the solve makes the choice, and what it costs as a share of
 // the pot. After the flop the actions are compared by what the server says they are worth (`worthOf`).
 
 import { run } from './api.js';
 import { h, clear, fmt, icon, ICONS, store, toast } from './ui.js';
+import { signOf } from './gridnumber.js';
 import { cardsText } from './rangeviewer.js';
 import { dealtOf } from './simsmodel.js';
 
@@ -50,7 +51,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     asking = true;
     let graded;
     try {
-      graded = await run('quiz_grade', { strategy: hand.strategy, evs: hand.aev, action, pot_value: hand.pot, fixed });
+      graded = await run('quiz_grade', { strategy: hand.strategy, evs: hand.aev, action, pot_swing: hand.pot, fixed });
     } catch (error) { toast(error, 'error'); return; } finally { asking = false; }
     answered = { chosen: action, ...graded };
     score.hands += 1;
@@ -84,7 +85,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
           h('td', null, h('span', { class: 'sw', style: { background: action.color } }), action.label, action.index === answered.best ? h('span', { class: 'pill accent', style: { marginLeft: '6px' } }, 'best EV') : null),
           h('td', { style: { width: '40%' } }, h('span', { class: 'tr-bar' }, h('span', { style: { width: `${(hand.strategy[action.index] ?? 0) * 100}%`, background: action.color } }))),
           h('td', { class: 'num' }, fmt.pct1(hand.strategy[action.index])),
-          h('td', { class: 'num' }, fmt.num(hand.aev[action.index], 2)))))));
+          h('td', { class: 'num' }, `${signOf(hand.aev[action.index] ?? 0, 2)}${fmt.num(hand.aev[action.index] == null ? null : Math.abs(hand.aev[action.index]), 2)}`))))));
       parts.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: next }, 'Next hand', h('kbd', null, 'Space'))));
     }
     clear(bodyEl, parts);
@@ -116,12 +117,12 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: dealt.hand, label: dealt.hand,
     note: dealt.equity != null ? `equity ${fmt.pct(dealt.equity)} against the range` : '',
     actions: deco, strategy: dealt.strategy.map((number) => number ?? 0), aev: dealt.action_ev.map((number) => number ?? null),
-    pot: node.pot_value ?? null,
+    pot: node.pot_swing ?? node.pot_value ?? null,
   };
 }
 
 /** Deals a hand class at a preflop decision from 169 cells ({ w, s, aev }), by weight x combos x `dealt`: how often the class is dealt against
- *  the others' ranges (handdata.js dealtAt; null: not known, after the flop). `pot`: the decision's pot_value. */
+ *  the others' ranges (handdata.js dealtAt; null: not known, after the flop). `pot`: the decision's pot_swing. */
 export function preflopDeal(cells, deco, combosIn, names, dealt = null, pot = null) {
   const live = [];
   let total = 0;

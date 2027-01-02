@@ -149,7 +149,7 @@ export const COMMANDS = {
     let mode = 'freq';
     const inputs = decision.node.actions.map((_, action) => num('', { min: 0, max: 100, step: 0.1, label: `${labelOf(decision, action)} target`, width: '90px' }));
     const hint = h('p', { class: 'small muted' });
-    const setHint = () => { hint.textContent = mode === 'freq' ? `Target % of the hands that get here, per action; empty: Auto (the others share the rest). ${mc ? 'The server keeps sampling to these frequencies.' : 'The hands that lose least by it change their play, as with a nodelock after the flop; the spot is then solved on.'}` : 'An edge per action in the display unit: the action is taken by the hands whose EV for it is at least this much better than the alternatives; empty: none.'; };
+    const setHint = () => { hint.textContent = mode === 'freq' ? `Target % of the hands that get here, per action; empty: Auto (the others share the rest). ${mc ? 'The server keeps sampling to these frequencies.' : 'The hands that lose least by it change their play, as with a nodelock after the flop; another action\'s nodelock stays while that leaves one free. The spot is then solved on.'}` : 'An edge per action in the display unit: the action is taken by the hands whose EV for it is at least this much better than the alternatives; empty: none.'; };
     setHint();
     // (An edge steers the sampling: a push/fold solve has none.)
     const seg = mc && segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (chosen) => { mode = chosen; setHint(); }, { label: 'Lock by', small: true });
@@ -165,7 +165,8 @@ export const COMMANDS = {
       : mode === 'freq'
         ? { node: name(path), targets: typed.map((percent) => (percent == null ? -1 : Math.max(0, Math.min(100, percent)) / 100)), edge: [] }
         : { node: name(path), targets: decision.node.actions.map(() => -1), edge: typed.map((edge) => edge ?? 0) };
-    await page.apply([{ frequency_lock: lock }], ok === 'reset' ? 'Frequency lock removed' : 'Frequency lock set', { path });
+    const nothingAsked = typed.every((number) => !number && !(mode === 'freq' && number === 0));
+    await page.apply([{ frequency_lock: lock }], nothingAsked ? 'Frequency lock removed' : 'Frequency lock set', { path });
   },
   async bestResponse(page, path, ai) {
     const d = page.decision(path);

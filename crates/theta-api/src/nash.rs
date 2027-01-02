@@ -71,7 +71,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
 }
 
 /// Nodelocks a decision of the enumerated engine to shares of the hands that get there.
-fn lock_to_shares(solver: &mut Solver, lock: &FrequencyLockArgs) -> Result<(), theta_runtime::error::Error> {
+fn lock_to_shares(solver: &mut Solver, lock: &FrequencyLockArgs) -> Result<Vec<Warning>, theta_runtime::error::Error> {
     if lock.edge.iter().any(|&edge| edge != 0.0) {
         return Err(theta_runtime::err!("edge: for the monte_carlo engine, which adds it to an action's value while it samples; give targets"));
     }
@@ -200,8 +200,8 @@ pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Warning> {
     amounts::grain(a).map(|grain| theta_study::equity::rounding_warnings(&amounts::of_call(a), grain)).unwrap_or_default()
 }
 
-/// Adds [`rounding_warnings`] to an answer and its text.
-pub(crate) fn say_rounding(rounded: &[Warning], json: &mut Value, text: &mut String) {
+/// Adds warnings ([`rounding_warnings`], those of the nodelocks) to an answer and its text.
+pub(crate) fn say_warnings(rounded: &[Warning], json: &mut Value, text: &mut String) {
     for line in theta_runtime::warnings::say(rounded, json) {
         text.push_str(&format!("\n{line}"));
     }
@@ -216,7 +216,7 @@ pub(crate) fn check(args: &serde_json::Value) -> Result<(), theta_runtime::error
 pub fn run(a: NashArgs) -> Result<Output, String> {
     let rounded = rounding_warnings(&a);
     let mut out = solve(a)?;
-    say_rounding(&rounded, &mut out.json, &mut out.text);
+    say_warnings(&rounded, &mut out.json, &mut out.text);
     Ok(out)
 }
 
@@ -228,13 +228,14 @@ fn solve(a: NashArgs) -> Result<Output, String> {
             let (before, started) = (hand.solver.iterations - hand.traced, std::time::Instant::now());
             let mut cancelled = iterate_watched(&mut hand.solver, hand.first, hand.first + hand.traced, &watch)?;
             if !cancelled {
-                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor)?;
+                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor, &mut hand.said)?;
             }
             exact::note(&mut hand.solver, before, started.elapsed().as_secs_f64());
             // (Before the answer: a plot works on the tree.)
             let unsaved = hand.save.as_ref().and_then(|path| exact::write(&mut hand.solver, &hand.json_settings, path).err());
             let mut out = report(&mut hand.solver, &hand.view, &hand.trace, &hand.json_settings, cancelled)?;
             exact::say_unsaved(unsaved, &mut out);
+            say_warnings(&hand.said, &mut out.json, &mut out.text);
             Ok(out)
         }
     }
@@ -277,6 +278,8 @@ pub(crate) struct EnumeratedHand {
     pub json_settings: Value,
     pub view: ReportArgs,
     pub save: Option<String>,
+    /// What there is to say of the call's nodelocks.
+    pub said: Vec<Warning>,
 }
 
 pub(crate) enum Prepared {
@@ -435,15 +438,25 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let mut solver = solver?;
     choose_device(&mut solver, a.device)?;
 
+    let mut said = vec![];
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
     if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
+        let mut by_ev = vec![];
+        for lock in a.frequency_locks.iter().filter(|lock| lock.wanted().iter().any(Option::is_some)) {
+            by_ev.push(selection::decision(&solver, &lock.node)?);
+        }
         solver.iterate(a.lock_after)?;
+        match a.lock_after {
+            _ if by_ev.is_empty() => {}
+            1.. => theta_study::preflop_lock::evs_carry(&solver, &by_ev)?,
+            0 => theta_study::preflop_lock::solve_until_evs_carry(&mut solver, &by_ev, iterations.max(theta_study::mode::ENUMERATED_ITERATIONS as usize))?,
+        }
         for lock in &a.locks {
             apply_lock(&mut solver, lock)?;
         }
         for lock in &a.frequency_locks {
             solver.iterate(0)?;
-            lock_to_shares(&mut solver, lock)?;
+            said.extend(lock_to_shares(&mut solver, lock)?);
         }
         solver.restart();
         solver.iterations = 0;
@@ -484,6 +497,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         json_settings,
         view,
         save: a.save,
+        said,
     })))
 }
 

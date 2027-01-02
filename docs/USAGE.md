@@ -1105,11 +1105,12 @@ one call:
 - `postflop_quiz`: the trainer. Without `action` it deals a hand from the range of the player to act (by weight;
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
-  action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
-  (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake. At a nodelocked decision, or one of a player who
+  action (and in % of the pot), and a verdict, by the EV first: best (the top EV, or within 1 % of the pot of it and
+  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (played 5 %+, whatever it costs), mistake. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
-- `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_value`, what
-  the pot is worth in the EVs' unit (`table.pot_value` of a decision of `nash` or `load` with detail `table`). Chips, dollars or % of the prizes: one verdict.
+- `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_swing`, what
+  the pot is worth to the player to act in the EVs' unit (`table.pot_swing` of a decision of `nash` or `load` with detail `table`; under payouts his equity
+  with the pot won, less the average with it won by another). Chips, dollars or % of the prizes: one verdict.
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
   `accuracy` 1.5, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop stops at the accuracy
   only once its first decisions (OOP's first action and IP's after a check) have settled (the settled-root check, §9):

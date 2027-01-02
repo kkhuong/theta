@@ -557,7 +557,10 @@ like the others; `subtree_hu_flop_ir_frequency_lock.json`).
 
 On the enumerated engine (push/fold; theta's own, HRC has none there) the same argument and step nodelock the actions with a target to those shares of
 the hands that get there. The hands are chosen by the rule of `postflop_lock`'s frequencies (`theta-study/src/preflop_lock.rs`): the range gives up as
-little EV as it can. The actions without a target stay free, -1 everywhere takes the nodelocks away, and there is no edge.
+little EV as it can. The actions without a target stay free, -1 everywhere takes the nodelocks away, and there is no edge. Another action's nodelock
+stays while that leaves one free; else the answer's `warnings` say that it went. The EVs have to say which hands to choose first: nobody may gain more
+than 1 % of the pot by playing better, over the whole hand and from that decision on. With `lock_after` 0 (the default) the call solves until then; fewer iterations
+before it, or a step on a hand solved less, are refused.
 
 **Postflop calculation from a solved hand.** HRC's "Create Postflop Calculation": pick a decision
 after the flop of a solved hand and a board, and the wizard sets up the calculation by itself.

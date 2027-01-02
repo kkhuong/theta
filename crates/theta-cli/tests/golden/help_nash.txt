@@ -123,7 +123,7 @@ Options:
       --frequency-lock <FREQUENCY_LOCK>
           A "frequency lock" on a decision (--engine mc: HRC's, with edges): 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
       --lock-after <LOCK_AFTER>
-          With --lock: iterations to solve before the locks are applied [default: 0]
+          With --lock or --frequency-lock: iterations to solve before the locks are applied [default: 0]
       --full
           JSON: include the frequency of every hand class and the end nodes
       --trace <TRACE>

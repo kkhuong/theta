@@ -744,7 +744,14 @@ async function settle(run) {
   if (status.deals != null) run.deals = status.deals;
   run.cancelled = !!status.last?.cancelled;
   if (status.last?.ci != null) run.ci = status.last.ci;
+  heard(status.last);
   return status;
+}
+
+/** What became of steps (a session's `last`): throws the refusal of one, for it changed nothing; else what there is to say of them. @param {{ error?: unknown, warnings?: Array<{ message: string }> } | null | undefined} last */
+function heard(last) {
+  if (last?.error) throw problemOf(last);
+  return last?.warnings || [];
 }
 
 /** Enumerated: more iterations ({ iterations, reset: true | false, algorithm, seed }). */
@@ -771,13 +778,14 @@ export async function iterate({ iterations = SOLVER.iterations, reset = false, a
  * Node commands on the hand: steps of nash (lock, unlock, set_strategy, frequency_lock,
  * best_response, prune, prune_children, reset). Enumerated: live steps, then `iterations` more
  * (0: none). Monte Carlo: a live run with the steps (the hand is loaded first when it is shown from
- * its file), then `iterations` more deals when asked. Resolves to the status, throws on refusal.
+ * its file), then `iterations` more deals when asked. Resolves to what the server says of them (its warnings), throws on refusal.
  */
 export async function applySteps(steps, { iterations = 0 } = {}) {
   const run = current;
   if (!run) throw new Error('Solve or open a hand first.');
   if (busy()) throw new Error('Wait for the solve to finish (or stop it).');
   const mc = run.spot.engine === 'monte_carlo';
+  let said = [];
   // Before anything is changed: a node change is worth nothing when the others cannot adapt to it.
   if (mc && iterations > 0 && notSampledOn(run.spot.args)) throw new Error(notSampledOn(run.spot.args));
   try {
@@ -789,13 +797,13 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
       emit('state');
       const answer = await live.run(run.session, { steps, wait: true, nodes: { open: [], depth: 0 } });
       run.revision = answer.revision;
-      if (answer.last?.error) throw problemOf(answer.last);
+      said = heard(answer.last);
       if (iterations > 0) await sample(run, iterations, null, { threads: Number(settings.get('threads')) || 0 });
     } else {
       if (!run.session) throw new Error('Locks need a solve in this session (solve again).');
       const all = iterations > 0 ? [...steps, { iterate: { iterations, reset: true } }] : steps;
       await live.steps(run.session, { steps: all });
-      await settle(run);
+      said = heard((await settle(run)).last);
     }
     run.state = 'idle';
     run.saved = false;
@@ -808,6 +816,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
   remember();
   emit('state');
   emit('result');
+  return said;
 }
 
 /** What the hand on screen was solved with (usedmodel.js usedPreflop takes it with the answer). */

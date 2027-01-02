@@ -189,8 +189,9 @@ pub(super) fn nash_schema() -> Value {
             },
             "lock_after": {
                 "type": "integer", "default": 0, "minimum": 0,
-                "description": "Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the \
-                                locks apply from the start."
+                "description": "Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the locks apply from the \
+                                start; frequency_locks of the enumerated engine, which choose the hands by EV, once the EVs say which (nobody \
+                                can gain more than 1% of the pot). Too few for that are refused."
             },
             "engine": {
                 "enum": ["enumerated", "monte_carlo"], "default": "enumerated",
