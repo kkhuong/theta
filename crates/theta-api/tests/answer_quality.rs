@@ -57,6 +57,8 @@ const WITHOUT: &[(&str, &[&str])] = &[
             "model_get",
             "model_save",
             "model_copy",
+            "badugi_tables",
+            "badugi_table_get",
             "model_delete",
             "model_from_vault",
             "practice_score",
