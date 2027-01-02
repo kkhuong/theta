@@ -300,5 +300,24 @@ once for both (`river.rs: cards_walked, cards_measured_by`).
 
 # The general solver keeps its predictions by decision too (2027-01-02)
 
-What a predicting rule remembers lay on every decision of the general solver as two lists, empty for the other rules. It is in the same store as two players' now (`by_decision.rs`, `kernel.rs: Remembered`), by the decision's number, and a decision is 40 bytes smaller. The same bits with
+What a predicting rule remembers lay on every decision of the general solver as two lists, empty for the other rules. It is in the same store as two players' now (`by_decision.rs`, `kernel.rs: Remembered`), by the decision's number, and a decision is 48 bytes smaller. The same bits with
 dcfr, cfr+, pcfr+, pdcfr+, sapcfr+, apcfr+ and apdcfr+ for two players, three and four on a turn and three on a river (every hand's values after some rounds). A reader of the current strategy no longer mixes a prediction in; only tests and two examples asked it.
+
+# What it all costs and gains (2027-01-02)
+
+The whole of it against main 7aa2eca5d: release builds, time of a round, mean and its standard error over 5 to 21 pairs, each with its memory placed elsewhere.
+
+| Rule | Spot | Threads | Full ranges | Five or so hands each |
+|---|---|---|---|---|
+| dcfr | 2 players, river | 1 | +2.1 % +- 0.3 | +4.3 % +- 0.4 |
+| dcfr | 2 players, turn | 1 | -0.7 % +- 0.8 | +3.4 % +- 0.5 |
+| dcfr | 2 players, turn | 4 | +1.6 % +- 0.4 | +1.2 % +- 1.7 |
+| dcfr | 2 players, turn, 16-bit | 1 | +0.5 % +- 0.2 | +1.8 % +- 0.4 |
+| dcfr | 2 players, flop | 1 | | +0.7 % +- 0.5 |
+| dcfr | 2 players, flop | 4 | +0.6 % +- 0.3 | +1.2 % +- 1.9 |
+| pcfr+ | 2 players, turn | 1 | -15.8 % +- 0.7 | |
+| dcfr, pruned | 2 players, turn | 1 | -13.0 % +- 0.6 | |
+| dcfr | 3 players, turn | 1 | | +0.4 % +- 0.4 |
+| dcfr | 4 players, turn | 4 | | +4.3 % +- 3.9 (median +0.7 %) |
+
+The price is the one form for plain dcfr; before it (the section above it) plain dcfr cost 0.3 % at most.
