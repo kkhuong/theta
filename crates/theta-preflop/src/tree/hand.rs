@@ -18,7 +18,7 @@ pub struct Turn<D> {
 
 /// The end of a hand.
 #[derive(Debug, Clone)]
-pub struct HandEnd<E> {
+pub struct Finish<E> {
     /// Who has not folded.
     pub players: Vec<usize>,
     /// The street the hand is on when it ends, those dealt without a decision counted. None: from a file of HRC's, which does not say.
@@ -29,7 +29,7 @@ pub struct HandEnd<E> {
 #[derive(Debug, Clone)]
 pub enum NodeKind<D, E> {
     Decision(Turn<D>),
-    End(HandEnd<E>),
+    End(Finish<E>),
 }
 
 #[derive(Debug, Clone)]
@@ -72,7 +72,7 @@ impl<D, E> Node<D, E> {
         }
     }
 
-    pub fn end(&self) -> Option<&HandEnd<E>> {
+    pub fn end(&self) -> Option<&Finish<E>> {
         match &self.kind {
             NodeKind::End(end) => Some(end),
             NodeKind::Decision(_) => None,

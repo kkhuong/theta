@@ -48,7 +48,7 @@ fn range_at(solver: &Solver, mut node: usize, player: usize) -> [f32; NUM_CLASSE
             let reach = solver.reach_classes(parent, player);
             let mut range = [0f32; NUM_CLASSES];
             for h in 0..NUM_CLASSES {
-                range[h] = (reach[h] * d.strategy[child][h]) as f32;
+                range[h] = (reach[h] * d.own.strategy[child][h]) as f32;
             }
             return range;
         }
@@ -59,7 +59,7 @@ fn range_at(solver: &Solver, mut node: usize, player: usize) -> [f32; NUM_CLASSE
 
 pub fn hot_cold(solver: &Solver, node: usize, action: usize, seats: &[String]) -> Result<Value, String> {
     let child = solver.nodes[node].decision().unwrap().children[action];
-    let players = solver.nodes[child].players.clone();
+    let players = solver.nodes[child].players();
     if players.len() <= 1 {
         return Err("This plot is only available for spots with two or more active players.".into());
     }
@@ -125,7 +125,7 @@ pub fn range_vs_hands(
     let d = solver.nodes[node].decision().unwrap();
     let actor = d.actor;
     let actions = d.children.len();
-    let saved: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|h| (0..actions).map(|a| d.strategy[a][h]).collect()).collect();
+    let saved: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|h| (0..actions).map(|a| d.own.strategy[a][h]).collect()).collect();
     let mut only = vec![0.0; actions];
     only[0] = 1.0;
     solver.set_class_strategies(node, &vec![&only; NUM_CLASSES])?;
@@ -140,7 +140,7 @@ pub fn range_vs_hands(
         let d = solver.nodes[node].decision().unwrap();
         let mut played = [0f32; NUM_CLASSES];
         for c in 0..NUM_CLASSES {
-            played[c] = (reach[c] * d.strategy[action][c]) as f32;
+            played[c] = (reach[c] * d.own.strategy[action][c]) as f32;
         }
         let x = f64::from(fraction(&played));
         match action_ev(solver, equity_node, equity_action) {
@@ -182,7 +182,7 @@ pub fn range_vs_players(solver: &Solver, node: usize, action: usize, seats: &[St
         total += w;
     }
     let ev = action_ev(solver, node, action)?;
-    let played: Vec<f32> = (0..NUM_CLASSES).map(|h| (reach[h] * d.strategy[action][h]) as f32).collect();
+    let played: Vec<f32> = (0..NUM_CLASSES).map(|h| (reach[h] * d.own.strategy[action][h]) as f32).collect();
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| descending(f64::from(ev[a]), f64::from(ev[b])));
     let mut series = Vec::new();
@@ -265,7 +265,7 @@ pub fn range_vs_best_response(
         solver.set_locked(response, a, false)?;
     }
     let d = solver.nodes[node].decision().unwrap();
-    let saved: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|h| (0..actions).map(|a| d.strategy[a][h]).collect()).collect();
+    let saved: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|h| (0..actions).map(|a| d.own.strategy[a][h]).collect()).collect();
     let mut changed = false;
     let mut series: Vec<Vec<Value>> = vec![Vec::with_capacity(NUM_CLASSES); 5];
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
@@ -294,7 +294,7 @@ pub fn range_vs_best_response(
             let d = solver.nodes[node].decision().unwrap();
             let mut played = [0f32; NUM_CLASSES];
             for c in 0..NUM_CLASSES {
-                played[c] = (reach[c] * d.strategy[action][c]) as f32;
+                played[c] = (reach[c] * d.own.strategy[action][c]) as f32;
             }
             let x = f64::from(fraction(&played));
             // The best response range: the hands whose EV in the responding action is not below the first action's.

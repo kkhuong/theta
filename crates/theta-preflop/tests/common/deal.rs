@@ -78,17 +78,17 @@ fn value(s: &Solver, at: usize, d: &Deal, out: &mut [f64], scale: f64) {
         NodeKind::Decision(x) => {
             let h = d.class[x.actor];
             for (i, &c) in x.children.iter().enumerate() {
-                let f = x.strategy[i][h];
+                let f = x.own.strategy[i][h];
                 if f > 0.0 {
                     value(s, c, d, out, scale * f);
                 }
             }
         }
         NodeKind::End(e) => {
-            let o = match e.states.len() {
+            let o = match e.own.states.len() {
                 1 => 0,
                 3 => {
-                    let (a, b) = (d.strength[node.players[0]], d.strength[node.players[1]]);
+                    let (a, b) = (d.strength[node.players()[0]], d.strength[node.players()[1]]);
                     let place = if a == b {
                         [1, 1]
                     } else if a > b {
@@ -99,14 +99,14 @@ fn value(s: &Solver, at: usize, d: &Deal, out: &mut [f64], scale: f64) {
                     OUTCOMES_2WAY.iter().position(|x| *x == place).unwrap()
                 }
                 _ => {
-                    let v: Vec<i16> = node.players.iter().map(|&p| d.strength[p]).collect();
+                    let v: Vec<i16> = node.players().iter().map(|&p| d.strength[p]).collect();
                     let gt = |i: usize| v.iter().filter(|&&x| x > v[i]).count();
                     let place = [1 + gt(0) as u8, 1 + gt(1) as u8, 1 + gt(2) as u8];
                     OUTCOMES_3WAY.iter().position(|x| *x == place).unwrap()
                 }
             };
             for (p, v) in out.iter_mut().enumerate() {
-                *v += scale * e.equity[p][o];
+                *v += scale * e.own.equity[p][o];
             }
         }
     }
@@ -212,7 +212,7 @@ pub fn dealt(s: &Solver, at: usize, deals: usize, seed: u64) -> Option<(Measured
                         for (strength, cards) in deal.strength.iter_mut().zip(&hole) {
                             *strength = evaluate(cards | board);
                         }
-                        shares.add(d.strategy.iter().map(|row| row[deal.class[d.actor]]));
+                        shares.add(d.own.strategy.iter().map(|row| row[deal.class[d.actor]]));
                         let mut v = vec![0.0; n];
                         value(s, at, &deal, &mut v, 1.0);
                         values.add(v.into_iter());
@@ -259,10 +259,10 @@ pub fn play(s: &Solver, hands: usize, seed: u64) -> (Measured, Vec<u32>) {
                         let mut at = 0;
                         while let NodeKind::Decision(d) = &s.nodes[at].kind {
                             visits[at] += 1;
-                            at = d.children[pick(&d.strategy, deal.class[d.actor], r.unit())];
+                            at = d.children[pick(&d.own.strategy, deal.class[d.actor], r.unit())];
                         }
                         visits[at] += 1;
-                        for &p in &s.nodes[at].players {
+                        for &p in s.nodes[at].players() {
                             deal.strength[p] =
                                 evaluate((1u64 << deck[2 * p]) | (1u64 << deck[2 * p + 1]) | board);
                         }

@@ -177,7 +177,7 @@ impl ExportTree for Solver {
         self.nodes[node]
             .decision()
             .expect("a decision")
-            .strategy
+            .own.strategy
             .iter()
             .map(|s| s[bucket])
             .collect()
@@ -211,7 +211,7 @@ impl ExportTree for Solver {
                 .decision()
                 .ok_or("a parent is a decision")?;
             if p.actor == player {
-                for (r, s) in reach.iter_mut().zip(&p.strategy[child]) {
+                for (r, s) in reach.iter_mut().zip(&p.own.strategy[child]) {
                     *r *= s;
                 }
             }

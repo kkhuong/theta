@@ -93,15 +93,15 @@ pub fn tree(s: &Spec, solver: &Solver) -> Result<(), String> {
                         check!(!hand.owes(p) || hand.top() == 0, "{path}: the betting ends with seat {p} still to act");
                     }
                 }
-                check!(e.states.iter().all(|x| x.contestants == left.len()), "{path}: contestants");
+                check!(e.own.states.iter().all(|x| x.contestants == left.len()), "{path}: contestants");
                 let places: Vec<Vec<u8>> = match left.len() {
                     1 => vec![vec![1]],
                     2 => OUTCOMES_2WAY.iter().map(|o| o.to_vec()).collect(),
                     _ => OUTCOMES_3WAY.iter().map(|o| o.to_vec()).collect(),
                 };
-                check!(places.len() == e.states.len(), "{path}: {} outcomes", e.states.len());
+                check!(places.len() == e.own.states.len(), "{path}: {} outcomes", e.own.states.len());
                 for (k, place) in places.iter().enumerate() {
-                    let got = &e.states[k];
+                    let got = &e.own.states[k];
                     if raked {
                         check!(got.stacks.iter().sum::<i64>() <= chips, "{path} {place:?}: chips appear");
                         continue;
@@ -111,7 +111,7 @@ pub fn tree(s: &Spec, solver: &Solver) -> Result<(), String> {
                     check!(got.stacks.iter().sum::<i64>() == chips, "{path} {place:?}: {:?} is not {chips}", got.stacks);
                     check!(got.stacks == stacks, "{path} {place:?}: stacks {:?}, by the rules {stacks:?}", got.stacks);
                     check!(got.busted_by == bust, "{path} {place:?}: knocked out by {:?}, by the rules {bust:?}", got.busted_by);
-                    let worth: Vec<f64> = e.equity.iter().map(|q| q[k]).collect();
+                    let worth: Vec<f64> = e.own.equity.iter().map(|q| q[k]).collect();
                     check!(worth.iter().all(|x| x.is_finite() && *x >= -bar), "{path} {place:?}: worth {worth:?}");
                     if let Some(total) = purse {
                         let sum: f64 = worth.iter().sum();
@@ -136,7 +136,7 @@ pub fn strategies(solver: &Solver) -> Result<(), String> {
     for node in &solver.nodes {
         let Some(d) = node.decision() else { continue };
         for h in 0..169 {
-            let row: Vec<f64> = d.strategy.iter().map(|a| a[h]).collect();
+            let row: Vec<f64> = d.own.strategy.iter().map(|a| a[h]).collect();
             check!(row.iter().all(|x| (0.0..=1.0).contains(x)), "{}: class {h} plays {row:?}", node.path_string());
             check!((row.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{}: class {h} plays {row:?}", node.path_string());
         }
@@ -204,7 +204,7 @@ pub fn nodelocks(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -
     }
     let keeps = |solver: &Solver, when: &str| -> Result<(), String> {
         for (node, action, row) in &rows {
-            let now = &solver.nodes[*node].decision().unwrap().strategy[*action];
+            let now = &solver.nodes[*node].decision().unwrap().own.strategy[*action];
             check!(now.iter().zip(row).all(|(a, b)| (a - b).abs() < 1e-12), "nodelock {when}: the row of {} moved", solver.nodes[*node].path_string());
         }
         Ok(())
@@ -258,7 +258,7 @@ pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Re
     values(s, solver, reference).map_err(wrap)?;
     if trust.is_none() || trust == Some(1.0) {
         for (node, r) in &rows {
-            let now = &solver.nodes[*node].decision().unwrap().strategy;
+            let now = &solver.nodes[*node].decision().unwrap().own.strategy;
             check!(now.iter().flatten().zip(r.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-9), "a read on seat {seat} (trust {trust:?}) moved");
         }
     }
@@ -269,7 +269,7 @@ pub fn reads(s: &Spec, solver: &mut Solver, d: &mut Dice, reference: bool) -> Re
 fn same(a: &Solver, b: &Solver, what: &str) -> Result<(), String> {
     for (x, y) in a.nodes.iter().zip(&b.nodes) {
         if let (Some(x), Some(y)) = (x.decision(), y.decision()) {
-            check!(x.strategy == y.strategy, "{what}: other strategies");
+            check!(x.own.strategy == y.own.strategy, "{what}: other strategies");
         }
     }
     for p in 0..a.setup.players() {
@@ -286,7 +286,7 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
     if s.n() > 5 && s.max_active == 3 || solver.nodes.len() > 400 {
         return Ok(true);
     }
-    let three = solver.nodes.iter().filter(|x| x.end().is_some_and(|e| e.states.len() == 13)).count();
+    let three = solver.nodes.iter().filter(|x| x.end().is_some_and(|e| e.own.states.len() == 13)).count();
     let count = if three > 8 { s.iterations.min(2) } else { s.iterations };
     solver.iterate(count).map_err(|e| format!("iterate: {e}"))?;
     strategies(&solver)?;

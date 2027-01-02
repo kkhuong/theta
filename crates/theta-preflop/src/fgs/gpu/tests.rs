@@ -226,7 +226,7 @@ pub(super) fn trees_match_the_cpu(device: impl Fn() -> Box<dyn Backend>, exact: 
             let s = Solver::new(setup.clone(), model, 3, AlgorithmKind::FictitiousPlay).unwrap();
             let ends = s.nodes.iter().filter_map(|n| {
                 if let NodeKind::End(e) = &n.kind {
-                    Some(e.equity.concat())
+                    Some(e.own.equity.concat())
                 } else {
                     None
                 }

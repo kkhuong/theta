@@ -75,7 +75,7 @@ fn a_checked_pot_is_played_by_the_hands_that_check() {
     let checked = limped.children[0];
     assert_eq!(s.nodes[checked].path_string(), "[C50, X]");
     let NodeKind::End(end) = &s.nodes[checked].kind else { panic!() };
-    let checks = &limped.strategy[0];
+    let checks = &limped.own.strategy[0];
     assert!(checks.iter().sum::<f64>() < 168.0, "some hands jam");
     let got = s.hand_evs_at(checked, 0).unwrap();
     for h in [0usize, 30, 90, 168] {
@@ -83,7 +83,7 @@ fn a_checked_pot_is_played_by_the_hands_that_check() {
         for (o, share) in checks.iter().enumerate() {
             let m = preflop::matchup(h, o);
             for (k, f) in [m.tie, m.win, m.lose].into_iter().enumerate() {
-                v += f * share * end.equity[0][k];
+                v += f * share * end.own.equity[0][k];
                 w += f * share;
             }
         }

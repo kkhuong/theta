@@ -90,7 +90,7 @@ impl EndShift {
 impl End {
     /// What the folders add to the EV of a class (`h`, of the player at `local`), whose outcomes are worth `equity`.
     pub(super) fn shifted(&self, local: usize, h: usize, equity: &[f64]) -> f64 {
-        let Some(s) = self.shift.as_ref().and_then(|s| s.of(local)) else { return 0.0 };
+        let Some(s) = self.own.shift.as_ref().and_then(|s| s.of(local)) else { return 0.0 };
         let k = self.outcomes();
         s.share[h * k..(h + 1) * k].iter().zip(equity).map(|(s, e)| s * e).sum()
     }
@@ -98,13 +98,13 @@ impl End {
     /// The share of each order of finish over all hands, the folders counted: each player's classes added up, and the mean of the three players' sides
     /// (they are measured one by one: apart by the noise). `None`: nothing was measured here.
     pub(super) fn shifted_total(&self) -> Option<&[f64]> {
-        let shift = self.shift.as_ref()?;
+        let shift = self.own.shift.as_ref()?;
         shift.total.get_or_init(|| self.add_up(shift)).as_deref()
     }
 
     /// A number of the showdown changed: [`Self::shifted_total`] is to be added up again.
     pub(super) fn total_changed(&mut self) {
-        if let Some(s) = &mut self.shift {
+        if let Some(s) = &mut self.own.shift {
             s.total.take();
         }
     }
@@ -112,11 +112,11 @@ impl End {
     fn add_up(&self, shift: &EndShift) -> Option<Vec<f64>> {
         let k = self.outcomes();
         let (mut out, mut sides) = (vec![0.0; k], 0.0);
-        for local in 0..self.reach.len() {
+        for local in 0..self.own.reach.len() {
             let Some(s) = shift.of(local) else { continue };
             let (mut side, mut all) = (vec![0.0; k], 0.0);
-            for h in (0..N).filter(|&h| self.reach[local][h] > 0.0) {
-                let (row, by) = (&self.table[local][h * k..(h + 1) * k], self.reach[local][h] * s.often[h]);
+            for h in (0..N).filter(|&h| self.own.reach[local][h] > 0.0) {
+                let (row, by) = (&self.own.table[local][h * k..(h + 1) * k], self.own.reach[local][h] * s.often[h]);
                 let weight: f64 = row.iter().sum();
                 for ((o, r), d) in side.iter_mut().zip(row).zip(&s.share[h * k..(h + 1) * k]) {
                     *o += by * (r + weight * d);
@@ -152,13 +152,13 @@ impl Solver {
         let mut jobs: Vec<(usize, EndShift)> = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
             let NodeKind::End(end) = &node.kind else { continue };
-            let Some(s) = &end.shift else { continue };
+            let Some(s) = &end.own.shift else { continue };
             if !s.edited && (iterations as f64) < WAIT * s.at as f64 {
                 continue;
             }
             let noise = if s.edited { NOISE } else { noise(iterations) };
             let mut now: Vec<Hands> = s.folders.iter().map(|f| self.folded_range(f)).collect();
-            now.extend(end.reach.iter().cloned());
+            now.extend(end.own.reach.iter().cloned());
             if s.edited || s.noise > noise || s.moved(&now) {
                 jobs.push((index, EndShift { ranges: now, at: iterations, noise, ..EndShift::new(s.folders.clone()) }));
             }
@@ -167,7 +167,7 @@ impl Solver {
         for ((index, mut new), shift) in jobs.into_iter().zip(shifts) {
             new.shift = shift;
             if let NodeKind::End(end) = &mut self.nodes[index].kind {
-                end.shift = Some(Box::new(new));
+                end.own.shift = Some(Box::new(new));
             }
         }
         Ok(())
@@ -176,7 +176,7 @@ impl Solver {
     /// A strategy was set by hand: every shift is looked at again.
     pub(super) fn strategies_set(&mut self) {
         for node in &mut self.nodes {
-            if let NodeKind::End(End { shift: Some(s), .. }) = &mut node.kind {
+            if let NodeKind::End(End { own: Showdown { shift: Some(s), .. }, .. }) = &mut node.kind {
                 s.edited = true;
             }
         }
@@ -184,11 +184,11 @@ impl Solver {
 
     /// The shifts of the ranges a file has.
     pub(super) fn shifts_of_the_folded(&mut self) -> Result<(), theta_runtime::error::Error> {
-        let of = |n: &Node| n.end().and_then(|e| e.shift.as_deref()).is_some_and(|s| !s.ranges.is_empty());
+        let of = |n: &Node| n.end().and_then(|e| e.own.shift.as_deref()).is_some_and(|s| !s.ranges.is_empty());
         let ends: Vec<usize> = (0..self.nodes.len()).filter(|&i| of(&self.nodes[i])).collect();
-        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>())?;
+        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.own.shift.as_deref()).collect::<Vec<_>>())?;
         for (i, shift) in ends.into_iter().zip(shifts) {
-            if let NodeKind::End(End { shift: Some(s), .. }) = &mut self.nodes[i].kind {
+            if let NodeKind::End(End { own: Showdown { shift: Some(s), .. }, .. }) = &mut self.nodes[i].kind {
                 s.shift = shift;
                 s.total.take();
             }

@@ -26,7 +26,7 @@ fn solver(setup: HandSetup, bunching: Bunching, iterations: usize) -> Solver {
 }
 
 fn strategy_bits(s: &Solver) -> Vec<u64> {
-    s.nodes.iter().filter_map(|n| n.decision()).flat_map(|d| d.strategy.iter().flatten().map(|x| x.to_bits())).collect()
+    s.nodes.iter().filter_map(|n| n.decision()).flat_map(|d| d.own.strategy.iter().flatten().map(|x| x.to_bits())).collect()
 }
 
 /// The child of a decision reached by its `i`-th action.
@@ -83,7 +83,7 @@ fn three_handed_bb_vs_sb_jam() {
 fn off_again_is_plain() {
     let spot = setup(&[10.0, 10.0, 10.0, 10.0], 10.0);
     let mut s = solver(spot, Bunching::Folded, 80);
-    let strategies: Vec<Vec<Vec<f64>>> = s.nodes.iter().filter_map(|n| n.decision()).map(|d| d.strategy.clone()).collect();
+    let strategies: Vec<Vec<Vec<f64>>> = s.nodes.iter().filter_map(|n| n.decision()).map(|d| d.own.strategy.clone()).collect();
     s.set_bunching(Bunching::None).unwrap();
     // A plain solver driven to the same strategies by locking every action.
     let mut plain = Solver::new(s.setup.clone(), EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();

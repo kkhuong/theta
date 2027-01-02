@@ -52,7 +52,7 @@ impl Solver {
     /// showdowns after a third player put chips in and folded are ([`Solver::folders_of`]).
     pub(crate) fn has_bunched_flush(&self) -> bool {
         self.nodes.iter().any(|n| {
-            matches!(&n.kind, NodeKind::End(e) if e.bunch.is_some() && (e.kind == EndKind::Showdown3 || e.triple.is_some()))
+            matches!(&n.kind, NodeKind::End(e) if e.own.bunch.is_some() && (e.own.kind == EndKind::Showdown3 || e.own.triple.is_some()))
         })
     }
 
@@ -61,7 +61,7 @@ impl Solver {
     pub(crate) fn has_bunched_ends(&self) -> bool {
         self.nodes
             .iter()
-            .any(|n| matches!(&n.kind, NodeKind::End(e) if e.bunch.is_some()))
+            .any(|n| matches!(&n.kind, NodeKind::End(e) if e.own.bunch.is_some()))
     }
 
     /// The device class of this solve ([`crate::nash_gpu::class`]): players, tree bytes, payoff, bunching, algorithm

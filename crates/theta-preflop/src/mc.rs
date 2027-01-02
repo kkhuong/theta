@@ -949,7 +949,7 @@ pub type Tree = hand::HandTree<Learning, Results>;
 pub type Node = hand::Node<Learning, Results>;
 pub type NodeKind = hand::NodeKind<Learning, Results>;
 pub type Decision = hand::Turn<Learning>;
-pub type End = hand::HandEnd<Results>;
+pub type End = hand::Finish<Results>;
 
 impl Learning {
     /// Nothing held fixed.
@@ -2656,7 +2656,7 @@ mod tests {
                 .nodes
                 .iter()
                 .filter_map(|n| match &n.kind {
-                    ExactKind::End(end) => Some(end.equity.iter().map(|p| p.iter().map(|v| v.to_bits()).collect()).collect()),
+                    ExactKind::End(end) => Some(end.own.equity.iter().map(|p| p.iter().map(|v| v.to_bits()).collect()).collect()),
                     _ => None,
                 })
                 .collect()
@@ -2735,7 +2735,7 @@ mod tests {
         let share = |strategy: &dyn Fn(usize) -> f64| {
             (0..NUM_CLASSES).map(|c| strategy(c) * crate::hands::class_weight(c) as f64).sum::<f64>() / 1326.0
         };
-        let exact_push = share(&|c| exact.nodes[0].decision().unwrap().strategy[1][c]);
+        let exact_push = share(&|c| exact.nodes[0].decision().unwrap().own.strategy[1][c]);
         let sampled_push = share(&|c| mc.nodes[0].decision().unwrap().average(c)[1]);
         assert!((exact_push - sampled_push).abs() < 0.03, "{exact_push} vs {sampled_push}");
         assert!((mc.ev()[0] - exact.ev(0).unwrap()).abs() < 3.0, "{:?}", mc.ev());

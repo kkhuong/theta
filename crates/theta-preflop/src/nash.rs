@@ -26,7 +26,7 @@ use crate::betting::{end_states, format_path, Action, ActionKind, EndState, Hand
 use crate::grain::Grain;
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
-use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
+use crate::tree::{hand, CheckNode, CheckRules, PostflopRules, TreeRules};
 use crate::bunching::{self as bunch, Bunching};
 use crate::{equity, fgs, preflop};
 use std::collections::{HashMap, HashSet};
@@ -651,11 +651,11 @@ pub enum EndKind {
     Showdown3,
 }
 
+/// Who acts where and what follows is the tree's ([`crate::tree::hand`]); this is what the solver keeps at a decision.
 #[derive(Debug, Clone)]
-pub struct Decision {
-    pub actor: usize,
-    /// Node indices of the children; the edge to each is that node's `edge`.
-    pub children: Vec<usize>,
+pub struct Play {
+    /// Who checked, called or raised before.
+    players: Vec<usize>,
     /// `strategy[child][class]`: probability of taking that action.
     pub strategy: Vec<Hands>,
     /// Children whose strategy is fixed.
@@ -679,30 +679,31 @@ pub struct Decision {
 impl Decision {
     /// The first child whose reach follows the strategy.
     fn first_moved(&self) -> usize {
-        usize::from(self.rest_first)
+        usize::from(self.own.rest_first)
     }
 
     /// The node's value from its children's: [`combine_totals`], or their weights added up without a first child that
     /// stands for the rest.
     fn combine_totals(&self, children: &[WeightedEv]) -> Result<WeightedEv, String> {
-        let plain = if self.rest_first {
+        let plain = if self.own.rest_first {
             combine_totals(children)?
         } else {
             let (sum, weight) = sum_totals(children);
             if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE }
         };
-        Ok(match &self.tilt {
-            Some(t) => t.total(children, self.rest_first, plain),
+        Ok(match &self.own.tilt {
+            Some(t) => t.total(children, self.own.rest_first, plain),
             None => plain,
         })
     }
 }
 
+/// What the solver keeps where the hand ends.
 #[derive(Debug, Clone)]
-pub struct End {
+pub struct Showdown {
     pub kind: EndKind,
-    /// The street the hand is on when it ends, those dealt without a decision counted.
-    pub street: u8,
+    /// Whose ranges count: at a showdown who is in it, else who checked, called or raised.
+    players: Vec<usize>,
     /// Final stacks for each showdown outcome.
     pub states: Vec<EndState>,
     /// `equity[player][outcome]` for every player at the table.
@@ -911,46 +912,23 @@ impl Triple {
     }
 }
 
-#[derive(Debug, Clone)]
-pub enum NodeKind {
-    Decision(Decision),
-    End(End),
-}
-
-#[derive(Debug, Clone)]
-pub struct Node {
-    /// The parent node and this node's position among its children.
-    pub parent: Option<(usize, usize)>,
-    /// Actions leading here from the parent (more than one if a player was forced all-in).
-    pub edge: Vec<Action>,
-    /// All actions from the start of the hand.
-    pub path: Vec<Action>,
-    /// Decision and uncontested nodes: players who checked, called or raised.
-    /// Showdowns: the players in the showdown.
-    pub players: Vec<usize>,
-    pub kind: NodeKind,
-}
+/// The tree of a hand as this solver keeps it. An action nobody has a choice about is a node of its own.
+pub type Tree = hand::HandTree<Play, Showdown>;
+pub type Node = hand::Node<Play, Showdown>;
+pub type NodeKind = hand::NodeKind<Play, Showdown>;
+pub type Decision = hand::Turn<Play>;
+pub type End = hand::Finish<Showdown>;
 
 impl Node {
     fn local(&self, player: usize) -> Option<usize> {
-        self.players.iter().position(|&p| p == player)
+        self.players().iter().position(|&p| p == player)
     }
 
-    pub fn path_string(&self) -> String {
-        format_path(&self.path)
-    }
-
-    pub fn decision(&self) -> Option<&Decision> {
+    /// Whose ranges count here: at a showdown who is in it, else who checked, called or raised.
+    pub fn players(&self) -> &[usize] {
         match &self.kind {
-            NodeKind::Decision(d) => Some(d),
-            NodeKind::End(_) => None,
-        }
-    }
-
-    pub fn end(&self) -> Option<&End> {
-        match &self.kind {
-            NodeKind::End(e) => Some(e),
-            NodeKind::Decision(_) => None,
+            NodeKind::Decision(turn) => &turn.own.players,
+            NodeKind::End(end) => &end.own.players,
         }
     }
 }
@@ -1231,20 +1209,20 @@ fn fictitious_play(node: &mut Decision, step: f64) -> Vec<Hands> {
     const SNAP: f64 = 5.0;
 
     let n = node.children.len();
-    let evs: Vec<&Hands> = node.child_evs.iter().map(|e| &e.as_ref().expect("EVs not computed").ev).collect();
-    let s = &node.strategy;
+    let evs: Vec<&Hands> = node.own.child_evs.iter().map(|e| &e.as_ref().expect("EVs not computed").ev).collect();
+    let s = &node.own.strategy;
     let mut adj = vec![vec![0.0; N]; n];
     let mut gain = vec![0.0; N];
     for h in 0..N {
         let mut best = usize::MAX;
         for i in 0..n {
-            if !node.locked[i] && (best == usize::MAX || evs[i][h] > evs[best][h]) {
+            if !node.own.locked[i] && (best == usize::MAX || evs[i][h] > evs[best][h]) {
                 best = i;
             }
         }
         let mut moved = 0.0;
         for i in 0..n {
-            if node.locked[i] {
+            if node.own.locked[i] {
                 continue;
             }
             moved += step * s[i][h];
@@ -1264,10 +1242,10 @@ fn fictitious_play(node: &mut Decision, step: f64) -> Vec<Hands> {
     let rank = sklansky_rank();
     let mut order: Vec<usize> = (0..N).collect();
     order.sort_by(|&a, &b| java_compare(gain[b], gain[a]).then(rank[a].cmp(&rank[b])));
-    let active = node.fp_active.unwrap_or(INITIAL_ACTIVE);
+    let active = node.own.fp_active.unwrap_or(INITIAL_ACTIVE);
     let updates = ((active * UPDATE_SHARE + 0.5).floor() as usize).max(2);
     let wanting = gain.iter().filter(|&&g| g > 0.0).count();
-    node.fp_active = Some(active * (1.0 - ACTIVE_BLEND) + ACTIVE_BLEND * wanting as f64);
+    node.own.fp_active = Some(active * (1.0 - ACTIVE_BLEND) + ACTIVE_BLEND * wanting as f64);
 
     let keep: HashSet<usize> = order[..updates.min(N)].iter().copied().collect();
     for h in (0..N).filter(|h| !keep.contains(h)) {
@@ -1283,13 +1261,13 @@ fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRa
     const FULL_UPDATES_FROM: u32 = 25;
 
     let n = node.children.len();
-    let child_evs: Vec<&HandEvs> = node.child_evs.iter().map(|e| e.as_ref().expect("EVs not computed")).collect();
+    let child_evs: Vec<&HandEvs> = node.own.child_evs.iter().map(|e| e.as_ref().expect("EVs not computed")).collect();
     let weight = &child_evs[most_informative(&child_evs)].weight;
-    let s = &node.strategy;
-    let regrets = node.regrets.get_or_insert_with(|| vec![vec![0.0; N]; n]);
+    let s = &node.own.strategy;
+    let regrets = node.own.regrets.get_or_insert_with(|| vec![vec![0.0; N]; n]);
 
     let mut locked_share = vec![0.0; N];
-    for i in (0..n).filter(|&i| node.locked[i]) {
+    for i in (0..n).filter(|&i| node.own.locked[i]) {
         for h in 0..N {
             locked_share[h] += s[i][h];
         }
@@ -1297,7 +1275,7 @@ fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRa
     // EV of the current strategy over the actions whose EV is known.
     let mut current = vec![0.0; N];
     let mut unknown = vec![0.0; N];
-    for i in (0..n).filter(|&i| !node.locked[i]) {
+    for i in (0..n).filter(|&i| !node.own.locked[i]) {
         for h in 0..N {
             if !child_evs[i].ev[h].is_nan() {
                 current[h] += child_evs[i].ev[h] * s[i][h] / (1.0 - locked_share[h]);
@@ -1316,7 +1294,7 @@ fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRa
 
     let mut regret_sum = vec![0.0; N];
     for h in 0..N {
-        for i in (0..n).filter(|&i| !node.locked[i]) {
+        for i in (0..n).filter(|&i| !node.own.locked[i]) {
             let ev = child_evs[i].ev[h];
             if weight[h] > 1e-12 && !ev.is_nan() && !current[h].is_nan() {
                 regrets[i][h] += weight[h] * (ev - current[h]);
@@ -1331,15 +1309,15 @@ fn cfr_plus(node: &mut Decision, iteration: u32, decay: f64, random: &mut JavaRa
         }
     }
 
-    let unlocked = node.locked.iter().filter(|&&l| !l).count();
+    let unlocked = node.own.locked.iter().filter(|&&l| !l).count();
     let mut adj = vec![vec![0.0; N]; n];
     for h in 0..N {
         // Early iterations update a random subset of the classes.
         if iteration >= FULL_UPDATES_FROM || random.next_int(1 + 60 / (iteration as i32 + 5)) == 0 {
-            for i in (0..n).filter(|&i| !node.locked[i]) {
+            for i in (0..n).filter(|&i| !node.own.locked[i]) {
                 let target = if regret_sum[h] > 0.0 {
                     regrets[i][h] / regret_sum[h]
-                } else if !node.locked[0] {
+                } else if !node.own.locked[0] {
                     if i == 0 { 1.0 } else { 0.0 }
                 } else {
                     1.0 / unlocked as f64
@@ -1357,9 +1335,9 @@ fn validate(node: &Decision, adj: &[Hands]) -> Result<(), String> {
     for i in 0..adj.len() {
         for h in 0..N {
             sum[h] += adj[i][h];
-            let v = node.strategy[i][h] + adj[i][h];
+            let v = node.own.strategy[i][h] + adj[i][h];
             ensure!((-1e-13..=1.0000000000001).contains(&v), "strategy adjustment out of range: {v}");
-            ensure!(!node.locked[i] || adj[i][h] == 0.0, "adjustment to a locked action");
+            ensure!(!node.own.locked[i] || adj[i][h] == 0.0, "adjustment to a locked action");
         }
     }
     for (h, total) in sum.iter().enumerate() {
@@ -1522,26 +1500,26 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) -> Result<(), theta_ru
 
 impl End {
     fn outcomes(&self) -> usize {
-        self.states.len()
+        self.own.states.len()
     }
 
     /// The node's weight and those of its outcomes are kept apart, each a running sum of every iteration's changes, so
     /// their roundings drift apart. HRC gives the hand up at 1e-12, which a long CFR+ run on a hand near all-in reaches;
     /// here the weight is then taken from the outcomes again, and only a real difference is an error.
     fn check_totals(&mut self) -> Result<(), String> {
-        ensure!((-BROKEN..=1.0 + BROKEN).contains(&self.total), "end node frequency out of range: {}", self.total);
-        let sum: f64 = self.outcome_total.iter().sum();
-        let apart = (sum - self.total).abs();
-        ensure!(apart <= BROKEN, "end node frequency {} does not match outcomes {sum}", self.total);
+        ensure!((-BROKEN..=1.0 + BROKEN).contains(&self.own.total), "end node frequency out of range: {}", self.own.total);
+        let sum: f64 = self.own.outcome_total.iter().sum();
+        let apart = (sum - self.own.total).abs();
+        ensure!(apart <= BROKEN, "end node frequency {} does not match outcomes {sum}", self.own.total);
         if apart > EPS {
-            self.total = sum;
+            self.own.total = sum;
         }
         Ok(())
     }
 
     fn add_reach(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
         self.total_changed();
-        add_checked(&mut self.reach[local], delta)
+        add_checked(&mut self.own.reach[local], delta)
     }
 
     /// `rs.a(int, double[])`: like [`Self::update_uncontested`], but the two
@@ -1553,12 +1531,12 @@ impl End {
             if delta[h] == 0.0 {
                 continue;
             }
-            self.reach[local][h] += delta[h];
+            self.own.reach[local][h] += delta[h];
             for o in 0..N {
                 let r = &results[(h * N + o) * 3..(h * N + o) * 3 + 3];
                 let change = delta[h] * (r[0] + r[1] + r[2]);
-                self.table[other][o] += change;
-                self.total += change * self.reach[other][o];
+                self.own.table[other][o] += change;
+                self.own.total += change * self.own.reach[other][o];
             }
         }
     }
@@ -1568,15 +1546,15 @@ impl End {
         let prior = prior();
         for h in 0..N {
             let change = prior[h] * delta[h];
-            self.reach[local][h] += delta[h];
-            self.total += change;
+            self.own.reach[local][h] += delta[h];
+            self.own.total += change;
         }
     }
 
     /// `rm.a(int, double[])`.
     fn update_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
-        if let Some(b) = self.bunch.as_mut().filter(|_| self.triple.is_none()) {
-            b.add_plain(local, delta, &self.reach[1 - local]);
+        if let Some(b) = self.own.bunch.as_mut().filter(|_| self.own.triple.is_none()) {
+            b.add_plain(local, delta, &self.own.reach[1 - local]);
         }
         self.add_two_way(local, delta)
     }
@@ -1585,7 +1563,7 @@ impl End {
     fn add_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
         let other = 1 - local;
         // The bunching effect: the folders' table.
-        let bunched = self.bunch.as_ref().map(|b| b.table.clone());
+        let bunched = self.own.bunch.as_ref().map(|b| b.table.clone());
         let results: &[f64] = match &bunched {
             Some(table) => table,
             None => two_way(),
@@ -1605,14 +1583,14 @@ impl End {
         // loss when that player is the second of the node.
         let map: [usize; 3] = if local < other { [0, 1, 2] } else { [0, 2, 1] };
         for o in 0..N {
-            self.reach[local][o] += delta[o];
-            let reach = self.reach[other][o];
+            self.own.reach[local][o] += delta[o];
+            let reach = self.own.reach[other][o];
             for k in 0..3 {
                 let v = against[o][map[k]];
-                self.table[other][o * 3 + k] += v;
+                self.own.table[other][o * 3 + k] += v;
                 let change = reach * v;
-                self.outcome_total[k] += change;
-                self.total += change;
+                self.own.outcome_total[k] += change;
+                self.own.total += change;
             }
         }
         self.check_totals()
@@ -1621,14 +1599,14 @@ impl End {
     /// Recomputes a two-way showdown's tables and totals from its players' reach (after its
     /// bunching table changed; the plain weights do not depend on it).
     fn rebuild_two_way(&mut self) -> Result<(), String> {
-        debug_assert_eq!(self.kind, EndKind::Showdown2);
-        let reach0 = std::mem::replace(&mut self.reach[0], vec![0.0; N]);
-        let reach1 = std::mem::replace(&mut self.reach[1], vec![0.0; N]);
-        for t in self.table.iter_mut() {
+        debug_assert_eq!(self.own.kind, EndKind::Showdown2);
+        let reach0 = std::mem::replace(&mut self.own.reach[0], vec![0.0; N]);
+        let reach1 = std::mem::replace(&mut self.own.reach[1], vec![0.0; N]);
+        for t in self.own.table.iter_mut() {
             t.iter_mut().for_each(|v| *v = 0.0);
         }
-        self.outcome_total.iter_mut().for_each(|v| *v = 0.0);
-        self.total = 0.0;
+        self.own.outcome_total.iter_mut().for_each(|v| *v = 0.0);
+        self.own.total = 0.0;
         // Player 1 first (player 0's reach is still zero: no totals), then player 0 against it.
         self.add_two_way(1, &reach1)?;
         self.add_two_way(0, &reach0)
@@ -1636,10 +1614,10 @@ impl End {
 
     /// How often the hand ends here (by the plain tables, whatever the folders).
     fn weight(&self) -> f64 {
-        match (&self.triple, &self.bunch) {
+        match (&self.own.triple, &self.own.bunch) {
             (Some(t), _) => t.total,
             (None, Some(b)) => b.total,
-            (None, None) => self.total,
+            (None, None) => self.own.total,
         }
     }
 
@@ -1654,9 +1632,9 @@ impl End {
             }
             for hc in 0..N {
                 for hd in 0..N {
-                    if self.reach[c][hc] > 0.0 || self.reach[d][hd] > 0.0 {
-                        table.add_results(a, hc, hd, &mut for_c[hc], self.reach[d][hd] * delta[a]);
-                        table.add_results(a, hc, hd, &mut for_d[hd], self.reach[c][hc] * delta[a]);
+                    if self.own.reach[c][hc] > 0.0 || self.own.reach[d][hd] > 0.0 {
+                        table.add_results(a, hc, hd, &mut for_c[hc], self.own.reach[d][hd] * delta[a]);
+                        table.add_results(a, hc, hd, &mut for_d[hd], self.own.reach[c][hc] * delta[a]);
                     }
                 }
             }
@@ -1664,16 +1642,16 @@ impl End {
         self.add_reach(local, delta)?;
         let map = order.map();
         for h in 0..N {
-            let reach = self.reach[c][h];
+            let reach = self.own.reach[c][h];
             for k in 0..13 {
                 let v = for_c[h][map[k]];
-                self.table[c][h * 13 + k] += v;
+                self.own.table[c][h * 13 + k] += v;
                 let change = reach * v;
-                self.outcome_total[k] += change;
-                self.total += change;
+                self.own.outcome_total[k] += change;
+                self.own.total += change;
             }
             for k in 0..13 {
-                self.table[d][h * 13 + k] += for_d[h][map[k]];
+                self.own.table[d][h * 13 + k] += for_d[h][map[k]];
             }
         }
         self.check_totals()
@@ -1689,10 +1667,10 @@ impl End {
             for h in 0..N {
                 for k in 0..13 {
                     let v = task.out[h][map[k]];
-                    self.table[c][h * 13 + k] += v;
+                    self.own.table[c][h * 13 + k] += v;
                     let change = reach[h] * v;
-                    self.outcome_total[k] += change;
-                    self.total += change;
+                    self.own.outcome_total[k] += change;
+                    self.own.total += change;
                 }
             }
             self.check_totals()?;
@@ -1701,7 +1679,7 @@ impl End {
             let swapped = Order::P132.map();
             for h in 0..N {
                 for k in 0..13 {
-                    self.table[d][h * 13 + k] += task.out[h][swapped[map[k]]];
+                    self.own.table[d][h * 13 + k] += task.out[h][swapped[map[k]]];
                 }
             }
         }
@@ -1711,16 +1689,16 @@ impl End {
     /// EV of `player` over all hands, and the probability of ending here.
     fn ev(&self, player: usize) -> WeightedEv {
         let weight = self.weight();
-        match self.kind {
+        match self.own.kind {
             EndKind::Uncontested | EndKind::UncontestedPair | EndKind::UncontestedTriple => {
-                WeightedEv { ev: self.equity[player][0], weight }
+                WeightedEv { ev: self.own.equity[player][0], weight }
             }
             EndKind::Showdown2 | EndKind::Showdown3 => {
                 if let Some(share) = self.shifted_total() {
-                    return WeightedEv { ev: share.iter().zip(&self.equity[player]).map(|(s, e)| s * e).sum(), weight };
+                    return WeightedEv { ev: share.iter().zip(&self.own.equity[player]).map(|(s, e)| s * e).sum(), weight };
                 }
-                let ev = |outcomes: &[f64], total: f64| outcomes.iter().zip(&self.equity[player]).map(|(o, e)| o * e).sum::<f64>() / total;
-                let ev = self.blocked_outcomes().map_or_else(|| ev(&self.outcome_total, self.total), |(outcomes, total)| ev(&outcomes, total));
+                let ev = |outcomes: &[f64], total: f64| outcomes.iter().zip(&self.own.equity[player]).map(|(o, e)| o * e).sum::<f64>() / total;
+                let ev = self.blocked_outcomes().map_or_else(|| ev(&self.own.outcome_total, self.own.total), |(outcomes, total)| ev(&outcomes, total));
                 WeightedEv { ev, weight }
             }
         }
@@ -1736,44 +1714,44 @@ impl End {
     /// classes); `local` is the position of `of` among the node's players.
     fn hand_evs_cross(&self, player: usize, of: usize, local: Option<usize>) -> HandEvs {
         let constant = |weight: Hands| {
-            let ev = weight.iter().map(|&w| if w < EPS { f64::NAN } else { self.equity[player][0] }).collect();
+            let ev = weight.iter().map(|&w| if w < EPS { f64::NAN } else { self.own.equity[player][0] }).collect();
             HandEvs { ev, weight, kind: 3 }
         };
-        match (self.kind, local) {
+        match (self.own.kind, local) {
             (EndKind::UncontestedTriple, _) => {
-                let triple = self.triple.as_ref().expect("triple node without triple");
+                let triple = self.own.triple.as_ref().expect("triple node without triple");
                 if triple.players.contains(&of) {
                     constant(triple.weights(of))
                 } else {
                     let reached = triple.total > EPS;
-                    let ev = if reached { self.equity[player][0] } else { f64::NAN };
+                    let ev = if reached { self.own.equity[player][0] } else { f64::NAN };
                     HandEvs::uniform(vec![ev; N], if reached { triple.total } else { 0.0 })
                 }
             }
             (EndKind::Uncontested, Some(_)) => constant(prior().to_vec()),
-            (EndKind::UncontestedPair, Some(local)) => constant(self.table[local].clone()),
+            (EndKind::UncontestedPair, Some(local)) => constant(self.own.table[local].clone()),
             (_, local) => {
                 let mut evs = match local {
                     // Not in the node: every class has the node's average EV.
                     None => {
-                        let reached = self.total > EPS || self.blocked_outcomes().is_some();
+                        let reached = self.own.total > EPS || self.blocked_outcomes().is_some();
                         let ev = if reached { self.ev(player).ev } else { f64::NAN };
                         HandEvs::uniform(vec![ev; N], if reached { self.weight() } else { 0.0 })
                     }
                     Some(local) => {
                         let k = self.outcomes();
-                        let equity = &self.equity[player];
+                        let equity = &self.own.equity[player];
                         let mut ev = vec![0.0; N];
                         let mut weight = vec![0.0; N];
                         for h in 0..N {
-                            let row = &self.table[local][h * k..(h + 1) * k];
+                            let row = &self.own.table[local][h * k..(h + 1) * k];
                             for o in 0..k {
                                 ev[h] += row[o] * equity[o];
                                 weight[h] += row[o];
                             }
                             if weight[h] > EPS {
                                 ev[h] /= weight[h];
-                                if self.shift.is_some() {
+                                if self.own.shift.is_some() {
                                     ev[h] += self.shifted(local, h, equity);
                                 }
                             } else {
@@ -1786,16 +1764,16 @@ impl End {
                 };
                 // A showdown after a third player folded: EVs from the
                 // showdown, weights from all three ranges (`rq`).
-                if let Some(triple) = &self.triple {
+                if let Some(triple) = &self.own.triple {
                     evs.weight = triple.weights(of);
                     evs.kind = 3;
                 }
-                if let (Some(b), Some(local)) = (&self.bunch, local) {
+                if let (Some(b), Some(local)) = (&self.own.bunch, local) {
                     // With the bunching effect: whom the class meets by the folders' table, how often by the plain ones.
-                    if self.triple.is_none() {
+                    if self.own.triple.is_none() {
                         evs.weight = b.weight[local].iter().map(|&w| if w > EPS { w } else { 0.0 }).collect();
                     }
-                    self.fill_blocked(local, &self.equity[player], &mut evs);
+                    self.fill_blocked(local, &self.own.equity[player], &mut evs);
                 }
                 evs
             }
@@ -1814,7 +1792,7 @@ pub struct Solver {
     pub setup: HandSetup,
     pub valuation: Valuation,
     /// The tree in pre-order; node 0 is the root.
-    pub nodes: Vec<Node>,
+    pub nodes: Tree,
     algorithm: Algorithm,
     tasks: Vec<Task>,
     pub iterations: usize,
@@ -2017,7 +1995,7 @@ impl Solver {
             // A size setting that is null where a decision needs it: HRC's script throws and so no tree.
             crate::tree::take_error();
             let defer = EndSet::wanted(&valuation);
-            let built = build(&mut nodes, &root, None, 0, &setup, &valuation, true, &Source::Rules { rules, check: &check, max_active }, defer);
+            let built = build(&mut nodes, &root, 0, &setup, &valuation, true, &Source::Rules { rules, check: &check, max_active }, defer);
             if let Some(message) = crate::tree::take_error() {
                 return Err(message);
             }
@@ -2028,7 +2006,7 @@ impl Solver {
             ensure!(nodes.len() <= 200_000, "the tree has more than 200000 nodes; use fewer raise sizes");
         }
         let needs_three_way = nodes.iter().any(
-            |node: &Node| matches!(&node.kind, NodeKind::End(e) if e.kind == EndKind::Showdown3 || e.triple.is_some()),
+            |node: &Node| matches!(&node.kind, NodeKind::End(e) if e.own.kind == EndKind::Showdown3 || e.own.triple.is_some()),
         );
         // The tables of the showdowns: the three-way equities, and every end node's starting reach.
         crate::interrupt::phase("equities")?;
@@ -2055,7 +2033,7 @@ impl Solver {
         Solver {
             setup,
             valuation,
-            nodes,
+            nodes: Tree::new(nodes),
             algorithm: Algorithm::new(algorithm),
             tasks: Vec::new(),
             iterations: 0,
@@ -2087,7 +2065,7 @@ impl Solver {
     /// node", HRC's failure on about 9 random hands in 100). Such a player
     /// starts from nothing, like any player who chose.
     fn checked_before(&self, index: usize) -> Vec<usize> {
-        let showdown = matches!(&self.nodes[index].kind, NodeKind::End(e) if matches!(e.kind, EndKind::Showdown2 | EndKind::Showdown3));
+        let showdown = matches!(&self.nodes[index].kind, NodeKind::End(e) if matches!(e.own.kind, EndKind::Showdown2 | EndKind::Showdown3));
         let mut players = Vec::new();
         if !showdown {
             return players;
@@ -2114,7 +2092,7 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let actor = d.actor;
                 let children = d.children.clone();
-                let strategy = d.strategy.clone();
+                let strategy = d.own.strategy.clone();
                 for (i, child) in children.into_iter().enumerate() {
                     if matches!(self.nodes[child].kind, NodeKind::End(_)) {
                         // End nodes start from the reach of their parent.
@@ -2128,30 +2106,30 @@ impl Solver {
                     }
                 }
             }
-            NodeKind::End(end) => match end.kind {
+            NodeKind::End(end) => match end.own.kind {
                 EndKind::Uncontested => {
                     if index % 64 == 0 {
                         crate::interrupt::check()?;
                     }
-                    if let Some(&player) = node.players.first() {
-                        end.reach = vec![reach[player].clone()];
-                        end.total = 0.0;
+                    if let Some(&player) = end.own.players.first() {
+                        end.own.reach = vec![reach[player].clone()];
+                        end.own.total = 0.0;
                         for h in 0..N {
-                            end.total += reach[player][h] * prior()[h];
+                            end.own.total += reach[player][h] * prior()[h];
                         }
                     } else {
-                        end.total = 1.0;
+                        end.own.total = 1.0;
                     }
                 }
                 // Nobody chose to put chips in yet, but a player whose first action is a check (no fold beside it) comes
                 // here with the hands the parent has.
                 EndKind::UncontestedPair => {
                     for local in 0..2 {
-                        end.update_uncontested_pair(local, &reach[node.players[local]].clone());
+                        end.update_uncontested_pair(local, &reach[end.own.players[local]].clone());
                     }
                 }
                 EndKind::UncontestedTriple => {
-                    let triple = end.triple.as_mut().expect("triple node without triple");
+                    let triple = end.own.triple.as_mut().expect("triple node without triple");
                     for local in 0..3 {
                         let start = &reach[triple.players[local]];
                         if start.iter().any(|&x| x != 0.0) {
@@ -2170,21 +2148,21 @@ impl Solver {
                         .collect();
                     chose.extend(checked_before);
                     let ones = vec![1.0; N];
-                    if let Some(triple) = &mut end.triple {
+                    if let Some(triple) = &mut end.own.triple {
                         // The third player, who folded on the way: nothing, unless they only took first actions.
                         for local in 0..3 {
                             let player = triple.players[local];
-                            if !node.players.contains(&player) && reach[player].iter().any(|&x| x != 0.0) {
+                            if !end.own.players.contains(&player) && reach[player].iter().any(|&x| x != 0.0) {
                                 triple.update(local, &reach[player])?;
                             }
                         }
                     }
-                    for local in 0..node.players.len() {
-                        if !chose.contains(&node.players[local]) {
-                            if end.kind == EndKind::Showdown2 {
+                    for local in 0..end.own.players.len() {
+                        if !chose.contains(&end.own.players[local]) {
+                            if end.own.kind == EndKind::Showdown2 {
                                 end.update_two_way(local, &ones)?;
-                                if let Some(triple) = &mut end.triple {
-                                    let local = triple.players.iter().position(|&p| p == node.players[local]).unwrap();
+                                if let Some(triple) = &mut end.own.triple {
+                                    let local = triple.players.iter().position(|&p| p == end.own.players[local]).unwrap();
                                     triple.update(local, &ones)?;
                                 }
                             } else {
@@ -2246,8 +2224,8 @@ impl Solver {
         }
         let path = self.nodes[index].path_string();
         let NodeKind::Decision(d) = &mut self.nodes[index].kind else { unreachable!() };
-        d.child_evs = results.iter().map(|r| r[actor].clone()).collect();
-        if let (Some(s), Some(r)) = (free, d.rnr.as_mut()) {
+        d.own.child_evs = results.iter().map(|r| r[actor].clone()).collect();
+        if let (Some(s), Some(r)) = (free, d.own.rnr.as_mut()) {
             r.free_evs = results.iter().map(|x| x[s].clone()).collect();
         }
         let NodeKind::Decision(d) = &self.nodes[index].kind else { unreachable!() };
@@ -2262,9 +2240,9 @@ impl Solver {
                 own_evs(d, &evs)
             } else if seats[p] == actor {
                 // The free type's own continuation values.
-                own_evs_of(d.rnr.as_ref().map_or(&d.strategy, |r| &r.free), &evs)
+                own_evs_of(d.own.rnr.as_ref().map_or(&d.own.strategy, |r| &r.free), &evs)
             } else {
-                combine_for_other_player(&evs, d.rest_first, Outweigh::Strict, &path, d.tilt.as_deref())?
+                combine_for_other_player(&evs, d.own.rest_first, Outweigh::Strict, &path, d.own.tilt.as_deref())?
             }));
         }
         Ok(out)
@@ -2282,9 +2260,9 @@ impl Solver {
         match &mut node.kind {
             NodeKind::Decision(d) => {
                 let n = d.children.len();
-                let locked = d.locked.iter().filter(|&&l| l).count();
-                if let (Some((p, k)), true) = (ruled, d.rnr.is_some()) {
-                    let mut r = d.rnr.take().expect("checked");
+                let locked = d.own.locked.iter().filter(|&&l| l).count();
+                if let (Some((p, k)), true) = (ruled, d.own.rnr.is_some()) {
+                    let mut r = d.own.rnr.take().expect("checked");
                     // Trust the read: the free type learns on its own strategy, then the decision
                     // plays the mixture of the two types.
                     r.swap_into(d);
@@ -2292,24 +2270,24 @@ impl Solver {
                     let applied = adjusted.and_then(|adj| {
                         for i in 0..adj.len() {
                             for h in 0..N {
-                                let v = d.strategy[i][h] + adj[i][h];
+                                let v = d.own.strategy[i][h] + adj[i][h];
                                 ensure!((-EPS..=1.0 + EPS).contains(&v), "strategy out of range: {v}");
-                                d.strategy[i][h] = v.clamp(0.0, 1.0);
+                                d.own.strategy[i][h] = v.clamp(0.0, 1.0);
                             }
                         }
                         Ok(())
                     });
                     r.swap_into(d);
                     applied?;
-                    d.strategy = r.mixture(p, reach[players + 2 * k].as_deref(), reach[players + 2 * k + 1].as_deref());
-                    d.rnr = Some(r);
+                    d.own.strategy = r.mixture(p, reach[players + 2 * k].as_deref(), reach[players + 2 * k + 1].as_deref());
+                    d.own.rnr = Some(r);
                 } else if locked + 1 < n {
                     let adj = self.algorithm.adjust(d)?;
                     for i in 0..n {
                         for h in 0..N {
-                            let v = d.strategy[i][h] + adj[i][h];
+                            let v = d.own.strategy[i][h] + adj[i][h];
                             ensure!((-EPS..=1.0 + EPS).contains(&v), "strategy out of range: {v}");
-                            d.strategy[i][h] = v.clamp(0.0, 1.0);
+                            d.own.strategy[i][h] = v.clamp(0.0, 1.0);
                         }
                     }
                 }
@@ -2321,7 +2299,7 @@ impl Solver {
                             .map(|p| {
                                 if p >= players {
                                     // A ruled seat's read / free reach: the true product, child 0 too.
-                                    return match (&d.rnr, ruled) {
+                                    return match (&d.own.rnr, ruled) {
                                         (Some(r), Some((_, k))) if (p - players) / 2 == k => {
                                             let row = if (p - players) % 2 == 0 { &r.read[i] } else { &r.free[i] };
                                             let mut x = row.clone();
@@ -2336,17 +2314,17 @@ impl Solver {
                                     };
                                 }
                                 if p == actor {
-                                    if i == 0 && d.rest_first {
+                                    if i == 0 && d.own.rest_first {
                                         return reach[p].clone();
                                     }
-                                    let mut r = d.strategy[i].clone();
+                                    let mut r = d.own.strategy[i].clone();
                                     if let Some(above) = &reach[p] {
                                         for h in 0..N {
                                             r[h] *= above[h];
                                         }
                                     }
                                     Some(Arc::new(r))
-                                } else if node.players.contains(&p) {
+                                } else if d.own.players.contains(&p) {
                                     reach[p].clone()
                                 } else {
                                     None
@@ -2360,7 +2338,7 @@ impl Solver {
                 }
             }
             NodeKind::End(end) => {
-                if let Some(triple) = &mut end.triple {
+                if let Some(triple) = &mut end.own.triple {
                     for local in 0..3 {
                         let Some(new) = &reach[triple.players[local]] else { continue };
                         let delta: Hands = (0..N).map(|h| new[h] - triple.reach[local][h]).collect();
@@ -2381,13 +2359,14 @@ impl Solver {
                         }
                     }
                 }
-                if end.kind == EndKind::UncontestedTriple {
+                if end.own.kind == EndKind::UncontestedTriple {
                     return Ok(());
                 }
-                for (local, &player) in node.players.iter().enumerate() {
+                for local in 0..end.own.players.len() {
+                    let player = end.own.players[local];
                     let Some(new) = &reach[player] else { continue };
-                    let delta: Hands = (0..N).map(|h| new[h] - end.reach[local][h]).collect();
-                    match end.kind {
+                    let delta: Hands = (0..N).map(|h| new[h] - end.own.reach[local][h]).collect();
+                    match end.own.kind {
                         EndKind::Uncontested => end.update_uncontested(local, &delta),
                         EndKind::UncontestedPair => end.update_uncontested_pair(local, &delta),
                         EndKind::UncontestedTriple => unreachable!(),
@@ -2401,7 +2380,7 @@ impl Solver {
                             let delta = Arc::new(delta);
                             let changed = delta.iter().any(|&x| x != 0.0);
                             for first in [true, false] {
-                                let other = if first { end.reach[d].clone() } else { end.reach[c].clone() };
+                                let other = if first { end.own.reach[d].clone() } else { end.own.reach[c].clone() };
                                 if changed && other.iter().any(|&x| x != 0.0) {
                                     self.tasks.push(Task::Table(TableTask {
                                         node: index,
@@ -2409,7 +2388,7 @@ impl Solver {
                                         first,
                                         delta: delta.clone(),
                                         other,
-                                        target_reach: first.then(|| end.reach[c].clone()),
+                                        target_reach: first.then(|| end.own.reach[c].clone()),
                                         out: Vec::new(),
                                     }));
                                 }
@@ -2442,7 +2421,7 @@ impl Solver {
         for task in &tasks {
             if let Task::Triple(t) = task {
                 let NodeKind::End(end) = &mut self.nodes[t.node].kind else { unreachable!() };
-                let triple = end.triple.as_mut().expect("triple task for a node without triple");
+                let triple = end.own.triple.as_mut().expect("triple task for a node without triple");
                 let (c, d, _) = OTHERS[t.local];
                 add_checked(&mut triple.weight[c], &t.weight_c)?;
                 add_checked(&mut triple.weight[d], &t.weight_d)?;
@@ -2463,12 +2442,12 @@ impl Solver {
         // best response (`qY.c`).
         let mut evs = Vec::with_capacity(d.children.len());
         for (i, &child) in d.children.iter().enumerate() {
-            evs.push(self.hand_evs(child, player, best_response && !(d.actor == player && i == 0 && d.rest_first))?);
+            evs.push(self.hand_evs(child, player, best_response && !(d.actor == player && i == 0 && d.own.rest_first))?);
         }
         let refs: Vec<&HandEvs> = evs.iter().collect();
         if d.actor != player {
             let check = if best_response { Outweigh::Off } else { self.reading_check() };
-            return combine_for_other_player(&refs, d.rest_first, check, &node.path_string(), d.tilt.as_deref());
+            return combine_for_other_player(&refs, d.own.rest_first, check, &node.path_string(), d.own.tilt.as_deref());
         }
         if !best_response {
             return Ok(own_evs(d, &refs));
@@ -2478,13 +2457,13 @@ impl Solver {
             let mut best = usize::MAX;
             let mut locked_share = 0.0;
             for i in 0..refs.len() {
-                if !d.locked[i] {
+                if !d.own.locked[i] {
                     if best == usize::MAX || better(refs[i].ev[h], refs[best].ev[h]) {
                         best = i;
                     }
-                } else if d.strategy[i][h] != 0.0 {
-                    locked_share += d.strategy[i][h];
-                    ev[h] += d.strategy[i][h] * refs[i].ev[h];
+                } else if d.own.strategy[i][h] != 0.0 {
+                    locked_share += d.own.strategy[i][h];
+                    ev[h] += d.own.strategy[i][h] * refs[i].ev[h];
                 }
             }
             if best != usize::MAX && locked_share < 1.0 {
@@ -2594,7 +2573,7 @@ impl Solver {
             if let NodeKind::Decision(d) = &self.nodes[parent].kind {
                 if d.actor == actor {
                     for h in 0..N {
-                        reach[h] *= d.strategy[position][h];
+                        reach[h] *= d.own.strategy[position][h];
                     }
                 }
             }
@@ -2604,14 +2583,14 @@ impl Solver {
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         let mut adj = vec![vec![0.0; N]; n];
         for h in 0..N {
-            adj[action][h] = target[h] - d.strategy[action][h];
+            adj[action][h] = target[h] - d.own.strategy[action][h];
             let gain = adj[action][h] > 0.0;
             if adj[action][h] != 0.0 {
                 // Unlocked actions first; among them by EV, worst first when
                 // taking from them and best first when giving to them.
                 let mut order: Vec<usize> = (0..n).collect();
                 order.sort_by(|&a, &b| {
-                    d.locked[a].cmp(&d.locked[b]).then(if gain {
+                    d.own.locked[a].cmp(&d.own.locked[b]).then(if gain {
                         java_compare(evs[a][h], evs[b][h])
                     } else {
                         java_compare(evs[b][h], evs[a][h])
@@ -2620,21 +2599,21 @@ impl Solver {
                 let mut remaining = adj[action][h].abs();
                 for i in order.into_iter().filter(|&i| i != action) {
                     if gain {
-                        let take = d.strategy[i][h].min(remaining);
+                        let take = d.own.strategy[i][h].min(remaining);
                         adj[i][h] = -take;
                         remaining -= take;
                     } else {
-                        let give = (1.0 - d.strategy[i][h]).min(remaining);
+                        let give = (1.0 - d.own.strategy[i][h]).min(remaining);
                         adj[i][h] = give;
                         remaining -= give;
                     }
                 }
             }
             for i in 0..n {
-                d.strategy[i][h] += adj[i][h];
+                d.own.strategy[i][h] += adj[i][h];
             }
         }
-        d.locked[action] = true;
+        d.own.locked[action] = true;
         // Bring the end nodes below up to date; the first child carries the
         // player's whole reach and needs no update.
         for i in d.first_moved()..n {
@@ -2656,8 +2635,8 @@ impl Solver {
     /// Lets the solver adjust a locked action again.
     pub fn unlock(&mut self, node: usize, action: usize) -> Result<(), String> {
         match self.nodes.get_mut(node).map(|n| &mut n.kind) {
-            Some(NodeKind::Decision(d)) if action < d.locked.len() => {
-                d.locked[action] = false;
+            Some(NodeKind::Decision(d)) if action < d.own.locked.len() => {
+                d.own.locked[action] = false;
                 Ok(())
             }
             _ => Err(format!("node {node} has no action {action}")),
@@ -2667,27 +2646,27 @@ impl Solver {
     /// The heap memory of the tree, about: the per-class vectors of every node.
     pub fn memory_bytes(&self) -> usize {
         let hands = |v: &Vec<Hands>| v.iter().map(|h| h.capacity() * 8 + 24).sum::<usize>();
-        let mut bytes = self.nodes.capacity() * std::mem::size_of::<Node>();
+        let mut bytes = self.nodes.len() * std::mem::size_of::<Node>();
         for node in &self.nodes {
-            bytes += (node.edge.capacity() + node.path.capacity()) * std::mem::size_of::<Action>() + node.players.capacity() * 8;
+            bytes += (node.edge.capacity() + node.path.capacity()) * std::mem::size_of::<Action>() + node.players().len() * 8;
             match &node.kind {
                 NodeKind::Decision(d) => {
-                    bytes += d.children.capacity() * 8 + hands(&d.strategy) + d.locked.capacity();
-                    bytes += d.child_evs.iter().flatten().map(|e| (e.ev.capacity() + e.weight.capacity()) * 8).sum::<usize>();
-                    bytes += d.regrets.as_ref().map_or(0, hands) + d.tilt.as_ref().map_or(0, |t| t.bytes());
+                    bytes += d.children.capacity() * 8 + hands(&d.own.strategy) + d.own.locked.capacity();
+                    bytes += d.own.child_evs.iter().flatten().map(|e| (e.ev.capacity() + e.weight.capacity()) * 8).sum::<usize>();
+                    bytes += d.own.regrets.as_ref().map_or(0, hands) + d.own.tilt.as_ref().map_or(0, |t| t.bytes());
                 }
                 NodeKind::End(e) => {
-                    bytes += e.states.capacity() * std::mem::size_of::<EndState>()
-                        + e.states.iter().map(|s| s.stacks.capacity() * 8).sum::<usize>()
-                        + hands(&e.equity)
-                        + hands(&e.reach)
-                        + hands(&e.table)
-                        + e.outcome_total.capacity() * 8;
-                    if let Some(t) = &e.triple {
+                    bytes += e.own.states.capacity() * std::mem::size_of::<EndState>()
+                        + e.own.states.iter().map(|s| s.stacks.capacity() * 8).sum::<usize>()
+                        + hands(&e.own.equity)
+                        + hands(&e.own.reach)
+                        + hands(&e.own.table)
+                        + e.own.outcome_total.capacity() * 8;
+                    if let Some(t) = &e.own.triple {
                         bytes += t.players.capacity() * 8 + hands(&t.reach) + hands(&t.weight);
                     }
-                    bytes += e.shift.as_ref().map_or(0, |s| s.bytes());
-                    if let Some(b) = &e.bunch {
+                    bytes += e.own.shift.as_ref().map_or(0, |s| s.bytes());
+                    if let Some(b) = &e.own.bunch {
                         bytes += (b.table.capacity() + b.weight[0].capacity() + b.weight[1].capacity()) * 8 + hands(&b.folds) + b.folders.iter().map(|f| f.capacity() * 16 + 24).sum::<usize>();
                     }
                 }
@@ -2699,7 +2678,7 @@ impl Solver {
     /// Number of distinct end states, as HRC counts them.
     pub fn end_state_count(&self) -> usize {
         let states: HashSet<&EndState> =
-            self.nodes.iter().filter_map(Node::end).flat_map(|e| e.states.iter()).collect();
+            self.nodes.iter().filter_map(Node::end).flat_map(|e| e.own.states.iter()).collect();
         states.len()
     }
 }
@@ -2712,7 +2691,7 @@ fn better(a: f64, b: f64) -> bool {
 
 /// EVs of the acting player: each class's EV under its current mix (`qY.a(int)`).
 fn own_evs(d: &Decision, children: &[&HandEvs]) -> HandEvs {
-    own_evs_of(&d.strategy, children)
+    own_evs_of(&d.own.strategy, children)
 }
 
 fn own_evs_of(strategy: &[Hands], children: &[&HandEvs]) -> HandEvs {
@@ -2742,7 +2721,7 @@ fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuatio
     let mut ids: Vec<Vec<u32>> = Vec::new();
     for node in nodes.iter() {
         if let NodeKind::End(end) = &node.kind {
-            ids.push(end.states.iter().map(|s| set.id(s)).collect::<Result<_, _>>()?);
+            ids.push(end.own.states.iter().map(|s| set.id(s)).collect::<Result<_, _>>()?);
         }
     }
     let values = set.values(setup, valuation)?;
@@ -2751,7 +2730,7 @@ fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuatio
         if let NodeKind::End(end) = &mut node.kind {
             let per_outcome: Vec<Vec<f64>> =
                 ids.next().expect("one list per end").iter().map(|&id| values[id as usize].clone()).collect();
-            end.equity = end_equity(setup.players(), &per_outcome);
+            end.own.equity = end_equity(setup.players(), &per_outcome);
         }
     }
     Ok(())
@@ -2767,7 +2746,6 @@ enum Source<'a> {
 fn build(
     nodes: &mut Vec<Node>,
     pos: &Position,
-    parent: Option<(usize, usize)>,
     parent_actions: usize,
     setup: &HandSetup,
     valuation: &Valuation,
@@ -2836,57 +2814,45 @@ fn build(
             _ => vec![vec![0.0; N * k]; players.len()],
         };
         let showdown = matches!(kind, EndKind::Showdown2 | EndKind::Showdown3);
-        nodes.push(Node {
-            parent,
-            edge,
-            path,
-            kind: NodeKind::End(End {
-                kind,
-                street: st.street,
-                states,
-                equity,
-                total: 0.0,
-                reach: vec![vec![0.0; N]; players.len()],
-                table,
-                outcome_total: if showdown { vec![0.0; k] } else { Vec::new() },
-                triple,
-                bunch: None,
-                shift: None,
-            }),
+        let own = Showdown {
+            kind,
+            states,
+            equity,
+            total: 0.0,
+            reach: vec![vec![0.0; N]; players.len()],
+            table,
+            outcome_total: if showdown { vec![0.0; k] } else { Vec::new() },
+            triple,
+            bunch: None,
+            shift: None,
             players,
-        });
+        };
+        nodes.push(Node::new(edge, path, NodeKind::End(End { players: st.unfolded_players(), street: Some(st.street), own })));
         return Ok(index);
     }
     let mut strategy = vec![vec![0.0; N]; kids.len()];
     strategy[0] = vec![1.0; N];
     let checks = kids[0].0.actions[pos.actions.len()].kind == ActionKind::Check;
     let rest_first = !checks || kids.len() == 1;
-    nodes.push(Node {
-        parent,
-        edge,
-        path,
+    let own = Play {
         players: st.acted_players(),
-        kind: NodeKind::Decision(Decision {
-            actor: pos.actor.unwrap(),
-            children: Vec::new(),
-            strategy,
-            locked: vec![false; kids.len()],
-            child_evs: Vec::new(),
-            fp_active: None,
-            regrets: None,
-            rnr: None,
-            rest_first,
-            tilt: None,
-        }),
-    });
+        strategy,
+        locked: vec![false; kids.len()],
+        child_evs: Vec::new(),
+        fp_active: None,
+        regrets: None,
+        rnr: None,
+        rest_first,
+        tilt: None,
+    };
+    nodes.push(Node::new(edge, path, NodeKind::Decision(Decision { actor: pos.actor.unwrap(), street: st.street.into(), children: Vec::new(), own })));
     let mut child_indices = Vec::with_capacity(kids.len());
     for (position, (kid, flag)) in kids.iter().enumerate() {
-        let parent = Some((index, position));
         let below = match (source, places) {
             (Source::Given(tree, _), Some(of)) => Some(Source::Given(tree, of[position])),
             _ => None,
         };
-        child_indices.push(build(nodes, kid, parent, pos.actions.len(), setup, valuation, *flag, below.as_ref().unwrap_or(source), defer)?);
+        child_indices.push(build(nodes, kid, pos.actions.len(), setup, valuation, *flag, below.as_ref().unwrap_or(source), defer)?);
     }
     let NodeKind::Decision(d) = &mut nodes[index].kind else { unreachable!() };
     d.children = child_indices;

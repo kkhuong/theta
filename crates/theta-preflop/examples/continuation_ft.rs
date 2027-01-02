@@ -123,7 +123,7 @@ fn main() {
                     if let NodeKind::Decision(d) = &n.kind {
                         if d.actor == p && d.children.len() > 1 {
                             for a in 1..d.children.len() {
-                                x.lock(i, a, &d.strategy[a].iter().map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).unwrap();
+                                x.lock(i, a, &d.own.strategy[a].iter().map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).unwrap();
                             }
                         }
                     }
@@ -135,7 +135,7 @@ fn main() {
                 pol.nodes
                     .iter()
                     .find_map(|n| match &n.kind {
-                        NodeKind::Decision(d) if d.actor == actor && n.path.len() == path_len && d.children.len() > 1 => Some(jam_freq(&d.strategy[1])),
+                        NodeKind::Decision(d) if d.actor == actor && n.path.len() == path_len && d.children.len() > 1 => Some(jam_freq(&d.own.strategy[1])),
                         _ => None,
                     })
                     .unwrap_or(f64::NAN)

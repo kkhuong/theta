@@ -106,7 +106,7 @@ fn main() {
                                     if da.children.len() < 2 {
                                         continue;
                                     }
-                                    nodes.push((format!("{i}:{}", a.path_string()), da.actor, jam_freq(&db.strategy[1]), jam_freq(&da.strategy[1])));
+                                    nodes.push((format!("{i}:{}", a.path_string()), da.actor, jam_freq(&db.own.strategy[1]), jam_freq(&da.own.strategy[1])));
                                 }
                             }
                             let gain = (0..3)
@@ -116,7 +116,7 @@ fn main() {
                                         if let NodeKind::Decision(d) = &n.kind {
                                             if d.actor == p {
                                                 for a in 1..d.children.len() {
-                                                    m.lock(i, a, &d.strategy[a].iter().map(|x| x.clamp(0.0, 1.0)).collect::<Vec<_>>()).unwrap();
+                                                    m.lock(i, a, &d.own.strategy[a].iter().map(|x| x.clamp(0.0, 1.0)).collect::<Vec<_>>()).unwrap();
                                                 }
                                             }
                                         }

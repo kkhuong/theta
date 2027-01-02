@@ -120,7 +120,7 @@ fn main() {
                 .nodes
                 .iter()
                 .filter_map(|node| node.decision())
-                .flat_map(|decision| decision.strategy.iter().flatten().copied())
+                .flat_map(|decision| decision.own.strategy.iter().flatten().copied())
                 .fold(1, mixed)
         };
         timed(

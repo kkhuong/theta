@@ -90,7 +90,7 @@ pub fn to_shares(
     let Some(decision) = solver.nodes.get(node).and_then(|node| node.decision()) else {
         return Err(err!("node {node} is not a decision"));
     };
-    let (actor, mut strategy) = (decision.actor, decision.strategy.clone());
+    let (actor, mut strategy) = (decision.actor, decision.own.strategy.clone());
     let actions = strategy.len();
     let asked = shares(asked, actions)?;
     if asked.iter().all(Option::is_none) {

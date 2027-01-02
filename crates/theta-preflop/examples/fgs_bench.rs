@@ -181,7 +181,7 @@ fn main() {
                 for node in &solver.nodes {
                     if let NodeKind::End(end) = &node.kind {
                         ends += 1;
-                        for (p, row) in end.equity.iter().enumerate() {
+                        for (p, row) in end.own.equity.iter().enumerate() {
                             for (o, e) in row.iter().enumerate() {
                                 checksum += e * (1.0 + 0.001 * p as f64 + 0.0001 * o as f64);
                                 dump.push_str(&format!("{e:.17e}\n"));

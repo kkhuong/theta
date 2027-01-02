@@ -241,11 +241,11 @@ impl Solver {
             };
             if let Some(single) = &walk.single {
                 let ranges: Vec<Hands> = d
-                    .strategy
+                    .own.strategy
                     .iter()
                     .map(|row| product(&walk.reach[d.actor], row))
                     .collect();
-                if d.tilt.as_ref().is_none_or(|t| t.moved(single, &ranges)) {
+                if d.own.tilt.as_ref().is_none_or(|t| t.moved(single, &ranges)) {
                     jobs.push((index, single.clone(), ranges));
                 }
             }
@@ -262,7 +262,7 @@ impl Solver {
             let NodeKind::Decision(d) = &mut self.nodes[*index].kind else {
                 unreachable!()
             };
-            d.tilt = Some(tilt);
+            d.own.tilt = Some(tilt);
         }
         Ok(())
     }
@@ -304,9 +304,9 @@ impl Solver {
                 continue;
             };
             let Some(t) = d
-                .tilt
+                .own.tilt
                 .as_ref()
-                .filter(|_| d.actor != of && !(d.rest_first && position == 0))
+                .filter(|_| d.actor != of && !(d.own.rest_first && position == 0))
             else {
                 continue;
             };
@@ -318,7 +318,7 @@ impl Solver {
             let by_class = children.iter().any(|c| c.1 > 2);
             for h in 0..N {
                 let f = t.factor(
-                    d.rest_first,
+                    d.own.rest_first,
                     position,
                     |i| children[i].0[h],
                     |i| t.of(by_class, i, h),
@@ -349,11 +349,11 @@ impl Solver {
             let NodeKind::Decision(d) = &self.nodes[parent].kind else {
                 continue;
             };
-            let Some(t) = d.tilt.as_ref().filter(|_| !(d.rest_first && position == 0)) else {
+            let Some(t) = d.own.tilt.as_ref().filter(|_| !(d.own.rest_first && position == 0)) else {
                 continue;
             };
             let weights: Vec<f64> = d.children.iter().map(|&c| self.plain_total(c)).collect();
-            factor *= t.factor(d.rest_first, position, |i| weights[i], |i| t.share[i]);
+            factor *= t.factor(d.own.rest_first, position, |i| weights[i], |i| t.share[i]);
         }
         factor
     }
@@ -366,7 +366,7 @@ impl Solver {
                 let evs = end.hand_evs(of, node.local(of));
                 (evs.weight, evs.kind)
             }
-            NodeKind::Decision(d) if d.actor != of && d.rest_first => {
+            NodeKind::Decision(d) if d.actor != of && d.own.rest_first => {
                 self.plain_weights(d.children[0], of)
             }
             NodeKind::Decision(d) => {
@@ -386,7 +386,7 @@ impl Solver {
     fn plain_total(&self, index: usize) -> f64 {
         match &self.nodes[index].kind {
             NodeKind::End(end) => end.weight(),
-            NodeKind::Decision(d) if d.rest_first => self.plain_total(d.children[0]),
+            NodeKind::Decision(d) if d.own.rest_first => self.plain_total(d.children[0]),
             NodeKind::Decision(d) => d.children.iter().map(|&c| self.plain_total(c)).sum(),
         }
     }
@@ -412,9 +412,9 @@ impl Walk {
         let NodeKind::Decision(d) = &node.kind else {
             unreachable!("a step starts at a decision")
         };
-        let range = product(&self.reach[d.actor], &d.strategy[position]);
+        let range = product(&self.reach[d.actor], &d.own.strategy[position]);
         let mut next = self.clone();
-        if s.folds_at(index, position) && !node.players.contains(&d.actor) && but != Some(d.actor) {
+        if s.folds_at(index, position) && !node.players().contains(&d.actor) && but != Some(d.actor) {
             let model = FolderModel::new(&range);
             let above = self.single.as_deref();
             next.single = Some(Arc::new(
