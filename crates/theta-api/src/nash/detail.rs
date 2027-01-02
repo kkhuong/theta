@@ -15,7 +15,7 @@ use super::*;
 use theta_preflop::betting::BettingState;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
 use theta_preflop::mc::{Decision, McSolver};
-use theta_study::pot::Pots;
+use theta_preflop::pot::Pots;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};

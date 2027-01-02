@@ -249,7 +249,7 @@ fn digits(pct: f64) -> usize {
 /// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
 /// worth); `nash` (enumerated) from the exploitability of the player who can gain most of what the pot before the first
-/// action is worth to him (`pot_swings`); Monte Carlo has no
+/// action is worth to him (`pot_swings`; a player to whom it is worth nothing has no share of it); Monte Carlo has no
 /// exploitability and says so.
 pub fn describe(operation: &str, mode: Mode, source: Source, json: &mut Value, text: &mut String) -> Result<(), String> {
     if !json.is_object() {
@@ -398,6 +398,9 @@ fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     let worst = gains.as_ref().map(|gains| theta_runtime::gains::worst_gain(gains)).transpose()?;
     let shares = gains.iter().flatten().zip(out.pot_swings.iter().flatten()).filter_map(|(gain, pot)| Some((gain / (*pot).filter(|pot| *pot > 0.0)? * 100.0, (*pot)?)));
     let (pct, pot) = shares.reduce(|most, next| if next.0 > most.0 { next } else { most }).unzip();
+    // (Where the pot is worth nothing to anybody there is no share; and where nobody gains either, nothing is off.)
+    let nothing_to_gain = worst.is_some_and(|gain| gain < crate::tolerances::NOT_ZERO);
+    let pct = pct.or(nothing_to_gain.then_some(0.0));
     let unit = out.unit.and_then(|u| u.symbol).unwrap_or_default();
     let text = match (worst, pct) {
         (Some(w), Some(p)) => format!("{} (a player gains at most {} {unit} by deviating; {iterations} iterations)", accuracy_text(p), fmt_num(w)).replace("  ", " "),

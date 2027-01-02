@@ -306,10 +306,9 @@ fn the_accuracy_is_a_share_of_what_the_pot_is_worth() {
     // Winner takes all: chips are the prize, and the pot is its share of them.
     let one_prize = solved(json!([100]), json!({}));
     assert!(numbers(&one_prize["pot_swings"]).into_iter().all(|swing| (swing - 2.5 / 45.0 * 100.0).abs() < 1e-9), "{}", one_prize["pot_swings"]);
-    // Every place pays the same: there is nothing to gain, and no number is infinite.
+    // Every place pays the same: the pot is worth nothing, and nobody gains anything.
     let nothing = solved(json!([10, 10, 10]), json!({}));
-    assert!(numbers(&nothing["pot_swings"]).into_iter().all(|swing| swing > 0.0 && swing < 1e-9), "{}", nothing["pot_swings"]);
-    assert!(said(&nothing).is_finite(), "{}", nothing["accuracy"]);
+    assert_eq!((&nothing["pot_swings"], said(&nothing)), (&json!([null, null, null]), 0.0));
 }
 
 /// A decision hardly anybody gets to is not solved as well as the hand: more iterations hardly help, so the nodelock is done and the answer says so.
@@ -338,4 +337,35 @@ fn rough_evs_at_a_rare_decision_are_said_and_not_refused() {
         }
     }
     assert!(said > 0 && silent > said, "{said} rough, {silent} not");
+}
+
+/// A milestone satellite in which a player has his seat already: the pot is worth nothing to him. Gains were divided by a trillionth of what he has:
+/// "accurate to 47566662305.9 % of the pot", and a nodelock refused for ever.
+#[test]
+fn a_player_whose_pot_is_worth_nothing_has_no_share_of_it() {
+    let satellite = |stacks: Value, target: f64, more: Value| {
+        let mut args = json!({"stacks": stacks, "big_blind": 200, "small_blind": 100, "iterations": 150, "mode": "default",
+            "equity": {"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": target}}});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        nash(args).unwrap()
+    };
+    let said = |answer: &Value| answer["accuracy"]["exploitability_pct"].as_f64().unwrap();
+    let solved = satellite(json!([3000, 900, 1600]), 2900.0, json!({}));
+    assert!(solved["pot_swings"][0].is_null() && solved["pot_swings"][1].as_f64().unwrap() > 0.1, "{}", solved["pot_swings"]);
+    assert!(said(&solved) < 5.0, "{}", solved["accuracy"]);
+    let lock = json!([{"frequency_lock": {"node": "[F]", "targets": [-1, 0.5]}}]);
+    let locked = satellite(json!([3000, 900, 1600]), 2900.0, json!({"steps": lock}));
+    assert!((share(at(&locked, "[F]"), 1) - 0.5).abs() < 1e-9);
+    let early = satellite(json!([2600, 900, 1500, 1200]), 2500.0, json!({"iterations": 3}));
+    assert!(said(&early) < 1000.0, "{}", early["accuracy"]);
+}
+
+/// Iterations after a nodelock: the others have begun to answer it, and whether the EVs carry is asked again.
+#[test]
+fn what_carried_before_iterations_is_asked_again() {
+    let jam_trash = json!({"lock": {"node": 0, "action": 1, "range": "72o,83o,92o"}});
+    let one_more = json!({"iterate": {"iterations": 1, "reset": true}});
+    let share = json!({"frequency_lock": {"node": "R10", "targets": [0.5, -1]}});
+    assert!(nash(json!({"steps": [jam_trash, share]})).is_ok());
+    assert!(nash(json!({"steps": [jam_trash, one_more, share]})).unwrap_err().contains("do not say yet which hands to choose"));
 }

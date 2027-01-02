@@ -7,7 +7,7 @@ use serde::Serialize;
 /// A choice that costs less than this share of the pot is as good as the best.
 pub const CLOSE: f64 = 0.01;
 
-/// EVs this near, as a share of the pot, are the same.
+/// EVs this near, as a share of the pot, are the same; of a pot worth nothing, in their own unit: what doubles are off by, and no prize.
 const SAME: f64 = 1e-9;
 
 /// A choice, and what the solve says at the decision. All EVs in one unit, whatever it is.
@@ -17,7 +17,7 @@ pub struct Choice<'a> {
     /// What each action is worth to the hand; None: not known.
     pub evs: &'a [Option<f64>],
     pub chosen: usize,
-    /// What the pot is worth in the unit of the EVs; None: not known, and then nothing is close.
+    /// What the pot is worth in the unit of the EVs; None: nothing, or not known, and then nothing is close.
     pub pot: Option<f64>,
     /// The decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV alone judges.
     pub fixed: bool,
@@ -80,7 +80,7 @@ pub fn judge(choice: &Choice) -> Graded {
     let pot = choice.pot.filter(|pot| *pot > 0.0 && pot.is_finite());
     let loss = ev(choice.chosen).zip(best).map(|(own, best)| best.1 - own);
     let costs_less_than = |share: f64| loss.zip(pot).is_some_and(|(loss, pot)| loss < share * pot);
-    let top = loss == Some(0.0) || costs_less_than(SAME);
+    let top = costs_less_than(SAME) || pot.is_none() && loss.is_some_and(|loss| loss < SAME) || loss == Some(0.0);
     let as_good = top || costs_less_than(CLOSE);
     let frequency = choice
         .strategy
@@ -193,6 +193,14 @@ mod tests {
             verdict(&[1.0, 0.0, 0.0], &evs, 2, 15.0, true),
             (Verdict::Best, Some(0.0))
         );
+    }
+
+    /// A seat that is safe, or every place paid the same: what doubles are off by is no loss, and a loss is no share of nothing.
+    #[test]
+    fn a_pot_worth_nothing() {
+        let judged = |loss: f64| judge(&Choice { strategy: &[0.1, 0.9], evs: &[Some(10.0 - loss), Some(10.0)], chosen: 0, pot: None, fixed: false });
+        assert_eq!((judged(3.6e-15).verdict, judged(3.6e-15).ev_loss_pct_pot), (Verdict::Best, None));
+        assert_eq!((judged(0.3).verdict, judged(0.3).ev_loss_pct_pot), (Verdict::Costly, None));
     }
 
     /// Big blinds, dollars or a share of the prizes: one hand, one verdict.

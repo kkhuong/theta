@@ -27,7 +27,7 @@ pub fn grade_schema() -> Value {
             "strategy": {"type": "array", "items": {"type": ["number", "null"], "minimum": 0, "maximum": 1}, "description": "How often the solve takes each action with the hand."},
             "evs": {"type": "array", "items": {"type": ["number", "null"]}, "description": "What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit."},
             "action": {"type": "integer", "minimum": 0, "description": "The action chosen: its index."},
-            "pot_swing": {"type": ["number", "null"], "minimum": 0, "description": "What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Without it nothing is close."},
+            "pot_swing": {"type": ["number", "null"], "minimum": 0, "description": "What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Null: nothing (the seat is safe), or not known; then nothing is close."},
             "fixed": {"type": "boolean", "default": false, "description": "The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges."},
         }
     })

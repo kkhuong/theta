@@ -120,7 +120,7 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: dealt.hand, label: dealt.hand,
     note: dealt.equity != null ? `equity ${fmt.pct(dealt.equity)} against the range` : '',
     actions: deco, strategy: dealt.strategy.map((number) => number ?? 0), aev: dealt.action_ev.map((number) => number ?? null),
-    pot: node.pot_swing ?? node.pot_value ?? null,
+    pot: ('pot_swing' in node ? node.pot_swing : node.pot_value) ?? null, // (Null: a pot worth nothing to him.)
   };
 }
 

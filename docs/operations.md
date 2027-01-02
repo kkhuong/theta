@@ -2382,7 +2382,7 @@ The quiz's verdict on a choice at any decision, before or after the flop, from t
 | `strategy` | array of (number \| null) | yes |  | How often the solve takes each action with the hand. |
 | `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit. |
 | `action` | integer | yes |  | The action chosen: its index. |
-| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Without it nothing is close. |
+| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Null: nothing (the seat is safe), or not known; then nothing is close. |
 | `fixed` | boolean |  | `false` | The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges. |
 
 

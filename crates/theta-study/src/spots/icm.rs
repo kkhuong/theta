@@ -462,12 +462,12 @@ impl Payoffs {
         Ok(super::resolved::PotWorth { won_by: rows(self.pot_won(pot)?), all_in_won_by: rows([all_in(0)?, all_in(1)?]) })
     }
 
-    /// What a pot of `pot` chips is worth to `player` (OOP 0, IP 1) with `behind` in front of the two: [`crate::equity::pot_swing`].
+    /// What a pot of `pot` chips is worth to `player` (OOP 0, IP 1) with `behind` in front of the two: [`theta_preflop::pot::pot_swing`].
     pub fn pot_swing(&self, player: usize, behind: [f64; 2], pot: f64) -> Result<Option<f64>, theta_runtime::error::Error> {
         let [oop, ip] = behind;
         let won_by = [(0, [oop + pot, ip]), (1, [oop, ip + pot])];
         let won_by: Result<Vec<_>, theta_runtime::error::Error> = won_by.into_iter().map(|(winner, stacks)| Ok((winner, self.final_stacks(stacks, false, false)?.to_vec()))).collect();
-        Ok(crate::equity::pot_swing(player, &won_by?))
+        Ok(theta_preflop::pot::pot_swing(player, &won_by?))
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over

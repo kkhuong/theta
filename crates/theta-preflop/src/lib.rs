@@ -18,6 +18,7 @@ pub use theta_payout::{bounty, equity, evunits, mtt, mtt_de, mttstacks, quad, sa
 pub use theta_runtime::{interrupt, jmath, resources, sysinfo, tuning};
 
 pub mod preflop;
+pub mod pot;
 pub mod preflop3;
 pub mod betting;
 pub mod table;
