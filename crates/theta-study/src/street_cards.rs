@@ -14,7 +14,7 @@
 
 use crate::postflop::PerPlayer;
 use crate::Output;
-use crate::spots::{node_at, seats_of, NodeKind};
+use crate::spots::{while_held, Held, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::cards::card_str;
@@ -209,7 +209,13 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
     if a.handle.is_none() && a.file.is_none() {
         return Err(err!("give handle (a solved spot) or file"));
     }
-    let (handle, chance) = node_at(&a.handle, &a.file, &a.line, false)?;
+    // (Some of the cards are no answer: told to stop, it ends before the next one.)
+    let _watch = theta_runtime::control::results();
+    while_held(&a.handle, &a.file, |spot| report(street, &a, spot))?
+}
+
+fn report(street: Street, a: &Args, mut spot: Held) -> Result<Output, Error> {
+    let chance = spot.node(&a.line, false)?;
     let NodeKind::Chance { board: board_text } = chance.kind else {
         return Err(err!("the line \"{}\" does not end where the {} is dealt (it is a {} node)", a.line, street.name(), chance.kind.name()));
     };
@@ -217,7 +223,6 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
     if board.len() != street.cards_before() {
         return Err(err!("the {} is not the next card here: the board is {board_text}", street.name()));
     }
-    let a = Args { handle: Some(handle), ..a };
     // A Pio path ("r:0:c:c") continues with ":" tokens ("b75"), a line with ", " words.
     let pio = a.line.trim().starts_with("r:0");
     // Every card the deck still holds. A suit-isomorphic tree reads a card through its twin,
@@ -226,11 +231,12 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
     let mut actor = None;
     let mut keys: Vec<(String, String)> = Vec::new();
     for c in (0u8..52).filter(|c| !board.contains(c)) {
+        theta_runtime::interrupt::check()?;
         let card = card_str(c);
         let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
-        let read = match node_at(&a.handle, &a.file, &at, true) {
-            Err(error) => Read::Failed { error },
-            Ok((_, n)) => match n.kind {
+        let read = match spot.node(&at, true) {
+            Err(error) => Read::Failed { error: error.into() },
+            Ok(n) => match n.kind {
                 NodeKind::Decision { player: p, pot, invested, .. } => {
                     actor.get_or_insert(p);
                     for x in &n.actions {
@@ -269,14 +275,14 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
             actions: keys.iter().map(|(k, l)| TakenOnCards { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
         });
     }
-    let seat = actor.and_then(|p| Some(seats_of(a.handle.as_deref()?)?[p].clone()));
+    let seat = actor.and_then(|p| Some(spot.seats()?[p].clone()));
     let actor = actor.map(|p| ["OOP", "IP"][p]);
     let mut text = format!("{} on the {} after {} ({}):\n", seat.as_deref().or(actor).unwrap_or("?"), street.name(), if a.line.is_empty() { "the start" } else { &a.line }, board_text);
     for g in &groups {
         let f = g.actions.iter().map(|x| format!("{} {:.0}%", x.label, x.frequency.unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ");
         text.push_str(&format!("  {:<44} {} cards  {f}\n", g.label, g.cards));
     }
-    let mut json = json!({"handle": a.handle, "board": board_text, "line": a.line, "after": a.after, "player": actor, "groups": groups, "cards": cards});
+    let mut json = json!({"handle": spot.handle, "board": board_text, "line": a.line, "after": a.after, "player": actor, "groups": groups, "cards": cards});
     if let Some(seat) = seat {
         json["seat"] = json!(seat);
     }

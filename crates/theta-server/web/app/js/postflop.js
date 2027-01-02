@@ -35,6 +35,7 @@ import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, autosave } from './files.js';
 import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
+import { slowQuestions, isGivenUp } from './slowquestions.js';
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection, playedModelNote } from './models.js';
@@ -305,6 +306,7 @@ export function postflopPage() {
   // Grid views beside the solved strategy (exploit.js): best response, WHY.
   let view = store.get('postflop.view', 'solved');
   const viewCache = new Map();
+  const slow = slowQuestions();
   let solveTick = 0; // bumped by every solve and lock edit: cached views are stale after it
   let whyPin = null;
   let whyPreview = null;
@@ -819,7 +821,7 @@ export function postflopPage() {
   async function go(p) {
     if (!handle) return;
     try {
-      const n = enrichNode(await run('postflop_node', { handle, line: p, hands: true }));
+      const n = enrichNode(await slow.before(() => run('postflop_node', { handle, line: p, hands: true })));
       node = n;
       path = p;
       setCrumbs(['Postflop', '#/postflop'], [String(solveInfo?.board || n.board || 'Spot').replace(/\s+/g, '')]);
@@ -1015,10 +1017,10 @@ export function postflopPage() {
     const r = viewCache.get(key);
     if (!r) {
       viewCache.set(key, { loading: true });
-      const op = view === 'best' ? 'postflop_exploit' : 'postflop_why';
       const args = { handle, line: path };
       if (view === 'why' && whyTarget) args.target = whyTarget;
-      run(op, args).then((x) => viewCache.set(key, x), (e) => viewCache.set(key, { error: e.message })).then(() => { if (viewKey() === key && node) draw(); });
+      const asked = view === 'best' ? slow.before(() => run('postflop_exploit', args)) : slow.ask('postflop_why', key, args, () => viewKey() === key);
+      asked.then((x) => viewCache.set(key, x), (e) => { if (isGivenUp(e)) viewCache.delete(key); else viewCache.set(key, { error: e.message }); }).then(() => { if (viewKey() === key && node) draw(); });
     }
     if (!r || r.loading) return { panel: h('p', { class: 'small muted' }, view === 'best' ? 'Working out the best response…' : 'Splitting each hand\'s gain over the opponent\'s range (a flop takes a while)…') };
     if (r.error) return { panel: h('p', { class: 'small err' }, r.error) };

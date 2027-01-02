@@ -1364,7 +1364,7 @@ export interface Arguments {
     trust?: number | null;
   };
   postflop_resolve: { accuracy?: number; accuracy_of?: "largest gain" | "mean gain"; check_every?: number; from_start?: boolean; handle: string; max_iterations?: number; };
-  postflop_why: { aside?: boolean; base?: string; handle: string; hands?: boolean; line: string; target?: string; threads?: number; };
+  postflop_why: { also?: Array<string>; aside?: boolean; base?: string; handle: string; hands?: boolean; line: string; target?: string; threads?: number; };
   postflop_ladder: {
     accuracy?: number;
     accuracy_of?: "largest gain" | "mean gain";
@@ -4355,10 +4355,45 @@ export interface Answers {
     };
   };
   postflop_why: {
+    also?: Array<{
+      aside: boolean;
+      base: { index: number; label: string; share: number; solved: boolean; };
+      check: { max_parts_minus_gain: number; };
+      handle: string;
+      lines: Array<{
+        base_frequency: number;
+        bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+        combos: number;
+        draw: boolean;
+        frequency: number;
+        from: {
+          bloat: Array<{ amount: number; kind: string; }>;
+          bluff: Array<{ amount: number; kind: string; }>;
+          denial: Array<{ amount: number; kind: string; }>;
+          draw: Array<{ amount: number; kind: string; }>;
+          lost: Array<{ amount: number; kind: string; }>;
+          pays: Array<{ amount: number; kind: string; }>;
+          raised: Array<{ amount: number; kind: string; }>;
+          split: Array<{ amount: number; kind: string; }>;
+          value: Array<{ amount: number; kind: string; }>;
+        };
+        gain: number;
+        kind: string;
+        parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+      }>;
+      notes: Array<string>;
+      parts: Array<string>;
+      path: string;
+      pieces: number;
+      player: string;
+      river: boolean;
+      target: { index: number; label: string; share: number; solved: boolean; };
+      units: string;
+    }>;
     aside: boolean;
     base: { index: number; label: string; share: number; solved: boolean; };
     check: { max_parts_minus_gain: number; };
-    classes: Record<string, {
+    classes?: Record<string, {
       base_frequency: number;
       bets: Array<string>;
       combos: number;
@@ -4368,7 +4403,7 @@ export interface Answers {
       parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
     }>;
     handle: string;
-    hands: Array<{
+    hands?: Array<{
       base_frequency: number;
       bet: string;
       ev_weight: number;

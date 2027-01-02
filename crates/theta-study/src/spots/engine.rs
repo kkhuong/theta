@@ -874,22 +874,22 @@ impl Engine {
     }
 
     /// The WHY split at `path` (`crate::why::split`): `groups` labels the opponent's hands in
-    /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
-    /// each of those hands' 1326 index.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(crate::why::split::WhySplit, Vec<usize>), String> {
+    /// Pio's 1326 order. Returns a view for each of `targets` (None: the default one; per hand of the acting player, the game's order) and
+    /// each of those hands' 1326 index. Ends early when this thread's watch is told to stop.
+    pub fn why(&self, path: &str, base: Option<usize>, targets: &[Option<usize>], groups: &[u16], threads: usize) -> Result<(Vec<crate::why::split::WhySplit>, Vec<usize>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game_at(path, |g| {
-            pool.install(|| {
+            pool.install(theta_runtime::control::carry(|| {
                 let p = match g.walk_path(path)?.node {
                     tp::Node::Action(a) => a.player,
                     _ => return Err("nobody acts here".to_string()),
                 };
                 let opp: Vec<u16> = g.t.hands[1 - p].iter().map(|&(a, b)| groups[tp::cards::combo_index(a, b)]).collect();
-                let view = crate::why::split::split(g, path, base, target, &opp)?;
+                let views = crate::why::split::split_each(g, path, base, targets, &opp)?;
                 let index = g.t.hands[p].iter().map(|&(a, b)| tp::cards::combo_index(a, b)).collect();
-                Ok((view, index))
-            })
+                Ok((views, index))
+            }))
         })?
     }
 

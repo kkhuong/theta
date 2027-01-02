@@ -10,11 +10,12 @@
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
-import { run } from './api.js';
+import { run as runNow } from './api.js';
 import { createFromHere } from './fromhere.js';
 import { tryOtherSizes } from './othersizes.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
+import { slowQuestions, isGivenUp } from './slowquestions.js';
 import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, handPanel, evText, pc1 } from './simscreen.js';
 import { cardChip } from './strip.js';
@@ -32,11 +33,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
   const diff = (x, d) => (model === 'icm' ? bare(signed(x, d)) : signed(x, d)); // an EV difference
   const runoutCache = new Map();
   const studyCache = new Map();
-  const whyCache = new Map();
+  const bestCache = new Map();
+  const slow = slowQuestions();
+  /** @type {typeof runNow} */
+  const run = (...question) => slow.before(() => runNow(...question));
   const fromHere = createFromHere({
-    handle, off: noSolveOn,
+    handle, off: noSolveOn, before: slow.before,
     onSolved: async (answer) => {
-      if (answer.ending === 'put_in') for (const cache of [runoutCache, studyCache, whyCache]) cache.clear();
+      if (answer.ending === 'put_in') { slow.forget(); for (const cache of [runoutCache, studyCache, bestCache]) cache.clear(); }
       onSolvedOn(answer);
       await screen.reread();
     },
@@ -78,7 +82,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Give this decision a strategy of your own, and solve the rest again', run: () => lock(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
-      { label: 'Try a size', title: 'Other bet sizes at this decision, without solving the hand again', run: () => tryOtherSizes({ handle, node: n, amount: ev2 }), off: noSolveOn() },
+      { label: 'Try a size', title: 'Other bet sizes at this decision, without solving the hand again', run: () => tryOtherSizes({ handle, node: n, amount: ev2, before: slow.before }), off: noSolveOn() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
     ] : []),
     streetTools: (c) => (c.street === 'FLOP' && c.first && flopReport ? [{ label: 'Report', title: 'Every flop after this preflop line', run: () => flopReport() }]
@@ -103,11 +107,11 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     if (check) return { path: `${n.path}:${check.token}:c`, text: 'If both check' };
     return null;
   }
-  async function runouts(close, n) {
+  async function runouts(close, n, wanted) {
     const key = close.path;
     if (runoutCache.has(key)) return runoutCache.get(key);
     const p = (async () => {
-      const r = await run(n.street === 'flop' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle, line: close.path });
+      const r = await slow.ask(n.street === 'flop' ? 'postflop_turn_cards' : 'postflop_river_cards', close.path, { handle, line: close.path }, wanted);
       const first = r.player === 'OOP' ? 'oop' : 'ip';
       const cards = r.cards.filter((c) => c.actions);
       return { first, cards: cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
@@ -127,7 +131,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       n.street === 'flop' && turnReport ? h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => turnReport({ path: close?.path }) }, 'Full report') : null);
     if (!close) return h('div', null, head);
     body.append(h('p', { class: 'sm-note' }, `Reading every ${next} card…`));
-    runouts(close, n).then((r) => {
+    const onScreen = () => c.screen.node?.type === 'decision' && closing(c.screen.node)?.path === close.path;
+    runouts(close, n, onScreen).then((r) => {
       const firstPos = pos[r.first];
       const otherKey = r.first === 'oop' ? 'ip' : 'oop';
       const betFreq = (x) => (x.actions || []).filter((a) => /bet|raise|allin/i.test(a.key || '') || /^Bet|^Raise|^All/i.test(a.label || '')).reduce((s, a) => s + (a.frequency || 0), 0);
@@ -162,7 +167,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
         grid,
         h('div', { class: 'sm-runkey' }, h('span', null, `worse for ${runoutBy === 'other' ? pos[otherKey] : firstPos}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, 'better')),
         detail);
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => { if (!isGivenUp(e)) clear(body, problemEl(e, { small: true })); });
     return h('div', null, head, body);
   }
 
@@ -241,6 +246,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
 
   let whyBase = null;
   let insTab = 'bets';
+  /** The split of an action over `base` (postflop_why), drawn into `body` when it comes, with the answer to what is asked `beside` it, if its decision, class and view (`tab`) are still on screen. */
+  function drawWhy(c, body, tab, args, draw, beside = null) {
+    const cls = c.sel;
+    const onScreen = () => c.screen.node?.path === args.line && insTab === tab;
+    Promise.all([slow.ask('postflop_why', `${args.line}|${args.base}|${tab}`, args, onScreen), beside])
+      .then(([why, other]) => { if (c.screen.sel === cls && onScreen()) draw(why, cls, other); })
+      .catch((e) => { if (!isGivenUp(e)) clear(body, problemEl(e, { small: true })); });
+  }
   function insightsPanel(c) {
     const n = c.node;
     const canFold = n.toCall > 0 && n.actions.some((a) => a.kind === 'fold') && n.actions.some((a) => a.kind === 'call');
@@ -256,18 +269,13 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       return s;
     })()));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting each bet…'));
-    const cls = c.sel;
-    Promise.all(targets.map((t) => {
-      const key = `${n.path}|${base.token}|${t.token}`;
-      if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: base.token, target: t.token, aside: false }).catch((e) => { whyCache.delete(key); throw e; }));
-      return whyCache.get(key).then((r) => ({ t, r }), (e) => ({ t, err: e.message }));
-    })).then((res) => {
-      if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
+    drawWhy(c, body, insTab, { handle, line: n.path, base: base.token, target: targets[0].token, also: targets.slice(1).map((t) => t.token), aside: false }, (answer, cls) => {
       const of = (r) => {
         const v = classWhy(r.classes?.[cls]);
         return v && { ...v, ...v.parts, rare: r.target?.solved === false || r.base?.solved === false };
       };
-      const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
+      const splits = [answer, ...(answer.also || [])];
+      const cols = targets.map((t, i) => ({ t, v: of(splits[i]) }));
       const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });
       const ROWS = [...[['value', '#1F3A93'], ['bluff', '#E07B00'], ['denial', '#0E7C86'], ['draw', '#5B6573']].map(([k, col]) => [k, say(k).label, col, say(k).tip]),
         ...(cols.some((x) => Math.abs(x.v?.split || 0) >= 0.005) ? [['split', say('split').label, '#5F8FB8', say('split').tip]] : []), ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
@@ -280,7 +288,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
             cols.map((x) => {
               const v = x.v?.[k];
               const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
-              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : bare(signed(v)));
+              return h('td', { class: cls2, 'data-num': v, 'data-sign': '1' }, v == null ? '–' : bare(signed(v)));
             }))))));
       fitTablesIn(body);
     });
@@ -300,16 +308,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     const fold = n.actions.find((a) => a.kind === 'fold');
     const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), insSeg(c));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting the call…'));
-    const key = `${n.path}|fold|${call.token}`;
-    if (!whyCache.has(key)) whyCache.set(key, Promise.all([
-      run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }),
-      run('postflop_exploit', { handle, line: n.path, hands: false }),
-    ]).catch((e) => { whyCache.delete(key); throw e; }));
-    const cls = c.sel;
-    whyCache.get(key).then(([why, best]) => {
-      if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
-      clear(body, foldBody(c, n, call, fold, why, best.grid[cls]?.best_actions, cls));
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    if (!bestCache.has(n.path)) bestCache.set(n.path, run('postflop_exploit', { handle, line: n.path, hands: false }).catch((e) => { bestCache.delete(n.path); throw e; }));
+    drawWhy(c, body, 'fold', { handle, line: n.path, base: fold.token, target: call.token }, (why, cls, best) => clear(body, foldBody(c, n, call, fold, why, best.grid[cls]?.best_actions, cls)), bestCache.get(n.path));
     return h('div', null, head, body);
   }
   function foldBody(c, n, call, fold, r, bestTokens, cls) {
@@ -373,7 +373,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
 
   const screen = createSimScreen(adapter);
   const { dispose } = screen;
-  screen.dispose = () => { fromHere.dispose(); dispose(); };
+  screen.dispose = () => { fromHere.dispose(); slow.forget(); dispose(); };
   return screen;
 }
 

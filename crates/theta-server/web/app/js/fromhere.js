@@ -13,11 +13,11 @@ const PAUSE = 500;
 /** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean, ranges_text: string | null }} At */
 
 /**
- * @param {{ handle: string, off: () => string, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
- *   off: why nothing can be solved now ('': it can); onSolved: the spot has other strategies from this decision on
+ * @param {{ handle: string, off: () => string, before: <A>(question: () => Promise<A>) => Promise<A>, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
+ *   off: why nothing can be solved now ('': it can); before: asks ahead of the spot's slow questions (slowquestions.js); onSolved: the spot has other strategies from this decision on
  * @returns {{ note: (node: import('./simsmodel.js').PostNode) => HTMLElement|null, dispose: () => void }}
  */
-export function createFromHere({ handle, off, onSolved }) {
+export function createFromHere({ handle, off, before, onSolved }) {
   /** @type {Map<string, Promise<At>>} */
   const read = new Map(); // by path: postflop_accuracy_at's answer
   /** The last answer and where: another one changes the decisions before and after it too. @type {{ path: string, answer: import('./fromheremodel.js').SolvedOn } | null} */
@@ -29,7 +29,7 @@ export function createFromHere({ handle, off, onSolved }) {
   function accuracyAt(path) {
     const kept = read.get(path);
     if (kept) return kept;
-    const answer = run('postflop_accuracy_at', { handle, line: path });
+    const answer = before(() => run('postflop_accuracy_at', { handle, line: path }));
     read.set(path, answer);
     answer.catch(() => read.delete(path));
     return answer;
@@ -43,7 +43,7 @@ export function createFromHere({ handle, off, onSolved }) {
     job = solve;
     clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => solve.cancel() }, 'Stop'));
     try {
-      const answer = await solve.promise;
+      const answer = await before(() => solve.promise);
       last = { path: node.path, answer };
       if (answer.ending === 'put_in') read.clear();
       job = null;

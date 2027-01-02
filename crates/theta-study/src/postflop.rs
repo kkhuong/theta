@@ -1321,7 +1321,7 @@ fn make(args: &Value) -> Result<Made, String> {
         let after_check = node("c", true).ok().filter(|n| matches!(n.kind, NodeKind::Decision { .. }));
         // WHY at both first decisions, when the player both checks and bets there.
         let why_at = |line: &str| -> Option<Why> {
-            let ask = WhyArgs { handle: handle.clone(), line: line.into(), base: None, target: None, hands: false, threads: None, aside: false };
+            let ask = WhyArgs { handle: handle.clone(), line: line.into(), base: None, target: None, also: Vec::new(), hands: false, threads: None, aside: false };
             let (why, _) = a.why.then(|| explain(ask).ok()).flatten().filter(|(w, _)| w.base.solved && w.target.solved)?;
             // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
             // parts are.
