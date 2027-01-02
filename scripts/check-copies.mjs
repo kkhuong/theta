@@ -23,11 +23,11 @@
 // Not seen: the same job written differently (docs/ONE_PLACE.md is for that), most copies with every name and some lines changed, kernels (text in Rust). Not read:
 // tests, the references (they judge the real code, so they share nothing with it; theta-api's reference.rs is another thing and is read). Two places that have to stay two: scripts/copies_kept.txt, with the reason.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KEPT = 'scripts/copies_kept.txt';
 const MAIN = 'origin/main';
 const INDEX = 'docs/ONE_PLACE.md';
@@ -51,13 +51,13 @@ const REASON_WORDS = 5;
 /** The longest pattern that is looked for directly behind itself, in tokens. */
 const PATTERN = 60;
 
-const APP = 'crates/theta-server/web/app/js/';
+export const APP = 'crates/theta-server/web/app/js/';
 const isRead = (path) => (path.startsWith(APP) && path.endsWith('.js'))
   || (/^crates\/[^/]+\/src\/.*\.rs$/.test(path) && !/(_tests|\/tests)\.rs$|\/tests\/|\/reference(\/|\.rs$)/.test(path.replace('theta-api/src/reference.rs', '')));
 
 // ---------- text into tokens ----------
 
-const KEYWORDS = new Set(('as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut ref return self '
+export const KEYWORDS = new Set(('as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut ref return self '
   + 'Self static struct super trait true type unsafe use where while catch class default delete do export extends finally from function instanceof new null of '
   + 'switch case this throw try typeof undefined var void yield').split(' '));
 const TWO = new Set(['::', '->', '=>', '==', '!=', '<=', '>=', '&&', '||', '+=', '-=', '*=', '/=', '..', '?.', '??', '|=', '&=', '<<']);
@@ -66,7 +66,7 @@ const isWord = (c) => /[A-Za-z0-9_$]/.test(c);
 /** Tokens of Rust or js text: { kind: 'word' | 'number' | 'text' | 'sign', text, says (what a text or number holds), line }. */
 export function tokens(source, js) {
   const out = [];
-  let i = 0, line = 1;
+  let i = 0, line = 1, began = 0; // (began: where the code of a template's ${} begins)
   const push = (kind, text, says = '') => out.push({ kind, text, says, line });
   const skipTo = (end) => { for (; i < end && i < source.length; i++) if (source[i] === '\n') line++; };
   /** The end of a text that opens at `from`, with backslashes read. */
@@ -80,14 +80,14 @@ export function tokens(source, js) {
     push('text', '`'); i++;
     while (i < source.length && source[i] !== '`') {
       if (source[i] === '\\') skipTo(i + 2);
-      else if (source.startsWith('${', i)) { i += 2; code('}'); i++; } else skipTo(i + 1);
+      else if (source.startsWith('${', i)) { i += 2; began = i; code('}'); i++; } else skipTo(i + 1);
     }
     i++;
   };
   /** A `/` opens a regular expression where a value may begin. */
   const valueMayBegin = () => {
     const last = out.at(-1);
-    if (!last) return true;
+    if (!last || i === began) return true;
     return last.kind === 'sign' ? ![')', ']', '}'].includes(last.text) : last.kind === 'word' && ['return', 'typeof', 'case', 'in', 'of'].includes(last.text);
   };
   const code = (until) => {
@@ -156,9 +156,9 @@ function withoutJson(list) {
   return out;
 }
 
-/** Rust: each function, constant, macro, struct and enum with its tokens; code of tests left out. */
-function rustUnits(list) {
-  const units = [], kept = [];
+/** Rust without its tests, attributes, imports and visibility. */
+export function rustCode(list) {
+  const kept = [];
   for (let i = 0; i < list.length;) {
     if (is(list[i], '#') && (is(list[i + 1], '[') || (is(list[i + 1], '!') && is(list[i + 2], '[')))) {
       const open = is(list[i + 1], '[') ? i + 1 : i + 2, end = behind(list, open);
@@ -173,6 +173,12 @@ function rustUnits(list) {
     else if (is(list[i], 'pub')) { i++; if (is(list[i], '(') && ['crate', 'super', 'in', 'self'].includes(list[i + 1]?.text)) i = behind(list, i); }
     else kept.push(list[i++]);
   }
+  return kept;
+}
+
+/** Rust: each function, constant, macro, struct and enum with its tokens; code of tests left out. */
+function rustUnits(list) {
+  const units = [], kept = rustCode(list);
   for (let i = 0; i < kept.length;) {
     const t = kept[i], macro = is(t, 'macro_rules');
     if ((is(t, 'struct') || is(t, 'enum')) && kept[i + 1]?.kind === 'word') {
@@ -536,7 +542,7 @@ function isTests(path) {
 /** The files of a list that are read. */
 const read = (paths) => paths.filter((p) => isRead(p) && !isTests(p));
 
-const workingPaths = () => read(rows(git('ls-files', '--cached', '--others', '--exclude-standard', 'crates'))).filter((p) => existsSync(join(ROOT, p)));
+export const workingPaths = () => read(rows(git('ls-files', '--cached', '--others', '--exclude-standard', 'crates'))).filter((p) => existsSync(join(ROOT, p)));
 const working = (paths) => paths.flatMap((p) => unitsOf(p, readFileSync(join(ROOT, p), 'utf8')));
 /** The units of each file that was read from a commit, by its path and what git calls its content: branches share most of them. */
 const known = new Map();
@@ -643,6 +649,7 @@ function selfTest() {
   const list = (name, x) => `/** @param {unknown} ${x} */\nconst ${name} = (${x}) => String(${x}).split(/[,;\\s]+/).filter(Boolean).map((y) => Number(y.replace(/%$/, '')));\n`;
   expect('a renamed copy is found', copies([...rs(sum('f', 'seats')), ...rs(sum('g', 'players'), 'b.rs')]).length > 0);
   expect('a renamed one-line copy in js is found', copies([...js(list('numbers', 'text')), ...js(list('sizesIn', 's'), 'b.js')]).length > 0);
+  expect('a regular expression that opens a ${} is read as one', tokens('const a = `${/["]/.test(b) ? c : d}`; e();', true).at(-4).text === 'e');
   expect('other code is no copy', copies([...rs(sum('f', 'seats')), ...rs('fn g(a: u32) -> u32 { let b = a + 1; while b > 3 { h(b); } if a == b { k(a, b) } else { b * a + 7 } }', 'b.rs')]).length === 0);
   const arms = (of) => `fn word(x: ${of}) -> &'static str { match x { ${[...'ABCDEFGHIJKLMNOPQRST'].map((c) => `${of}::V${c} => "${c}",`).join(' ')} } }`;
   expect('match arms are no copy', copies([...rs(arms('Street')), ...rs(arms('Device'), 'b.rs')]).length === 0);
@@ -689,18 +696,23 @@ function selfTest() {
   return wrong;
 }
 
-const [flag, ...rest] = process.argv.slice(2);
-let faults = [];
-if (flag === '--self-test') { faults = selfTest(); if (!faults.length) console.log('check-copies: ok'); }
-else if (flag === '--list') {
-  const kept = keptPairs();
-  for (const c of longest(copies(working(workingPaths())).filter((x) => !kept.has(pairKey(x.a, x.b))))) { const s = sentence(c); if (!rest[0] || s.includes(rest[0])) console.log(s); }
-} else if (flag === '--counts') {
-  const kept = keptPairs();
-  for (const [crate, n] of counts(copies(working(workingPaths())).filter((c) => !kept.has(pairKey(c.a, c.b))))) console.log(crate, 'copied', n);
+function main() {
+  const [flag, ...rest] = process.argv.slice(2);
+  let faults = [];
+  if (flag === '--self-test') { faults = selfTest(); if (!faults.length) console.log('check-copies: ok'); }
+  else if (flag === '--list') {
+    const kept = keptPairs();
+    for (const c of longest(copies(working(workingPaths())).filter((x) => !kept.has(pairKey(x.a, x.b))))) { const s = sentence(c); if (!rest[0] || s.includes(rest[0])) console.log(s); }
+  } else if (flag === '--counts') {
+    const kept = keptPairs();
+    for (const [crate, n] of counts(copies(working(workingPaths())).filter((c) => !kept.has(pairKey(c.a, c.b))))) console.log(crate, 'copied', n);
+  }
+  else if (flag === '--against' && rest.length) faults = against(rest);
+  else if (!flag || (flag === '--base' && rest.length === 1)) faults = check(rest[0]);
+  else { console.error('usage: node scripts/check-copies.mjs [--base REF | --against REF... | --list [WORD] | --counts | --self-test]'); process.exit(2); }
+  for (const f of faults) console.log(f);
+  process.exitCode = faults.some((f) => !f.startsWith('note:')) ? 1 : 0;
 }
-else if (flag === '--against' && rest.length) faults = against(rest);
-else if (!flag || (flag === '--base' && rest.length === 1)) faults = check(rest[0]);
-else { console.error('usage: node scripts/check-copies.mjs [--base REF | --against REF... | --list [WORD] | --counts | --self-test]'); process.exit(2); }
-for (const f of faults) console.log(f);
-process.exitCode = faults.some((f) => !f.startsWith('note:')) ? 1 : 0;
+
+// (scripts/one-letter.mjs reads the code with the functions above.)
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

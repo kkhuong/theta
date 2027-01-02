@@ -386,8 +386,8 @@ fn many_players(d: &mut Dice, spot: &Spot) {
     if let Some((fraction, cap)) = spot.rake {
         v["rake"] = json!({"fraction": fraction, "cap": cap});
     }
-    let list = theta_api::postflop::multiway::inputs::Inputs::of_call(&v).unwrap_or_else(|e| panic!("{e}: {v}"));
-    let game = list.game(CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap_or_else(|e| panic!("{e}: {v}"));
+    let list = theta_api::postflop::multiway::inputs::of_call(&v).unwrap_or_else(|e| panic!("{e}: {v}"));
+    let game = theta_api::postflop::multiway::inputs::game(&list, CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap_or_else(|e| panic!("{e}: {v}"));
     let chip = game.ctx.cfg.chip as f64;
 
     type End<'a> = &'a mut dyn FnMut(usize, f64, &[f64], &[bool]);

@@ -98,8 +98,17 @@ Reference: [structures, ranges and exports](reference/structures-ranges-exports.
     theta structures                                          # built-in payout structures
     theta structure "50,30,20"                                # check one; prints the equity model
 
-Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble grid), `structures`, `structure`,
+Operations: `icm`, `icm_bust_outs` (below), `bubble_factors`, `bubble_export` (CSV/JSON of the bubble grid), `structures`, `structure`,
 `mtt_stacks` (generate the other tables' stacks for MTT ICM), `payout_ladder` (below).
+
+**Somebody else busts** (`icm_bust_outs`). What it is worth to a player who folds that another one goes out. It depends on who wins the chips:
+
+    theta --json call icm_bust_outs '{"stacks": [10, 10, 10], "payouts": [50, 30, 20], "player": 0}'    # 33.33 now, 36.67 then: +3.33
+
+`chips_to` says who: `"biggest"` (default: the biggest stack beside him that is not `player`'s), a place in `stacks`, `"player"` himself (he busts him: 43.33),
+or `"others"` (everybody at his table but `player`, in proportion to their stacks). The chips stay at his table: with nobody there but `player`, he has them. `at_table`: how many of the stacks, from the first on, sit together; the rest are at
+other tables. `in_one_hand` is false where nobody who gets the chips has him covered. Each of `busts` names who went out, who has his chips (null: shared), `equity` and `gain`, with the seats (`seat`, `chips_to_seat`) of those at the table. With a seat as every prize
+(`"payouts": [1, 1]`) the numbers are chances of a seat.
 
 **Payout ladders** (`payout_ladder`, 2026-12-17; `crates/theta-payout/src/ladder.rs`). A real ladder always wins over
 a generated one:
@@ -879,6 +888,7 @@ at the node, before and after):
     theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[1,0],"AhKh":[0.5,0.5]}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","ranges":{"bet 100":"KK","check":"65s"}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","painted":{"action":"bet 100","hands":{"KK":0.5,"AhKh":1}}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[0,1]},"partial":true}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","unlock":true}'
     theta --json call postflop_locks '{"handle":"pf1"}'
@@ -905,6 +915,8 @@ at the node, before and after):
   rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range by hand. Which hands call
   and which raise a bet made under 1 % of the time goes by the EVs of the solve, and `warnings` says that they depend on it. Three players
   or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
+- `painted`: the hands of one action and how often each takes it (the app's *Paint an action*); what is left of each is given out in the
+  same way. On the river a hand that nothing in the other range beats never folds, unless the fold is what was painted; `fit` says what came out then.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -985,7 +997,8 @@ at the node, before and after):
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
   locks included), without solving again: `hands[]` (`best` action index, `values` per action, `worth` the same but the solve's EV
   where the range takes the action under 5 % of the time: what the quizzes and My Hands compare; `ev` solved,
-  `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`), `actions`
+  `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`, `worth` per action, and
+  `best_actions`: the tokens of the action worth most and of those within 0.1 % of the pot of it), `actions`
   (`solved_frequency`, `best_frequency`) and `totals` (`ev`, `best_ev`, `gain` per hand). Weights are the solved reach.
 - `postflop_trust` (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007): the villain's node locks are the
   read; the hero (`hero`, default the player without locks) solves against a villain who plays the read with
@@ -1017,7 +1030,9 @@ at the node, before and after):
   one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = what the target is worth to the hand over the base, each by the hand's best play afterwards (`postflop_exploit`'s values;
-  `check.max_parts_minus_gain`). For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
+  `check.max_parts_minus_gain`). With the hands, `classes` has the same by class: `combos`, `frequency`, `base_frequency`,
+  `gain`, `parts`, `kinds` and `bets` (what its hands are, the most common first). There and in `lines` a gain is averaged as often as each hand
+  is dealt there, a frequency by the range. For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
@@ -1096,9 +1111,12 @@ one call:
 - `postflop_quiz`: the trainer. Without `action` it deals a hand from the range of the player to act (by weight;
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
-  action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
-  (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake. At a nodelocked decision, or one of a player who
+  action (and in % of the pot), and a verdict, by the EV first: best (the top EV, or within 1 % of the pot of it and
+  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (played 5 %+, whatever it costs), mistake. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
+- `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_swing`, what
+  the pot is worth to the player to act in the EVs' unit (`table.pot_swing` of a decision of `nash` or `load` with detail `table`; under payouts his equity
+  with the pot won, less the average with it won by another). Chips, dollars or % of the prizes: one verdict.
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
   `accuracy` 1.5, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop stops at the accuracy
   only once its first decisions (OOP's first action and IP's after a check) have settled (the settled-root check, §9):
@@ -1180,12 +1198,15 @@ one call:
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
   actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
   `""` for the first turn decision, `"bet 75"` for the reply). Every turn card is in one or more groups: `overcard`
-  (above every flop card), `pairs_top`, `pairs_lower`, `flush` (the 3rd or 4th card of a suit on the board),
+  (above every flop card), `pairs_top`, `pairs_lower`, `flush` (the 3rd or a later card of a suit on the board),
   `straight` (it makes a straight possible that was not: a five-rank window, ace low too, holds three different board
   ranks with the turn card and held fewer before) or `blank`; a card can be in two (an overcard that is also a flush
   card). Per group: the number of cards, the actor's action frequencies weighted by the combos the actor holds after
   each card, EV and equity; `cards` has every card's own numbers. The GUI's **Turn cards…** button (Postflop, at the
   turn card or a turn decision) shows it; click a group for its cards and a card to go there.
+- `postflop_river_cards`: the same for the river, `line` up to the river card (`"check, check, 4h, bet 75, call"`); the groups go by all four
+  cards before it. Of both: a card's `ev_weight` is how often it comes with these two ranges, no card held twice. With aces in both ranges the
+  aces left in the deck come less often than each range's combos say. An average over the cards goes by it.
 - `postflop_best_size`: a best size sweep. `spot` and `flops` as `postflop_report` (default `"quick"`); `sizes` (%
   of the pot, default 25, 33, 50, 75, 125) of OOP's first flop bet or, with `player: "ip"`, IP's bet after a check;
   each size is one cached flop report with that single size. Per flop the best size (highest EV of the betting
@@ -1825,7 +1846,7 @@ the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full
 Result (250 iterations, 255 decisions, 1 MB): EV BB 2.32, CO 2.94, BTN 3.75 bb (they add up to the 9bb pot), and each
 player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
 
-- **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
+- **Players** by seat in any order, else first to act after the flop first: `name`, `stack` (behind), `range` (any syntax of section 3,
   or 1326 weights), optional `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
 - **Bets:** exactly as for two players (section 9): the same text is the same game. `{"bet": "33,75,a", "raise": "60 | a"}` for every street, or per
   street (`flop`, `turn`, `river`), raises by level, `donk` bets (into whoever bet last on the street before, while that player still has to act), and one
@@ -2216,8 +2237,8 @@ is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
 - where a call closes the preflop betting 2-way with chips behind (cash and full trees), a "Flop after Call …"
   button opens Postflop with the pot, the effective stack and both players' ranges of that line (OOP and IP set by
   position, the rake carried over);
-- on the right: node locking (Set a frequency: the hands with the largest EV gain take the action first, the last
-  in part; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
+- on the right: node locking (Frequency lock: how often each action is taken; on a push/fold solve the server chooses the hands that lose least, as
+  after the flop; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
   players who have acted (Edit opens one in the range editor), each player's equity before the hand and EV, and
   after a lock the change. Locks work on push/fold and full (Monte Carlo) trees alike.
 
@@ -2298,7 +2319,8 @@ ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tr
 goes first, then the turn's and the river's common sizes).
 
 **Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats, seat value and the cash
-behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot", which
+behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat", and whom
+the chips go to (the biggest stack, a seat, the others, you); "Use my tournament spot", which
 says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,

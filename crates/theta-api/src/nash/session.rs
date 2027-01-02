@@ -11,7 +11,7 @@
 //! * `set_strategy` — the same for every action of a decision at once;
 //! * `best_response` — `BestResponseCommand`: the hands whose EV is not
 //!   below the first action's;
-//! * `frequency_lock`, `reset` — Monte Carlo (`FrequencylockrangeHandler`, the two resets);
+//! * `frequency_lock` (enumerated: theta's own, `theta_study::preflop_lock`), `reset` (Monte Carlo) — (`FrequencylockrangeHandler`, the two resets);
 //! * `prune`, `prune_children` — Monte Carlo (`PruneactionHandler`, `PrunechildrenHandler`).
 
 use super::*;
@@ -165,7 +165,7 @@ pub(crate) fn steps_schema() -> Value {
                                               of a decision of the enumerated engine, which has no EVs in HRC.")),
             step("frequency_lock", json!({
                 "type": "object", "additionalProperties": false, "required": ["node", "targets"],
-                "description": "Monte Carlo: as an entry of frequency_locks.",
+                "description": "As an entry of frequency_locks. Enumerated engine: the EVs are those of the solve as it stands; -1 everywhere takes the decision's nodelocks away.",
                 "properties": {"node": node.clone(), "targets": {"type": "array", "items": {"type": "number"}},
                                "edge": {"type": "array", "items": {"type": "number"}}}
             })),
@@ -223,16 +223,16 @@ pub(crate) fn begin_iterate(s: &IterateStep, solver: &mut Solver, seed: u64) -> 
 
 /// Runs the steps on a hand of the enumerated engine. `seed` is the call's, `factor` that of the
 /// display unit (for the progress of an `iterate` under a job). Returns whether a job's cancel
-/// flag stopped an `iterate`: the steps after it are then left out.
-pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Result<bool, String> {
-    let cancelled = run_steps(steps, solver, seed, factor)?;
+/// flag stopped an `iterate`: the steps after it are then left out. `said`: gets what there is to say of them.
+pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
+    let cancelled = run_steps(steps, solver, seed, factor, said)?;
     // A strategy set by hand (a step, a call's `locks` or `models`) moves the ranges the players before a showdown fold: its
     // table, which only an iteration brings up to date, is read next. No iteration is run; without folders nothing is done.
     solver.iterate(0)?;
     Ok(cancelled)
 }
 
-fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Result<bool, String> {
+fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Iterate(s) => {
@@ -300,8 +300,17 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 }
                 nash_lock(solver, node, action, &range)?;
             }
-            Step::FrequencyLock(_) | Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
-                return Err("frequency_lock, reset, prune and prune_children are steps for the monte_carlo engine".into());
+            Step::FrequencyLock(lock) => {
+                // The steps before may have set strategies, and the hands are chosen by EV: as at the end of `run_nash`.
+                solver.iterate(0)?;
+                // (After another nodelock the others have yet to answer it: the EVs are those the first one was chosen by.)
+                if !solver.has_nodelocks() && lock.wanted().iter().any(Option::is_some) {
+                    theta_study::preflop_lock::evs_carry(solver, &[selection::decision(solver, &lock.node)?])?;
+                }
+                said.extend(super::lock_to_shares(solver, lock)?);
+            }
+            Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
+                return Err("reset, prune and prune_children are steps for the monte_carlo engine".into());
             }
         }
     }

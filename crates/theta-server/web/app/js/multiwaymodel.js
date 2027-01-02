@@ -5,13 +5,13 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
-import { AMOUNTS, blindFields, blindOf, NO_MIN_BET, sayBlinds } from './amounts.js';
+import { AMOUNTS, blindFields, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { betsArg, formSizes } from './betsizes.js';
 import { MULTIWAY_SETTINGS } from './multiwaysettings.js';
 import { bunchingFields, capOf, capOfRaises, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
-import { exact, listIn, numbersIn } from './typed.js';
+import { listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
 import { PASSIVE } from './actions.js';
 import { boardCards } from './boardtext.js';
@@ -65,7 +65,7 @@ export const POTS = {
   blindsOf: (a) => (a.big_blind == null && !a.cash ? 'nobody' : ''),
 };
 /** Nobody posted a small blind. The last to act after the flop sits right before the big blind only then. @param {Request} a */
-const deadSmall = (a) => { const n = a.table_stacks?.length; return !!a.seats?.dead_sb || (n > 2 && a.players.at(-1).seat === n - 2); };
+const deadSmall = (a) => { const n = a.table_stacks?.length; return a.seats?.dead_sb ?? (n > 2 && a.players.some((/** @type {{ seat?: number, name?: string }} */ p) => p.seat === n - 2 && /^(btn|bu)$/i.test(p.name ?? ''))); };
 /** The positions a request says its players had: their seats', else the ones it names, in the order they act. @param {Request} a */
 function saidPositions(a) {
   const n = a.table_stacks?.length;
@@ -127,17 +127,13 @@ export function requestOf(form) {
   if (new Set(names).size < names.length) fail('players', `Two players are called ${names.find((p, i) => names.indexOf(p) !== i)}.`);
   const { equity, table, rake, caps } = limitArgs({ ...f, maxBet: '', maxRaises: '', increment: '', minBet: f.minBet === NO_MIN_BET ? f.minBet : '' });
   const early = allInBefore(f);
-  /** @param {Player} p */
-  const said = (p) => String(p.put ?? '').trim() !== '';
-  if (early && f.players.some(said) && !f.players.every(said)) fail('players', 'A player is all-in before the board: say what each player put in before it, or of nobody.');
   const players = f.players.map((/** @type {Player} */ p, /** @type {number} */ i) => {
     if (!(Number(p.stack) >= 0) || String(p.stack) === '') fail('players', `${p.pos}: enter a stack, 0 for a player who is all-in already.`);
     if (!String(p.range || '').trim()) fail('players', `${p.pos}: enter a range.`);
-    // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
-    const put = String(p.put ?? '').trim() === '' ? (blindOf(f) === 1 ? round : exact)(Number(f.pot) / f.players.length) : Number(p.put);
-    if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
-    // (With a player all-in, shares nobody typed are the server's to fill in: typed, the big blind's would have an ante in it.)
-    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...((early ? said(p) : equity) ? { invested: put } : {}), ...(equity ? { seat: table?.seats?.[i] } : {}) };
+    // What a player put in before the flop counts for bounties, FGS and side pots. Not said: the server takes equal shares, and says so.
+    const said = (early || equity) && String(p.put ?? '').trim() !== '';
+    if (said && !(Number(p.put) >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
+    return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...(said ? { invested: Number(p.put) } : {}), ...(equity ? { seat: table?.seats?.[i] } : {}) };
   });
   /** @type {Arguments['postflop_solve_multiway']} */
   const args = {

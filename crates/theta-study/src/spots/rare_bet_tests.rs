@@ -217,6 +217,11 @@ fn a_preview_changes_nothing() {
             true,
         ),
         ("frequencies", json!([0.4, null, 0.1]), true),
+        (
+            "painted",
+            json!({"action": "fold", "hands": {"22": 0.5}}),
+            true,
+        ),
         ("partial", json!(true), true),
         ("unlock", json!(true), false),
         ("accuracy", json!(0.01), true),
@@ -235,7 +240,7 @@ fn a_preview_changes_nothing() {
     ];
     for (name, value, answered) in &tried {
         let mut args = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true});
-        if !["strategy", "ranges", "frequencies"].contains(name) {
+        if !["strategy", "ranges", "frequencies", "painted"].contains(name) {
             args["frequency"] = json!({"action": "fold", "frequency": 0.4});
         }
         args[*name] = value.clone();

@@ -102,7 +102,10 @@ fn the_shares_go_with_their_nodelock() {
     assert!(
         set()[0]["action"].as_str().unwrap().starts_with("Call") && f(&set()[0]["asked"]) == 0.2
     );
-    // Hands written down ask for no share.
+    // Hands written down, painted or not, ask for no share of the range.
+    lock(json!({"painted": {"action": "call", "hands": {"AK": 0.5}}}));
+    assert!(set().is_null());
+    lock(json!({"undo": true}));
     lock(json!({"strategy": {"all": [0.5, 0.5, 0]}}));
     assert!(set().is_null());
     lock(json!({"undo": true}));

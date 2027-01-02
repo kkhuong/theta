@@ -112,19 +112,11 @@ eq('the shares in the node\'s order', inNodeOrder([{ index: 1 }, { index: 0 }], 
 const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
 const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
 
-// The quiz: an action without an EV was "close", at no loss.
-const { grade, postflopDeal, preflopDeal, worthOf } = await load('trainer.js');
+// The quiz: the server judges (quiz_grade; its rule is tested in theta-grade), by what it says the actions and the pot are worth, in one unit.
+const { postflopDeal, preflopDeal, worthOf } = await load('trainer.js');
 eq('the quiz compares the actions by the server\'s word', worthOf([{ hand: '2h2d', action_ev: [0, null] }, { hand: 'KhKd', action_ev: [0, 75] }], { hands: [{ hand: '2h2d', values: [9, 9], worth: [0, 200] }] }).map((x) => x.action_ev), [[0, 200], [0, 75]]);
 eq('and by what it has where the server says nothing', worthOf(always, null), always);
-const verdicts = (...x) => { const g = grade(...x); return [g.verdict, g.loss]; };
-eq('never played, no EV', verdicts([0, 1], [null, 200], 0, 1), ['mistake', 0]);
-eq('never played, by its best play', verdicts([0, 1], [0, 200], 0, 1), ['mistake', 200]);
-eq('rare and cheap', verdicts([0.01, 0.99], [199.5, 200], 0, 1), ['close', 0.5]);
-eq('the best one', verdicts([0, 1], [null, 200], 1, 1), ['best', 0]);
-eq('cheap goes by the pot in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).closeLoss, postflopDeal({ hands: always, pot: 300 }, []).closeLoss], [0.04, 3]);
-
-eq('a nodelocked call that loses is no best play', verdicts([0, 1, 0], [0, -5, 7], 1, 0.15, true), ['mistake', 12]);
-eq('nor a call the nodelock leaves out a mistake where it is best', verdicts([1, 0], [0, 4], 1, 0.15, true), ['best', 0]);
+eq('the pot is worth what the server says, in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).pot, postflopDeal({ hands: always, pot: 300 }, []).pot, preflopDeal([{ w: 1, s: [1], aev: [1] }], [], () => 6, ['22'], null, 0.05).pot], [4, null, 0.05]);
 
 // A hand of the quiz comes as often as it is dealt against the other range, not by the player's own reach alone.
 const often = (deal, is) => { const real = Math.random; let n = 0; try { for (let i = 0; i < 1000; i++) { Math.random = () => (i + 0.5) / 1000; n += is(deal()) ? 1 : 0; } } finally { Math.random = real; } return n; };

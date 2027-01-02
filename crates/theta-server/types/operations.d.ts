@@ -5,6 +5,7 @@ export interface Arguments {
   range: { fill?: number; fill_mode?: "exact" | "slider"; range: string; ranking?: Array<number | null>; };
   equity: { by_hand?: boolean; hero: string; third?: string; villain: string; };
   icm: { payouts: Array<number>; stacks: Array<number>; };
+  icm_bust_outs: { at_table?: number; chips_to?: "biggest" | "player" | "others" | number; payouts: Array<number>; player: number; stacks: Array<number>; };
   eval: { cards: string; };
   nash: {
     abstraction?: string | number | Array<number>;
@@ -948,6 +949,7 @@ export interface Arguments {
     hands?: boolean;
     line?: string;
     max_iterations?: number;
+    painted?: { action: string; hands: Record<string, number>; };
     partial?: boolean;
     preview?: boolean;
     ranges?: Record<string, string>;
@@ -1220,6 +1222,7 @@ export interface Arguments {
   hand_categories: { board: string; combos?: boolean; range?: string; };
   postflop_study: { buckets?: Array<number>; curve?: boolean; file?: string; handle?: string; line: string; nut_equity?: number; };
   postflop_quiz: { action?: unknown; file?: string; hand?: string; handle?: string; line: string; seed?: number; };
+  quiz_grade: { action: number; evs: Array<number | null>; fixed?: boolean; pot_swing?: number | null; strategy: Array<number | null>; };
   postflop_report: {
     cache?: boolean;
     device?: "auto" | "cpu" | "gpu" | "both";
@@ -1346,6 +1349,7 @@ export interface Arguments {
   spot_fingerprint: { args: Record<string, unknown>; operation: string; result?: string; };
   preflop_memory: { nash: Record<string, unknown>; };
   postflop_turn_cards: { after?: string; file?: string; handle?: string; line: string; };
+  postflop_river_cards: { after?: string; file?: string; handle?: string; line: string; };
   tune: { profile?: "quick" | "default" | "thorough"; reset?: boolean; save?: boolean; show?: boolean; };
   postflop_exploit: { handle: string; hands?: boolean; line: string; threads?: number; };
   postflop_trust: {
@@ -1449,6 +1453,12 @@ export interface Answers {
   range: { combos: number; fraction: number; hands: Record<string, number>; notation: string; };
   equity: { by_hand?: Record<string, number>; equities: Array<number>; equity: number; lose?: number; outcomes: Record<string, number>; tie?: number; win?: number; };
   icm: { equities: Array<number>; };
+  icm_bust_outs: {
+    busts: Array<{ chips_to: number; chips_to_seat?: string; equity: number; gain: number; in_one_hand: boolean; player: number; seat?: string; }>;
+    equity: number;
+    player: number;
+    seat: string;
+  };
   eval: { strength: number; };
   nash: {
     accuracy?: {
@@ -1481,6 +1491,7 @@ export interface Answers {
     ev?: Array<number>;
     exploitability?: Array<number>;
     export?: { content: string; format: string; node: string; unit: string; };
+    icm_units?: { chips_in_play: number; cste_bb_per_ev: number; prizes_left: number; };
     iterations?: number;
     leaf_net?: string;
     memory?: {
@@ -2123,7 +2134,7 @@ export interface Answers {
       board: string;
       eqr_pot: { ip: number; oop: number; };
       ev_units: string;
-      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: number; equity: number; ev: number; strategy: Array<number>; }>;
+      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
       invested: { ip: number; oop: number; };
       line: Array<never>;
       locked: boolean;
@@ -2469,8 +2480,10 @@ export interface Answers {
         board: string;
         caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
         chip_unit: number;
+        parts_of_a_chip: number;
         pot: number;
         runout_rules: Array<never>;
+        sits_out: Array<boolean>;
         stacks: Array<number>;
       };
     };
@@ -3157,6 +3170,7 @@ export interface Answers {
     pot: number;
     strategy?: Array<number>;
   };
+  quiz_grade: never;
   postflop_report: {
     accuracy_of?: string;
     bunching?: { method: string; reason: string; };
@@ -3200,6 +3214,7 @@ export interface Answers {
         ev: number;
         why_after_check: {
           lines: Array<{
+            base_frequency: number;
             bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
             combos: number;
             draw: boolean;
@@ -3215,6 +3230,7 @@ export interface Answers {
               split: Array<{ amount: number; kind: string; }>;
               value: Array<{ amount: number; kind: string; }>;
             };
+            gain: number;
             kind: string;
             parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
           }>;
@@ -3230,6 +3246,7 @@ export interface Answers {
         ev: number;
         why: {
           lines: Array<{
+            base_frequency: number;
             bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
             combos: number;
             draw: boolean;
@@ -3245,6 +3262,7 @@ export interface Answers {
               split: Array<{ amount: number; kind: string; }>;
               value: Array<{ amount: number; kind: string; }>;
             };
+            gain: number;
             kind: string;
             parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
           }>;
@@ -4142,6 +4160,35 @@ export interface Answers {
     line: string;
     player: string;
   };
+  postflop_river_cards: {
+    after: string;
+    board: string;
+    cards: Array<{
+      actions: Array<{ ev: number; frequency: number; key: string; label: string; }>;
+      behind: { ip: number; oop: number; };
+      card: string;
+      combos: number;
+      equity: number;
+      ev: number;
+      ev_weight: number;
+      groups: Array<string>;
+      invested: { ip: number; oop: number; };
+      other_ev: number;
+      pot: number;
+    }>;
+    groups: Array<{
+      actions: Array<{ frequency: number; key: string; label: string; }>;
+      card_list: Array<string>;
+      cards: number;
+      equity: number;
+      ev: number;
+      group: string;
+      label: string;
+    }>;
+    handle: string;
+    line: string;
+    player: string;
+  };
   tune: {
     device_classes?: { never: Array<{ classes: string; why: string; }>; not_measured: Array<never>; };
     excluded?: Array<{ setting: string; why: string; }>;
@@ -4178,7 +4225,7 @@ export interface Answers {
   };
   postflop_exploit: {
     actions: Array<{ best_frequency: number; label: string; solved_frequency: number; token: string; }>;
-    grid: Record<string, { best_ev: number; combos: number; gain: number; strategy: Array<number>; }>;
+    grid: Record<string, { best_actions: Array<string>; best_ev: number; combos: number; gain: number; strategy: Array<number>; worth: Array<number>; }>;
     handle: string;
     hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; worth: Array<number>; }>;
     note: string;
@@ -4282,6 +4329,15 @@ export interface Answers {
     aside: boolean;
     base: { index: number; label: string; share: number; solved: boolean; };
     check: { max_parts_minus_gain: number; };
+    classes: Record<string, {
+      base_frequency: number;
+      bets: Array<string>;
+      combos: number;
+      frequency: number;
+      gain: number;
+      kinds: Array<string>;
+      parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+    }>;
     handle: string;
     hands: Array<{
       base_frequency: number;
@@ -4306,6 +4362,7 @@ export interface Answers {
       };
     }>;
     lines: Array<{
+      base_frequency: number;
       bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
       combos: number;
       draw: boolean;
@@ -4321,6 +4378,7 @@ export interface Answers {
         split: Array<{ amount: number; kind: string; }>;
         value: Array<{ amount: number; kind: string; }>;
       };
+      gain: number;
       kind: string;
       parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
     }>;

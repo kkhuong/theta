@@ -118,6 +118,19 @@ Against b9a582ba4, release build (fat LTO), fastest of 5 to 11 in turn (the same
 
 Instructions, two players with few hands, one thread: a round +0.1 % (river, turn) and +1.1 % (flop), a check -1.1 % (turn) and +0.5 % (flop); landed: +2.4 and +2.8 % for a round of the river and turn, +3.4 % for a check of the turn.
 
+# The f64 walks that measure are one
+
+`measure.rs: values` answers one or more questions (`Mode`) in one walk: the average strategy, the best response, Pio's MES. Before, `values` had the first two and `both_values_counted` the first and the last, written out twice. They stay f64 and apart from
+the loop of `street.rs`: `Game::ev`, `exploitability` and the Pio session's numbers are these, and the tests hold them against the fast walk.
+
+**Kept apart by name:** a frozen hand keeps its play in the best response and takes the best action in Pio's MES, as Pio shows it (`Mode::PioMes`).
+
+**The same bits** as the two walks before, held against them in a test that is not kept (five boards of 3 to 5 cards; chips, rake, a nodelock, frozen hands, locked decisions; suits reduced or not, twins played apart or not; with and without threads):
+64,680 values, 54 walks in which MES and the best response differ, as many left-out cards walked on their own.
+
+**Time** of a walk (release build, fastest of 15): the actions are split over threads now whoever asks, on the river from 100 hands on. On 4 threads, alone: a turn -30 %, a flop -20 %, a river of 235 or 1,081 hands three times quicker; both
+questions together: -2 to -12 %. A river of 62 hands and few bets is not split any more: 0.08 ms to 0.006 together. Slower: a river of 63 hands and many bets, together on 4 threads, 0.13 to 0.22 ms. One thread: -25 to +2 %.
+
 # What is still walked or updated apart
 
 | What | Goes or stays | Why, and the cost |
@@ -125,9 +138,50 @@ Instructions, two players with few hands, one thread: a round +0.1 % (river, tur
 | `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | goes | the predictions must be stored by decision, as the general solver does; pruning needs an action that is not walked and a hand of unknown value. A day |
 | `variants.rs: update_k`, `multiway/solver.rs: learn` | one of both | after the one table of steps. Half a day |
 | `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
-| `measure.rs: values`, `both_values_counted` (f64) | one of both | not on the loop: f64, and the Pio session's numbers. Half a day |
+| `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
 | `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
 | `group_walk.rs` | stays for now | many groups of opponents at once, by column: a `Measured` with the groups as rows. A day; its ends are its own kernels |
 | `variants.rs: walk_si` | stays | carries a second reach and a second row of values through the walk, for two rules hardly anybody chooses |
 | `gpu_split.rs: walk_cpu_units, top_walk` | stays | ends where the GPU begins; whoever changes it needs a Mac |
 | `solver.rs: cfr` (f64) | stays | the independent check of the fast walk |
+
+# The update rules' numbers come from one table (2027-01-02)
+
+`kernel.rs: CfrVariant::step` gives a rule's numbers for a round. Nine places had them written out: the walks of two players (DCFR beside the table), the three GPU kernels of two players, the estimate of bunching (the averages' factor), theta-play's matrix game,
+three and more players on the CPU, and the 3-way GPU kernels, whose table answered "no discount" for a rule it did not know. `reference/solve.rs` keeps its own: it is the check.
+
+**Two players: no number moves.** The formula written out is a test, bit for bit for rounds 1 to 3000.
+
+**Three and more: last digits.** Their tables counted in f32, the one table in f64. Compared over 3,000 rounds: the discount of positive regrets is the same to the bit for every rule; the averages' factor differs in 1,459 (dcfr) to 2,184 rounds, by 1 to 3
+last places; apdcfr+ also in the weight of a round (683 rounds, 2 last places). CPU and GPU had the same numbers and move together. Recorded again: ten rows of `pinned_answers.tsv`, all of three players (in 16 bits from the third or fourth digit of a gain on, as
+the dither follows every digit), and theta-api's `postflop_multiway` (at most 0.001 of a combo).
+
+**One case moves more:** three or more players, begun with a rule that keeps negative regrets (dcfr) and gone on with one that does not (cfr+, pcfr+ ...), from a file or not. The first round still counted the old negative regrets in full; they are dropped at once
+now, as two players do (`a_rule_without_negative_regrets_drops_those_it_finds`).
+
+**Solves converge as before.** Rounds until the largest gain is 0.1 % / 0.03 % of the pot, measured every 5 rounds; before -> after where it differs, "no": not in 400 rounds. Pot 30, stacks 60 / 25 / 35 / 20, bets 50 % and all-in, one raise level, chips.
+
+| Rule | Rows | 3 players, turn Qh9c5d2s | 3 players, turn Ks7s2d9d | 3 players, river | 4 players, river |
+|---|---|---|---|---|---|
+| dcfr | f32 | 255 / no | 60 / 125 | 90 / 190 | 65 / 115 |
+| dcfr | 16-bit | 265 / no | 60 / 120 | 100 / 200 | 70 / 115 |
+| dcfr+ | f32 | 175 / 355 | 50 / 100 | 95 / 195 | 55 / 80 |
+| dcfr+ | 16-bit | 130 -> 135 / 395 | 50 / 100 | 105 / 210 | 55 / 80 |
+| pcfr+ | f32 | 290 / no | 130 / 290 | 195 / 475 | 110 / 175 |
+| pcfr+ | 16-bit | 290 / no | 130 / 295 | 195 / 475 | 110 / 175 |
+| apdcfr+ | f32 | 325 -> 320 / no | 125 -> 140 / 225 -> 220 | 155 / 235 -> 455 | 135 -> 140 / 200 -> 215 |
+| apdcfr+ | 16-bit | 365 -> 335 / no | 135 -> 140 / 200 -> 210 | 155 -> 180 / 240 -> 300 | 130 -> 170 / 195 -> 250 |
+
+apdcfr+ moves both ways because it is that sensitive, not because of the table. Forty solves each with the starting ranges nudged by up to a millionth, rounds to 0.03 %, mean (least to most):
+
+| apdcfr+ | before | after |
+|---|---|---|
+| 3 players, river, f32 | 300 (235 to 435) | 311 (220 to 510) |
+| 3 players, river, 16-bit | 328 (220 to 460) | 328 (215 to 535) |
+| 4 players, river, f32 | 262 (160 to 385) | 262 (175 to 390) |
+| 4 players, river, 16-bit | 254 (170 to 420) | 248 (165 to 395) |
+
+dcfr, nudged the same way, stays within 5 to 10 rounds before and after in both storages (190 to 200, and 115 to 120).
+
+**Two limits of the dropped regrets.** A decision that nobody comes to is left alone, so an old negative regret waits there until somebody comes; it plays as 0. And for the adaptive rules (apcfr+, apdcfr+) the drop counts as a move of the regret, which sets the
+next prediction, with two players too; the test leaves those rules out.
