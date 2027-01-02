@@ -374,6 +374,17 @@
               }
             }
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.17% of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.165490044,
+            "good_pct": 0.2,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 0.0496470133
         }
       },
       "text": [
@@ -387,7 +398,8 @@
         "  All-in 20              14.3%   EV 8.131",
         "OOP 54.0 combos, EV 2.801, equity 0.270   IP 59.0 combos, EV 7.199, equity 0.730",
         "EQR (EV as a share of the pot / (equity x P)): OOP 103.8% (P 10)   IP 98.6% (P 10)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "quality: good: a player could still win 0.17% of the pot by playing otherwise"
       ]
     },
     {
@@ -796,9 +808,26 @@
           "checks": [],
           "check_times": "<masked>",
           "iterate_ms": "<masked>"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; solve it again",
+          "gain": null,
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again"
+            },
+            {
+              "what": "stale",
+              "text": "solve it again"
+            }
+          ]
         }
       },
       "text": [
+        "quality: not measured: the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; solve it again",
         "nodelocked r:0:c:b5; solved again: EV OOP 2.801 -> 2.515, IP 7.199 -> 7.485",
         "",
         "r:0:c:b5  (OOP Check, IP Bet 5 (50%))",

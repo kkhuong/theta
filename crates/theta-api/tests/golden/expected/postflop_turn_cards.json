@@ -2978,9 +2978,26 @@
               }
             ]
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 7.9% of the pot by playing otherwise. Solve on to 0.05% of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 7.87593956,
+            "good_pct": 0.05,
+            "rough_pct": 2.0
+          },
+          "about_equal_ev": 2.36278187,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.05% of the pot",
+            "accuracy": 0.05
+          }
+        }
       },
       "text": [
+        "quality: not converged: a player could still win 7.9% of the pot by playing otherwise. Solve on to 0.05% of the pot",
         "OOP on the river after check, check, 2d, check, check (9h8h4c2d):",
         "  Overcard                                     20 cards  Check 21%, Bet 8 (80%) 79%",
         "  Pairs the top card                           3 cards  Check 17%, Bet 8 (80%) 83%",

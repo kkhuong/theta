@@ -3326,7 +3326,7 @@ export interface Answers {
     quality: { about_equal_ev: number; gain: { good_pct: number; of: string; pct: number; rough_pct: number; }; text: string; verdict: string; };
     strategy?: Array<number>;
   };
-  quiz_grade: never;
+  quiz_grade: { best: number; ev_loss: null | number; ev_loss_pct_pot: null | number; frequency: number; verdict: string; };
   postflop_report: {
     accuracy_of?: string;
     bunching?: { method: string; reason: string; };
@@ -4382,6 +4382,13 @@ export interface Answers {
     handle: string;
     line: string;
     player: string;
+    quality: {
+      about_equal_ev: number;
+      gain: { good_pct: number; of: string; pct: number; rough_pct: number; };
+      text: string;
+      to_do: { accuracy: number; do: string; text: string; };
+      verdict: string;
+    };
   };
   tune: {
     device_classes?: { never: Array<{ classes: string; why: string; }>; not_measured: Array<never>; };
