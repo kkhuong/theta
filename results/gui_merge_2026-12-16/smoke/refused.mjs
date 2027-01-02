@@ -92,10 +92,12 @@ export default async function refused(t, isMyPage) {
     keepSmallSpot();
     await open(page);
     work.letThrough = true;
-    const done = () => t.requests.filter((r) => /DELETE \/api\/jobs/.test(r)).length;
-    const had = done();
+    // (Begun, and its Stop gone again: the server keeps a solve that is over for other tabs.)
+    const begun = () => t.requests.filter((r) => /POST \/api\/jobs\/postflop_solve/.test(r)).length;
+    const had = begun();
+    const runs = () => t.$$('.solve-bar button').some((b) => /^Stop/.test(text(b)) && !b.hidden);
     screen.buttons().find((b) => /^Solve/.test(text(b)) && b.matches('.primary'))?.click();
-    check(`${page}: a spot is solved`, await until(() => done() > had, SOLVE_LIMIT));
+    check(`${page}: a spot is solved`, await until(() => begun() > had && !runs(), SOLVE_LIMIT));
     await sleep(1000);
     work.letThrough = false;
     await act.choose();

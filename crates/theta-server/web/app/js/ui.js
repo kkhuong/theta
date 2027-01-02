@@ -4,6 +4,7 @@
 import { signOf } from './gridnumber.js';
 import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
+import { SILENT, untilOver } from './follower.js';
 import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSED, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
 import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
@@ -130,6 +131,10 @@ export const fmt = {
     if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
     return `${Math.round(p)}%`;
   },
+  /** A share that is given in percent, two decimals: "0.42%"; "under 0.01%" for a small one that is not 0. @type {(pct: Num) => string} */
+  share: (pct) => (pct != null && pct > 0 && pct < 0.005 ? 'under 0.01%' : `${fmt.num(pct, 2)}%`),
+  /** "1 iteration", "2,500 iterations". @type {(count: Num, one: string) => string} */
+  count: (count, one) => `${fmt.num(count, 0)} ${one}${count === 1 ? '' : 's'}`,
   /** Seconds as 45 s, 3:05, 3 h 13 min. @type {(s: Num) => string} */
   time: (s) => {
     if (s == null || !Number.isFinite(s)) return '–';
@@ -508,8 +513,7 @@ export async function copyText(textValue, what = 'Copied') {
 
 // ---------- jobs ----------
 
-/** @param {number} ms */
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A job that is followed: `id` is known once it runs; `taken`: the server has read its question and works on it (a number alone may be refused a moment later). @template {Operation} Name @typedef {{ id: Promise<number>, taken: Promise<void>, promise: Promise<Answers[Name]>, cancel: () => Promise<void>, leave: () => void, readonly cancelled: boolean }} Followed */
 
 /**
  * Runs an operation as a server job. onProgress(progress) while it runs. Returns
@@ -518,36 +522,62 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @template {Operation} Name
  * @param {Name} op @param {Arguments[Name]} args @param {(p: Progress) => unknown} [onProgress]
  */
-export function runJob(op, args, onProgress) {
+export const runJob = (op, args, onProgress) => followed(op, (toItsEnd) => askingToReplace(args, async (asked) => toItsEnd(await jobs.start(op, asked))), onProgress);
+
+/** The same for a job that runs already, by its number in the server's list. @template {Operation} Name @param {Name} op @param {number} id @param {(p: Progress) => unknown} [onProgress] */
+export const watchJob = (op, id, onProgress) => followed(op, (toItsEnd) => toItsEnd(id), onProgress);
+
+/** Solves that another tab, or this page after a reload, may ask for when they are done: the server forgets them by itself after an hour. */
+const SHARED = ['postflop_solve', 'postflop_solve_multiway'];
+/** @template {Operation} Name @param {Name} op @param {(toItsEnd: (id: number) => Promise<Answers[Name]>) => Promise<Answers[Name]>} begin @param {(p: Progress) => unknown} [onProgress] @returns {Followed<Name>} */
+function followed(op, begin, onProgress) {
   /** @type {number | null} */
   let started = null;
   let cancelled = false;
-  /** @returns {Promise<Answers[Name]>} */
-  const work = async (/** @type {Arguments[Name]} */ asked) => {
-    const id = await jobs.start(op, asked);
-    started = id;
-    if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
-    let wait = 120;
-    for (;;) {
-      const s = await jobs.status(id, op);
-      if (s.state === 'done') { jobs.forget(id); return /** @type {Answers[Name]} */ (s.result); }
-      if (s.state === 'failed') { jobs.forget(id); throw problemOf(s); }
-      if (s.progress) onProgress?.(s.progress);
-      await sleep(wait);
-      wait = Math.min(wait + 60, 400);
-    }
-  };
+  let left = false;
+  let stop_heard = false; // the server knows that it was cancelled
+  const stop = async (/** @type {number} */ job) => { stop_heard = await jobs.cancel(job).then(() => true, () => false); };
+  let say = (/** @type {number} */ _) => {};
+  /** @type {Promise<number>} */
+  const id = new Promise((resolve) => { say = resolve; });
+  let was_taken = false;
+  let sayTaken = () => {};
+  /** @type {Promise<void>} */
+  const taken = new Promise((resolve) => { sayTaken = () => { was_taken = true; resolve(); }; });
+  const forget = (/** @type {number} */ job) => { if (!SHARED.includes(op)) jobs.forget(job); };
+  const promise = begin(async (job) => {
+    started = job;
+    say(job);
+    if (cancelled) await stop(job); // cancelled before the job had its number
+    const status = await untilOver({
+      ask: () => jobs.status(job, op),
+      isOver: ({ state }) => state === 'done' || state === 'failed',
+      onAnswer: ({ progress }) => { if (progress) { sayTaken(); onProgress?.(progress); } },
+      onSilence: onProgress && (() => onProgress({ status: SILENT })),
+      stopAgain: async () => { if (cancelled && !stop_heard) await stop(job); },
+      // (Who left is told still whether the server took it: in its first moment.)
+      isLeft: () => left && was_taken,
+    });
+    forget(job);
+    if (status.state === 'failed') throw problemOf(status);
+    sayTaken();
+    return /** @type {Answers[Name]} */ (status.result);
+  });
   return {
-    promise: askingToReplace(args, work),
-    cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
+    id,
+    taken,
+    promise,
+    cancel: async () => { cancelled = true; if (started != null) await stop(started); },
     get cancelled() { return cancelled; },
+    /** Nobody watches any more: it is not asked about again and `promise` stays open. The server works on. */
+    leave: () => { left = true; },
   };
 }
 
 // ---------- storage ----------
 
 /** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
-const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView)|multiway\.(form|last)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current)|asked\.forms)$/;
 /** A new tab takes all of the last one's at once, and is on its own from then on: what it lacks is missing, whatever another tab keeps meanwhile. */
 const ownTab = (() => {
   try {
