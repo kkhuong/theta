@@ -957,7 +957,7 @@ pub(super) fn report_monte_carlo(
     let lines = if view.is_none() { theta_study::rarespots::lines::McLines::new(solver) } else { None };
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
         if stopped() {
-            return Err(theta_preflop::interrupt::STOPPED.to_string());
+            return Err(theta_runtime::interrupt::stop_error().into());
         }
         let mut text = String::new();
         let node = &solver.nodes[index];

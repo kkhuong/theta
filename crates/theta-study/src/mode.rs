@@ -233,6 +233,11 @@ pub fn accuracy_text(pct: f64) -> String {
     format!("accurate to {pct:.*}% of the pot", digits(pct))
 }
 
+/// "off by 75% of the pot on average", as the same number reads where it is large.
+pub fn off_text(pct: f64) -> String {
+    format!("off by {pct:.*}% of the pot on average", digits(pct))
+}
+
 fn digits(pct: f64) -> usize {
     if pct < 0.1 {
         3

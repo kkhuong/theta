@@ -13,16 +13,11 @@ use super::{Game, Node};
 
 /// Call `f` on the regret row of every decision of `player` (depth-first, the same order on every call).
 fn regret_rows(n: &mut Node, player: usize, f: &mut dyn FnMut(&mut [f32])) {
-    match n {
-        Node::Action(a) => {
-            if a.player == player {
-                f(&mut a.regrets);
-            }
-            a.children.iter_mut().for_each(|c| regret_rows(c, player, f));
+    n.each_decision_mut(&mut |a| {
+        if a.player == player {
+            f(&mut a.regrets);
         }
-        Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| regret_rows(c, player, f)),
-        _ => {}
-    }
+    });
 }
 
 /// Whether every decision keeps plain f32 rows (no 16-bit storage) and no river subtree is shared.
@@ -55,10 +50,7 @@ impl Game {
         let d = self.next_discount(super::averaging::DEFAULT);
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = fast::Pay::new(kind, &self.cfg.board);
         let swap = |root: &mut Node, buf: &mut Vec<f32>| {
             let mut at = 0;

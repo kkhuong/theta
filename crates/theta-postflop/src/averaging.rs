@@ -10,7 +10,7 @@
 //! nodelock change does: the regrets stay, the clock goes to 10. Two weights never share one average.
 
 use super::{Discount, Game};
-use crate::kernel::{averages_factor, CfrVariant};
+use crate::kernel::{averages_factor, CfrVariant, Step};
 
 /// The weight's exponent of the default DCFR.
 pub(crate) const DEFAULT: u8 = 2;
@@ -18,8 +18,16 @@ pub(crate) const DEFAULT: u8 = 2;
 impl Discount {
     /// DCFR's discounts of iteration `t` (1-based) with averaging weights `t^g`.
     pub(crate) fn weighted(t: u32, g: u8) -> Discount {
-        let s = CfrVariant::Dcfr.step(t);
-        Discount { pos: s.pos, neg: s.neg, strat: averages_factor(t, g) }
+        Discount::of(CfrVariant::Dcfr.step(t), t, g)
+    }
+
+    /// The same where positive regrets are kept whole from iteration `from` on (`Game::set_regret_hold`).
+    pub(super) fn held(t: u32, g: u8, from: Option<u32>) -> Discount {
+        Discount::of(CfrVariant::Dcfr.step(t).held(from, t), t, g)
+    }
+
+    fn of(step: Step, t: u32, g: u8) -> Discount {
+        Discount { pos: step.pos, neg: step.neg, strat: averages_factor(t, g) }
     }
 
     /// As a GPU of two players takes them: DCFR, or DCFR+ where the answer is the last iterate (its negative regrets go, and there are no sums).

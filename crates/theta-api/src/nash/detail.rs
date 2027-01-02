@@ -614,7 +614,7 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step};
+use theta_study::rarespots::lines::{line_reach, reached_text, Mark, Step, FOR_UNLIKELY_RANGES, NOBODY_GETS_HERE};
 
 /// What a mark says of a decision of the Monte Carlo engine.
 pub(crate) struct Sampled<'a> {
@@ -667,10 +667,10 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
         }
         // (What a mark means is written here only; the pages show it.)
         let means = match mark {
-            Mark::NotSolvedYet if p == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
+            Mark::NotSolvedYet if p == 0.0 => NOBODY_GETS_HERE,
             Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy.",
             Mark::RareLine if sampled.is_some() => "This spot itself is solved, but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
-            Mark::RareLine => "This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
+            Mark::RareLine => FOR_UNLIKELY_RANGES,
         };
         node["mark_text"] = json!(means);
         if let Some(l) = &line.led_off {
