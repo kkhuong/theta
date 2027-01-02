@@ -10,6 +10,7 @@ import { h, clear, fmt, field, button, toast, store, copyText, showProblem } fro
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, comboRangeText, rangeCombos, rangeShare, rangeText } from './range.js';
 import { readHands } from './rangetext.js';
+import { checkedByServer } from './refusals.js';
 import { heatGrid169, heatLegend } from './heat.js';
 import { pickSavedRange } from './libmanager.js';
 
@@ -37,9 +38,8 @@ function rangePanel(name, initial, onChange) {
   const rv = createRangeViewer({ title: name, compact: true, showDetail: false });
   let ok = false;
   let read = ''; // the range as the calculation gets it
-  let timer = null;
   let seq = 0;
-  async function parse() {
+  async function readRangeNow() {
     const mine = ++seq;
     if (!ta.value.trim()) { ok = false; info.textContent = 'Empty'; rv.setRange(new Float64Array(169)); onChange(); return; }
     try {
@@ -58,7 +58,7 @@ function rangePanel(name, initial, onChange) {
     }
     onChange();
   }
-  ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(parse, 300); });
+  const parse = checkedByServer(ta, 300, readRangeNow);
   const set = (t) => { ta.value = t; parse(); };
   const tools = h('div', { class: 'rin-btns' },
     button('Saved…', async () => { const r = await pickSavedRange({ title: `${name}: a saved range` }); if (r) set(r.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
@@ -83,6 +83,8 @@ export function equityTool() {
   let autoTimer = null;
   const changed = () => { save(); clearTimeout(autoTimer); if (!f.three) autoTimer = setTimeout(calculate, 400); };
   const panels = [rangePanel('Hero', f.hero, changed), rangePanel('Villain', f.villain, changed), rangePanel('Third', f.third, changed)];
+  // (An edit takes back the calculation that was to follow the range before.)
+  for (const panel of panels) panel.el.addEventListener('input', () => clearTimeout(autoTimer));
   const threeBox = h('input', { type: 'checkbox', checked: f.three });
   threeBox.addEventListener('change', () => { f.three = threeBox.checked; panels[2].el.hidden = !f.three; pair.classList.toggle('three', f.three); save(); calculate(); });
   panels[2].el.hidden = !f.three;

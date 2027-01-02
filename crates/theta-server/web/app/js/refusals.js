@@ -71,6 +71,40 @@ function intoFields(scope, refused) {
     return false;
   });
 }
+/** The fields whose text the server has not read yet, each with what brings its answer. @type {Map<Element, () => Promise<unknown>>} */
+const unanswered = new Map();
+/**
+ * A field whose text the server reads: `ask` asks it and marks the field, `pause_ms` after the last edit, or at once when somebody presses what starts work: that
+ * waits for the answer (`guard`), or it would go by the text before. Returns what asks now, for a text that was put in.
+ * @param {HTMLInputElement | HTMLTextAreaElement} el @param {number} pause_ms @param {() => unknown} ask
+ */
+export function checkedByServer(el, pause_ms, ask) {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  let newest = 0;
+  const askNow = () => {
+    clearTimeout(timer);
+    const mine = ++newest;
+    const answer = (async () => { try { await ask(); } finally { if (mine === newest) unanswered.delete(el); } })();
+    unanswered.set(el, () => answer);
+    return answer;
+  };
+  el.addEventListener('input', () => { clearTimeout(timer); newest++; unanswered.set(el, askNow); timer = setTimeout(askNow, pause_ms); });
+  return askNow;
+}
+/** @param {ParentNode} scope */
+const unansweredIn = (scope) => [...unanswered.keys()].filter((el) => scope.contains(el) && !el.closest('[hidden]'));
+/** What is pressed already, and waits for the answers of its form. @type {WeakSet<Element>} */
+const held = new WeakSet();
+/** Presses again once the server has read the fields of `scope`; not where they are gone by then. @param {HTMLElement} scope @param {Element[]} fields @param {() => unknown} press */
+async function afterAnswers(scope, fields, press) {
+  if (held.has(scope)) return;
+  held.add(scope);
+  try {
+    for (let open = fields; open.length; open = unansweredIn(scope)) await Promise.allSettled(open.map((el) => unanswered.get(el)?.()));
+  } finally { held.delete(scope); }
+  if (fields.every((el) => scope.contains(el))) press();
+}
 /** Another page takes the place of the one in `main`. The old one keeps its marks: a question it still has on its way is refused as before. @param {Element} main */
 export function leavePage(main) {
   main.replaceChildren();
@@ -162,10 +196,18 @@ const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') 
 let say = () => {};
 /** @param {typeof say} show */
 export const showRefusalsBy = (show) => { say = show; };
-/** Stops what starts work while a field of its form is refused, and goes to that field. @param {Event} e @param {HTMLElement | null} from */
-function guard(e, from) {
+/** Stops what starts work while a field of its form is refused, and goes to that field; while the server still reads one, it waits. @param {Event} e @param {HTMLElement | null} from
+ *  @param {() => unknown} press does it again */
+function guard(e, from, press) {
   const scope = formOf(from);
   if (!scope) return;
+  const fields = unansweredIn(scope);
+  if (fields.length) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    afterAnswers(scope, fields, press);
+    return;
+  }
   try { readable(scope); } catch (why) {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -190,8 +232,11 @@ globalThis.window?.addEventListener?.('error', (e) => untaken(e, e.error));
 globalThis.window?.addEventListener?.('unhandledrejection', (e) => untaken(e, e.reason));
 globalThis.document?.addEventListener?.('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button') : null;
-  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);
+  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b, () => b.click());
 }, true);
 globalThis.document?.addEventListener?.('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) guard(e, e.target instanceof HTMLElement && e.target.closest('dialog') ? e.target : document.getElementById('main'));
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+  const { key, code, metaKey, ctrlKey, shiftKey, target } = e;
+  const again = () => target?.dispatchEvent(new KeyboardEvent('keydown', { key, code, metaKey, ctrlKey, shiftKey, bubbles: true, cancelable: true }));
+  guard(e, target instanceof HTMLElement && target.closest('dialog') ? target : document.getElementById('main'), again);
 }, true);
