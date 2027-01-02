@@ -84,3 +84,35 @@ that they are the same to the byte; the code promises it, and no test that compa
 With `Forced::OwnNode` the exact solver keeps its extra nodes and nothing moves. Better is `JoinsTheEdge` for both: one shape, no rows for decisions nobody has, and smaller trees (9 players 15bb, two in a pot: 415 nodes, not 745). But the node
 numbers of exact solves move, in answers and in files, and perhaps the last bits. So it is a commit of its own, after the six, and **before the file format is frozen (F7)**, or never.
 Recommended: yes, if a trial shows the same strategies to the last bits or nearly.
+
+## 6. Monte Carlo's solver in parts (F17; design, no code yet)
+
+**In short.** `McSolver` has 23 fields that belong to five things, and its tree is public: whoever changes a strategy must also remember to say so (`changed_without_deals`). It becomes a hand of
+four parts, each in a file of its own, and its tree can be changed in one way, which remembers by itself. No number of a solve moves.
+
+**What goes wrong today.** 11 places in `theta-api` take `&mut solver.nodes[...]` (nodelocks, resets, the rounds before flop values, steps). One of them (`reset_all`) tells the solver itself. The others rely on a caller above
+them that does: `run_mc` says it for every step, `apply_nodelocks` for the call's nodelocks, `reset_below` is told by `sample_more`. A new caller that forgets shows EVs and a quality of strategies that
+are gone, without an error.
+
+| Part | Fields of today | Its file |
+|---|---|---|
+| `Game`: what is played, never changed by a deal | `setup`, `valuation`, `nodes`, `abstraction`, `dealer`, `realization`, `end_street` | `mc.rs` |
+| `Dealing`: how hands are dealt | `seed`, `updates_unseen`, `rng`, `sampling`, `runouts`, `warm_up`, `gpu` | `mc/stretch.rs` |
+| `Learnt`: what is known of the strategies as they are | `ev_sum`, `iterations`, `stale`, `half_learnt`, `remembered`, `accuracy`, `rare_pass` | `mc/learnt.rs` |
+| What is only carried | `notes`, `run_device` | stay where they are |
+
+Progress is no field: `sample_until` has its own `Run` already (`mc/progress.rs`). It stays the one loop.
+
+- **The tree is read by everybody and changed by nobody outside**: `solver.nodes()` gives `&Tree`. Changes go through `solver.edit(why) -> Edit`, and only `Edit` has `lock`, `lock_current`, `unlock`, `set_targets`,
+  `reset`, `reset_below`, `prune`, `add_branch`. Making one does what `changed_without_deals` does now, so it cannot be forgotten. A file's numbers come in by `McSolver::restore`, which marks nothing. The
+  rounds before flop values keep their own way (`start_averages_again`): they count anew afterwards.
+- **The stores stay in the nodes**, as F5 has them (`Learning`). Taking them out would cost a deal another look-up. The session that puts the tables into one block changes what is inside a `Store`, this changes
+  who may reach it: whoever lands first, the other merges; the order is to be agreed before either touches `mc.rs`.
+- **The walk once.** `walk_all` and `walk_one` are written twice, through the nodes and through the packed index (`WalkIndex`). They become one, generic over where a node is read from, compiled twice, so nothing is
+  looked up at run time. One difference today is real and must stay: the walk through the nodes weighs an update by `worker.weight` (deals to one branch), the packed one by 1.
+
+Commits, each with the same answers to the bit: (a) a test that changes a hand in every way there is and asks each time that `stale`, `accuracy` and what is remembered are as they should be, and that fails when a
+caller forgets; (b) `Edit`, callers moved, `nodes` private; (c) the four parts; (d) the walk once.
+
+**What could go wrong without an error:** an edit that said nothing before says so now, and EVs that were shown become "from before" (the test of (a) lists every edit with today's answer first; a difference is shown to
+the coordinator, not settled here); the walk slower by a call that is not inlined (measured as in section 3, same limit); random numbers drawn in another order (one thread, same answer to the bit).
