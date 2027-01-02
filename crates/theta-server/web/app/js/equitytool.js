@@ -10,6 +10,7 @@ import { h, clear, fmt, field, button, toast, store, copyText, showProblem } fro
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, comboRangeText, rangeCombos, rangeShare, rangeText } from './range.js';
 import { readHands } from './rangetext.js';
+import { checkedByServer, isBeingRead } from './refusals.js';
 import { heatGrid169, heatLegend } from './heat.js';
 import { pickSavedRange } from './libmanager.js';
 
@@ -31,57 +32,56 @@ export function outcomeRows(result) {
 }
 
 function rangePanel(name, initial, onChange) {
-  const ta = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', 'aria-label': `${name}'s range` });
-  ta.value = initial;
+  const typed = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', 'aria-label': `${name}'s range` });
+  typed.value = initial;
   const info = h('span', { class: 'small muted' });
-  const rv = createRangeViewer({ title: name, compact: true, showDetail: false });
+  const viewer = createRangeViewer({ title: name, compact: true, showDetail: false });
   let ok = false;
   let read = ''; // the range as the calculation gets it
-  let timer = null;
   let seq = 0;
-  async function parse() {
+  async function readRangeNow() {
     const mine = ++seq;
-    if (!ta.value.trim()) { ok = false; info.textContent = 'Empty'; rv.setRange(new Float64Array(169)); onChange(); return; }
+    if (!typed.value.trim()) { ok = false; info.textContent = 'Empty'; viewer.setRange(new Float64Array(169)); return; }
     try {
-      const w = (await readHands(ta.value)).classes;
+      const weights = (await readHands(typed.value)).classes;
       if (mine !== seq) return;
-      rv.setRange(w, { label: 'In range' });
+      viewer.setRange(weights, { label: 'In range' });
       ok = true;
-      read = rangeText(w);
-      info.textContent = `${fmt.pct1(rangeShare(w))}, ${fmt.combos(rangeCombos(w))} combos`;
+      read = rangeText(weights);
+      info.textContent = `${fmt.pct1(rangeShare(weights))}, ${fmt.combos(rangeCombos(weights))} combos`;
       info.className = 'small muted';
-    } catch (e) {
+    } catch (error) {
       if (mine !== seq) return;
       ok = false;
-      info.textContent = e.message;
+      info.textContent = error.message;
       info.className = 'small err';
     }
-    onChange();
   }
-  ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(parse, 300); });
-  const set = (t) => { ta.value = t; parse(); };
+  const parse = checkedByServer(typed, 300, readRangeNow, onChange);
+  const set = (text) => { typed.value = text; parse(); };
   const tools = h('div', { class: 'rin-btns' },
-    button('Saved…', async () => { const r = await pickSavedRange({ title: `${name}: a saved range` }); if (r) set(r.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
+    button('Saved…', async () => { const chosen = await pickSavedRange({ title: `${name}: a saved range` }); if (chosen) set(chosen.range); }, { kind: 'sm', title: 'A range from the saved-ranges library' }),
     button('Edit…', async () => {
       const { openRangeEditor } = await import('./editor.js');
       let initial = null;
-      try { if (ta.value.trim()) initial = (await readHands(ta.value)).classes; } catch (e) { toast(e, 'error'); return; }
-      const w = await openRangeEditor({ title: `${name}'s range`, initial });
-      if (!w) return;
-      const pio = comboRangeText(w, 'pio');
+      try { if (typed.value.trim()) initial = (await readHands(typed.value)).classes; } catch (error) { toast(error, 'error'); return; }
+      const weights = await openRangeEditor({ title: `${name}'s range`, initial });
+      if (!weights) return;
+      const pio = comboRangeText(weights, 'pio');
       set(pio ? (await run('range', { range: pio })).notation : '');
     }, { kind: 'sm', title: 'Paint it in the range editor' }),
     button('Clear', () => set(''), { kind: 'ghost sm' }));
-  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, ta), h('div', { class: 'row tl-head' }, info, tools), rv.el);
-  parse();
-  return { el, text: () => ta.value.trim(), range: () => read, usable: () => ok, set };
+  const el = h('section', { class: 'tl-rp' }, field(`${name}'s range`, typed), h('div', { class: 'row tl-head' }, info, tools), viewer.el);
+  Promise.resolve().then(parse); // (when the tool has all its panels)
+  return { el, text: () => typed.value.trim(), range: () => read, usable: () => ok, set };
 }
 
 export function equityTool() {
   const f = { ...DEFAULTS, ...store.get('tools.equity', {}) };
   const save = () => store.set('tools.equity', { hero: panels[0].text(), villain: panels[1].text(), third: panels[2].text(), three: f.three });
-  let autoTimer = null;
-  const changed = () => { save(); clearTimeout(autoTimer); if (!f.three) autoTimer = setTimeout(calculate, 400); };
+  let calculated = false;
+  // As soon as the ranges are read, by no clock: three ranges by themselves only when the page opens, they take long.
+  const changed = () => { save(); if (!f.three || !calculated) calculate(); };
   const panels = [rangePanel('Hero', f.hero, changed), rangePanel('Villain', f.villain, changed), rangePanel('Third', f.third, changed)];
   const threeBox = h('input', { type: 'checkbox', checked: f.three });
   threeBox.addEventListener('change', () => { f.three = threeBox.checked; panels[2].el.hidden = !f.three; pair.classList.toggle('three', f.three); save(); calculate(); });
@@ -106,9 +106,12 @@ export function equityTool() {
 
   let seq = 0;
   async function calculate() {
+    const active = panels.slice(0, f.three ? 3 : 2);
+    // (The answer to the last one of them comes here again.)
+    if (isBeingRead(pair)) return;
+    calculated = true;
     const mine = ++seq;
     errEl.hidden = true;
-    const active = panels.slice(0, f.three ? 3 : 2);
     if (!active.every((p) => p.usable())) {
       clear(out, h('p', { class: 'small muted' }, `Enter ${f.three ? 'three' : 'two'} valid, non-empty ranges to see the equity.`));
       last = null; copyBtn.disabled = true;
@@ -162,6 +165,5 @@ export function equityTool() {
   const el = h('div', { class: 'tl-one' },
     h('div', { class: 'row tl-head' }, h('label', { class: 'check' }, threeBox, 'Three players'), calcBtn, copyBtn),
     pair, errEl, out);
-  setTimeout(calculate, 500);
   return { el, run: calculate };
 }

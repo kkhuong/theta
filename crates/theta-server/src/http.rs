@@ -108,6 +108,9 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/rangetext.js", "text/javascript; charset=utf-8"),
     asset!("app/js/reportqueue.js", "text/javascript; charset=utf-8"),
     asset!("app/js/refusals.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/running.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/formandsolve.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/follower.js", "text/javascript; charset=utf-8"),
     asset!("app/js/typed.js", "text/javascript; charset=utf-8"),
     asset!("app/js/defaults.js", "text/javascript; charset=utf-8"),
     asset!("app/js/positions.js", "text/javascript; charset=utf-8"),
@@ -884,7 +887,7 @@ fn development_file(file: &str, reading: bool) -> Option<Reply> {
 /// * `DELETE /api/jobs/<n>` forgets a job that is over (a running one is only stopped).
 fn jobs(request: &Request, rest: &str) -> Reply {
     let reading = request.method == "GET" || request.method == "HEAD";
-    let unknown = |id: u64| Reply::error(404, err!("no job {id}"));
+    let unknown = |id: u64| Reply::error(404, theta_runtime::fault::said::job_gone().text(format!("no job {id}")));
     if !reading {
         if let Some(origin) = foreign_origin(request) {
             return Reply::error(403, err!("cross-origin request from {origin} refused"));

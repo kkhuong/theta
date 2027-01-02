@@ -30,7 +30,7 @@ fn sessions() -> &'static Registry<u64, Open> {
 /// Keep a session open. Its number names it from now on.
 pub fn open(play: HuPlay) -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = theta_runtime::run_id::number(NEXT.fetch_add(1, Ordering::Relaxed));
     sessions().insert(id, Arc::new(Mutex::new(play)), 0);
     id
 }
