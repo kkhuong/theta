@@ -217,7 +217,7 @@ fn by_live_cards(range: &[f64], rows: &[Vec<f32>]) -> Vec<Row> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::solve::spot::Reached;
     use crate::solve::table::{TableSpec, TableTrainer};
@@ -263,16 +263,10 @@ mod tests {
     }
 
     /// What came before is told as the trained strategy tells it, and the round has the bets of the rules.
-    #[test]
-    fn a_solved_round_goes_on_from_the_trained_line() {
-        let mut spec = TableSpec::whole_hand(2, 400, 1);
-        spec.max_bets = 1;
-        let mut t = TableTrainer::new(spec).unwrap();
-        t.train(400, 2);
-        let s = t.strategy();
-        // What each range does most, so that training has been there.
+    /// The way to `street` with two players left where each range does what it does most, so that training has been there.
+    pub(in crate::solve) fn most_played(s: &TableStrategy, street: Street) -> Vec<Choice> {
         let mut line = Vec::new();
-        while s.until(&line, Street::Draw3).is_none() {
+        while s.until(&line, street).is_none() {
             let x = s
                 .line(&line)
                 .and_then(Line::spot)
@@ -282,6 +276,17 @@ mod tests {
             let most = stays.max_by(|&i, &j| often(i).total_cmp(&often(j)));
             line.push(x.choices[most.unwrap()]);
         }
+        line
+    }
+
+    #[test]
+    fn a_solved_round_goes_on_from_the_trained_line() {
+        let mut spec = TableSpec::whole_hand(2, 400, 1);
+        spec.max_bets = 1;
+        let mut t = TableTrainer::new(spec).unwrap();
+        t.train(400, 2);
+        let s = t.strategy();
+        let mut line = most_played(&s, Street::Draw3);
         let to_draw_three = line.len();
         let exact =
             DrawThree::solve_for(s.spec(), &line, s.walk(&line).unwrap(), TARGET, 10).unwrap();

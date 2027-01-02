@@ -130,20 +130,18 @@ mod tests {
     /// Draw 1 is solved with a net, draw 2 for the ranges that brings, and both are told from the deal on.
     #[test]
     fn a_solve_told_to_stop_leaves_off() {
-        use crate::solve::draw_three::DrawThree;
+        use crate::solve::draw_three::{tests::most_played, DrawThree};
         use crate::solve::hand_buckets::buckets_with;
         use crate::solve::net::silent;
         use theta_runtime::control::{under, Control};
-        let mut t = TableTrainer::new(TableSpec::whole_hand(2, 400, 1)).unwrap();
-        t.train(50, 2);
-        let (s, spec) = (t.strategy(), TableSpec::whole_hand(2, 400, 1));
+        let mut spec = TableSpec::whole_hand(2, 400, 1);
+        spec.max_bets = 1;
+        let mut t = TableTrainer::new(spec.clone()).unwrap();
+        t.train(400, 2);
+        let s = t.strategy();
         let net = silent(buckets_with(&s.labels));
-        let round = [B(Check), B(Check), D(1), D(1)];
-        let one = [B(Call), B(Check), D(2), D(2)];
-        let (two, three) = (
-            [&one[..], &round].concat(),
-            [&one[..], &round, &round].concat(),
-        );
+        let [one, two, three] =
+            [Street::Draw1, Street::Draw2, Street::Draw3].map(|x| most_played(&s, x));
         // Nobody reaches a target of nothing: each goes on until the first word of how far it is brings the order to stop.
         let stops = |solve: &dyn Fn() -> Result<(), SolveError>| {
             let mut control = Control::default();
