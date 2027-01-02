@@ -33,7 +33,7 @@ theta-data string-error 0
 theta-data word 14
 theta-desktop string-error 0
 theta-desktop word 12
-theta-history string-error 26
+theta-history string-error 0
 theta-hrc string-error 81
 theta-library lookup 58
 theta-library string-error 111

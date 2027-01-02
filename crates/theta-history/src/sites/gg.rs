@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::StrictFormat;
 use crate::jregex::{Pattern, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{amount, blinds, buy_in, cards, lines, parse_int, split, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -53,7 +54,7 @@ impl Parser for Gg {
         let mut hand = Hand::new(Site::GgPoker, text);
         let mut m = self.head.matcher(text);
         if !m.find() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(7))?;
         hand.id = m.group(1).map(str::to_string);
@@ -63,7 +64,7 @@ impl Parser for Gg {
         let stamp = m.group(6).unwrap_or("");
         let date = StrictFormat::SlashedHour2
             .parse(stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         let cost = m.group(4);
         hand.date = Some(date);
         hand.tournament = Some(Tournament::new(Some(&tournament_id), Some(date)));
@@ -86,7 +87,7 @@ impl Parser for Gg {
             ante = amount(m.group(2))?;
             m.region(m.end(1), m.end(0));
         }
-        hand.blind_chips = levels.ok_or("blinds not recognized")?;
+        hand.blind_chips = levels.ok_or(HandError::BlindsNotRecognized)?;
         hand.blind_chips[2] = ante;
 
         let mut m = self.blind.matcher(text);

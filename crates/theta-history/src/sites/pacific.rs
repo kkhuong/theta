@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -61,7 +62,7 @@ impl Parser for Pacific {
         let mut hand = Hand::new(Site::Pacific, text);
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(10))?;
         hand.id = m.group(2).map(str::to_string);
@@ -80,7 +81,7 @@ impl Parser for Pacific {
             let date = self
                 .date
                 .parse_plain(&stamp)
-                .ok_or_else(|| format!("date \"{stamp}\""))?;
+                .ok_or_else(|| HandError::Date(stamp.to_string()))?;
             hand.date = Some(date);
             tournament.first_hand = Some(date);
             tournament.last_hand = Some(date);
@@ -145,7 +146,7 @@ impl Parser for Pacific {
                     continue;
                 };
                 // (long) (chips * 100.0): truncated, not rounded.
-                let chips = |g: Option<&str>| Ok::<i64, String>((amount(g)? * 100.0) as i64);
+                let chips = |g: Option<&str>| Ok::<i64, HandError>((amount(g)? * 100.0) as i64);
                 if verb.starts_with("checks") {
                     hand.events
                         .push(action_at(street, player, ActionKind::Check, 0, false)?);

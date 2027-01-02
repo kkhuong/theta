@@ -6,7 +6,7 @@
 
 use crate::jtext::{amount, parse_int};
 use crate::model::Hand;
-use crate::sites::{index_of, substring};
+use crate::sites::{index_of, substring, Item};
 use theta_preflop::betting::AnteType;
 
 /// One post before the cards: the seat (index into [`Hand::seats`]) and the chips.
@@ -197,7 +197,7 @@ fn settle(hand: &mut Hand) {
 }
 
 /// A parsed hand with its antes settled.
-pub(crate) fn settled(hand: Result<Hand, String>) -> Result<Hand, String> {
+pub(crate) fn settled(hand: Item) -> Item {
     let mut hand = hand?;
     settle(&mut hand);
     Ok(hand)

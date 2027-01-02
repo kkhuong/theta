@@ -6,6 +6,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{cards, decimal, parse_double, parse_int, round, split, utf16_len, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::xml::{self, Attributes, Handler};
@@ -60,7 +61,7 @@ impl Game<'_> {
     ) -> Thrown<()> {
         let player = parse_int(attributes.get("player"))?;
         if player < 0 || (player as i8) < 0 {
-            return Err(format!("Invalid player index: {player}"));
+            return Err(HandError::PlayerIndex(player));
         }
         self.pending
             .push(action(player as i8 as usize, kind, chips, all_in)?);
@@ -70,26 +71,26 @@ impl Game<'_> {
 
 /// `DecimalFormat.parse` inside a try block: a missing attribute throws, an unreadable number is 0.
 fn lenient(text: Option<&str>) -> Thrown<f64> {
-    let text = text.ok_or("amount missing")?;
+    let text = text.ok_or(HandError::Missing("amount"))?;
     Ok(decimal(Some(text)).unwrap_or(0.0))
 }
 
 impl Handler for Game<'_> {
-    fn start(&mut self, name: &str, a: &Attributes) -> Result<(), String> {
+    fn start(&mut self, name: &str, a: &Attributes) -> Thrown<()> {
         let is = |n: &str| name.eq_ignore_ascii_case(n);
         let kind = a.get("type");
         let kind_is = |k: &str| kind.is_some_and(|x| x.eq_ignore_ascii_case(k));
         if is("game") {
             self.hand.id = a.get("id").map(str::to_string);
             // data="date|name ($buy-in)|tournament id|.."
-            let data = split(a.get("data").ok_or("no data")?, "|");
-            let mut tournament = Tournament::new(Some(data.get(2).ok_or("short data")?), None);
+            let data = split(a.get("data").ok_or(HandError::No("data"))?, "|");
+            let mut tournament = Tournament::new(Some(data.get(2).ok_or(HandError::ShortData)?), None);
             let mut m = self.parser.dollars.matcher(data[1]);
             if m.looking_at() {
                 tournament.buy_in =
                     parse_double(m.group(1).map(|s| s.replace(',', "")).as_deref())?;
             }
-            let start = a.get("starttime").ok_or("no starttime")?;
+            let start = a.get("starttime").ok_or(HandError::No("starttime"))?;
             let format = if start.contains('/') {
                 &self.parser.slashed
             } else {
@@ -105,11 +106,11 @@ impl Handler for Game<'_> {
         } else if is("players") {
             self.dealer = parse_int(a.get("dealer"))? as i64;
         } else if is("player") {
-            let balance = a.get("balance").ok_or("no balance")?.replace('$', "");
+            let balance = a.get("balance").ok_or(HandError::No("balance"))?.replace('$', "");
             // A balance that does not parse skips the player (the exception is caught around both steps).
             if let Ok(stack) = decimal(Some(&balance)) {
                 let number = parse_int(a.get("seat"))?;
-                let nickname = a.get("nickname").ok_or("player without a name")?;
+                let nickname = a.get("nickname").ok_or(HandError::PlayerWithoutName)?;
                 put(
                     &mut self.seats,
                     number as i64,
@@ -119,22 +120,22 @@ impl Handler for Game<'_> {
         } else if is("round") {
             self.round = a.get("id").map(str::to_string);
         } else if is("cards") && kind_is("HOLE") {
-            let shown = a.get("cards").ok_or("no cards")?.replace(',', "");
+            let shown = a.get("cards").ok_or(HandError::No("cards"))?.replace(',', "");
             self.hero_seat = parse_int(a.get("player"))? as i64;
             let seat = usize::try_from(self.hero_seat)
                 .ok()
                 .and_then(|i| self.seats.get_mut(i))
-                .ok_or("seat out of bounds")?;
-            seat.as_mut().ok_or("cards for an empty seat")?.cards = cards(Some(&shown))?;
+                .ok_or(HandError::SeatOutside)?;
+            seat.as_mut().ok_or(HandError::CardsForEmptySeat)?.cards = cards(Some(&shown))?;
         } else if is("cards") && kind_is("COMMUNITY") {
-            let shown = a.get("cards").ok_or("no cards")?.replace(',', "");
+            let shown = a.get("cards").ok_or(HandError::No("cards"))?.replace(',', "");
             // "POSTFLOP", "POSTTURN", "POSTRIVER": the fifth letter tells the street.
-            let round = self.round.as_deref().ok_or("no round")?;
-            let letter = round.chars().nth(4).ok_or("short round id")?;
+            let round = self.round.as_deref().ok_or(HandError::No("round"))?;
+            let letter = round.chars().nth(4).ok_or(HandError::ShortRoundId)?;
             let last = || {
                 let n = utf16_len(&shown);
                 if n < 2 || !shown.is_char_boundary(shown.len() - 2) {
-                    return Err("short board".to_string());
+                    return Err(HandError::ShortBoard);
                 }
                 cards(Some(&shown[shown.len() - 2..]))
             };
@@ -192,11 +193,11 @@ impl Handler for Game<'_> {
         Ok(())
     }
 
-    fn text(&mut self, _: &str) -> Result<(), String> {
+    fn text(&mut self, _: &str) -> Thrown<()> {
         Ok(())
     }
 
-    fn end(&mut self, name: &str) -> Result<(), String> {
+    fn end(&mut self, name: &str) -> Thrown<()> {
         if name.eq_ignore_ascii_case("round") {
             let (boards, actions): (Vec<Event>, Vec<Event>) = self
                 .pending
@@ -217,7 +218,7 @@ impl Parser for Merge {
     fn parse(&self, text: &str, _: &mut State) -> Thrown<Hand> {
         let (open, close) = (index_of(text, "<game"), index_of(text, "</game>"));
         if open < 0 || close < 0 {
-            return Err("no <game> element".into());
+            return Err(HandError::NoGameElement);
         }
         let game = substring(text, open, close + 7)?;
         let mut g = Game {
@@ -231,7 +232,7 @@ impl Parser for Merge {
             pending: Vec::new(),
         };
         // Malformed XML and an exception in the handler both end in a rejected hand here.
-        xml::parse(game, &mut g).map_err(|stop| format!("{stop:?}"))?;
+        xml::parse(game, &mut g).map_err(|stop| HandError::Xml(Box::new(stop)))?;
         let mut hand = g.hand;
         hand.skip_sb = !g.small_blind;
         hand.seats = from_dealer(&g.seats, g.dealer, hand.skip_sb)?;
