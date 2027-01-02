@@ -1,13 +1,14 @@
 //! By which rule the solves of an open spot stop (`accuracy_of`, `theta_runtime::gains::Rule`), and what of a call only says when to stop.
 
 use super::*;
+use theta_runtime::error::Error;
 
 #[cfg(test)]
 #[path = "stop_tests.rs"]
 mod stop_tests;
 
 /// An open spot's solves stop by `rule` from now on (the solve cache: an answer solved by the other rule).
-pub fn stop_by(handle: &str, rule: Rule) -> Result<(), String> {
+pub fn stop_by(handle: &str, rule: Rule) -> Result<(), Error> {
     get(handle)?.lock().unwrap().stop_by(Some(rule));
     Ok(())
 }

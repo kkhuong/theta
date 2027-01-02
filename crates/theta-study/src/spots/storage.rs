@@ -237,7 +237,7 @@ pub struct Plan {
 /// The storage of the solve estimated in `est` (the suit-isomorphic tree or the full one) under `limit_mb`: the one asked for
 /// or the first that fits ([`choose`]). What a player model nodelocked onto the solve adds afterwards ([`with_storage_for`])
 /// counts in every storage, before anything is solved.
-pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_mb: f64) -> Result<Plan, String> {
+pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_mb: f64) -> Result<Plan, Error> {
     use theta_postflop::kernel::CfrVariant;
     // The compact storages do not merge dead-card rivers.
     let (count, unmerged) = if isomorphic { (&est.count_isomorphic, &est.count_isomorphic_unmerged) } else { (&est.count, &est.count) };
