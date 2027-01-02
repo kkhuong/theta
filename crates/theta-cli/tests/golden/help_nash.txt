@@ -16,6 +16,8 @@ Options:
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --cash <GAME>
           A live cash game: blinds, straddle, bet caps and rake from a preset (`wa-1-3`, `wa-3-5-10`; the table is in crates/theta-api/src/cash.rs). Other flags win over it. Needs --tree simple|general or --tree-script
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --cash-straddle
           With --cash: the game's optional straddle is on (wa-1-3: $6; wa-3-5-10: $20)
       --bet-increment <BET_INCREMENT>
@@ -35,7 +37,7 @@ Options:
       --splash <SPLASH>
           Splash pot in chips: money the card room adds to the pot before the deal (nobody pays it; the winner of the main pot takes it, a walk included; raked with the pot). Not with the continuation model
       --bunching <BUNCHING>
-          Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat. none: only the live hands leave the deck (HRC's model) [possible values: none, folded]
+          Enumerated engine: the bunching effect. folded (the default): the hands of the players who folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat. none: only the live hands leave the deck (HRC's model) [possible values: none, folded]
       --skip-sb
           The small blind is dead (the last two seats are BU and BB)
       --icm <ICM>
@@ -119,9 +121,9 @@ Options:
       --lock <LOCK>
           Fix a range before solving: 'DECISION|ACTION|RANGE', e.g. '|R1000|22+, A2s+' for the first decision or 'R1000|C900|TT+'. Decision and action may also be given by position. Repeatable. With --engine mc, a decision after the flop: 'DECISION|ACTION|RANGE|BOARD' maps the range (combos or classes) onto the decision's buckets through the board; RANGE 'current' locks the action as it is played. In a postflop calculation (--board with ranges) BOARD may be left out on the calculation's street; after it, give the later cards ('..|..|AhKh|7c')
       --frequency-lock <FREQUENCY_LOCK>
-          With --engine mc: HRC's "frequency lock" on a decision: 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
+          A "frequency lock" on a decision (--engine mc: HRC's, with edges): 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
       --lock-after <LOCK_AFTER>
-          With --lock: iterations to solve before the locks are applied [default: 0]
+          With --lock or --frequency-lock: iterations to solve before the locks are applied [default: 0]
       --full
           JSON: include the frequency of every hand class and the end nodes
       --trace <TRACE>
@@ -174,6 +176,10 @@ Options:
           
       --solve-branch <SOLVE_BRANCH>
           'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
+      --rare-spots
+          After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`. --save writes the solve before it begins, and Ctrl-C stops it and keeps what is finished
+      --rare-spot <RARE_SPOT>
+          The same for one 'DECISION' and those on the way to it
       --target-ci <TARGET_CI>
           Stop sampling once HRC's convergence indicator is below this
       --ci-interval <CI_INTERVAL>

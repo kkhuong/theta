@@ -66,6 +66,9 @@ pub(crate) enum NodeKind {
     End { what: String },
 }
 
+/// A row of values per action, one for each hand, and the hands' weights.
+type ValuesOfHands = (Vec<Vec<f64>>, Vec<f64>);
+
 impl Engine {
     pub fn new() -> Self {
         Engine {
@@ -234,7 +237,7 @@ impl Engine {
     /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
     pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
         let pool = self.solve_pool(threads)?;
-        self.game(|g| pool.install(theta_runtime::files::carry(|| f(g))))
+        self.game(|g| pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| f(g)))))
     }
 
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
@@ -274,7 +277,7 @@ impl Engine {
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        let mut file = super::opening::save_file(path)?;
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 
@@ -352,7 +355,7 @@ impl Engine {
 
     /// [`Self::load_native`] of the strategies alone.
     pub fn load_strategies(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        let mut file = super::opening::save_file(path)?;
         self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?.map_err(String::from)
     }
 
@@ -427,6 +430,11 @@ impl Engine {
     /// Bet menus that vary by runout and line (`TreeConfig::runout`) for the next `build_tree`.
     pub fn set_runout(&mut self, r: theta_postflop::tree::RunoutSizes) {
         self.session.tree_config_mut().runout = r;
+    }
+
+    /// Every player's bet sizes ([player][street]) for the next `build_tree`.
+    pub fn set_sizes(&mut self, sizes: [[theta_postflop::tree::StreetSizes; 3]; 2]) {
+        self.session.tree_config_mut().sizes = sizes;
     }
 
     /// The menus set so far ([player][street]: `bets`).
@@ -873,28 +881,52 @@ impl Engine {
     /// value per hand (rows of 1326, NaN where the hand is not in the range or meets no
     /// opponent hand) and the hand's weight (reach x matchups).
     pub fn node_best_response(&self, path: &str, player: usize, threads: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
-        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        let read = |g: &Game| g.node_best_response(path, player).map(Some);
+        Ok(self.of_all_hands(path, player, threads, read)?.expect("a best response of the solve's own range is always there"))
+    }
+
+    /// [`Engine::node_best_response`] against a range filled up where the opponent hardly ever makes the bet faced
+    /// (`Game::node_best_response_filled`), his hands of `as_they_are` (1326) left out of it. None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, as_they_are: &[bool], threads: usize) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> {
+        self.of_all_hands(path, player, threads, |g| {
+            let left_out: Vec<bool> = g.t.hands[1 - player].iter().map(|&(c1, c2)| as_they_are[tp::cards::combo_index(c1, c2)]).collect();
+            g.node_best_response_filled(path, player, at_least, &left_out)
+        })
+    }
+
+    /// Of every hand (1326) of `player` at `path` the first of its suit twins (`Game::first_suit_twins`).
+    pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<usize>, theta_runtime::error::Error> {
         self.game_at(path, |g| {
-            pool.install(|| {
-                let (rows, w) = g.node_best_response(path, player)?;
-                let mut out = (vec![vec![f64::NAN; NUM_COMBOS]; rows.len()], vec![0.0; NUM_COMBOS]);
-                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
-                    let i = tp::cards::combo_index(c1, c2);
-                    for (k, r) in rows.iter().enumerate() {
-                        out.0[k][i] = r[h];
-                    }
-                    out.1[i] = w[h];
-                }
-                Ok(out)
-            })
+            let at = |h: usize| tp::cards::combo_index(g.t.hands[player][h].0, g.t.hands[player][h].1);
+            let mut first: Vec<usize> = (0..NUM_COMBOS).collect();
+            g.first_suit_twins(path, player)?.iter().enumerate().for_each(|(h, &twin)| first[at(h)] = at(twin as usize));
+            Ok(first)
         })?
     }
 
-    /// The WHY split at `path` (theta-postflop `why`): `groups` labels the opponent's hands in
+    /// What `read` says of `player`'s hands at `path` (rows of values, and weights), laid out over the 1326: NaN and 0 for a hand not in the
+    /// range. On `threads` of its own, gone when it is read.
+    fn of_all_hands<F>(&self, path: &str, player: usize, threads: usize, read: F) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error>
+    where
+        F: FnOnce(&Game) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> + Send,
+    {
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        self.game_at(path, |g| {
+            let Some((rows, weights)) = pool.install(|| read(g))? else { return Ok(None) };
+            let spread = |row: &[f64], absent: f64| {
+                let mut out = vec![absent; NUM_COMBOS];
+                g.t.hands[player].iter().zip(row).for_each(|(&(c1, c2), &value)| out[tp::cards::combo_index(c1, c2)] = value);
+                out
+            };
+            Ok(Some((rows.iter().map(|row| spread(row, f64::NAN)).collect(), spread(&weights, 0.0))))
+        })?
+    }
+
+    /// The WHY split at `path` (`crate::why::split`): `groups` labels the opponent's hands in
     /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
     /// each of those hands' 1326 index.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhySplit, Vec<usize>), String> {
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(crate::why::split::WhySplit, Vec<usize>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game_at(path, |g| {
@@ -904,7 +936,7 @@ impl Engine {
                     _ => return Err("nobody acts here".to_string()),
                 };
                 let opp: Vec<u16> = g.t.hands[1 - p].iter().map(|&(a, b)| groups[tp::cards::combo_index(a, b)]).collect();
-                let view = g.why(path, base, target, &opp)?;
+                let view = crate::why::split::split(g, path, base, target, &opp)?;
                 let index = g.t.hands[p].iter().map(|&(a, b)| tp::cards::combo_index(a, b)).collect();
                 Ok((view, index))
             })

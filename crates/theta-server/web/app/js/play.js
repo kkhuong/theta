@@ -8,9 +8,12 @@
 // field, Enter bet; N or Space the next hand; P pause a match. The model (no DOM) is playmodel.js.
 
 import { qualityNote } from './qualitynote.js';
+import { TOO_CLOSE } from './qualitymodel.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { PLAY_SETTINGS } from './pagesettings.js';
-import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow, problemEl } from './ui.js';
+import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow, num, problemEl } from './ui.js';
+import { whyNotReadBy } from './problem.js';
+import { argumentsOf, checked, numberOf, readable } from './refusals.js';
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
@@ -103,12 +106,10 @@ export function playPage() {
   const keptForm = store.get('play.form', {});
   const form = { ...formDefaults, ...keptForm, ...(keptForm.anteAsked || keptForm.ante === 'custom' ? {} : { anteBb: '', anteType: '' }), anteAsked: true };
   const saveForm = () => store.set('play.form', { ...form, showAll: false });
-  const raw = new Map(); // custom level index -> text the user typed that does not read as blinds yet
 
   function presetOf(id) { return presets?.find((p) => p.id === id); }
   function loadStructure(id) {
     form.struct = id;
-    raw.clear();
     if (id === 'custom') {
       const mine = store.get('play.myStructure', null) || CUSTOM_DEFAULT;
       form.levels = mine.levels.map((l) => ({ ...l }));
@@ -161,7 +162,7 @@ export function playPage() {
       deal.disabled = true;
       deal.textContent = 'Dealing…';
       let args;
-      try { args = adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form)); } catch (e) { drawSetup(); toast(e, 'error'); return; }
+      try { args = argumentsOf(body, () => adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form))); } catch (e) { drawSetup(); toast(e, 'error'); return; }
       const v = await act('play_new', args);
       if (!v) drawSetup();
     });
@@ -171,12 +172,10 @@ export function playPage() {
 
     // Session: a stack in bb and an ante preset (blinds 100/200, every hand from the same stacks).
     const sessionEl = () => {
-      const stack = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.stackBb), 'aria-label': 'Stack in bb' });
-      stack.addEventListener('input', () => { form.stackBb = Number(stack.value); stack.classList.toggle('bad', !!M.sessionProblem({ ...form, ante: 'none' })); check(); saveForm(); });
+      const stack = num(form.stackBb, { class: 'pl-input pl-w80', label: 'Stack in bb', needs: true, min: 10, max: 200, onInput: (x) => { form.stackBb = x; check(); saveForm(); } });
       const blinds = h('b', { class: 'pl-blinds' }, M.sessionBlinds(form.ante, form));
       const customEl = h('div', { class: 'pl-row pl-wrap-row', hidden: form.ante !== 'custom' });
-      const anteBb = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.anteBb), 'aria-label': 'Ante in bb' });
-      anteBb.addEventListener('input', () => { form.anteBb = anteBb.value.trim() === '' ? '' : Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
+      const anteBb = num(form.anteBb, { class: 'pl-input pl-w80', label: 'Ante in bb', needs: true, min: 0, max: 1, onInput: (x) => { form.anteBb = x; blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); } });
       customEl.append(
         h('label', { class: 'pl-fld' }, h('span', { class: 'pl-fld-l' }, 'Ante'), h('span', { class: 'pl-row' }, anteBb, h('span', null, 'bb'))),
         seg('Who posts', [['regular', 'Everyone'], ['bb', 'BB ante'], ['bb_ante_first', 'BB ante, ante first']], form.anteType, (v) => { form.anteType = v; blinds.textContent = M.sessionBlinds(form.ante, form); saveForm(); }),
@@ -211,14 +210,8 @@ export function playPage() {
         more.textContent = form.showAll ? 'Show the first 8 levels' : `Show all ${n} levels`;
         check();
       };
-      const stack = h('input', { type: 'text', inputmode: 'numeric', class: 'pl-input pl-w96', value: M.num(form.stack, 0), 'aria-label': 'Starting stack in chips' });
-      stack.addEventListener('input', () => {
-        form.stack = Number(stack.value.replace(/,/g, ''));
-        stack.classList.toggle('bad', !(form.stack > 0 && form.stack <= 32767 && Number.isInteger(form.stack)));
-        saveForm(); refresh();
-      });
-      const every = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w56', value: String(form.every), 'aria-label': form.pace === 'hands' ? 'Hands per level' : 'Minutes per level' });
-      every.addEventListener('input', () => { form.every = Number(every.value); every.classList.toggle('bad', !(form.every > 0)); saveForm(); refresh(); });
+      const stack = num(M.num(form.stack, 0), { class: 'pl-input pl-w96', label: 'Starting stack in chips', needs: true, int: true, min: 1, max: 32767, onInput: (x) => { form.stack = x; saveForm(); refresh(); } });
+      const every = num(form.every, { class: 'pl-input pl-w56', label: form.pace === 'hands' ? 'Hands per level' : 'Minutes per level', needs: true, above: 0, onInput: (x) => { form.every = x; saveForm(); refresh(); } });
       const thinking = h('input', { type: 'checkbox', checked: form.countThinking });
       thinking.addEventListener('change', () => { form.countThinking = thinking.checked; saveForm(); });
       const custom = form.struct === 'custom';
@@ -227,14 +220,13 @@ export function playPage() {
         const i = r.n - 1;
         let blindsCell;
         if (custom) {
-          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: raw.get(i) ?? r.blinds, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante\n100(25)/200(25): ante from everyone\n100/200: no ante' });
-          if (raw.has(i)) inp.classList.add('bad');
+          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: r.blinds, 'data-key': `blinds ${numberOf(form.levels[i])}`, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante\n100(25)/200(25): ante from everyone\n100/200: no ante' });
+          checked(inp, whyNotReadBy(M.readLevel));
           inp.addEventListener('input', () => {
-            const l = M.parseBlinds(inp.value);
-            inp.classList.toggle('bad', !l);
-            if (l) { form.levels[i] = l; raw.delete(i); } else { raw.set(i, inp.value); }
+            const level = M.parseBlinds(inp.value);
+            if (!level) return;
+            Object.assign(form.levels[i], level); // (The level stays the same thing: what is typed for it goes by it.)
             saveForm(); refresh();
-            if (!l) { problem.textContent = `Level ${r.n}: blinds like 100/200(200)`; deal.disabled = true; }
           });
           blindsCell = h('td', null, inp);
         } else {
@@ -243,9 +235,14 @@ export function playPage() {
         levelsBody.append(h('tr', { 'data-n': r.n },
           h('td', { class: 'pl-muted' }, String(r.n)), blindsCell,
           h('td', { class: 'num pl-muted pl-at' }, r.at), h('td', { class: 'num pl-strong pl-depth' }, r.depth),
-          custom ? h('td', { class: 'pl-x' }, form.levels.length > 1 ? h('button', { type: 'button', class: 'pl-icon-btn', 'aria-label': `Remove level ${r.n}`, title: 'Remove this level', onclick: () => { form.levels.splice(i, 1); raw.clear(); redraw(); } }, '×') : null) : null));
+          custom ? h('td', { class: 'pl-x' }, form.levels.length > 1 ? h('button', { type: 'button', class: 'pl-icon-btn', 'aria-label': `Remove level ${r.n}`, title: 'Remove this level', onclick: () => { form.levels.splice(i, 1); redraw(); } }, '×') : null) : null));
       }
-      const more = h('button', { type: 'button', class: 'pl-btn', onclick: () => { form.showAll = !form.showAll; drawSetup(); } });
+      const more = h('button', { type: 'button', class: 'pl-btn', onclick: () => {
+        // (A level with refused blinds is not put out of sight.)
+        try { readable(levelsBody); } catch (e) { toast(e, 'error'); return; }
+        form.showAll = !form.showAll;
+        drawSetup();
+      } });
       const addLevel = () => {
         const l = form.levels[form.levels.length - 1] || { sb: 50, bb: 100, ante: 100, ante_type: 'bb' };
         const k = 1.5;
@@ -261,7 +258,6 @@ export function playPage() {
           const r = M.parseLevels(ta.value);
           form.struct = 'custom';
           form.levels = r.levels;
-          raw.clear();
           if (r.starting_stack) form.stack = r.starting_stack;
           if (r.level_hands) { form.pace = 'hands'; form.every = r.level_hands; } else if (r.level_minutes) { form.pace = 'time'; form.every = r.level_minutes; }
           redraw();
@@ -681,7 +677,7 @@ export function playPage() {
         h('b', { class: `pl-verdict v-${v.cls}`, style: { color: v.color }, title: unsettled ? unsettledTip(d) : null }, v.text)),
       legend, grid,
       h('table', { class: 'pl-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Frequency'), h('th', { class: 'num' }, 'EV'))), h('tbody', null, rows)),
-      lossLine, qualityNote(d.quality),
+      lossLine, d.too_close ? h('p', { class: 'small muted' }, TOO_CLOSE) : null, qualityNote(d.quality),
       h('div', { class: 'pl-src' }, `theta's ${src}${d.mapped ? ', your size mapped to theta\'s nearest' : ''}, ${d.combo} as dealt`));
   }
 

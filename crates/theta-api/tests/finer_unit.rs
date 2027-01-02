@@ -6,7 +6,6 @@ use theta_preflop::grain::Grain;
 use theta_runtime::tempdir::TempDir;
 
 fn call(op: &str, args: &Value) -> Value {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut args = args.clone();
     if ["nash", "postflop_solve", "postflop_solve_multiway"].contains(&op) {
         args["cache"] = json!(false);
@@ -101,7 +100,7 @@ fn a_multiway_file_keeps_its_grain() {
     let dir = TempDir::new("finer-unit-multiway");
     let player = |range: &str| json!({"stack": 5, "invested": 10.0 / 4.0, "range": range});
     let spot = json!({"board": "Tc Jd Qh Ks As", "pot": 7.5, "players": [player("22,33"), player("44,55"), player("66,77")], "small_blind": 0.5, "big_blind": 1, "ante": 0,
-        "equity": {"model": "satellite", "seats": 1, "seat_value": 100}, "bets": {"bet": [33], "raise": [], "allin": true}, "iterations": 20, "device": "cpu", "threads": 1});
+        "equity": {"model": "satellite", "seats": 1, "seat_value": 100}, "bets": {"bet": [33, "a"], "raise": []}, "iterations": 20, "device": "cpu", "threads": 1});
     let evs = |v: &Value| v["players"].as_array().unwrap().iter().map(|p| p["ev"].clone()).collect::<Vec<_>>();
     for grain in Grain::ALL {
         let path = dir.join(format!("{}.theta", grain.per_chip())).to_string_lossy().into_owned();

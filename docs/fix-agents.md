@@ -27,22 +27,11 @@ Working rules:
 - When running a server for testing, use a free port, a scratch workspace and
   `THETA_NO_UPDATE_CHECK=1`; stop it afterwards. GUI rules: `docs/gui-agents.md`.
 
-## HRC's bugs: the compatibility switch
+## HRC's bugs
 
-HRC mode is an explicit option of each calculation (refactor phase 6, `results/refactor_phase6_hrc_option_2026-12-17`): the
-engines and foundations take a `theta_runtime::compat::Compat` from their caller (the hand's `HandSetup::compat`,
-a field of the solver or table that came from it, or an argument such as `parse_range(text, compat)`) and never
-read the process-wide mode; `scripts/check-arch.sh` (rule 6) fails if they do. Fixed behaviour by default, HRC's
-behaviour exactly in `Compat::Hrc`. The edges (programs, server, theta-api, services, compatibility crates, tests)
-turn the process-wide mode into that value: `compat::mode()`, HRC mode when `THETA_COMPAT=hrc` (or after
-`compat::set(Compat::Hrc)`). The comparison scripts and `run_all.sh` set HRC mode, and `.cargo/config.toml` sets it
-for `cargo test`, because most tests compare with recorded HRC results. So when you fix one of HRC's bugs:
-- keep HRC's code path exactly as it is under `if setup.compat.is_hrc() { .. }` (or whatever `Compat` reaches
-  that code), and put the fix in the other branch; the comparisons and existing tests must still pass unchanged;
-  if the code has no `Compat` yet, thread it in from the caller, never read `compat::mode()` in an engine;
-- test the fixed behaviour in a test of its own that runs both modes on the same input, each with its own
-  explicit mode (`HandSetup::new(..).with_compat(Compat::Fixed)`; see
-  `crates/theta-preflop/tests/compat_one_process.rs`);
-- move the item in README from "HRC bugs reproduced on purpose" to a section "HRC bugs fixed"
-  (create it after that list if it is not there yet), saying what HRC does, what the port does
-  now, and that HRC mode keeps HRC's behaviour.
+Theta has none of them on purpose, and no switch that brings them back. Most tests compare with recorded HRC results. So when you find one of
+HRC's bugs here:
+- fix it, and test the right behaviour;
+- a recorded result of HRC's that holds the bug becomes Theta's own, with the name of the difference beside it (`differs_from_hrc`:
+  `theta_runtime::recordings`); what HRC's recording still judges stays HRC's;
+- say in `docs/reference/hrc-differences.md`, "HRC bugs fixed", what HRC does and what Theta does.

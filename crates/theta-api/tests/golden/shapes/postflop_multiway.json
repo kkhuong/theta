@@ -114,7 +114,8 @@
           "gain": {
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "text": "string",
           "to_do": {
@@ -200,7 +201,8 @@
           "gain": {
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "not_good?": {
             "[]": {
@@ -264,7 +266,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -283,9 +286,11 @@
     "spot": {
       "ante": "number",
       "bets": {
-        "allin": "boolean",
         "bet": {
-          "[]": "number"
+          "[]": [
+            "number",
+            "string"
+          ]
         },
         "raise": {
           "[]": []
@@ -393,7 +398,8 @@
           "gain": {
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "text": "string",
           "to_do": {
@@ -478,7 +484,8 @@
             "gain": {
               "good_pct": "number",
               "of": "string",
-              "pct": "number"
+              "pct": "number",
+              "rough_pct": "number"
             },
             "not_good?": {
               "[]": {
@@ -543,7 +550,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {

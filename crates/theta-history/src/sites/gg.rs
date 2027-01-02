@@ -10,7 +10,6 @@ use crate::jtext::{amount, blinds, buy_in, cards, lines, parse_int, split, Throw
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 pub(crate) struct Gg {
     head: Pattern,
@@ -109,9 +108,8 @@ impl Parser for Gg {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                // "and is all-in": HRC never reads it (every action is not all-in); fixed, it is kept.
-                let all_in = !compat::hrc() && m.group(7).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let all_in = m.group(7).is_some();
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {

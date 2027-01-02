@@ -125,37 +125,64 @@ pub enum Fault {
     CopyBack,
 }
 
-thread_local! {
-    static NEXT: Cell<Option<(u32, Fault)>> = const { Cell::new(None) };
+/// Which step an injected failure hits. A step is a Metal command buffer or a CubeCL `iterate`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    /// The step after this many good ones. How many steps a solve has depends on the card's speed (theta-postflop's
+    /// `gpu_commands`), so this says "not before", never which iteration.
+    AfterSteps(u32),
+    /// The step that runs this iteration of a 2-way run, counted from 1 (`GpuRun` says what each step runs).
+    InIteration(u32),
 }
 
-/// Tests: of the GPU steps this thread submits from now on, the one after `skip` good ones fails (once). A step is a
-/// Metal command buffer or a CubeCL `iterate`. `None` clears it. Returns what was still pending.
+thread_local! {
+    static NEXT: Cell<Option<(When, Fault)>> = const { Cell::new(None) };
+}
+
+/// Tests: of the GPU steps this thread submits from now on, the one after `skip` good ones fails (once). `None` clears it.
+/// Returns what was still pending.
 #[doc(hidden)]
-pub fn inject(fault: Option<(u32, Fault)>) -> Option<(u32, Fault)> {
+pub fn inject(fault: Option<(u32, Fault)>) -> Option<(When, Fault)> {
+    inject_when(fault.map(|(skip, f)| (When::AfterSteps(skip), f)))
+}
+
+/// [`inject`] with any [`When`]; also how a failure that is pending goes on to another thread.
+#[doc(hidden)]
+pub fn inject_when(fault: Option<(When, Fault)>) -> Option<(When, Fault)> {
     NEXT.with(|n| n.replace(fault))
+}
+
+/// The step submitted next ends with this iteration of its run.
+pub fn step_ends_with(iteration: u32) {
+    NEXT.with(|n| {
+        if let Some((When::InIteration(wanted), f)) = n.get() {
+            if wanted <= iteration {
+                n.set(Some((When::AfterSteps(0), f)));
+            }
+        }
+    })
 }
 
 /// The fault of the step being submitted now, if one was injected.
 pub fn next() -> Option<Fault> {
     NEXT.with(|n| match n.get() {
-        Some((0, Fault::CopyBack)) => None,
-        Some((0, f)) => {
+        Some((When::AfterSteps(0), Fault::CopyBack)) => None,
+        Some((When::AfterSteps(0), f)) => {
             n.set(None);
             Some(f)
         }
-        Some((k, f)) => {
-            n.set(Some((k - 1, f)));
+        Some((When::AfterSteps(k), f)) => {
+            n.set(Some((When::AfterSteps(k - 1), f)));
             None
         }
-        None => None,
+        Some((When::InIteration(_), _)) | None => None,
     })
 }
 
 /// The injected failure of a copy back into the game, if one is due.
 pub fn copy_back() -> Result<(), Error> {
     NEXT.with(|n| match n.get() {
-        Some((0, Fault::CopyBack)) => {
+        Some((When::AfterSteps(0), Fault::CopyBack)) => {
             n.set(None);
             Err(err!("the GPU's rows could not be read: {INJECTED}"))
         }
@@ -195,6 +222,18 @@ mod tests {
         assert_eq!(inject(Some((1, Fault::CopyBack))), None);
         assert_eq!((copy_back().is_ok(), next(), next()), (true, None, None));
         assert_eq!((copy_back().is_err(), copy_back().is_ok()), (true, true));
+        assert_eq!(inject(None), None);
+    }
+
+    #[test]
+    fn a_fault_in_an_iteration_hits_the_step_that_runs_it() {
+        inject_when(Some((When::InIteration(40), Fault::Error)));
+        // Steps of 1, 38 and 11 iterations.
+        let hit = [1, 39, 50].map(|last| {
+            step_ends_with(last);
+            next()
+        });
+        assert_eq!(hit, [None, None, Some(Fault::Error)]);
         assert_eq!(inject(None), None);
     }
 }

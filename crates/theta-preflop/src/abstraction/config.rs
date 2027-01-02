@@ -88,7 +88,7 @@ pub enum RiverSuits {
     AsDealt,
     /// In canonical suits ([`Rule::RiverRelaxedCanonical`]).
     Canonical,
-    /// For a new calculation outside HRC mode: canonical if that gives some
+    /// For a new calculation: canonical if that gives some
     /// player fewer river buckets, otherwise as dealt. So a calculation
     /// only uses the canonical rule when its bucket counts differ from
     /// HRC's, and HRC refuses such a file ("Unexpected number of buckets")

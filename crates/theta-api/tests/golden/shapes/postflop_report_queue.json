@@ -235,7 +235,6 @@
       },
       "chip_unit": "number",
       "effective_stack": "number",
-      "mode": "string",
       "payoffs": {
         "model": "string"
       },
@@ -394,7 +393,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "verdict": "string"

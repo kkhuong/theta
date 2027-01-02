@@ -215,7 +215,7 @@ use theta_play::rules::{AnteType, Structure, Table};
 use theta_play::tree::Step;
 
 /// The matrix game alone, without the settled-root check.
-fn solve_matrix(g: &mut theta_preflop::play_matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, Error> {
+fn solve_matrix(g: &mut theta_play::matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, Error> {
     theta_play::solve::run(g, target, rule, most, deadline, every, &mut theta_postflop::settle::Settle::new(theta_postflop::settle::SettleConfig::OFF))
 }
 
@@ -678,7 +678,7 @@ mod safe {
     use super::*;
     use theta_play::flop::FlopGame;
     use theta_play::tree::{self, Menu, StreetTree};
-    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
+    use theta_play::matrix::{Gadget, GadgetKind, MGame};
 
     pub const HUMAN: usize = 1; // the big blind, out of position: acts first after the flop
     pub const BOT: usize = 0;
@@ -841,7 +841,7 @@ mod safe {
                     init[HUMAN] = b.game.reach(&[near])[HUMAN].clone();
                     MGame::new(
                         s.game.nodes.clone(),
-                        theta_preflop::play_matrix::Matrix::new(
+                        theta_play::matrix::Matrix::new(
                             s.hands[0].len(),
                             s.hands[1].len(),
                             w_of(&s),
@@ -853,7 +853,7 @@ mod safe {
                 }
                 Some(k) => MGame::with_gadget(
                     s.game.nodes.clone(),
-                    theta_preflop::play_matrix::Matrix::new(
+                    theta_play::matrix::Matrix::new(
                         s.hands[0].len(),
                         s.hands[1].len(),
                         w_of(&s),
@@ -1286,21 +1286,20 @@ fn bb_ante_default_is_blind_first() {
 fn blinds_in_the_compact_form() {
     use theta_play::rules::AnteType;
     use theta_play::session::blinds_text;
-    assert_eq!(blinds_text(100, 200, 200, AnteType::Bb), "100/200(200)");
-    assert_eq!(
-        blinds_text(100, 200, 200, AnteType::BbAnteFirst),
-        "100/200(200)"
-    );
-    assert_eq!(
-        blinds_text(100, 200, 25, AnteType::Regular),
-        "100(25)/200(25)"
-    );
-    assert_eq!(blinds_text(100, 200, 0, AnteType::Bb), "100/200");
+    // (The app's blindsOf is held to the same table.)
+    let table: serde_json::Value = serde_json::from_str(include_str!("../../theta-server/tests/data/blinds.json")).unwrap();
+    for row in table.as_array().unwrap() {
+        let number = |name: &str| row[name].as_i64().unwrap();
+        let who_posts = match row["payer"].as_str().unwrap() {
+            "all" => vec![AnteType::Regular],
+            "bb" => vec![AnteType::Bb, AnteType::BbAnteFirst],
+            _ => vec![AnteType::None, AnteType::Bb],
+        };
+        for ante_type in who_posts {
+            assert_eq!(blinds_text(number("sb"), number("bb"), number("ante"), ante_type), row["text"].as_str().unwrap());
+        }
+    }
     assert_eq!(blinds_text(100, 200, 50, AnteType::None), "100/200");
-    assert_eq!(
-        blinds_text(5000, 10000, 10000, AnteType::Bb),
-        "5,000/10,000(10,000)"
-    );
     let v = theta_play::play_structures(&serde_json::json!({}))
         .unwrap()
         .json;

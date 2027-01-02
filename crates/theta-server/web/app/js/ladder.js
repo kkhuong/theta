@@ -9,10 +9,10 @@
 //   opts: { record, names, node, picked, busy, setup, onSetup(setup), onRun(setup), onPick(col), onExport(fmt),
 //           saved: [{ index, name }], onSaved(index), unit }
 
-import { h, fmt, button, select, segmented } from './ui.js';
+import { h, fmt, button, listField, select, segmented } from './ui.js';
 import { decorate } from './actions.js';
 import { CLASS_NAMES, cellOf } from './range.js';
-import { LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency } from './laddermodel.js';
+import { readSteps, LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency, actionWord, lineWords } from './laddermodel.js';
 
 /** How the next ladder runs. @typedef {{ leak: string, steps: string, earlier?: boolean }} Setup */
 /**
@@ -36,7 +36,7 @@ function actKind(short) {
 /** The reply's actions with the app's colours, most aggressive first (each keeps its index).
  *  @param {Array<{ short: string, frequency: number }>} actions @returns {Deco[]} */
 function colours(actions) {
-  return decorate(actions.map((a) => ({ ...actKind(a.short), label: a.short, frequency: a.frequency })));
+  return decorate(actions.map((a) => ({ ...actKind(a.short), label: actionWord(a.short), frequency: a.frequency })));
 }
 
 /** @param {Deco[]} deco @param {number} width */
@@ -84,6 +84,7 @@ function setupRow(o) {
   const leakSel = select(allowed.map(([k, label]) => [k, label]), allowed.some(([k]) => k === s.leak) ? s.leak : allowed[0]?.[0], (v) => o.onSetup({ ...s, leak: v }), { label: 'Leak' });
   leakSel.title = (LEAKS.find(([k]) => k === s.leak) || [])[2] || '';
   const steps = h('input', { type: 'text', value: s.steps, 'aria-label': 'Steps (points)', title: 'Points of the range the leak moves, per step', style: { width: '96px' } });
+  listField(steps, readSteps);
   steps.addEventListener('change', () => o.onSetup({ ...s, steps: steps.value }));
   const earlier = h('input', { type: 'checkbox', checked: s.earlier !== false });
   earlier.addEventListener('change', () => o.onSetup({ ...s, earlier: earlier.checked }));
@@ -123,8 +124,8 @@ export function ladderPanel(o) {
     const deco = rep ? colours(rep.actions) : [];
     const lf = leakFrequency(c, record);
     const el = h('button', { type: 'button', class: `ld-col${o.picked === c.key ? ' pick' : ''}`, title: c.key === 'theory' ? 'The spot as solved' : c.file ? 'Open this step\'s solved tree' : 'No tree saved for this step', disabled: c.key !== 'theory' && !c.file },
-      h('span', { class: 'ld-ct' }, h('b', null, c.label), h('span', { class: 'small muted', title: `${who} ${record.to} this % of the time${c.capped ? ` (the range had ${fmt.num(c.applied, 1)} points to move)` : ''}` }, `${who} ${record.to} ${fmt.pct(lf)}${c.capped ? '*' : ''}`)),
-      rep ? h('span', { class: 'small muted ld-line', title: rep.line }, `${rep.player} after ${rep.line}`) : null,
+      h('span', { class: 'ld-ct' }, h('b', null, c.label), h('span', { class: 'small muted', title: `${who} ${actionWord(record.to)} this % of the time${c.capped ? ` (the range had ${fmt.num(c.applied, 1)} points to move)` : ''}` }, `${who} ${actionWord(record.to)} ${fmt.pct(lf)}${c.capped ? '*' : ''}`)),
+      rep ? h('span', { class: 'small muted ld-line', title: lineWords(rep.line, names) }, `${rep.player} after ${lineWords(rep.line, names)}`) : null,
       rep ? mixBar(deco, 160) : null,
       rep ? h('span', { class: 'small ld-mix' }, deco.map((a) => h('span', null, h('span', { class: 'sw', style: { background: a.color } }), `${a.label} ${fmt.pct(a.frequency)}`))) : null,
       rep ? miniGrid(deco, rep.grid, 150) : null,
@@ -140,7 +141,7 @@ export function ladderPanel(o) {
   if (lines.length) {
     parts.push(h('table', { class: 'tbl' },
       h('thead', null, h('tr', null, h('th', null, 'Lines that change most'), h('th', null, ''), (record.rows || []).map((r) => h('th', { class: 'num' }, `+${r.points}`)))),
-      h('tbody', null, lines.map((l) => h('tr', null, h('td', { title: l.path }, l.line || 'root'), h('td', null, `${l.player} ${l.action}`),
+      h('tbody', null, lines.map((l) => h('tr', null, h('td', { title: l.path }, lineWords(l.line, names)), h('td', null, `${l.player} ${actionWord(l.action)}`),
         l.change.map((x) => h('td', { class: 'num' }, x == null ? '–' : fmt.signed(x * 100, 0))))))));
   }
   if (record.cancelled) parts.push(h('span', { class: 'pill warn' }, 'cancelled'));

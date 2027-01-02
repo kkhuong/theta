@@ -54,10 +54,10 @@ impl Drop for Server {
 }
 
 fn start(name: &str) -> Server {
+    // (Without the word `http`: what it is when nothing is said.)
     let dir = theta_runtime::tempdir::TempDir::new(&format!("shutdown-{name}"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
         .args([
-            "http",
             "--addr",
             "127.0.0.1:0",
             "--workspace",
@@ -217,6 +217,56 @@ fn a_running_hand_is_written_too() {
         deals(&file) > at_start,
         "{} deals, {at_start} at the start",
         deals(&file)
+    );
+}
+
+/// Seconds within which a closing server has written its hands. (It takes under one; Windows ends a closing console's program after about 5. The rest is for a busy machine.)
+const SOON_S: u64 = 20;
+
+/// A solve whose rare spots are being solved, in one run and without autosaves: nothing of it is in a file yet. In the middle of a group of spots the hand cannot be
+/// written, and the group can take longer than a closing program has.
+#[test]
+fn a_solve_in_the_middle_of_its_rare_spots_is_not_lost() {
+    let mut server = start("rare-spots");
+    let work = server.dir.join("work.theta").to_str().unwrap().to_string();
+    let tree = json!({"type": "simple", "preflop_sizes": ["2.2bb", "2.5x", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0]});
+    let satellite = json!({"model": "icm", "payouts": [250, 250, 250, 250]});
+    let hand = json!({"stacks": [4550, 1000, 1250, 367, 927, 163, 1255, 740], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular",
+                      "engine": "monte_carlo", "equity": satellite, "tree": tree, "iterations": 0, "work": work, "autosave_seconds": 0});
+    let (_, started) = send(server.addr, "POST", "/api/live", &hand);
+    let id = started["session"].as_str().unwrap().to_string();
+    let wait = format!("/api/live/{id}/wait");
+    let (_, state) = send(server.addr, "GET", &wait, &Value::Null);
+    assert_eq!(state["state"], "idle", "{state}");
+    let deals = 200_000;
+    let run = json!({"iterations": deals, "threads": 1, "seed": 1, "rare_spots": "all"});
+    let (status, ran) = send(server.addr, "POST", &format!("/api/live/{id}/run"), &run);
+    assert_eq!(status, 202, "{ran}");
+    let asked = Instant::now();
+    loop {
+        let (_, state) = send(server.addr, "GET", &format!("/api/live/{id}"), &Value::Null);
+        if state["progress"]["phase"] == "rare_spots" {
+            break;
+        }
+        assert!(asked.elapsed() < Duration::from_secs(60), "{state}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let asked = Instant::now();
+    let stderr = signal(&mut server, "SIGTERM");
+    let took = asked.elapsed();
+    assert!(stderr.contains(&format!("wrote {work}")), "{stderr}");
+    assert!(took < Duration::from_secs(SOON_S), "{took:?}");
+    let file = load(&work);
+    assert!(
+        file["nodes"][0]["visits"].as_u64().unwrap() >= deals,
+        "the solve"
+    );
+    assert!(
+        file["rare_pass"]["left"]
+            .as_u64()
+            .is_none_or(|left| left > 0),
+        "stopped: {}",
+        file["rare_pass"]
     );
 }
 

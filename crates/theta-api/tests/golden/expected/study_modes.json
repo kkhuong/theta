@@ -932,7 +932,8 @@
           "gain": {
             "of": "hand",
             "pct": 1.47730057,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.886380345,
           "to_do": {
@@ -1882,7 +1883,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.376195793,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.225717476,
           "to_do": {
@@ -1980,7 +1982,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -2006,7 +2008,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -2027,7 +2029,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2057,7 +2060,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2082,7 +2086,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2112,7 +2117,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2142,7 +2148,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2172,7 +2179,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2202,7 +2210,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2214,7 +2223,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.0,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0
         },
@@ -2233,11 +2243,11 @@
       },
       "text": [
         "Fast mode: good: a player could still win 0% of the pot by playing otherwise",
-        "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
+        "BTN   start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         58.2%  K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  R1200     41.8%  22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
         "",
@@ -2270,7 +2280,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -2296,7 +2306,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -2317,7 +2327,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2347,7 +2358,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2372,7 +2384,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2402,7 +2415,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2432,7 +2446,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2462,7 +2477,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2492,7 +2508,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0
             }
@@ -2504,7 +2521,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.0,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0
         },
@@ -2523,11 +2541,11 @@
       },
       "text": [
         "Default mode: good: a player could still win 0% of the pot by playing otherwise",
-        "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
+        "BTN   start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         58.2%  K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  R1200     41.8%  22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
         "",

@@ -2250,12 +2250,13 @@ impl GpuSolver {
         unsafe { slice(&mut self.b.cfv, len) }
     }
 
-    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
+    /// `count` iterations in one command buffer, [`crate::gpu_commands::MOST_IN_A_COMMAND`] at most ([`crate::gpu_commands::in_commands`]): DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
     /// command failed, or left no trace of having run: `crate::gpu_fault`) leaves the rows unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         if count == 0 {
             return Ok(());
         }
+        debug_assert!(count <= crate::gpu_commands::MOST_IN_A_COMMAND, "{count} iterations in one command: gpu_commands::in_commands");
         self.root_values().fill(crate::gpu_fault::UNWRITTEN);
         let mut cb = command_buffer(&self.queue)?;
         let mut enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
@@ -2303,12 +2304,7 @@ impl GpuSolver {
         }
         for _ in 0..count {
             self.iteration += 1;
-            let t = self.iteration as f64;
-            let prev = t - 1.0;
-            // DCFR+ (`CfrVariant::step`): the same positive discount, negative regrets clipped (neg 0), no sums.
-            let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
-            let neg = if prev > 0.0 && self.li.is_none() { 0.5 } else { 0.0 };
-            let gamma = crate::solver::averaging::factor(self.iteration, self.averaging);
+            let crate::solver::Discount { pos, neg, strat: gamma } = crate::solver::Discount::on_gpu(self.iteration, self.averaging, self.li.is_some());
             for trav in 0..2u32 {
                 let stamp = self.iteration.wrapping_mul(2).wrapping_add(trav + 1);
                 let base = Params { lo: 0, count: 0, trav, maxh: self.maxh, n0: self.n[0], n1: self.n[1], pos, neg, gamma, only: 2, stamp };

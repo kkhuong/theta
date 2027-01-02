@@ -90,9 +90,7 @@ pub fn rename(a: RenameArgs) -> Result<Output, String> {
         return Ok(Output { json: value, text: format!("{} -> {}", from.display(), to.display()) });
     }
     if to != from {
-        if to.exists() && !a.overwrite {
-            return Err(format!("{} exists already; give \"overwrite\": true to replace it", to.display()));
-        }
+        theta_runtime::files::ask_before(&to, a.overwrite, "name")?;
         theta_runtime::files::replace(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let value = json!({"path": to.to_string_lossy(), "name": hand_name(&to), "previous": a.path});
@@ -133,9 +131,7 @@ pub fn duplicate(a: DuplicateArgs) -> Result<Output, String> {
     if to == from {
         return Err("the copy needs another file than the original".into());
     }
-    if to.exists() && !a.overwrite {
-        return Err(format!("{} exists already; give \"overwrite\": true to replace it", to.display()));
-    }
+    theta_runtime::files::ask_before(&to, a.overwrite, "to")?;
     // A save file must be one: a damaged file is not worth a second copy.
     if extension(&from) != ".json" {
         theta_hrc::viewer::Viewer::open(&from).map(|_| ())?;
@@ -266,7 +262,7 @@ pub fn abstraction_schema() -> Value {
         "properties": {
             "path": {"type": "string", "description": "A complete save (.hrcz) of a whole hand solved with postflop betting."},
             "abstraction": {
-                "type": ["string", "integer", "array"],
+                "type": ["string", "integer", "array"], "items": {"type": "integer"}, "minimum": 1,
                 "description": "The new bucket counts, as nash's abstraction: \"512\", \"1024,256,256\" (flop, turn, river) or \
                                 \"default\". Left out: only the hand's current abstractions and the available ones are listed."
             },
@@ -317,7 +313,7 @@ pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
         return Ok(Output { json: value, text });
     };
     let argument: AbstractionArg = AbstractionArg::deserialize(wanted).map_err(|e| format!("abstraction: {e}"))?;
-    if matches!(&argument, AbstractionArg::Named(name) if name == "classes") {
+    if argument == AbstractionArg::Classes {
         return Err("a saved hand's abstraction can only be changed to one of HRC's precomputed ones".into());
     }
     let (_, groups) = super::abstraction_for(&argument)?.ok_or("no abstraction")?;

@@ -25,7 +25,8 @@ use serde_json::{json, Map, Value};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
 use theta_preflop::nash::{EquityModel, Hands, NodeKind, Solver};
-use theta_preflop::positions::{self, our_button, seat_names};
+use theta_preflop::named::seats_of;
+use theta_preflop::positions::{self, our_button, our_names, seat_names};
 
 const GROUPS: [Act; 4] = [Act::Allin, Act::Raise, Act::Call, Act::Fold];
 
@@ -146,12 +147,15 @@ struct Assignment {
     equilibrium_iterations: Option<usize>,
 }
 
+/// The seat a name means: one of `names`, or that seat's other name (ours, and UTG, UTG+1, BU as profiles and older files have them).
 fn seat_index(names: &[String], key: &str) -> Result<usize, String> {
-    names
+    let dead_sb = !names.iter().any(|n| n == "SB");
+    let ours = our_names(names.len(), dead_sb).unwrap_or_default();
+    [names, &ours, &seat_names(names.len(), dead_sb)]
         .iter()
-        .position(|n| our_button(n).eq_ignore_ascii_case(our_button(key)))
+        .find_map(|list| list.iter().position(|n| our_button(n).eq_ignore_ascii_case(our_button(key))))
         .or_else(|| key.parse::<usize>().ok().filter(|&i| i < names.len()))
-        .ok_or_else(|| format!("models: no seat \"{key}\" at this table ({})", names.join(", ")))
+        .ok_or_else(|| format!("models: no seat \"{key}\" at this table ({})", ours.join(", ")))
 }
 
 fn assignment(m: &Value, names: &[String]) -> Result<Assignment, String> {
@@ -196,6 +200,7 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
         return Ok(());
     }
     // 1. the equilibrium, on a copy
+    theta_preflop::interrupt::phase("equilibrium")?;
     let mut eq = solver.clone();
     eq.iterate(a.equilibrium_iterations.unwrap_or(iterations).max(1))?;
     // 2-3. the reads, top-down so that each decision knows how the read reaches it
@@ -524,8 +529,6 @@ fn rename(answer: &mut Value, models: &Value) -> bool {
     other
 }
 
-/// The models block of a `nash` result: the seats, what each decision used and, with trust the
-/// read on and a hero, the readout (in the result's units via `convert`).
 /// The seats that play a model, by number, each with the model's name.
 pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     #[derive(Deserialize)]
@@ -541,6 +544,8 @@ pub fn modelled(solver: &Solver) -> Vec<(usize, String)> {
     note.into_iter().flat_map(|n| n.seats).filter_map(|(seat, plays)| Some((names.iter().position(|n| *n == seat)?, plays.model))).collect()
 }
 
+/// The models block of a `nash` result: the seats, what each decision used and, with trust the
+/// read on and a hero, the readout (in the result's units via `convert`).
 pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
     let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()).filter(Value::is_object) else { return };
     #[derive(Deserialize)]
@@ -551,7 +556,7 @@ pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) 
     let mut m = note;
     if let (Some((p, seats)), Some(hero)) = (solver.trust(), &hero) {
         let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
-        if let Some(h) = names.iter().position(|n| n == hero) {
+        if let Ok(h) = seat_index(&names, hero) {
             if let Ok(r) = solver.trust_readout(h) {
                 let heads_up_chip = solver.setup.players() == 2 && matches!(solver.valuation.model, EquityModel::ChipEv { rake: None }) && seats.len() == 1;
                 let worst = if heads_up_chip { solver.exploitability(seats[0]).ok().map(|x| r.ev_vs_mix - x) } else { None };
@@ -564,13 +569,51 @@ pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) 
             }
         }
     }
+    let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
+    show_seats(&mut m, &names, &seats_of(&solver.setup));
     out["models"] = m;
+}
+
+/// The seats of the models' part of an answer as a person reads them; the note in the file keeps the names the profiles go by.
+fn show_seats(m: &mut Value, names: &[String], shown: &[String]) {
+    let of = |name: &str| names.iter().position(|n| n == name).map_or(name.to_string(), |i| shown[i].clone());
+    match m {
+        Value::Array(list) => list.iter_mut().for_each(|x| show_seats(x, names, shown)),
+        Value::Object(map) => {
+            // (A key that is a seat's name is a seat.)
+            *map = std::mem::take(map).into_iter().map(|(key, x)| (of(&key), x)).collect();
+            for key in ["seat", "hero"] {
+                if let Some(Value::String(name)) = map.get_mut(key) {
+                    *name = of(name);
+                }
+            }
+            map.values_mut().for_each(|x| show_seats(x, names, shown));
+        }
+        _ => {}
+    }
 }
 
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seat_is_found_by_any_of_its_names() {
+        for (players, dead_sb) in [(2, false), (3, true), (6, false), (8, false), (9, false), (9, true)] {
+            let (ours, tables) = (our_names(players, dead_sb).unwrap(), seat_names(players, dead_sb));
+            for i in 0..players {
+                for names in [&ours, &tables] {
+                    assert_eq!((seat_index(names, &ours[i]), seat_index(names, &tables[i])), (Ok(i), Ok(i)), "{players} {dead_sb} {names:?}");
+                }
+            }
+        }
+        assert!(seat_index(&our_names(6, false).unwrap(), "U9").unwrap_err().contains("LJ, HJ, CO, BTN, SB, BB"));
+        let mut m = json!({"seats": {"BU": {"model": "nit"}}, "hero": "UTG", "nodes": [{"seat": "BU", "path": "[]"}], "trust_readout": {"hero": "UTG"}});
+        let (tables, ours) = (seat_names(8, false), our_names(8, false).unwrap());
+        show_seats(&mut m, &tables, &ours);
+        assert_eq!(m, json!({"seats": {"BTN": {"model": "nit"}}, "hero": "U8", "nodes": [{"seat": "BTN", "path": "[]"}], "trust_readout": {"hero": "U8"}}));
+    }
 
     #[test]
     fn classify_spots() {

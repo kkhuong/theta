@@ -68,7 +68,7 @@ const QFORM = {
   fieldMode: 'average', avg: 30000, fieldText: '', unit: 'chips', players: 6, stacks: [24000, 60000, 18000, 36000, 30000, 12000],
   names: ['Ann', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'], sb: 500, bb: 1000, anteKind: 'bb', ante: 1000, bbOrder: 'blind_first',
 };
-const PFORM = { bunching: 'none', board: 'Kh7d2c', pot: 6.1, stack: 37.71, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['75', 'a'] }, cap: 1, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', maxIterations: 40, threads: 2, accuracy: 3, oopPos: 'BB', ipPos: 'BTN' };
+const PFORM = { bunching: 'none', anteType: 'none', model: 'chip', board: 'Kh7d2c', pot: 6.1, stack: 37.71, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['75', 'a'] }, cap: 1, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', maxIterations: 40, threads: 2, accuracy: 3, oopPos: 'BB', ipPos: 'BTN' };
 const SIZES_OK = /^(b\d{1,2}\b|r\d+|All-in|Check|Call|Fold)/; // this tree's sizes are 50 and 75: a bNNN is an all-in written as a bet
 
 
@@ -175,7 +175,8 @@ async function walk(browser, engine, kind, sizes, notes) {
   await audit('preflop');
   if (kind === 'mouse') out.push(...(await focusCheck(page, engine, 'preflop', errors)));
   // postflop
-  await page.evaluate((f) => { localStorage.setItem('theta.postflop.form', JSON.stringify(f)); localStorage.setItem('theta.postflop.handle', 'null'); localStorage.setItem('theta.postflop.simView', 'true'); }, PFORM);
+  // (A tab keeps its own spot, and this one is open already: ui.js OF_THE_TAB.)
+  await page.evaluate((f) => { for (const [key, value] of Object.entries({ form: f, handle: null, simView: true })) sessionStorage.setItem(`theta.postflop.${key}`, JSON.stringify(value)); }, PFORM);
   await go('#/postflop');
   await sleep(800);
   await page.locator('button', { hasText: /^Solve/ }).first().click();

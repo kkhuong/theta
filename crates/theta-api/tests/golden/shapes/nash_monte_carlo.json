@@ -95,17 +95,19 @@
         "quality": {
           "about_equal_ev": "number",
           "gain": {
-            "error_pct": "number",
+            "bb": "number",
+            "bound": "string",
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "moved": {
             "line": "string",
             "pp": "number",
             "target_pp": "number"
           },
-          "not_good?": {
+          "not_good": {
             "[]": {
               "line": "string",
               "text": "string",
@@ -131,10 +133,12 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
-        "error_pct": "number",
+        "bb": "number",
+        "bound": "string",
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "moved": {
         "line": "string",

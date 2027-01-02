@@ -16,7 +16,6 @@ const EVERY: &[(&str, &str)] = &[
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     // (HRC shows every hand on one board.)
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     theta_api::call_uncached(op, args).map(|o| o.json)
 }
 
@@ -47,7 +46,7 @@ fn walk(solve: &str, mut args: Value, open: &str, by: &str, more: &[(&str, &str)
 #[test]
 fn three_players() {
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77,
+    let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77,
         "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30, 20]},
         "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}]});
     walk("postflop_solve_multiway", args, "postflop_load_multiway", "file", &[
@@ -56,9 +55,8 @@ fn three_players() {
         // Told, not refused: a file whose numbers this Theta counts otherwise opens, and says so.
         ("settings.results.", "compared with what is measured on opening"), ("settings.pot_worth.", "compared with what this Theta pays"),
         ("settings.inputs.payoffs.model.payouts[", "refused by the fingerprint: any prizes are possible ones"),
-        ("settings.inputs.tree.bets[", "refused by the fingerprint: another tree"),
         // As typed, to fill the form.
-        ("settings.spot.bets.bet[0]: missing", "the sizes solved with are settings.inputs.tree's"),
+        ("settings.spot.bets.", "sizes in any of a call's forms; the tree is settings.inputs.tree"),
         ("settings.spot.players[0].name", "a name somebody typed"), ("settings.spot.players[2].name", "a name somebody typed"),
         ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
     ]);
@@ -70,7 +68,7 @@ fn a_nodelock_opens_with_the_players_name() {
     let dir = theta_runtime::tempdir::TempDir::new("lock-name");
     let file = dir.path().join("a.theta");
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let mut args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 5, "bunching": "none", "ante": 0,
+    let mut args = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 5, "bunching": "none", "ante": 0,
         "locks": [{"line": "x", "player": "BB", "strategy": {"x": "KJ", "b15": "AA"}}, {"line": "", "player": "SB", "strategy": {"x": "KK"}, "until_iteration": 3}], "save": file});
     call("postflop_solve_multiway", &args).unwrap();
     // One action of several gone is a nodelock of the rest: not the one the numbers were solved with. As is a nodelock the settings leave out.
@@ -101,4 +99,27 @@ fn a_dealt_hand() {
 fn an_enumerated_hand() {
     let args = json!({"stacks": [1500, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "enumerated", "threads": 1, "iterations": 20, "locks": [{"node": 0, "action": 1, "range": "22+"}]});
     walk("nash", args, "load", "path", &[HRCS, TEXT, LIST]);
+}
+
+/// A file has its board in the one form Theta writes, however it was typed; one from before that is refused in words about the file, not about a board
+/// nobody typed just now.
+#[test]
+fn the_board_of_a_file_is_in_one_form() {
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "stack": 60, "ante": 0, "oop_range": "KK", "ip_range": "AA", "threads": 1, "max_iterations": 10});
+    let seats = ["KK", "AA", "TT"].map(|r| json!({"stack": 60, "range": r}));
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": seats, "threads": 1, "iterations": 10});
+    let dir = theta_runtime::tempdir::TempDir::new("boards");
+    for (solve, mut args, open) in [("postflop_solve", two, "postflop_load"), ("postflop_solve_multiway", three, "postflop_load_multiway")] {
+        let file = dir.path().join(format!("{solve}.theta"));
+        args["save"] = json!(file);
+        call(solve, &args).unwrap_or_else(|e| panic!("{e}"));
+        let bytes = std::fs::read(&file).unwrap();
+        let mut board = Value::Null;
+        std::fs::write(&file, mangled::meta(&bytes, |m| board = std::mem::replace(&mut m["settings"]["spot"]["board"], json!("Kc,Qd,7h,4s,2c")))).unwrap();
+        assert_eq!(board, "KcQd7h4s2c", "{solve}");
+        let e = call(open, &json!({"file": file})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).unwrap().plain;
+        assert!(e.contains("saved by an earlier Theta") && e.contains("solve the spot again") && !e.contains("Write the board"), "{e}");
+        assert!(plain.contains("older version"), "{plain}");
+    }
 }

@@ -12,8 +12,6 @@
 #   3 api-solver  solver state or algorithm modules inside theta-api
 #   4 unsafe      `unsafe` outside the allowed modules (ALLOWED below; docs/ARCHITECTURE.md, "Guardrails")
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
-#   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
-#                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
 #   7 programs    a program name that disagrees with programs.toml (scripts/rename-programs.sh --check)
 #   8 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
@@ -27,10 +25,13 @@
 #  12 desktop     the desktop app's lock file out of date (scripts/check-desktop-lock.sh)
 #  13 file-words  a word of a .theta file looked up by text outside the module that knows it (scripts/check-file-words.sh,
 #                 scripts/file_words_places.txt: the places that may, with the reason)
-#  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
+#  14 repeats     more values looked up by text, text choices, written-out lists of positions or names of one letter than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 #  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
+#  16 features    a feature (WHY, player models, Play, ..) written inside theta-postflop or theta-preflop, which only solve (scripts/check-solver-features.sh,
+#                 scripts/solver_features_waiting.txt: what still waits for its move, a list that may only get shorter)
+#  17 tests-only  a slow reference solver that a program turns on or holds (scripts/check-tests-only.sh)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -43,7 +44,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -98,14 +99,16 @@ rs_files() {
 #                                             phase 4); it re-exports the foundations under their old paths
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
+#   theta-draw      theta-draw         1      WSOP Badugi engine; does not depend on the hold'em engines
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
 #   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-save         1      theta's own save of a Monte Carlo hand (the save model, .theta);
 #                                             beside the preflop engine, as theta-postflop's own save is in it
 #   theta-hrc       theta-hrc          2      HRC's .hrcz / .hrcv saves and settings, conversion to and from
 #                                             theta-save, HRC's data files, the port's side of the HRC comparisons
-#   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
+#   theta-script    theta-hrc          2      HRC's tree-building scripts
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
+#   theta-grade     theta-grade        2      how good a play was: shared by theta-study and theta-play, which may not use each other
 #   theta-library   theta-study        3      range library, structures, units, exports
 #   theta-study     theta-study        3      study services (phase 4)
 #   theta-play      theta-play         3      Play vs theta (phase 4); must not use theta-api
@@ -122,10 +125,12 @@ map_crate() { # prints "target layer kind"
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
+    theta-draw) echo "theta-draw 1 draw" ;;
     theta-pio) echo "theta-pio 2 compat" ;;
     theta-save) echo "theta-save 1 pre" ;;
     theta-hrc|theta-script) echo "theta-hrc 2 compat" ;;
     theta-history) echo "theta-history 2 compat" ;;
+    theta-grade) echo "theta-grade 2 shared" ;;
     theta-library|theta-study) echo "theta-study 3 study" ;;
     theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
@@ -158,7 +163,7 @@ for toml in crates/*/Cargo.toml; do
       why="foundation -> foundation other than theta-runtime ($from -> $to)"
     elif [ "$tl" = "$fl" ] && [ "$ft" != "$tt" ]; then
       case "$fk>$tk" in
-        pre\>post|post\>pre) why="engine -> engine ($ft -> $tt; preflop and postflop meet only in theta-study / theta-api)" ;;
+        pre\>post|post\>pre|pre\>draw|draw\>pre|post\>draw|draw\>post) why="engine -> engine ($ft -> $tt; engines meet only in theta-study / theta-api)" ;;
         study\>play|play\>study) why="theta-study <-> theta-play" ;;
       esac
     fi
@@ -242,10 +247,10 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
-# Moved in phase 2: play/matrix.rs (theta-preflop `play_matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-study `rarespots::lines`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
-# postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
+# postflop/exploit.rs (theta-study `spots::exploit::maths`; the operations and JSON stay), and theta-realize (theta-preflop
 # `realize`, its flop solve theta-postflop `realize`). Moved in phase 4: play/ (theta-play, with play/exact.rs),
 # models/corrections.rs, models/preflop.rs (theta-study `models`; the preflop_trust operation stays in models.rs),
 # the fitting of postflop/model.rs (theta-study `models::postflop`; the operation is postflop/as_model.rs).
@@ -261,7 +266,7 @@ done
 for spec in \
   "fn fit(|a model fit (theta-study models)" \
   "fn tilt(|raise corrections (theta-study models::corrections)" \
-  "lock_player_with|play-as-model locking (theta-study models::postflop)" \
+  "lock_decisions(|play-as-model locking (theta-study models::postflop)" \
   "struct ExactGame|Play's exact re-solve (theta-play)" \
   "fn range_vs_best_response(|nash's node plots (theta-study plots)" \
   "fn filter_by_edge(|Filter by Edge (theta-study rangeev)"; do
@@ -350,31 +355,6 @@ say "  count: $N_SIZE"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 6 compat: engines and foundations reading the process-wide HRC mode =="
-# HRC mode is an explicit option of the engines (refactor phase 6, results/refactor_phase6_hrc_option_2026-12-17):
-# the hand's `HandSetup::compat`, a solver's or table's field, or an argument (`theta_runtime::compat::Compat`). Only
-# the edges (programs, server, API, services, compatibility crates, tests and examples) read the process-wide mode
-# (`compat::hrc()`, `mode()`, `set()`, `name()`, `from_env()`) and pass it in. theta-runtime's compat.rs defines it.
-COMPAT_CRATES='^crates/(theta-runtime|theta-cards|theta-payout|theta-preflop|theta-postflop|theta-save)/src/'
-: > "$TMPL"
-while read -r f; do
-  printf '%s' "$f" | grep -qE "$COMPAT_CRATES" || continue
-  [ "$f" = crates/theta-runtime/src/compat.rs ] && continue
-  grep -nE '\bcompat::(\{[^}]*)?\b(hrc|mode|set|name|from_env)\b|\bcompat::\*' "$f" | grep -vE '^[0-9]+:\s*//' |
-    while IFS= read -r hit; do
-      echo "  [ ] $f:${hit%%:*}: reads the process-wide HRC mode (take a Compat from the caller)" >> "$TMPL"
-    done
-done < "$TMPL.files"
-# Setting it is the start of a program's, before its threads: a test beside the code that sets it changes the rules under the tests that run with it
-# (until 2026-12-30 three of theta-api's failed so, now and then). Such a test is a program of its own, in tests/.
-grep -rnE '\bcompat::set\(|\bset\(Compat::' crates/*/src --include=*.rs | grep -vE '^crates/[a-z-]+/src/(main\.rs|bin/)|^[^:]+:[0-9]+:\s*//' |
-  while IFS= read -r hit; do echo "  [ ] ${hit%%:*}: sets the whole process's HRC mode (a program's start or a test in tests/ may)"; done >> "$TMPL"
-N_COMPAT=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_COMPAT"
-say ""
-
-# ---------------------------------------------------------------------------------------------
 say "== 7 programs: program names that disagree with programs.toml =="
 # programs.toml holds the prefix and every program name; scripts/rename-programs.sh --check compares the generated
 # constants, the [[bin]] names, the desktop config, the CLI golden command lines and the retired names.
@@ -444,8 +424,8 @@ say "== 13 file-words: a .theta file's words looked up by text (scripts/check-fi
 told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
-say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+say "== 14 repeats: text lookups, text choices, copied lists and names of one letter may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
+{ self_test 5 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
 told; N_REPEATS=$N
 
 # ---------------------------------------------------------------------------------------------
@@ -453,8 +433,18 @@ say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (script
 { self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
 told; N_COPIES=$N
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES)"
+# ---------------------------------------------------------------------------------------------
+say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
+{ self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+told; N_FEATURES=$N
+
+# ---------------------------------------------------------------------------------------------
+say "== 17 tests-only: the slow reference solvers are in no program (scripts/check-tests-only.sh) =="
+{ self_test 1 bash scripts/check-tests-only.sh --self-test; ran bash scripts/check-tests-only.sh; } > "$TMPL"
+told; N_TESTS_ONLY=$N
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES + N_TESTS_ONLY))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES, tests-only $N_TESTS_ONLY)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

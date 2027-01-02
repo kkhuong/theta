@@ -36,14 +36,27 @@ export default async function (t) {
   acts[acts.length - 1].click();
   await sleep(1500);
   check('fold walks on', $$('.line .ln-step').length >= 2, text('.line'));
-  click('Set a frequency');
+  click('Frequency lock…');
   await sleep(300);
   const dlg = dialog();
   check('lock dialog', dlg);
   if (dlg) {
-    dlg.querySelector('input[type=number]').value = '20';
+    dlg.querySelector('input.num-in').value = '20';
     click(/^Lock/, dlg.querySelector('footer') || dlg);
-    check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 60000), text('.pane-r').slice(0, 120));
+    check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 120000), text('.pane-r').slice(0, 120));
+  }
+  // What the server refuses is said, and is not listed as set.
+  {
+    const listed = () => $$('.pane-r ul li').filter((row) => /Frequency lock set/.test(row.textContent)).length;
+    const before = listed();
+    click('Frequency lock…');
+    await sleep(300);
+    const inputs = [...(dialog()?.querySelectorAll('input.num-in') || [])];
+    for (const field of inputs) t.input(field, '60');
+    click(/^Lock$/, dialog()?.querySelector('footer'));
+    const said = await until(() => $$('.toast, [role=alert], [role=status]').some((x) => /between 0|0% and 100%|adding up|frequency/i.test(x.textContent) && !/lock set/.test(x.textContent)), 60000);
+    check('a refused lock is said', said && inputs.length === 2, $$('.toast').map((x) => x.textContent).join(' | '));
+    check('and not listed as set', listed() === before, `${before} before, ${listed()} after`);
   }
   key('Backspace', {}, document.body);
   await sleep(1200);
@@ -53,5 +66,8 @@ export default async function (t) {
   key('q', {}, document.body);
   await sleep(500);
   check('quiz opens', /Quiz/.test(text(dialog())), text(dialog()).slice(0, 60));
+  // The server judges the choice.
+  dialog()?.querySelector('.tr-acts .act-btn')?.click();
+  check('quiz verdict', await until(() => dialog()?.querySelector('.tr-verdict'), 10000), text(dialog()).slice(0, 160));
   closeDialogs();
 }

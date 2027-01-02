@@ -50,6 +50,7 @@ impl<'de> serde::Deserialize<'de> for Precision {
 
 mod error;
 pub mod header;
+pub mod numbers;
 pub use error::FileError;
 
 /// The most a chunk of numbers unpacks to. The writers close one at about 1 MB; a node of the largest preflop abstraction takes some more.

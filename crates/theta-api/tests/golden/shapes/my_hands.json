@@ -126,7 +126,8 @@
           "gain": {
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "text": "string",
           "to_do": {
@@ -182,12 +183,6 @@
                 "kind": "string"
               }
             },
-            "draw": {
-              "[]": {
-                "amount": "number",
-                "kind": "string"
-              }
-            },
             "pays": {
               "[]": {
                 "amount": "number",
@@ -231,12 +226,6 @@
             "units": "string",
             "who": {
               "bluff": {
-                "[]": {
-                  "amount": "number",
-                  "kind": "string"
-                }
-              },
-              "draw": {
                 "[]": {
                   "amount": "number",
                   "kind": "string"
@@ -360,7 +349,8 @@
         {
           "good_pct": "number",
           "of": "string",
-          "pct": "number"
+          "pct": "number",
+          "rough_pct": "number"
         }
       ],
       "not_good?": {

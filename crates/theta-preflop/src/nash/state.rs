@@ -100,7 +100,7 @@ impl Algorithm {
 }
 
 impl Decision {
-    fn state(&mut self, t: &mut dyn Tape, compat: Compat) -> Result<(), String> {
+    fn state(&mut self, t: &mut dyn Tape) -> Result<(), String> {
         let n = self.children.len();
         count(t, n)?;
         rows(t, &mut self.strategy)?;
@@ -122,7 +122,7 @@ impl Decision {
         } else {
             self.rnr = None;
         }
-        tilt::Tilt::state(&mut self.tilt, t, n, compat)
+        tilt::Tilt::state(&mut self.tilt, t, n)
     }
 }
 
@@ -193,7 +193,6 @@ impl Solver {
     /// Every number of the solve, onto `t` or from it (`reading`). Read into a solver of [`Self::from_tree`]; the hand must not be used after an error.
     /// What an end is worth here and in the file, where that is apart most; the file's is kept.
     pub fn state(&mut self, t: &mut dyn Tape, reading: bool) -> Result<Option<Apart>, String> {
-        let compat = self.setup.compat;
         debug_assert!(self.tasks.is_empty(), "between iterations");
         let push = flag(t, self.tree_kind == crate::nash_gpu::TreeKind::PushFold)?;
         self.tree_kind = if push { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };
@@ -221,7 +220,7 @@ impl Solver {
                 crate::interrupt::check()?;
             }
             match &mut node.kind {
-                NodeKind::Decision(d) => d.state(t, compat)?,
+                NodeKind::Decision(d) => d.state(t)?,
                 NodeKind::End(e) => {
                     let most = e.state(t)?;
                     if let Some((a, b)) = most.filter(|&m| share(m) > apart.map_or(0.0, |x| share((x.1, x.2)))) {
@@ -241,7 +240,7 @@ impl Solver {
             ensure!(d.rnr.is_some() == seats.contains(&d.actor), "after {}: a trusted read where none belongs, or none where one does", node.path_string());
         }
         self.tables_of_the_folded()?;
-        self.shifts_of_the_folded();
+        self.shifts_of_the_folded()?;
         Ok(apart.map(|(i, file, here)| Apart { path: self.nodes[i].path_string(), file, here }))
     }
 }

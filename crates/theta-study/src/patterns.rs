@@ -10,7 +10,7 @@
 //! - **Turn level** (`level: "turn"`, `flop_class`): the class's flops (the heaviest `max_flops`) solved with the
 //!   report's settings through `postflop_solve` (the solve cache keeps their trees), every turn card after `line` read
 //!   (OOP's first turn decision and IP's after OOP checks) and grouped by what the card did
-//!   ([`crate::turn_cards::classify`]: overcard, pairs the top card, pairs a lower card, flush card, straight card,
+//!   ([`crate::street_cards::classify`]: overcard, pairs the top card, pairs a lower card, flush card, straight card,
 //!   blank).
 //! - **River level** (`level: "river"`, `flop_class`, `turn_class`): the same for every river card after the turn
 //!   cards of that class and `turn_line`.
@@ -121,21 +121,18 @@ fn is_aggressive(key: &str) -> bool {
         || ((key.starts_with('b') || key.starts_with('r')) && key[1..].parse::<f64>().is_ok())
 }
 
-/// Display order: check, fold, call, bets small to large, raises, all-in.
-fn key_order(key: &str) -> (u8, u64) {
-    let size = key
-        .get(1..)
-        .and_then(|x| x.parse::<f64>().ok())
-        .map_or(0, |x| (x * 100.0) as u64);
-    match key {
-        "check" => (0, 0),
-        "fold" => (1, 0),
-        "call" => (2, 0),
-        "allin" => (5, 0),
-        k if k.starts_with('b') && is_aggressive(k) => (3, size),
-        k if k.starts_with('r') && is_aggressive(k) => (4, size),
-        _ => (6, 0),
-    }
+/// The order of every list and chart of Theta (js/actions.js `decorate`): most aggressive first, so all-in, raises and bets from the biggest,
+/// call or check, fold.
+fn key_order(key: &str) -> (u8, std::cmp::Reverse<u64>) {
+    let size = key.get(1..).and_then(|x| x.parse::<f64>().ok()).map_or(0, |x| (x * 100.0) as u64);
+    let rank = match key {
+        "allin" => 0,
+        k if is_aggressive(k) => 1,
+        "call" | "check" => 3,
+        "fold" => 4,
+        _ => 2,
+    };
+    (rank, std::cmp::Reverse(size))
 }
 
 /// A flop's texture classes ([`crate::postflop::texture`]): its high card ("A-high" .. "T-high", "low" = 9-high or
@@ -374,7 +371,7 @@ fn aggregate(points: &[Point], kind_order: &[&str]) -> (ClassRow, Vec<ClassRow>,
                 .iter()
                 .position(|k| k == by)
                 .unwrap_or(kind_order.len()),
-            crate::turn_cards::GROUPS
+            crate::street_cards::GROUPS
                 .iter()
                 .position(|g| g.0 == c)
                 .unwrap_or(0),
@@ -739,7 +736,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         None
     };
     if let Some(t) = &turn_class {
-        if !crate::turn_cards::GROUPS.iter().any(|g| g.0 == t) {
+        if !crate::street_cards::GROUPS.iter().any(|g| g.0 == t) {
             return Err(format!(
                 "turn_class \"{t}\": overcard, pairs_top, pairs_lower, flush, straight or blank"
             ));
@@ -810,7 +807,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let answer = op("postflop_solve", &s, crate::spots::solve).map_err(|e| theta_runtime::fault::within(flop, &e))?;
+        let answer = match op("postflop_solve", &s, crate::spots::solve) {
+            Err(_) if theta_runtime::control::cancelled() => {
+                cancelled = true;
+                break;
+            }
+            other => other.map_err(|e| theta_runtime::fault::within(flop, &e))?,
+        };
         let Solved { exploitability_pct, worst_gain, weaker_side, run } = Solved::deserialize(&answer).map_err(|e| format!("{flop}: the solve's answer: {e}"))?;
         if run.cancelled {
             let _ = crate::spots::close(&json!({"handle": handle}));
@@ -839,7 +842,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
             let of_class: Vec<u8> = turns
                 .iter()
                 .copied()
-                .filter(|&t| crate::turn_cards::classify(&board, t).contains(&tc.as_str()))
+                .filter(|&t| crate::street_cards::classify(&board, t).contains(&tc.as_str()))
                 .collect();
             for t in spread(&of_class, a.max_turn_cards) {
                 if cancel.load(Ordering::Relaxed) {
@@ -852,7 +855,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
                 for r in (0u8..52).filter(|c| !b4.contains(c)) {
                     read(
                         &join(pio, &[&at_turn, &card_str(r)]),
-                        crate::turn_cards::classify(&b4, r),
+                        crate::street_cards::classify(&b4, r),
                         &mut pts,
                     );
                 }
@@ -861,7 +864,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
             for t in turns {
                 read(
                     &join(pio, &[&line, &card_str(t)]),
-                    crate::turn_cards::classify(&board, t),
+                    crate::street_cards::classify(&board, t),
                     &mut pts,
                 );
             }
@@ -1061,7 +1064,7 @@ mod tests {
             "r55".into(),
         ];
         k.sort_by_key(|x| key_order(x));
-        assert_eq!(k, ["check", "b33", "b75", "r55", "allin"]);
+        assert_eq!(k, ["allin", "b75", "r55", "b33", "check"]);
         assert_eq!(short_key("bet 33"), "b33");
         assert_eq!(short_key("raise 55"), "r55");
         assert_eq!(short_key("allin"), "allin");
@@ -1114,7 +1117,10 @@ mod tests {
         ];
         let (all, rows, keys) = aggregate(&pts, &CARD_KINDS);
         let (all, rows) = (json!(all), said(&rows));
-        assert_eq!(keys[0], ["check", "b50"]);
+        assert_eq!(keys[0], ["b50", "check"]);
+        let mut order = ["fold", "check", "b33", "allin", "b125", "b75"].map(String::from);
+        order.sort_by_key(|k| key_order(k));
+        assert_eq!(order, ["allin", "b125", "b75", "b33", "check", "fold"]);
         let x = rows.iter().find(|r| r["class"] == "x").unwrap();
         // (0.2 x 1 + 0.8 x 3) / 4
         assert_eq!(x["oop"]["b50"], json!(0.65));

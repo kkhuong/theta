@@ -2,12 +2,13 @@
 //! answered: the solve's own, or at a decision what can still be won from there on, which the whole hand's number does not say
 //! (docs/design/answer_quality_2027-01.md).
 
-use super::from_here::{exactness, of_one_solve, past_the_flop, HARDLY_WORKED_ON};
+use super::from_here::{exactness, of_one_solve, past_the_flop};
 use super::*;
-use theta_preflop::rare::Mark;
+use crate::rare_words::{self, TooLittle};
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
     pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,
+    NOBODY_MEASURED,
 };
 
 /// What an operation's answer shows of its spot.
@@ -19,7 +20,7 @@ enum Shows {
 }
 
 /// Every operation that answers with strategies or EVs of an open spot.
-const SHOWN: [(&str, Shows); 16] = [
+const SHOWN: [(&str, Shows); 17] = [
     ("postflop_solve", Shows::Hand),
     ("postflop_load", Shows::Hand),
     ("postflop_resolve", Shows::Hand),
@@ -27,6 +28,7 @@ const SHOWN: [(&str, Shows); 16] = [
     ("postflop_trust", Shows::Hand),
     ("postflop_play_as_model", Shows::Hand),
     ("postflop_turn_cards", Shows::Hand),
+    ("postflop_river_cards", Shows::Hand),
     ("postflop_auto_sizing", Shows::Hand),
     ("postflop_lock", Shows::Decision),
     ("postflop_node", Shows::Decision),
@@ -117,7 +119,7 @@ pub(super) fn of_hand(spot: &Spot) -> Quality {
         _ if spot.kept.iterations == 0 => Known::NotMeasured(NotGood::NOT_SOLVED.into()),
         _ if spot.fast && spot.engine.may_edit_locks().is_err() => Known::NotMeasured("the nodelocks are PioSolver's: what a player could still win counts what the locked hands could".into()),
         Some(worst) => Known::Gain(Gain::new(GainOf::Hand, limit, worst.gain_pct)),
-        None => Known::NotMeasured("nobody has measured how much a player could still win".into()),
+        None => Known::NotMeasured(NOBODY_MEASURED.into()),
     };
     Quality::of(Measured {
         to_do: Some(ToDo::solve_on_to(limit.good())),
@@ -150,17 +152,11 @@ pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
         ),
         Err(why) => measured(spot, Known::NotMeasured(why.to_string()), spot.scale),
     };
-    m.not_good
-        .extend(here.ok().and_then(|h| h.mark).map(|mark| {
-            let what = match mark {
-                Mark::NotSolvedYet => Problem::Decision,
-                Mark::RareLine => Problem::RareLine,
-            };
-            NotGood {
-                line: Some(path.into()),
-                ..NotGood::new(what, mark.says(HARDLY_WORKED_ON))
-            }
-        }));
+    m.not_good.extend(
+        here.ok()
+            .and_then(|h| h.mark)
+            .map(|mark| rare_words::not_good(mark, TooLittle::Work, path)),
+    );
     let accuracy = from_here::DEFAULT_ACCURACY_PCT;
     m.to_do = Some(match later {
         true => ToDo {

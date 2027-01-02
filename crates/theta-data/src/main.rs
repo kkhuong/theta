@@ -16,7 +16,7 @@
 //!     theta-data native in out.tdat [hrc.dat] [level]
 //!                                          theta's table file (counts + HRC's corrections): `in` is HRC's
 //!                                          .dat or a .npy of counts; with a .npy, `hrc.dat` gives the corrections
-//!     theta-data verify file.tdat hrc.dat  every entry bit for bit, both modes
+//!     theta-data verify file.tdat hrc.dat  every entry bit for bit: HRC's doubles and theta's
 //!     theta-data native-abs in.dat.br out_dir [level]
 //!                                          an HRC abstraction as a theta file (same name, .tdat)
 //!     theta-data verify-abs a.tdat b.dat.br every bucket equal
@@ -517,7 +517,7 @@ fn run(args: &[String]) -> Result<(), Error> {
                 .iter()
                 .zip(&table.counts)
                 .all(|(&d, &c)| d == c as f64 / t);
-            println!("{} entries; decoded in {:.1} ms; HRC mode: {differ} differ from {}; theta mode: count / total {}",
+            println!("{} entries; decoded in {:.1} ms; with HRC's last bits: {differ} differ from {}; count / total: {}",
                      hrc.len(), decoded.as_secs_f64() * 1e3, arg(2)?, if own_ok { "exact" } else { "WRONG" });
             if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() {
                 Ok(())

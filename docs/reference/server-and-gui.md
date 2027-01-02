@@ -6,7 +6,6 @@
     target/release/theta-website http --addr 127.0.0.1:0    # any free port; the address is printed
     target/release/theta-website http --root ~/hands        # the one directory the server uses (default ~/theta)
     target/release/theta-website http --addr 0.0.0.0:8787 --allow-host solver.lan   # for other machines: read the warning it prints
-    target/release/theta-website http --compat hrc          # HRC mode: HRC's own bugs reproduced ("Known bugs and differences")
     target/release/theta-website mcp                        # MCP server on stdin/stdout (also confined to ~/theta, or --root DIR)
 
 **One directory.** The server reads and writes files in one directory only, its root: `~/theta`
@@ -74,6 +73,8 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `file_outside` | A file outside the folder the server may use. |
 | `stopped` | Stopped before there was anything to show. Not a failure. |
 | `bad_request` | Arguments the operation does not take: a program's mistake, not the user's. |
+| `file_there` | A file is there already, and the call does not say that it may be written over (`"overwrite": true`). |
+| `value` | A value its field does not take: a text where a number belongs, a number outside its range, a word that is none of its words. |
 | `broke_down` | The solve gave values that are not numbers. |
 | `internal` | A bug in theta. |
 
@@ -82,9 +83,18 @@ An error without a `code` has its text only. In the code, whoever makes an error
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 
+**What runs.** `GET /api/jobs` lists it, newest first: `{"jobs": [{"kind", "id", "operation", "state", "stopping", "started", "caller_waits", "progress"}]}`.
+`kind`: `job` (a job, or an operation somebody waits for the answer of: `caller_waits`), `live` (a hand kept in memory) or `report` (a flop
+report of the queue). `state`: `waiting`, `running`, `idle` (a live hand that calculates nothing now), `done` or `failed`; `started`: ms since 1970,
+null while it waits. What it was asked, so that a page that was loaded again can show it: `GET /api/jobs/<id>/arguments`, `GET
+/api/live/<id>/arguments`, and `report_queue`'s action `arguments`. Each is stopped where it lives: `POST /api/jobs/<id>/cancel`, `POST
+/api/live/<id>/cancel`, `report_queue`'s `stop` with its `id` (`remove` while it waits). A plain call stops when its caller goes away (a closed page, a
+program's own time limit). Calls over MCP by stdio run in a program of their own and are not in the list.
+
 A long calculation can run as a job, to be watched and stopped (`theta_api::control`):
 `POST /api/jobs/<operation>` with the arguments answers `{"job": n}` at once; `GET /api/jobs/<n>`
-returns `{"state": "running" | "done" | "failed", "progress": {..}}` and, when it is over,
+returns `{"state": "running" | "done" | "failed", "stopping": false, "progress": {..}}` (`stopping`: it was told to stop
+and is at the end of what it cannot leave half done, one iteration of a large tree at most) and, when it is over,
 `"result"` and `"text"` (or `"error"`); `POST /api/jobs/<n>/cancel` stops the sampling, and the
 job ends as `"done"` with what it has and `"cancelled": true` in its result; `DELETE
 /api/jobs/<n>` forgets a finished job. `progress` is what the Monte Carlo sampling last reported
@@ -114,7 +124,7 @@ node commands"):
 | `POST /api/live` with the arguments of `nash` | `{"session": id}` at once (202); the tree is built, `iterations` are run and `steps` done in the background |
 | `GET /api/live/<id>` | `state` (`building`, `running`, `idle`, `failed`), `revision` (counts the changes to the hand), `iterations`, `progress` (as of a `nash` job: `status` `"Iteration n/N"`, `max_exploit`, `step`), `last` (how the latest steps went: `applied`, `of`, `cancelled`, `partial` iterations of the cancelled step, `error`, and `range_warnings` when a range of the steps was read with remarks), `error`, `bytes`, `idle_ms` |
 | `GET /api/live/<id>/wait` | the same, once the session is neither building nor running |
-| `POST /api/live/<id>/steps` `{"steps": [..], "wait", "view"}` | does the steps (as `steps` of `nash`) to the hand as it is: 202 and the status, 409 while the session calculates. With `wait` the answer comes when they are done (400 with `error` and `status` if one was refused), with `view` it carries `result` and `text` too. Steps without an `iterate` are done together or not at all; with one, in order up to the first that is refused or cancelled |
+| `POST /api/live/<id>/steps` `{"steps": [..], "wait", "view"}` | does the steps (as `steps` of `nash`) to the hand as it is: 202 and the status, 409 while the session calculates. With `wait` the answer comes when they are done (400 with `error` and `status` if one was refused), with `view` (an object: what the answer shows, as the body of `/result`; `{}` for the usual) it carries `result` and `text` too. Steps without an `iterate` are done together or not at all; with one, in order up to the first that is refused or cancelled |
 | `POST /api/live/<id>/result` `{"detail", "display", "plots", "full", "export", "pio_export", "json_export"}` | `result` and `text` as `nash` returns them for the hand as it is, with `state`, `revision`, `iterations` and `progress` of the same moment; during a run that is the hand between two iterations. Without a body: shown as the session was created. Plots work on a copy and leave the hand as it is |
 | `POST /api/live/<id>/cancel` | ends the run of iterations in progress; the hand keeps those done, the steps after it are left out |
 | `DELETE /api/live/<id>` | forgets the session |
@@ -139,7 +149,7 @@ of the tree twice while it happens):
 | Request | Answer |
 |---|---|
 | `POST /api/live` with `{"path": file.hrcz}`, or the arguments of `nash` with `"engine": "monte_carlo"`; both with `"work"` (the working file) and `"autosave_seconds"` | `{"session": id}` at once (202); the hand is read (or built and written to `work`) in the background |
-| `GET /api/live/<id>` | as above, and `engine` `"monte_carlo"`, `work`, `dirty` (changes the working file does not have), `written_ms`, `autosave_seconds`, `readers`, `deals`; `progress` is that of a sampling job, `last` `{"error", "cancelled", "ci", "warnings", "deals", "range_warnings"}` |
+| `GET /api/live/<id>` | as above, and `engine` `"monte_carlo"`, `work`, `dirty` (changes the working file does not have), `written_ms`, `autosave_seconds`, `readers`, `deals`, `save_waits` (a save was asked for and waits until a group of rare spots is done, up to half a minute); `progress` is that of a sampling job, `last` `{"error", "cancelled", "ci", "warnings", "deals", "range_warnings"}` |
 | `POST /api/live/<id>/run` with the arguments of `load` without `path` and `save`, and `"wait"` | what `load {"path": W, .., "save": W}` does to the working file W, done to the hand in memory: 202 and the status; with `wait` 200 and the status with `result` and `text` (what `load` returned), or 400 with `error` and `status`. 409 while it calculates; refused while an operation reads the hand |
 | `POST /api/live/<id>/result` with `load`'s arguments that change nothing (`detail`, `display`, `full`, `runout`, `export`, `save_viewer`) or `check_branch` | what `load` shows of the hand (`check_branch`: the warnings of a run on that subtree); during a run, the hand between two chunks of 25,000 deals |
 | `POST /api/live/<id>/save` `{"path", "viewer", "precision"}` | writes the hand (default: to the working file; also during a run); the path's extension picks the format (`.theta` or none: theta's, `.hrcz`: HRC's); `"precision": "strategy16"` (a `.theta` only) keeps the average strategies in 16 bits. A hand of the enumerated engine: `path` is needed, a `.theta` file; `POST /api/live` with its `path` opens it |
@@ -220,16 +230,17 @@ elsewhere is answered 403):
 | Request | Answer |
 |---|---|
 | `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `open` (`work/open`: the 3-way solves a page shows and nobody saved; the page deletes its own when no window shows them, the server after 7 days, and nothing else is ever deleted there), `separator` |
-| `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`), directories first |
+| `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`, `kind`: what a `.theta` file holds, `preflop`, `postflop` or `multiway`), directories first |
 | `GET /api/fs/stat?path=P` | `exists`, `dir`, `size`, `modified` |
 | `GET /api/fs/download?path=FILE` | the file as an attachment |
 | `POST /api/fs/upload?name=NAME` | the body is put into `work`/uploads under a name not yet used there: `path`, `size` |
 | `POST /api/fs/upload?path=FILE[&overwrite=1]` | the body is written to that file; 409 if it exists and `overwrite` is not set. Up to 512 MB |
 | `POST /api/fs/mkdir` `{"path"}` | creates the directory |
+| `POST /api/fs/move` `{"path", "to"}` | renames or moves a file or folder; 409 where `to` exists |
+| `POST /api/fs/delete` `{"path"}` | deletes a file, or a folder with nothing in it; never one Theta needs (`work`) |
 | `POST /api/fs/remove` `{"path"}` | deletes a file inside `work`; 403 anywhere else |
 
-`GET /api/server` reports the server process: `version`, `compat` (`"fixed"` or `"hrc"`, the
-compatibility mode; the app's About shows it), `pid`, `cores`, `memory`
+`GET /api/server` reports the server process: `version`, `pid`, `cores`, `memory`
 (`process`, `total`, `available` in bytes, null where the system does not tell; Linux, macOS,
 FreeBSD and Windows do) and `live` (`count` and `bytes` of the live sessions, whose trees are part of
 `memory.process`, and the limits `max_sessions` and `idle_seconds`). The GUI's memory monitor
@@ -257,7 +268,8 @@ directory's `index.html`.
 
 The app's pages (hash routes; keys in brackets): Start (`#/`), Preflop (`#/preflop`, P), Postflop (`#/postflop`,
 F), Ranges (`#/ranges`, R), Play (`#/play`, G), My hands (`#/hands`, M), Models (`#/models`, O), Tools
-(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). How to use them:
+(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). My hands, Practice and Models are paused
+(`js/paused.js`). How to use them:
 [USAGE.md §14](../USAGE.md#14-gui-http-api-and-mcp-server); design and screens: [GUI.md](../GUI.md).
 
 Its modules (plain ES modules, no build step, nothing from the network):
@@ -271,10 +283,10 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
 | `handtools.js`, `handkit.js`, `exports.js`, `plots.js`, `linechart.js`, `gridpng.js`, `samplers.js`, `postflopcalc.js`, `branches.js` | the Hand ▾ menu: saves, exports, plots, line EV sampling and bunching, postflop calculations, branches |
-| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; board shorthand; study tabs; exploit tools; flop reports; turn cards |
+| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; a board as text and its shorthand; study tabs; exploit tools; flop reports; turn cards |
 | `autosizing.js`, `autosizingmodel.js` | the Auto sizes screen (`postflop_auto_sizing`); its request, progress and tables (no DOM) |
 | `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
-| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |
+| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `badugitool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, Badugi Play, last-round solve, and ranking, structures, API console; heat scales; small path dialogs |
 | `files.js`, `filebrowser.js`, `library.js` | Open / Save with a browser of the theta folder (upload, new folder, download), recent files; the Files page |
 | `importer.js`, `tracker.js`, `myhands.js` | the Import page (hand histories, tracker rows, Quick analyze); My hands |
 | `play.js`, `models.js` | Play vs theta; player models |

@@ -405,13 +405,6 @@ pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Va
     }
 }
 
-/// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
-/// `here`: this program's.
-pub fn mode_note(said: &Value, here: &str) -> Option<String> {
-    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && **m != *here)?;
-    Some(format!("solved in mode {said}, this program runs in mode {here} (HRC's own bugs reproduced or not): measured by this one's rules"))
-}
-
 fn round(seconds: f64) -> f64 {
     (seconds * 1000.0).round() / 1000.0
 }

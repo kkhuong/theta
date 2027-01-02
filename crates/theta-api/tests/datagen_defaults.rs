@@ -7,7 +7,6 @@ use theta_api::datagen::{form::Spot, mixes};
 
 #[test]
 fn no_default_of_the_program_reaches_a_record() {
-    datagen_common::fixed_rules();
     let kinds = mixes::parse(include_str!("../../../datagen/fixtures/kinds.json")).unwrap();
     let all = || kinds.iter().chain(mixes::builtin()).flat_map(|m| (0..3).map(move |n| (m, n)));
     let today: Vec<Spot> = all().map(|(m, n)| Spot::new(m, n).unwrap()).collect();

@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 const [jsDir, mode] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const P = await load('postflopform.js');
+const Seats = await load('seats.js');
 const Y = await load('payouts.js');
 const M = await load('advancedmodel.js');
 const S = await load('postflopsettings.js');
@@ -115,8 +116,6 @@ for (const mttMethod of ['auto', 'hrc', 'de']) {
 // In chips at 100 a big blind: stacks, target and levels are divided, prizes and bounties are not.
 const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } }, 100).fields;
 eq('an opened spot in its own chips', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } });
-eq('pasted ladder', Y.numbersIn('1,234,567; 800000\n400,000'), [1234567, 800000, 400000]);
-eq('a ladder without spaces', [Y.numbersIn('500,300,200'), Y.numbersIn('12,45,100'), Y.numbersIn('10,000'), Y.numbersIn('1,000, 500')], [[500, 300, 200], [12, 45, 100], [10000], [1000, 500]]);
 eq('standing', Y.standing(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33' })), '8 left, 3 paid');
 eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { ...CHARTS, players: 6 } })), Y.dealtIn(form({ folded: { folded: [{ seat: 'CO', range: 'AA' }] } })), Y.dealtIn(form({}))], [8, 6, 3, 8]);
 
@@ -142,10 +141,10 @@ for (const model of ['fgs', 'continuation']) {
   eq(`${model}: no ante by choice`, sayBlinds(form({ ...icm, model, anteType: 'none', ante: 3 }), {}).ante, 0);
 }
 eq('ICM and chip EV do not ask', [sayBlinds(form(icm), L({})()).ante, P.limitArgs(form({}))], [undefined, {}]);
-eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 }), U.blindsText({})], ['0.5/1 (1)', '2,500/5,000 (625 each)', '0.5/1', '0.5/1 (ante not given)']);
-eq('the raised level in words', [U.blindsText({ ante: 1, ante_type: 'bb_blind_first', equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2, ante: 2 } } }), U.blindsText({ ante: 0, equity: { next_level: { at_depth: 3, small_blind: 1, big_blind: 2, ante: 0 } } })], ['0.5/1 (1), after 1 hand 1/2 (2)', '0.5/1, after 3 hands 1/2']);
+eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 }), U.blindsText({})], ['0.5/1(1)', '2,500(625)/5,000(625)', '0.5/1', '0.5/1 (ante not given)']);
+eq('the raised level in words', [U.blindsText({ ante: 1, ante_type: 'bb_blind_first', equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2, ante: 2 } } }), U.blindsText({ ante: 0, equity: { next_level: { at_depth: 3, small_blind: 1, big_blind: 2, ante: 0 } } })], ['0.5/1(1), after 1 hand 1/2(2)', '0.5/1, after 3 hands 1/2']);
 eq('the raised level without its ante in words', U.blindsText({ ante: 0, equity: { next_level: { at_depth: 1, small_blind: 1, big_blind: 2 } } }), '0.5/1, after 1 hand 1/2 (ante not given)');
-eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1 (1)');
+eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1(1)');
 // The raised level says its ante too; a 0 is an answer, and comes back as one.
 const up = { model: 'fgs', anteType: 'bb_blind_first', ante: 1, nextAt: 1, nextSb: 1, nextBb: 2 };
 refuses('the raised level without an ante', L(up), 'equity.next_level.ante', 'its ante is not given');
@@ -181,7 +180,7 @@ eq('a level without its ante opened: asked', P.spotForm({}, P.solveSpotFields({ 
 }
 refuses('half a level', L({ model: 'fgs', anteType: 'none', nextAt: 1 }), 'equity.next_level', 'big blind');
 refuses('depth', L({ model: 'fgs', anteType: 'none', fgsDepth: 'x' }), 'equity.depth', 'whole number');
-refuses('other tables', L({ fieldStacks: '10, 0' }), 'equity.other_stacks', 'above 0');
+refuses('other tables', L({ fieldStacks: '10, -1' }), 'equity.other_stacks', '0 or more');
 
 // ---------- Advanced: nothing changed sends nothing; a changed one is counted, sent, read back ----------
 const plain = request(form(RIVER));
@@ -230,8 +229,8 @@ eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] })
 // After a dead small blind, without the button in the pot: opened and sent again it is the same seats.
 const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', players: 4, dead_sb: true } };
 const deadAgain = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, ...deadSent }).fields);
-eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, P.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
-eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
+eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, Seats.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
+eq('nine at the table, no small blind: eight have names', Seats.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
 // What an answer warns of: texts or { code, message }, the serious ones first, nothing the page shows elsewhere.
@@ -252,6 +251,11 @@ eq('used: the smallest bet', U.usedRows({ tree: { smallest_bet: 1 } }).find((x) 
 const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
 eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
 eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+// Solved again, nothing of it stands any more, whatever the file had said; how the spot is stored does, and a solve's own warnings.
+const fromFile = { ...withNotes, file_info: { notes: ['to study', 'IP plays as the player model "nit" here'], contents: 'strategy', solved_with: [{}], accuracy_of: 'average' } };
+const again = U.solvedOverFile(fromFile);
+eq('solved over a file', [U.usedRows(again).filter((x) => x[0] !== 'Accuracy' && x[0] !== 'Payouts').map((x) => x[1]).slice(0, 1), U.fileNotes(again), U.fileHolds(again), U.answerSays(again).map((w) => w.text)], [['rounded'], ['rounded'], '', ['Rounded.']]);
+eq('solved over a solve', U.solvedOverFile({ warnings: ['x'], run: {} }), { warnings: ['x'], run: {} });
 // A solve's own stand there too, once, the serious ones out; not those with a badge.
 const warned = { exploitability_pct: 1, warnings: ['stack 10.5: rounded', 'on the CPU', 'not saved: no room'], run: { device_warning: 'on the CPU' }, spot: {} };
 eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['Note', 'Not saved: no room.', '', true], ['Note', 'Stack 10.5: rounded.', '', false]]);

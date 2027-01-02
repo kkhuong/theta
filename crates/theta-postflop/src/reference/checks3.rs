@@ -10,8 +10,10 @@ use super::solve::Variant;
 use crate::cards::{combo_index, Card};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::{Algorithm, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::method::CfrVariant;
+use crate::multiway::solver::Game;
+use crate::multiway::tree::{Caps, TreeConfig, UNIT};
+use crate::tree::StreetSizes;
 use crate::range::Range;
 use std::sync::Arc;
 
@@ -86,9 +88,9 @@ impl Spot3 {
             .map(|_| u(pot * *r.pick(&[0.5, 1.0, 2.0, 3.0])))
             .collect();
         let menu_sizes = [33.0, 50.0, 75.0, 100.0];
-        let menus: Vec<[StreetMenu; 3]> = (0..3)
+        let menus: Vec<[StreetSizes; 3]> = (0..3)
             .map(|_| {
-                let mut m = || StreetMenu {
+                let mut m = || StreetSizes {
                     bet: vec![*r.pick(&menu_sizes)],
                     raise: if r.chance(0.5) {
                         vec![*r.pick(&[60.0, 100.0])]
@@ -96,6 +98,7 @@ impl Spot3 {
                         vec![]
                     },
                     allin: r.chance(0.5),
+                    ..Default::default()
                 };
                 [m(), m(), m()]
             })
@@ -107,6 +110,7 @@ impl Spot3 {
             menus,
             cap: 1 + r.below(2) as u32,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: 1,
             chip: UNIT,
@@ -128,10 +132,11 @@ impl Spot3 {
     /// cap 1, no ante, chip EV; examples/multiway_zero_reach.rs `river`).
     pub fn river_repro(lock: Lock3) -> Spot3 {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
-        let menu = StreetMenu {
+        let menu = StreetSizes {
             bet: vec![75.0],
             raise: vec![],
             allin: true,
+            ..Default::default()
         };
         let cfg = TreeConfig {
             board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
@@ -140,6 +145,7 @@ impl Spot3 {
             menus: vec![[menu.clone(), menu.clone(), menu]; 3],
             cap: 1,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: UNIT,
             chip: UNIT,
@@ -228,37 +234,15 @@ impl Spot3 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Path3 {
-    pub algorithm: Algorithm,
+    pub algorithm: CfrVariant,
     pub kind: Kind,
 }
 
 impl Path3 {
     pub fn name(&self) -> String {
-        format!(
-            "3-way {} / {:?}",
-            <Algorithm as theta_runtime::choice::Choice>::names()
-                .iter()
-                .zip(ALGS.iter())
-                .find(|(_, a)| **a == self.algorithm)
-                .map_or("?", |(n, _)| n),
-            self.kind
-        )
+        format!("3-way {} / {:?}", self.algorithm.name(), self.kind)
     }
 }
-
-const ALGS: [Algorithm; 11] = [
-    Algorithm::Dcfr,
-    Algorithm::DcfrPf,
-    Algorithm::CfrPlus,
-    Algorithm::DcfrPlus,
-    Algorithm::PcfrPlus,
-    Algorithm::SapcfrPlus,
-    Algorithm::ApcfrPlus,
-    Algorithm::ApdcfrPlus,
-    Algorithm::Linear,
-    Algorithm::Vanilla,
-    Algorithm::Mccfr,
-];
 
 pub struct Outcome3 {
     pub path: Path3,
@@ -370,7 +354,7 @@ impl Outcome3 {
     }
 }
 
-/// Step agreement (check c) for 3 players: the engine's `Algorithm::Vanilla` / `Dcfr` against the reference's plain CFR /
+/// Step agreement (check c) for 3 players: the engine's `CfrVariant::Vanilla` / `Dcfr` against the reference's plain CFR /
 /// DCFR, one iteration at a time from the engine's own state (see `checks::step_agreement`): the worst relative
 /// difference of the regrets and of the strategy sums over `n` iterations, on entries the reference's pass touched.
 /// Regret differences are relative to 1 + 1 % of the pot + the regret: the engine adds f32 values of the size of the pot, so a
@@ -378,11 +362,11 @@ impl Outcome3 {
 pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f64), Error> {
     let mut g = spot.game(Kind::General)?;
     g.algorithm = match variant {
-        Variant::Vanilla => Algorithm::Vanilla,
-        Variant::Dcfr => Algorithm::Dcfr,
-        Variant::PlusLinear | Variant::PlusScaled => Algorithm::CfrPlus,
-        Variant::Linear => Algorithm::Linear,
-        Variant::DcfrPlus => Algorithm::DcfrPlus,
+        Variant::Vanilla => CfrVariant::Vanilla,
+        Variant::Dcfr => CfrVariant::Dcfr,
+        Variant::PlusLinear | Variant::PlusScaled => CfrVariant::CfrPlus,
+        Variant::Linear => CfrVariant::Linear,
+        Variant::DcfrPlus => CfrVariant::DcfrPlus,
         Variant::DcfrG3 | Variant::DcfrG4 => return Err("the 3-way solver has no gamma 3 or 4".into()),
     };
     let (rg, _) = RefGame3::from_game(&g, spot.rake, spot.cfg.pot)?;

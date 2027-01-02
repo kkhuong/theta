@@ -567,9 +567,6 @@ const FROM_A_LATER_STREET: &str = "a postflop calculation: \"subtree\" has its b
 /// beside a check, the flop values, the card groups, who folded, the start on a later street, how it was dealt. False: the tree's rules are not in it (a
 /// script's; of a file of HRC's, HRC's words are asked).
 fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, notes: &mut Vec<String>) -> Result<bool, String> {
-    if let Some(rules) = theta_study::rules::of_a_file(&list.rules) {
-        out.insert("rules".into(), rules);
-    }
     let word = |pairs: &[(&str, &str)], v: &str| pairs.iter().find(|p| v == p.0).map(|p| json!(p.1));
     let monte_carlo = list.algorithm == "monte_carlo";
     out.insert("engine".into(), json!(if monte_carlo { "monte_carlo" } else { "enumerated" }));
@@ -677,7 +674,6 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
     }
     let units = |chips: f64| grain.units(chips);
     let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante.unwrap_or(0.0)))
-        .with_compat(theta_preflop::compat::mode())
         .with_grain(grain);
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
@@ -812,7 +808,7 @@ fn read_settings(path: &str) -> Result<Value, String> {
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.
 fn write_settings(path: &str, settings: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| format!("{path}: {e}"))
+    theta_runtime::files::write_over(path.as_ref(), text).map_err(|e| format!("{path}: {e}"))
 }
 
 pub fn run(a: HandConfigArgs) -> Result<Output, String> {

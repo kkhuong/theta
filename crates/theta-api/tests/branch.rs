@@ -98,7 +98,7 @@ fn branch_options() {
     assert!(nodes.len() > count);
     let root: Vec<&str> = nodes[0]["actions"].as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap()).collect();
     assert!(root.contains(&"R250") && root.contains(&"R350"), "{root:?}");
-    assert_eq!(nodes[0]["visits"], 2000, "the decision starts anew");
+    assert_eq!(nodes[0]["visits"], 4000, "the decision goes on");
     // Replacing what is below the existing open by a push-or-fold tree: the big blind can no longer call.
     let actions_after_open = |out: &theta_api::Output| -> Vec<String> {
         let node = out.json["nodes"].as_array().unwrap().iter().find(|n| n["path"] == "[R250]").unwrap().clone();
@@ -181,11 +181,39 @@ fn viewer_save_views() {
         }
         for format in ["html", "csv"] {
             let export = json!({"format": format, "node": "1", "action": 1, "display": display, "title": "t"});
-            let of = |path: &str| theta_api::call("load", &json!({"path": path, "export": export})).unwrap().json["export"].clone();
+            // (How good the numbers are is on a line of its own over a page: a viewer save has too little of the hand to measure it.)
+            let of = |path: &str| {
+                let mut out = theta_api::call("load", &json!({"path": path, "export": export})).unwrap().json["export"].clone();
+                let content = out["content"].as_str().unwrap();
+                let table: Vec<&str> = content.lines().filter(|l| !l.contains("quality: ")).collect();
+                assert_eq!(table.len() + usize::from(format == "html"), content.lines().count());
+                out["content"] = json!(table.join("\n"));
+                out
+            };
             assert_eq!(of(whole), of(viewer), "{format}");
         }
     }
     // Read-only, as HRC's viewer.
     let steps = json!({"path": viewer, "steps": [{"reset": "sums"}]});
     assert!(theta_api::call("load", &steps).unwrap_err().contains("viewer save"));
+}
+
+/// An all-in may be named by the whole stack, as programs and files from before 2027-01-01 do, or by what can be called: one action.
+#[test]
+fn an_all_in_by_its_old_name() {
+    let call = |engine: &str, more: Value| {
+        let mut args = json!({"stacks": [700, 1100, 900, 800], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": engine, "threads": 1, "iterations": 200, "detail": ["locks"]});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call("nash", &args)
+    };
+    let lock = |name: &str| json!({"locks": [{"node": "R700", "action": name, "range": "AA,KK"}]});
+    for engine in ["enumerated", "monte_carlo"] {
+        let (new, old) = (call(engine, lock("R900")).unwrap(), call(engine, lock("R1100")).unwrap());
+        assert_eq!(new.json["nodes"], old.json["nodes"], "{engine}");
+        assert_ne!(new.json["nodes"], call(engine, json!({})).unwrap().json["nodes"], "{engine}: the lock does something");
+        assert!(call(engine, lock("R850")).unwrap_err().contains("no action \"R850\""), "{engine}");
+        let shown = |name: &str| call(engine, json!({"nodes": {"open": [format!("R700, {name}")], "depth": 0}})).unwrap().json["nodes"].clone();
+        assert_eq!(shown("R900"), shown("R1100"), "{engine}");
+        assert_eq!((shown("R900").as_array().unwrap().len(), shown("R850").as_array().unwrap().len()), (2, 1), "{engine}");
+    }
 }

@@ -120,7 +120,7 @@ impl Parser for Pacific {
             m.region(m.end(3), text.len());
         }
         hand.seats = order(&seats, big_blind, button as i64)?;
-        // The blinds each player posted, for the street totals of the raises (fixed mode).
+        // The blinds each player posted, for the street totals of the raises.
         let mut posts = Vec::new();
         let mut m = self.blind.matcher(text);
         while m.find() {
@@ -141,7 +141,7 @@ impl Parser for Pacific {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 // (long) (chips * 100.0): truncated, not rounded.

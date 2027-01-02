@@ -12,6 +12,8 @@ export const ACTION_COLORS = {
   call: '#A5C9A2', // and check
   fold: '#6DA2C0',
 };
+/** The actions without a size, by the letter a path and a ladder have for them. @type {Record<string, string>} */
+export const PASSIVE = { f: 'fold', x: 'check', c: 'call' };
 /** Dark and light ink. @type {[string, string]} */
 const INK = ['#16181b', '#ffffff'];
 

@@ -243,6 +243,14 @@ impl Until {
         }
     }
 
+    /// The deals it takes at most: what its sampling ([`super::Stretch`]) is made for.
+    pub fn most(self) -> u64 {
+        match self {
+            Until::Deals(n) | Until::Indicator { most: n, .. } => n,
+            Until::Settled => u64::MAX,
+        }
+    }
+
     fn target(self) -> Option<f64> {
         match self {
             Until::Indicator { target, .. } => Some(target),
@@ -343,14 +351,15 @@ struct Run {
 
 impl McSolver {
     /// Samples in chunks until `until` says it is enough or `control` says stop. The tree below `root` is the one HRC's indicator watches.
-    /// `step(solver, deals, chunk)` does the sampling of one chunk; its error ends the run (the chunks before it stay).
+    /// `step(solver, deals)` does the sampling of one chunk and says how many deals it was (the GPU ends a batch it began); its error ends the run (the
+    /// chunks before it stay).
     ///
     /// With a number of deals and nobody watching, all deals are one chunk. Until the hand has settled the chunks end where it looks.
     pub fn sample_until(
         &mut self,
         root: usize,
         until: Until,
-        step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+        step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
     ) -> Result<RunReport, String> {
         if until == Until::Settled && (root != 0 || self.nodes[0].decision().is_none_or(|d| d.street > 0)) {
@@ -373,16 +382,14 @@ impl McSolver {
             _ if control.chunk == 0 => 25_000,
             _ => control.chunk,
         };
-        let (mut chunks, mut since, mut gap_ms) = (0u64, Instant::now(), 15_000u128);
+        let (mut since, mut gap_ms) = (Instant::now(), 15_000u128);
         while !cancelled && run.dealt < run.total && !reached(&convergence) {
             if control.cancelled() {
                 cancelled = true;
                 break;
             }
             let deals = chunk.min(run.total - run.dealt);
-            step(self, deals, chunks)?;
-            run.dealt += deals;
-            chunks += 1;
+            run.dealt += step(self, deals)?;
             if let (Some(c), Until::Indicator { target, interval, .. }) = (&mut convergence, until) {
                 if interval > 0 || since.elapsed().as_millis() >= gap_ms {
                     let begun = Instant::now();
@@ -393,7 +400,8 @@ impl McSolver {
                     since = Instant::now();
                 }
             }
-            if until == Until::Settled && run.dealt == run.total {
+            // (The GPU ends a batch it began: it can be past the look.)
+            if until == Until::Settled && run.dealt >= run.total {
                 cancelled = !self.look_in(&mut run, control)?;
             }
             if !cancelled && run.dealt < run.total && !reached(&convergence) {
@@ -419,9 +427,10 @@ impl McSolver {
                 run.report(control, At::Measuring);
             }
             // (A look takes seconds on a large table: it must see a stop too.)
-            let before = interrupt::set(control.cancel.clone().map(|stop| Watch { stop, phase: None }));
-            let look = self.look(control.threads.max(1));
-            interrupt::set(before);
+            let look = {
+                let _watch = interrupt::for_now(control.cancel.clone().map(|stop| Watch { stop, phase: None }));
+                self.look(control.threads.max(1))
+            };
             run.look = match look {
                 Ok(look) => look,
                 Err(_) if control.cancelled() => return Ok(false),
@@ -531,16 +540,16 @@ mod tests {
             told.push((p.deals, p.total, p.look.is_some()));
             stop.store(p.deals >= until_stopped_at, Ordering::Relaxed);
         };
-        let step = |mc: &mut McSolver, deals: u64, _: u64| {
+        let mut step = |mc: &mut McSolver, deals: u64| {
             mc.nodes[0].decision().unwrap().store.visits.fetch_add(deals, Ordering::Relaxed);
             mc.accuracy = None;
-            Ok(())
+            Ok(deals)
         };
         if until_stopped_at == 0 {
-            step(&mut mc, MIN_DEALS, 0).unwrap();
+            step(&mut mc, MIN_DEALS).unwrap();
         }
         let mut control = RunControl { cancel: Some(stop.clone()), progress: Some(&mut tell), chunk: MIN_DEALS / 2, threads: 1 };
-        let report = mc.sample_until(0, Until::Settled, &step, &mut control).unwrap();
+        let report = mc.sample_until(0, Until::Settled, &mut step, &mut control).unwrap();
         (report, told)
     }
 

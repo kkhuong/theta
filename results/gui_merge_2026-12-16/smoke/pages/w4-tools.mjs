@@ -17,10 +17,28 @@ export default async function (t) {
   await sleep(200);
   check('risk premiums shown', /%/.test(text('.heat-tbl tbody')), text('.heat-tbl tbody').slice(0, 60));
   check('folding into a seat', /Busts/.test(text('.tl-out')));
-  const hero = $$('.tl-out select').pop();
-  input(hero, '1');
+  const pick = (label) => $$('.tl-out select').find((x) => x.closest('label')?.textContent.includes(label));
+  const bustTable = () => $$('.tl-out table').pop();
+  input(pick('You are'), '1');
   await sleep(200);
   check('folding: hero changes', /BTN|SB|BB|CO|HJ/.test(text('.tl-out')));
+  // Three players with 10bb, 50/30/20: one busts and somebody has the chips (by hand: 33.33 now, 36.67 then, 43.33 with the chips).
+  input($('.tl-form select'), '3');
+  for (let i = 0; i < 3; i++) input($$('.tl-form .seats input')[i], '10');
+  input($('.tl-form textarea'), '50, 30, 20');
+  click('Calculate', $('.tl-form'));
+  const gains = (rows, want) => until(() => { const found = [...bustTable().querySelectorAll('tbody tr')]; return found.length === rows && found.every((x) => text(x).endsWith(want)); }, 10000);
+  check('folding: the chips go to one other player', await gains(2, '+3.33'), text(bustTable()));
+  input(pick('You are'), '0');
+  const winners = () => [...bustTable().querySelectorAll('tbody tr')].map((x) => `${text(x.cells[0])} to ${text(x.cells[2])}`).join();
+  check('folding: who has the chips is said', await until(() => winners() === 'SB to BB,BB to SB', 5000), winners());
+  input(pick('Their chips go to'), 'player');
+  check('folding: you have the chips', await gains(2, '+10.00'), text(bustTable()));
+  input(pick('Their chips go to'), 'others');
+  check('folding: shared by the others', await gains(2, '+3.33'), text(bustTable()));
+  input(pick('Their chips go to'), '2');
+  check('folding: a player of your choice', await gains(1, '+3.33'), text(bustTable()));
+  input(pick('Their chips go to'), 'biggest');
   click('Typical curve…');
   await sleep(200);
   let d = dialog();
@@ -35,7 +53,7 @@ export default async function (t) {
   check('cmd-enter calculates with the field', await until(() => /Field 1/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Satellite seats');
   await sleep(200);
-  input($$('.tl-form input[type=number]').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
+  input($$('.tl-form input.num-in').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
   click('Calculate', $('.tl-form'));
   check('satellite seat chances', await until(() => /Seat chance/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Payout list');
@@ -99,7 +117,7 @@ export default async function (t) {
   three.checked = false; three.dispatchEvent(new w.Event('change'));
   const ta = $$('.tl-rp textarea')[1];
   input(ta, 'AA, KK, AAA');
-  check('range warnings', await until(() => $$('.tl-rp .rwarn:not([hidden]) li').length > 0, 5000));
+  check('a range with something unread is refused by name', await until(() => $$('.tl-rp .err').some((x) => /AAA/.test(text(x))), 5000), $$('.tl-rp').map((x) => text(x).slice(0, 200)).join(' | '));
   click('Edit…', $$('.tl-rp')[0]);
   check('edit opens the range editor', await until(() => dialog() && /Hero/.test(text(dialog().querySelector('h2'))), 5000));
   closeDialogs();

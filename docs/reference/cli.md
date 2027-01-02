@@ -2,7 +2,8 @@
 
 # CLI
 
-Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1.
+Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1. A command does not write over
+a file without being told: `--replace` says so for every file it writes (a solve saved over an older save needs no word).
 
     theta range  "22+, A2s+, KTo+"                      # size and canonical notation
     theta range "" --fill 0.15                          # the top 15% of hands by HRC's ranking
@@ -22,7 +23,7 @@ Add `--json` to any command for one JSON object on stdout; errors go to stderr w
     theta bunching hand.hrcz --node 3 --action 1        # cards left in the deck after the folds before an action
     theta bubble --stacks 1500,1200,490 --icm 50,30,20  # bubble factors of every pair of players (or: theta bubble hand.hrcz)
     theta json-export hand.hrcz --out tree.zip          # HRC's "Export to JSON": settings, equity, one file per decision (also hand.hrcv)
-    theta version                                       # the program's version (a whole number, see "Updates"), and "(compatibility mode: hrc)" in HRC mode
+    theta version                                       # the program's version (a whole number, see "Updates")
     theta update check                                  # was a newer version released? `theta update apply` installs it
 
 **Mystery bounties.** HRC has knockout (KO) and progressive knockout (PKO) bounties, not mystery
@@ -56,7 +57,7 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
                 [--save hand.hrcz]              the Monte Carlo engine, see below
                 [--save hand.theta]             either engine: opened by theta load without solving
     --board As9c7h --start 'R250, C' --range '..' --range '..'   with --engine mc --postflop: solve from the flop on
-    --frequency-lock '0|-1,0.3,-1'            with --engine mc: steer a decision's action frequencies
+    --frequency-lock '0|-1,0.3,-1'            steer a decision's action frequencies
     --export-html out.html [--export-node PATH] [--export-action 1] [--export-title ..]
     --export-csv out.csv --export-action 1    a decision's range as HRC's range view exports it
     --export-board As9c7h [--export-by-class] with --engine mc: the range of a decision after the flop, per combo
@@ -65,6 +66,8 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
     --target-ci 5 [--ci-interval 100000]      with --engine mc: sample until HRC's convergence indicator is below 5
     --add-branch '0|R350|100000'              with --engine mc: add or replace an action of a decision, then sample
     --solve-branch 'R250|500000'              with --engine mc: sample only the deals that reach a decision
+    --rare-spots | --rare-spot 'R1250, C1000' with --engine mc: after the solve, aim deals at the rare spots it left unsolved (all of them, or one
+                                              and those on the way to it); Ctrl-C keeps what is finished
     --save-viewer hand.hrcv                   with --engine mc: HRC's viewer save
     --estimate-only                           with --engine mc: the memory the run will need (tree and lookup tables), decisions per street, HRC's own estimate for reference; nothing solved
     --progress                                with --engine mc: the sampling's progress on standard error (with --target-ci HRC's status line and ETA)

@@ -10,22 +10,24 @@
 // the averages that include them; a turn or river report carries its solve's verdict.
 //
 // Data: the flop report is postflop_report (run through report_queue with report.js's settings, the settle check on);
-// the turn report is two postflop_turn_cards reads; the river report one postflop_node read per river card and
-// decision. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
+// the turn and river reports are two reads of postflop_turn_cards or postflop_river_cards each. A report file (postflop_report_save) keeps the flop report, `turn` ({flop: turn report}) and `river`
 // ({"flop turn": river report}) as simsreportmodel.js docs.
 //
 //   const r = createReports({ screen, host, handle, pos, info, model, solveInfo, spot, pickFlop, settings, onChange, onClose })
 //   r.flop(report?, request?); r.turn(path); r.river(path); r.file(doc); r.setFlop(report, request); r.close(); r.dispose()
 
 import { run } from './api.js';
-import { h, clear, toast } from './ui.js';
+import { h, clear, problemEl, toast } from './ui.js';
+import { EMPTY, queueRows, readQueue } from './reportqueue.js';
 import { unitSwitch } from './amountswitch.js';
-import { labelOf, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
+import { labelOf, menuName, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { qualityNote } from './qualitynote.js';
-import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
-import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { boardCards } from './boardtext.js';
+import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
+import { fromFlopReport, fromStreetCards, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { isPaused } from './paused.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
 const RANKS = 'AKQJT98765432';
@@ -33,7 +35,7 @@ const keep = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(`theta.sims.report.${k}`)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`theta.sims.report.${k}`, JSON.stringify(v)); } catch { /* refused */ } },
 };
-const sameFlop = (a, b) => [...String(a || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join() === [...String(b || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join();
+const sameFlop = (a, b) => boardCards(a).sort().join() === boardCards(b).sort().join();
 
 /** A card in the four-colour deck. */
 function chip(id, cls = 'sr-c') {
@@ -58,7 +60,10 @@ export function createReports(o) {
   const turns = {}; // { flop: turn doc }
   const rivers = {}; // { "flop turn": river doc }
   let cur = null; // { kind, side, doc }
-  let running = null; // { id, progress }
+  let queue = EMPTY; // the server's reports, whoever began them
+  const asked = []; // those begun here, the newest last: { id, args }
+  let lost = null; // why the queue cannot be read now
+  let doneOpen = false;
   let poll = null;
   let set = null;
   const nodes = new Map();
@@ -71,17 +76,21 @@ export function createReports(o) {
     if (!nodes.has(path)) nodes.set(path, run('postflop_node', { handle: handle(), line: path }).then((raw) => postflopNode(raw, ctx)));
     try { return await nodes.get(path); } catch (e) { nodes.delete(path); throw e; }
   }
-  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]. */
+  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]; the flop of a spot that starts on the turn
+   *  has nothing but its cards. */
   async function stepsOf(path) {
     const toks = postflopSteps(path);
     const out = [];
-    let street = { street: 'Flop', cards: boardCards(info.board).slice(0, 3), parts: [], via: {}, end: null };
+    const begin = (name, cards) => ({ street: name, cards, parts: [], via: {}, end: null });
+    const board = boardCards(info.board);
+    let street = begin('Flop', board.slice(0, 3));
+    if (board.length > 3) { out.push(street); street = begin('Turn', board.slice(3, 4)); }
     let p = 'r:0';
     for (const t of toks) {
       if (isCard(t)) {
         street.end = p;
         out.push(street);
-        street = { street: street.street === 'Flop' ? 'Turn' : 'River', cards: [t], parts: [], via: {}, end: null };
+        street = begin(street.street === 'Flop' ? 'Turn' : 'River', [t]);
         p = `${p}:${t}`;
         continue;
       }
@@ -128,6 +137,14 @@ export function createReports(o) {
   function openFlop(r = null, req = null, side = 'first') {
     if (r) { flopRaw = r; request = req; changed(); }
     show('flop', side, flopDoc());
+    watch();
+  }
+  /** The report of a street: OOP's first decision after each of its cards, and IP's after a check. */
+  async function readCards(kind, path, about) {
+    const read = (after) => run(kind === 'turn' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle: handle(), line: path, after });
+    const first = await read('');
+    const reply = await read('c').catch(() => null); // OOP cannot check here
+    return fromStreetCards(kind, first, reply, about);
   }
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
@@ -136,10 +153,7 @@ export function createReports(o) {
       show('turn', side, { kind: 'turn', loading: 'Reading every turn card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const fst = await run('postflop_turn_cards', { handle: handle(), line: path, after: '' });
-        let rep = null;
-        try { rep = await run('postflop_turn_cards', { handle: handle(), line: path, after: 'c' }); } catch { /* OOP cannot check here */ }
-        doc = fromTurnCards(fst, rep, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('turn', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.via = steps[0]?.via || {};
@@ -156,22 +170,7 @@ export function createReports(o) {
       show('river', side, { kind: 'river', loading: 'Reading every river card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
-        const chance = await run('postflop_node', { handle: handle(), line: path });
-        const cards = chance.cards || [];
-        const firstN = {};
-        const replyN = {};
-        const queue = [...cards];
-        let done = 0;
-        await Promise.all(Array.from({ length: 6 }, async () => {
-          while (queue.length) {
-            const c = queue.shift();
-            try { firstN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}` }); } catch { /* a card that cannot come */ }
-            try { replyN[c] = await run('postflop_node', { handle: handle(), line: `${path}:${c}:c` }); } catch { /* no check here */ }
-            done++;
-            if (cur?.kind === 'river' && cur.doc.loading) { cur.doc.loading = `Reading every river card… ${done}/${cards.length}`; drawLoading(); }
-          }
-        }));
-        doc = fromRiverNodes(chance, firstN, replyN, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
+        doc = await readCards('river', path, { ...ctx, line: path, model, settle: settleOfSolve(), accuracy: o.solveInfo?.()?.exploitability_pct ?? null });
         doc.steps = steps;
         doc.flop = info.board;
         doc.card = steps[1]?.cards?.[0] || null;
@@ -212,42 +211,46 @@ export function createReports(o) {
     try { args = reportArgs(o.spot(), reportPrefs(pos), set); } catch (e) { toast(e, 'error'); return; }
     try {
       const r = await run('report_queue', { action: 'add', args, label: labelOf(args) });
-      running = { id: r.id, args, progress: null };
+      asked.push({ id: r.id, args });
       sayAdded(r);
-      clearInterval(poll);
-      poll = setInterval(tick, 1000);
-      draw();
+      await watch();
     } catch (e) { toast(e, 'error'); }
   }
-  let ticking = false;
-  async function tick() {
-    if (!running || ticking) return;
-    ticking = true;
-    try {
-      const q = await run('report_queue', { action: 'list' });
-      const done = (q.done || []).find((d) => d.id === running.id);
-      if (done) {
-        const { args } = running;
-        running = null;
-        clearInterval(poll);
-        if (!done.ok) { toast(about('Report', problemOf(done)), 'error'); draw(); return; }
-        const r = await run('report_queue', { action: 'result', id: done.id });
-        set = null;
-        if (cur?.kind === 'flop') openFlop(r, args, cur.side);
-        else { flopRaw = r; request = args; changed(); }
-        toast(r.cancelled ? 'Stopped: the flops done so far' : 'Report done');
-        return;
-      }
-      if (q.running?.id === running.id) {
-        running.progress = q.running.progress || null;
-        const st = await run('report_queue', { action: 'result', id: running.id });
-        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: running.args.spot }, ctx); }
-      } else running.progress = { status: `waiting (${(q.waiting || []).findIndex((w) => w.id === running.id) + 1} in the queue)` };
-      if (cur?.kind === 'flop') draw();
-    } catch { /* busy or restarting: next second */ } finally { ticking = false; }
+  /** Shows the server's queue, now and every second while there is something in it. */
+  let reading = null;
+  function watch() {
+    clearTimeout(poll);
+    reading ??= tick().finally(() => {
+      reading = null;
+      if (cur?.kind === 'flop' && (lost || asked.length || queue.running || queue.waiting.length)) poll = setTimeout(watch, 1000);
+    });
+    return reading;
   }
-  async function stop() {
-    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e, 'error'); }
+  async function tick() {
+    try {
+      queue = await readQueue();
+      lost = null;
+      const over = asked.filter((x) => queue.done.some((d) => d.id === x.id));
+      for (const x of over) asked.splice(asked.indexOf(x), 1);
+      const last = over.at(-1);
+      if (last) {
+        const d = queue.done.find((y) => y.id === last.id);
+        if (!d.ok) toast(about('Report', problemOf(d)), 'error');
+        else { await openDone(last.id, last.args); toast(d.stopped ? 'Stopped: the flops done so far' : 'Report done'); return; }
+      } else if (queue.running && asked.some((x) => x.id === queue.running.id)) {
+        const st = await run('report_queue', { action: 'result', id: queue.running.id });
+        const { args } = asked.find((x) => x.id === queue.running.id);
+        if (st.progress?.partial?.length && cur?.kind === 'flop') cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: args.spot }, ctx);
+      }
+    } catch (e) { lost = e; }
+    if (cur?.kind === 'flop') draw();
+  }
+  /** A finished report of the queue on the page. */
+  async function openDone(id, args = null) {
+    const r = await run('report_queue', { action: 'result', id });
+    set = null;
+    if (cur?.kind === 'flop') openFlop(r, args ?? r.args, cur.side);
+    else { flopRaw = r; request = args ?? r.args; changed(); }
   }
 
   // ---------- the next street's report from the tree ----------
@@ -319,7 +322,7 @@ export function createReports(o) {
     }
     if (!doc || !doc.rows.length) {
       clear(el, h('section', { class: 'sr-main sr-solo', 'aria-label': title }, head(title, null), isFlop ? toolbar(null) : null,
-        h('p', { class: 'sm-note' }, running ? 'Solving the first flop…' : isFlop ? 'No flop report yet.' : 'No cards.')));
+        h('p', { class: 'sm-note' }, queue.running ? 'Solving the first flop…' : isFlop ? 'No flop report yet.' : 'No cards.')));
       return;
     }
     const who = side === 'reply' ? 'ip' : 'oop';
@@ -391,19 +394,13 @@ export function createReports(o) {
       if (!opts.some(([id]) => id === set)) set = opts[0][0];
       out.push(seg(opts, set, (x) => { set = x; draw(); }, 'Flop set'));
       const n = SETS.find(([id]) => id === set)?.[2];
-      const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
-      out.push(runBtn);
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, player model, device, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
+      const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : queue.running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
+      out.push(runBtn, set === 'cur' ? null : h('span', { class: 'sm-note', title: 'The bets of the trees this report solves; Settings… has the choice' }, `with ${menuName(reportPrefs(pos).sizes)}`));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: `Accuracy, sizes, ${isPaused('playerModels') ? '' : 'player model, '}device, Insights, best size, compare, CSV`, onclick: () => o.settings?.() }, 'Settings…'));
       out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);
-    if (isFlop && running) {
-      const p = running.progress || {};
-      return [bar, h('div', { class: 'sr-prog' },
-        h('span', { class: 'sr-prog-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((p.fraction || 0) * 100)}%` } })),
-        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${secs(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
-        h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => stop() }, 'Stop'))];
-    }
+    if (isFlop) return [bar, lost ? problemEl(lost, { small: true }) : null, queueRows(queue, { changed: watch, open: (id) => openDone(id), opened: doneOpen, onToggle: (x) => { doneOpen = x; } })];
     return bar;
   }
 
@@ -476,7 +473,8 @@ export function createReports(o) {
       // The flop step opens the flop report; the turn step the turn report of the line (the flop step ends at its card).
       const turnLine = doc.steps[0]?.end;
       const target = s.street === 'Flop' ? () => openFlop(null, null, 'reply') : () => openTurn(turnLine, 'reply');
-      out.push(h('button', { type: 'button', class: 'sr-step', title: `Back to the ${s.street.toLowerCase()} report`, onclick: target },
+      // (No report lies before the street a spot starts on.)
+      out.push(h('button', { type: 'button', class: 'sr-step', disabled: !turnLine, title: turnLine ? `Back to the ${s.street.toLowerCase()} report` : null, onclick: target },
         h('span', { class: 'sr-step-h' }, s.street, h('span', { class: 'sr-step-c' }, s.cards.map((c) => chip(c, 'sr-c sr-c-s')))), h('span', { class: 'sr-step-t' }, s.text)), h('i', { class: 'sr-link', 'aria-hidden': 'true' }));
     }
     out.push(h('span', { class: 'sr-street' }, doc.kind === 'flop' ? 'Flop' : doc.kind === 'turn' ? 'Turn' : 'River'));
@@ -525,8 +523,7 @@ export function createReports(o) {
     redraw,
     get open() { return cur?.kind || null; },
     close,
-    dispose: () => { clearInterval(poll); },
+    dispose: () => { clearTimeout(poll); },
   };
 }
 
-function secs(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)}s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }

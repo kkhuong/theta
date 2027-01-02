@@ -7,7 +7,7 @@
       "json": {
         "seats": [
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -57,7 +57,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -66,7 +67,7 @@
             "path": "[F]",
             "type": "decision",
             "player": 1,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -87,7 +88,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -117,7 +119,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -142,7 +145,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -172,7 +176,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -202,7 +207,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -232,7 +238,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -262,7 +269,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -271,7 +279,7 @@
             "path": "[R15]",
             "type": "decision",
             "player": 1,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -292,7 +300,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -322,7 +331,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -352,7 +362,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -382,7 +393,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -412,7 +424,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -442,7 +455,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584
             }
@@ -462,13 +476,10 @@
             "reached": 0.0000514657994,
             "reached_text": "<0.1%",
             "mark": "rare_line",
+            "mark_text": "This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
             "study": {
-              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes C9.5 (0.5% of the hands that get there). It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer. To study this line against a real opponent, give SB a player model that takes C9.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
-              "steps": [
-                "Open player models for SB (the seat that left the solution).",
-                "Make the model take C9.5 at [R15, C15] (as often as you think the player does).",
-                "Solve again (RE-SOLVE): the other seats then answer that player."
-              ],
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes C9.5 (0.5% of the hands that get there). This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
               "hook": {
                 "flow": "player_model",
                 "seat": 2,
@@ -490,7 +501,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0690044866,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00976478584,
               "not_good": [
@@ -503,20 +515,26 @@
             }
           }
         ],
+        "icm_units": {
+          "chips_in_play": 53.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.53
+        },
         "quality": {
           "verdict": "good",
           "text": "quality: good: a player could still win 0.069% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.0690044866,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.00976478584
         }
       },
       "text": [
         "CO    start    33.1411  ev    32.1010  (-1.0401)  exploitable by 0.000006",
-        "BU    start    29.0033  ev    29.4200  (+0.4167)  exploitable by 0.000352",
+        "BTN   start    29.0033  ev    29.4200  (+0.4167)  exploitable by 0.000352",
         "SB    start    22.2537  ev    22.9708  (+0.7170)  exploitable by 0.000020",
         "BB    start    15.6019  ev    15.5083  (-0.0936)  exploitable by 0.003255",
         "",
@@ -524,7 +542,7 @@
         "  F         37.2%  Q4o-Q2o, J6o-J2o, T2s:0.337, T6o-T2o, 94s-92s, 96o-92o, 84s:0.884, 83s-82s, 86o-82o, 73s-72s, 75o-72o, 63s:0.027, 62s, 65o:0.978, 64o-62o, 52s, 52o+, 42s, 42o+, 32s, 32o",
         "  R15       62.8%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q5o+, J2s+, J7o+, T3s+, T2s:0.663, T7o+, 95s+, 97o+, 85s+, 84s:0.116, 87o, 74s+, 76o, 64s+, 63s:0.973, 65o:0.022, 53s+, 43s",
         "",
-        "[F] BU to act",
+        "[F] BTN to act",
         "  F         35.3%  Q5o:0.022, Q4o:0.902, Q3o-Q2o, J6o:0.902, J5o-J2o, T6o:0.902, T5o-T2o, 94s:0.084, 93s:0.158, 92s:0.902, 96o:0.902, 95o-92o, 83s-82s, 86o:0.522, 85o-82o, 73s:0.902, 72s, 75o-72o, 63s:0.032, 62s, 65o:0.902, 64o-62o, 52s:0.902, 52o+, 42s, 42o+, 32s, 32o",
         "  R10       64.7%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.978, Q4o:0.098, J2s+, J7o+, J6o:0.098, T2s+, T7o+, T6o:0.098, 95s+, 94s:0.916, 93s:0.842, 92s:0.098, 97o+, 96o:0.098, 84s+, 87o, 86o:0.478, 74s+, 73s:0.098, 76o, 64s+, 63s:0.968, 65o:0.098, 53s+, 52s:0.098, 43s",
         "",
@@ -551,7 +569,7 @@
         "  F         99.1%  QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  C6         0.9%  KK+",
         "",
-        "[R15] BU to act",
+        "[R15] BTN to act",
         "  F         98.2%  TT-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  C15        1.8%  JJ+",
         "",

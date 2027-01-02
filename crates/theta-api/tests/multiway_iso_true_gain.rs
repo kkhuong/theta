@@ -66,7 +66,8 @@ fn turn_monotone_icm_short() {
 }
 #[test]
 fn turn_monotone_chip_ev_100() {
-    holds("Ks8s4s7s", HUNDRED, json!({"model": "chip_ev"}), 60, 2.5);
+    // (Deep stacks: 2.3 to 2.9 % after 60 rounds, on a path that the last digits move; 0.7 to 0.8 % after 100.)
+    holds("Ks8s4s7s", HUNDRED, json!({"model": "chip_ev"}), 100, 1.2);
 }
 /// Four suits on the board, two of them alike.
 #[test]
@@ -199,7 +200,7 @@ fn suits_that_differ_are_not_tied() {
 /// The predictive variants play from the regrets plus a prediction that is not stored tied: what they play is.
 #[test]
 fn predictive_variants_play_suit_twins_alike() {
-    use theta_postflop::multiway::solver::Algorithm;
+    use theta_postflop::method::CfrVariant;
     use theta_postflop::multiway::tree::Node;
     fn apart(g: &Game, n: &Node, seen: &mut (usize, usize)) {
         match n {
@@ -221,7 +222,7 @@ fn predictive_variants_play_suit_twins_alike() {
     }
     for algorithm in ["pcfr+", "sapcfr+", "apcfr+", "apdcfr+"] {
         let mut g = game(&small_spot(TWO_PAIRS, DEEP, icm()), true, false, false);
-        g.algorithm = Algorithm::parse(algorithm).unwrap();
+        g.algorithm = CfrVariant::parse(algorithm).unwrap();
         (0..8).for_each(|_| g.iterate());
         let mut seen = (0, 0);
         apart(&g, &g.root, &mut seen);
@@ -229,12 +230,12 @@ fn predictive_variants_play_suit_twins_alike() {
     }
 }
 
-/// 2 and 4 players in this engine (4-way ICM runs on the general evaluator, so its ranges are a few hands).
+/// 2 and 4 players in this engine (4 players have a few hands each: the full tree is large).
 fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];
     let mut args = small_spot(TWO_PAIRS, DEEP, equity);
     args["players"] = (0..players).map(|q| json!({"name": format!("P{q}"), "stack": 35 + 10 * q, "range": (ranges[q])})).collect();
-    args["bets"] = json!({"bet": [], "raise": [], "allin": true});
+    args["bets"] = json!({"bet": ["a"], "raise": []});
     for packed in [false, true] {
         let mut g = game(&args, true, packed, std::env::var("WHOLE").is_ok());
         assert!(g.is_reduced());

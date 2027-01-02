@@ -31,6 +31,7 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     ask("postflop_node", json!({"handle": h, "line": format!("r:0:{bet}"), "hands": true}));
     ask("postflop_node", json!({"handle": h, "line": "r:0:c:c"}));
     ask("postflop_turn_cards", json!({"handle": h, "line": "r:0:c:c"}));
+    ask("postflop_exploit", json!({"handle": h, "line": "r:0"}));
     ask("postflop_why", json!({"handle": h, "line": "r:0", "base": "c", "target": bet}));
     ask("postflop_accuracy_at", json!({"handle": h, "line": "r:0:c:c:4h"}));
     ask("postflop_other_sizes", json!({"handle": h, "line": "r:0:c:c:4h", "sizes": [150]}));
@@ -38,10 +39,12 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     let file = d.join(format!("{h}.theta")).to_string_lossy().into_owned();
     call("postflop_save", &json!({"handle": h, "save": file}));
     ask("postflop_load", json!({"file": file, "device": "cpu"}));
+    ask("postflop_play_as_model", json!({"handle": h, "model": json!({"name": "station", "postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.02, "raise_vs_bet": 0.0}}}), "player": "ip", "max_iterations": 40, "accuracy": 0}));
+    ask("postflop_trust", json!({"handle": h, "sweep": [1, 0.5], "max_iterations": 40, "accuracy": 0}));
     if !payouts {
         let players = json!([{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ"}, {"name": "BB", "stack": 8.0 * x, "range": "AA,KJ"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,22"}]);
         let file = d.join(format!("{h}-3.theta")).to_string_lossy().into_owned();
-        ask("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 6.0 * x, "round_to": 0.01 * x, "small_blind": 0.5 * x, "big_blind": x, "ante": 0, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 40, "threads": 1,
+        ask("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 6.0 * x, "round_to": 0.01 * x, "small_blind": 0.5 * x, "big_blind": x, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "iterations": 40, "threads": 1,
             "device": "cpu", "hand_evs": true, "save": file}));
         ask("postflop_load_multiway", json!({"file": file, "threads": 1, "hand_evs": true, "lines": ["x"]}));
     }

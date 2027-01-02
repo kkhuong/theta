@@ -37,12 +37,6 @@ eq('last edge: the closing call', edge('[F, R220, F, C120, X]'), { parent: '[F, 
 eq('last edge: a plain action', edge('[F, R220, F, R770]'), { parent: '[F, R220, F]', action: 'R770' });
 eq('last edge: from the root', edge('[R220]'), { parent: '[]', action: 'R220' });
 
-// Units: chip EV in bb stays; an ICM solve in $ becomes CSTE (equity scaled to the table's chips).
-near('scale: chip EV', M.evScale([20, 30, 50], [20, 30, 50]), 1);
-near('scale: % of the table', M.evScale([20, 30, 50], [25, 30, 45]), 1);
-near('scale: $', M.evScale([20, 30, 50], [2500, 3000, 4500]), 0.01);
-near('scale: nothing known', M.evScale([20, 30], []), 1);
-
 // A decision: BTN to act on a 4-handed table (CO folded), raise / all-in / fold, blinds posted, chips 100 a bb.
 const reach = new Array(169).fill(0);
 const AA = 168, AKs = 13 * 12 + 11, T2o = 13 * 0 + 8;
@@ -56,7 +50,7 @@ const node = M.preflopNode({
     { token: 'R200', kind: 'raise', amount: 2, frequency: 0.3, strategy: strat({ [AKs]: 0.4 }), ev: strat({ [AA]: 300, [AKs]: 120, [T2o]: -50 }), evAvg: 100 },
     { token: 'R2500', kind: 'allin', amount: 25, frequency: 0.1, strategy: strat({ [AA]: 1, [AKs]: 0.6 }), ev: strat({ [AA]: 500, [AKs]: 150, [T2o]: -300 }), evAvg: 200 },
   ],
-  reach, eq: null, eqr: null, scale: 0.01,
+  reach, eq: null, eqr: null, icmUnits: { chips_in_play: 10000, prizes_left: 10000, cste_bb_per_ev: 0.01 },
 });
 eq('node: actor by position', [node.type, node.actor, node.actorKey, node.street, node.name], ['decision', 'BTN', 'BTN', 'preflop', 'Terrance Reid']);
 eq('node: pot and to call in bb', [node.pot, node.toCall], [1.75, 1]);
@@ -69,13 +63,19 @@ eq('node: only classes in range', Object.keys(node.cells).sort(), ['AA', 'AKs', 
 eq('node: combos weighted by reach', [node.cells.AA.combos, node.cells.AKs.combos, node.cells.T2o.combos], [6, 2, 12]);
 eq('node: range height share', node.cells.AKs.share, 0.5);
 near('node: EV of the class in bb (mix x each action)', node.cells.AKs.ev, 0.4 * 1.2 + 0.6 * 1.5, 1e-12);
+eq('node: its EVs are CSTE in bb', [node.evWords.label, node.evWords.unit], ['CSTE', 'bb']);
+{
+  const words = (unit) => M.preflopNode({ path: '[]', seats: ['SB', 'BB'], actor: 0, bb: 1, state: { ...state, stacks: [10, 10], bets: [0, 0], folded: [false, false] }, acts: [], unit }).evWords;
+  eq('node: the EVs of a target stack stay in dollars or percent', ['$', '%', 'BB', undefined].map((u) => words(u).unit), ['$', '%', 'bb', 'bb']);
+}
 eq('node: action EVs scaled', node.cells.AA.actionEv, [0, 3, 5]);
 eq('node: the players still to act', node.pending, ['SB', 'BB']);
 eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 });
 
 // The end of a line: everyone folds to the raiser; a call to the flop; an all-in called.
 const win = M.preflopEnd({ path: '[F, R200, F, F]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 900], bets: [0, 200, 50, 100], folded: [true, false, true, true], all_in: [false, false, false, false], pot: 375, then: 'win' } });
-eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 3.75bb']);
+eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 2.75bb']);
+eq('end: its panels know the unit too', win.evWords.unit, 'bb');
 const fl = M.preflopEnd({ path: '[F, R200, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 800], bets: [0, 200, 50, 200], folded: [true, false, true, false], all_in: [false, false, false, false], pot: 475, then: 'street' } });
 eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB, pot 4.75bb']);
 const sd = M.preflopEnd({ path: '[F, R2500, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 1600, 1950, 0], bets: [0, 900, 50, 900], folded: [true, false, true, false], all_in: [false, false, false, true], pot: 1875, then: 'showdown' } });
@@ -89,7 +89,7 @@ eq('strip: the action taken', strip[0].acts.filter((a) => a.chosen).map((a) => a
 eq('strip: the flop card', [strip[1].street, strip[1].pot, strip[1].empty, strip[1].status], ['FLOP', 4.75, true, 'cur']);
 const strip2 = M.preflopStrip([{ node, token: null }], {});
 eq('strip: the players still to act', strip2.map((c) => `${c.kind}:${c.text || c.pos}`), ['seat:BTN', 'next:SB', 'next:BB']);
-eq('strip: end card', M.preflopStrip([{ node: win, token: null }], {})[0], { kind: 'end', index: 0, status: 'cur', text: 'BTN wins 3.75bb' });
+eq('strip: end card', M.preflopStrip([{ node: win, token: null }], {})[0], { kind: 'end', index: 0, status: 'cur', text: 'BTN wins 2.75bb' });
 
 // ICM pressure: risk premium and bubble factor per pair, the actor's row, heat by risk premium.
 const rows = M.pressureRows({ seats: ['BTN', 'SB', 'BB'], stacksBb: [20, 30, 10], bf: [[null, 1.5, 1.2], [1.8, null, 1.1], [1.3, 1.25, null]], rp: [[null, 10, 4.5], [14.3, null, 2], [6.5, 5.6, null]], actor: 0 });
@@ -126,7 +126,7 @@ eq('in chips', T.tableChips({ unit: 'bb', bb: 5000, players: 2, stacks: [12.5, 4
 const asked = []; const stub = (a) => { asked.push(a); return { other_stacks: a.stacks }; };
 eq('generated stacks keep parts of a blind of 1', await T.generated(stub, { stacks: [12.5, 40.12], bb: 1, left: 20, average: 25.5 }), [12.5, 40.12]);
 eq('asked for in hundredths', asked[0], { stacks: [1250, 4012], big_blind: 100, players: 20, average: 2550 });
-let err = null; try { T.parseBlinds('100-200'); } catch (e) { err = e.message; }
+let err = null; try { T.parseBlinds('100:200'); } catch (e) { err = e.message; }
 eq('parse: a readable error', /100\/200\(200\)/.test(err || ''), true);
 for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)', '0.5(0.125)/1(0.125)', '0.5/1(1)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
 

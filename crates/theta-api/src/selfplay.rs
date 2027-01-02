@@ -7,6 +7,7 @@
 use theta_hrc::HrcSave;
 use crate::Output;
 use theta_history::writer::{header_date, Format, InHundredths, PlayedHand, Writer};
+use theta_preflop::abstraction::OpenedWhenAsked;
 use theta_preflop::mc::playout::SelfPlay;
 use theta_preflop::mc::{Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -26,7 +27,7 @@ pub struct Args {
     batch_size: u64,
     #[serde(default)]
     format: Option<String>,
-    #[serde(default = "default_prefix")]
+    #[serde(default)]
     prefix: String,
     #[serde(default)]
     postfix: String,
@@ -58,9 +59,6 @@ fn default_hands() -> u64 {
 fn default_batch() -> u64 {
     5000
 }
-fn default_prefix() -> String {
-    "HRC|".to_string()
-}
 fn default_seed() -> u64 {
     1
 }
@@ -79,7 +77,7 @@ pub fn schema() -> Value {
             "format": {"type": "string", "enum": ["tournament", "cash"],
                        "description": "Header and amounts of a tournament hand or of a cash game hand. \
                                        Default: cash for a raked chip-EV hand, else tournament, as in HRC."},
-            "prefix": {"type": "string", "default": "HRC|", "description": "Put before every position name to make the player names."},
+            "prefix": {"type": "string", "default": "", "description": "Put before every position name to make the player names."},
             "postfix": {"type": "string", "default": "", "description": "Put after every position name."},
             "output": {"type": "string", "description": "Write a zip archive of the text files here. Without it the text is returned."},
             "seed": {"type": "integer", "default": 1, "description": "Seed; every file has its own generator derived from it."},
@@ -143,7 +141,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         None if rake.is_some() => Format::Cash,
         None => Format::Tournament,
     };
-    let start = crate::nash::decision_named(&solver, &a.from)?;
+    let start = crate::nash::decision_named(&*solver, &a.from)?;
     if let Some(parent) = solver.line_to(start).last().map(|&(parent, _)| parent) {
         // The dialog offers the two filters for an action of a decision on the first street.
         let first = solver.nodes[0].decision().map_or(0, |d| d.street);
@@ -153,27 +151,14 @@ pub fn run(a: Args) -> Result<Output, String> {
     }
     let board = match &a.board {
         Some(text) => {
-            let board = theta_preflop::cards::Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
-            Some(board.streets)
+            Some(theta_preflop::cards::Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets)
         }
         None => None,
     };
     // The buckets of every combo on the board, for the ranges that reach a decision after the flop.
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
-    let class = &theta_preflop::hands::combos().class;
-    let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
-        if source.is_none() {
-            source = Some(crate::nash::bucket_source(&save.settings)?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = given.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    };
+    let mut groups = OpenedWhenAsked::new(|| crate::nash::bucket_source(&save.settings));
+    let mut buckets = |street: usize, player: usize| groups.buckets_on(&given, street, player);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     let coarse = InHundredths::of(&solver.setup);
     let mut writer = Writer {

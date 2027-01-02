@@ -1,12 +1,8 @@
 //! The flops that a preflop solve values by itself have the smallest bet of every other: one big blind (theta-study `spots::min_bet`). The hand's file says it,
-//! a file from before says that there is none, and no round's file of one is read for the other. The program's own rules, not HRC's, but where said.
+//! a file from before says that there is none, and no round's file of one is read for the other.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 use theta_runtime::tempdir::TempDir;
-
-/// The mode belongs to the process: one test at a time.
-static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A limped pot of two is under 3 big blinds: 33 % of it is under one.
 fn hand(caps: Value) -> Value {
@@ -37,9 +33,7 @@ fn kept(dir: &TempDir, name: &str, a: &Value) -> (Value, Value, Value) {
 
 #[test]
 fn the_flops_of_a_hand_have_the_smallest_bet_and_its_file_says_which() {
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = TempDir::new("realize-min-bet");
-    compat::set(Compat::Fixed);
     let mut evs = vec![];
     for (caps, big_blinds, said) in [
         (Value::Null, json!(1.0), json!(100.0)),
@@ -60,15 +54,10 @@ fn the_flops_of_a_hand_have_the_smallest_bet_and_its_file_says_which() {
     assert_eq!(kept(&dir, "hand.hrcz", &hand(Value::Null)).0, json!(1.0));
     let refused = call("nash", &hand(json!({"min_bet": 50}))).unwrap_err();
     assert!(refused.contains("less than the big blind, 100"), "{refused}");
-    // HRC's rules, and the leaf net's hands, have none.
+    // The leaf net's hands have none.
     let mut net = hand(Value::Null);
     net["postflop"] = json!({"type": "leafnet", "rounds": 1, "cache_dir": ""});
     assert_eq!(kept(&dir, "net.theta", &net).0, Value::Null);
-    compat::set(Compat::Hrc);
-    let hrc = [Value::Null, json!({"min_bet": "none"})].map(|caps| kept(&dir, "hrc.theta", &hand(caps)));
-    compat::set(Compat::Fixed);
-    assert_eq!(hrc[0].0, Value::Null);
-    assert_eq!(hrc[0], hrc[1]);
 }
 
 /// What `hand_config` gives back of arguments it gave.
@@ -80,8 +69,6 @@ fn again_of(a: &Value) -> Value {
 
 #[test]
 fn a_rounds_file_is_not_read_for_the_other_smallest_bet() {
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     let dir = TempDir::new("realize-min-bet-rounds");
     let solves = |caps: Value| {
         let mut a = hand(caps);

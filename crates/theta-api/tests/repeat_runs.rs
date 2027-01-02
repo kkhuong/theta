@@ -5,7 +5,7 @@
 //! The table is [`cases`]: small scripts of operations. `every_operation_is_in_the_table` fails until a new operation
 //! is either in a script or in [`NOT_SOLVING`] with its reason. Every scenario runs the scripts in child processes of
 //! this test program ([`child`]) with folders of their own, so nothing touches the user's cache, and the processes
-//! have users' settings (HRC mode off). All spots are synthetic; each says its ante, or has none.
+//! have users' settings. All spots are synthetic; each says its ante, or has none.
 //!
 //! Compared: the whole JSON of every step, numbers exactly, but for times, memory readings and what the cache adds.
 //! Order-dependent sums: Monte Carlo on several threads is repeatable per thread count (tested here with 3), not
@@ -74,6 +74,13 @@ const NOT_SOLVING: &[(&str, &str)] = &[
     ("postflop_incentives", "sets or lists a spot's incentives without solving (postflop_resolve solves on)"),
     ("review_hands", "fixed push/fold solves of imported hands; the nash cases' engine"),
     ("hand_histories", "deals from a saved hand, seeded; selfplay.rs"),
+    ("badugi_study", "answers from tables this computer has, or from one being trained beside it: what is ready goes by the time; theta-draw's own tests"),
+    ("badugi_play_new", "a game against the bot, who plays as far as it is trained; theta-play's badugi tests"),
+    ("badugi_play_act", "as badugi_play_new"),
+    ("badugi_play_draw", "as badugi_play_new"),
+    ("badugi_play_next", "as badugi_play_new"),
+    ("badugi_play_state", "as badugi_play_new"),
+    ("badugi_play_review", "as badugi_play_new"),
 ];
 
 struct Case {
@@ -101,7 +108,7 @@ fn turn() -> Value {
 }
 
 fn three() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
+    json!({"board": "KcQd7h4s2c", "pot": 30, "ante": 0, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50, "a"], "raise": []}, "lines": ["x-x"],
         "players": [{"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
                     {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"}]})
 }
@@ -175,7 +182,8 @@ fn cases() -> Vec<Case> {
         case("turn cards", vec![
             ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "accuracy": 0, "max_iterations": 6, "handle": "h"})),
-            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"}))]),
+            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"})),
+            ("postflop_river_cards", json!({"handle": "h", "line": "check, check, Ac, check, check"}))]),
         case("saved and loaded", vec![
             ("postflop_solve", with(turn(), json!({"max_iterations": 20}))),
             ("postflop_save", json!({"handle": "h", "save": "{TMP}/spot.theta"})),
@@ -183,10 +191,16 @@ fn cases() -> Vec<Case> {
             ("postflop_load", json!({"file": "{TMP}/spot.theta", "handle": "h"})), node("check, check, Ac")]),
         case("UPI", vec![("upi", json!({"commands": ["set_range OOP AA,KK,QJs", "set_range IP QQ,AK,JTs", "set_board Kh 7d 2c 5s 9h", "set_pot 0 0 20", "set_eff_stack 40",
             "set_bet_sizes OOP,river,bet,50", "set_bet_sizes IP,river,bet,50", "build_tree", "go 20 steps", "wait_for_solver", "calc_results", "show_strategy r:0"]}))]),
+        case("badugi", vec![
+            ("badugi_hand", json!({"cards": "As2h3d4c"})), ("badugi_deal", json!({"seed": 1, "hands": 2})),
+            ("badugi_draw", json!({"cards": "As2h3dKc", "discard": "Kc", "seed": 7, "other": "4c5d6s7h", "other_discard": "6s7h"})),
+            ("badugi_showdown", json!({"hero": "As2h3d4c", "villain": "KsQhJdTc"})),
+            ("badugi_solve_last_round", json!({"cards": "As2h3d4c", "iterations": 3}))]),
         case("tables", vec![
             ("equity", json!({"hero": "AKs", "villain": "22+", "by_hand": true})), ("eval", json!({"cards": "AsKsQsJsTs2d3c"})),
             ("icm", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20]})),
-            ("payout_ladder", json!({"text": "1  $1,000\n2  $600\n3-4  $200"})),
+            ("icm_bust_outs", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20], "player": 2})), ("quiz_grade", json!({"strategy": [0.6, 0.4], "evs": [1.5, 1.495], "action": 1, "pot_swing": 2.5})),
+            ("payout_ladder", json!({"prizes": [{"first": 1, "prize": 1000}, {"first": 2, "prize": 600}, {"first": 3, "last": 4, "prize": 200}]})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
             ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "ante": 0, "equity": icm.clone()})),
@@ -203,8 +217,8 @@ fn report_spot() -> Value {
 
 /// The cases whose main call the solve cache answers.
 fn cached_case(name: &str) -> bool {
-    // auto sizing solves its trees itself, not through the solve cache.
-    !matches!(name, "preflop against a model" | "UPI" | "tables" | "auto sizing")
+    // auto sizing and badugi solve their trees themselves, not through the solve cache.
+    !matches!(name, "preflop against a model" | "UPI" | "tables" | "auto sizing" | "badugi")
 }
 
 #[test]
@@ -360,7 +374,7 @@ impl Place {
         for k in ["THETA_THREADS", "RAYON_NUM_THREADS", "THETA_OPEN_SOLVES_MB", "THETA_CACHE_MB"] {
             c.env_remove(k);
         }
-        for (k, v) in [("THETA_COMPAT", "fixed"), ("THETA_CACHE", "on"), ("THETA_TUNE", "off"), ("THETA_MEMORY_MB", "4096"), ("THETA_DEVICE_WARNINGS", "off"), ("THETA_REPORT_QUEUE", "off")] {
+        for (k, v) in [("THETA_CACHE", "on"), ("THETA_TUNE", "off"), ("THETA_MEMORY_MB", "4096"), ("THETA_DEVICE_WARNINGS", "off"), ("THETA_REPORT_QUEUE", "off")] {
             c.env(k, v);
         }
         for (k, name) in [("THETA_PLAY_DIR", "play"), ("THETA_MODELS_DIR", "models"), ("THETA_TUNING_FILE", "tuning.json"), ("THETA_CACHE_DIR", "cache")] {

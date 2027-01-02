@@ -111,7 +111,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.05,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": null
             },
@@ -947,7 +948,11 @@
           "to_call": 0.5,
           "still_to_act": [
             1
-          ]
+          ],
+          "raise": {
+            "least": 2.0,
+            "all_in": 20.0
+          }
         }
       },
       "text": [
@@ -985,7 +990,8 @@
             "gain": {
               "of": "hand",
               "pct": 0.05,
-              "good_pct": 0.2
+              "good_pct": 0.2,
+              "rough_pct": 2.0
             },
             "about_equal_ev": null
           },

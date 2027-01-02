@@ -1,10 +1,10 @@
 // theta app: the Sims screen for a solved postflop spot (simscreen.js): the adapter (postflop_node reads, the line's
-// strip, the spot card) and the postflop panels: Runout hotness (postflop_turn_cards on the flop, every river card's
-// node on the turn), Equity (postflop_study's curves, both players' EV / EQ / EQR / combos), Hand (the class's mix,
+// strip, the spot card) and the postflop panels: Runout hotness (postflop_turn_cards on the flop,
+// postflop_river_cards on the turn), Equity (postflop_study's curves, both players' EV / EQ / EQR / combos), Hand (the class's mix,
 // each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
 // denial, draw and the costs of each bet or raise against the check or call).
 //
-//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
+//   postflopSims({ handle, info, pos, model, edit, save, lock(path), flopReport, turnReport, riverReport, stop }) -> the sim screen
 //   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card; bunching() -> postflopform.js
 //   bunchingLabel: what the solve did about the folded players' cards)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
@@ -17,14 +17,15 @@ import { tryOtherSizes } from './othersizes.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
-import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
-import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
+import { createSimScreen, seg, handPanel, evText, pc1 } from './simscreen.js';
+import { cardChip } from './strip.js';
+import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, CLASS_NAMES } from './simsmodel.js';
+import { foldModel, potOdds, eqrNeeded, eqrOfCall } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {}, solveOn = null, solving = () => null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lock, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {}, solveOn = null, solving = () => null }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -81,8 +82,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       const here = fromHere.note(n);
       return first ? h('div', null, first, here) : here;
     },
+    save,
     cardTools: (n) => (n?.type === 'decision' ? [
-      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
+      { label: 'Lock', title: 'Give this decision a strategy of your own, and solve the rest again', run: () => lock(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
       { label: 'Try a size', title: 'Other bet sizes at this decision, without solving the hand again', run: () => tryOtherSizes({ handle, node: n, amount: ev2 }), off: noSolveOn() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
@@ -113,29 +115,10 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const key = close.path;
     if (runoutCache.has(key)) return runoutCache.get(key);
     const p = (async () => {
-      if (n.street === 'flop') {
-        const r = await run('postflop_turn_cards', { handle, line: close.path });
-        const first = r.player === 'OOP' ? 'oop' : 'ip';
-        return { first, cards: r.cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
-      }
-      // The turn: every river card's first decision, read one by one (no river report in the API).
-      const chance = await run('postflop_node', { handle, line: close.path });
-      const cards = chance.cards || [];
-      const out = [];
-      let first = 'oop';
-      const queue = [...cards];
-      await Promise.all(Array.from({ length: 6 }, async () => {
-        while (queue.length) {
-          const card = queue.shift();
-          try {
-            const x = await run('postflop_node', { handle, line: `${close.path}:${card}` });
-            if (x.type !== 'decision') continue;
-            first = x.player === 'OOP' ? 'oop' : 'ip';
-            out.push({ card, pot: x.pot, ev: { oop: x.players?.oop?.ev, ip: x.players?.ip?.ev }, equity: x.players?.[first]?.equity, actions: (x.actions || []).map((a) => ({ key: a.action, label: a.label, frequency: a.frequency, ev: a.ev })) });
-          } catch { /* a card that cannot come */ }
-        }
-      }));
-      return { first, cards: out };
+      const r = await run(n.street === 'flop' ? 'postflop_turn_cards' : 'postflop_river_cards', { handle, line: close.path });
+      const first = r.player === 'OOP' ? 'oop' : 'ip';
+      const cards = r.cards.filter((c) => c.actions);
+      return { first, cards: cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
     })();
     runoutCache.set(key, p);
     p.catch(() => runoutCache.delete(key));
@@ -289,8 +272,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     })).then((res) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
-        const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
-        return v && { ...v, ...v.parts, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+        const v = classWhy(r.classes?.[cls]);
+        return v && { ...v, ...v.parts, rare: r.target?.solved === false || r.base?.solved === false };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
       const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });
@@ -318,7 +301,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
 
   // ---------- Fold ----------
 
-  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js). */
+  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js), and the best of all the actions (postflop_exploit). */
   function foldPanel(c) {
     const n = c.node;
     const call = n.actions.find((a) => a.kind === 'call');
@@ -326,16 +309,19 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), insSeg(c));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting the call…'));
     const key = `${n.path}|fold|${call.token}`;
-    if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }).catch((e) => { whyCache.delete(key); throw e; }));
+    if (!whyCache.has(key)) whyCache.set(key, Promise.all([
+      run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }),
+      run('postflop_exploit', { handle, line: n.path, hands: false }),
+    ]).catch((e) => { whyCache.delete(key); throw e; }));
     const cls = c.sel;
-    whyCache.get(key).then((r) => {
+    whyCache.get(key).then(([why, best]) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
-      clear(body, foldBody(c, n, call, fold, r, cls));
+      clear(body, foldBody(c, n, call, fold, why, best.grid[cls]?.best_actions, cls));
     }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
-  function foldBody(c, n, call, fold, r, cls) {
-    const m = foldModel(r, classOf);
+  function foldBody(c, n, call, fold, r, bestTokens, cls) {
+    const m = foldModel(r);
     const v = m.classes.get(cls);
     const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
     const cell = n.cells?.[cls];
@@ -344,6 +330,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const odds = chips ? potOdds(n.pot, n.toCall) : null;
     const need = eqrNeeded(odds, cell?.equity);
     const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
+    const best = n.actions.filter((a) => bestTokens?.includes(a.token)); // (The most aggressive first, as everywhere.)
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
     const num = (x) => (x == null ? '–' : bare(diff(x)));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
@@ -352,9 +339,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       tile('Call − Fold', v ? diff(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
       tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
       tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
-      tile('Best action', v ? bestOfTwo(v.gain) : '–', ''),
       tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold'));
     const facts = v ? h('div', { class: 'sm-fold-facts' },
+      kvRow('Best action', best.map((a) => a.short).join(', ') || '–', `The highest EV of all actions with ${cls}: ${best.map((a) => a.label).join(', ')}${best.length > 1 ? ' (as good as each other)' : ''}`),
       kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
       kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
       kvRow('EV Fold', evOf(fold) != null ? diff(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? diff(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);

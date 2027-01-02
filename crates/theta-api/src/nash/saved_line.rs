@@ -8,7 +8,7 @@
 //! fails there (a null array) and this returns an error.
 
 use super::Selector;
-use theta_preflop::betting::{format_path, Action};
+use theta_preflop::betting::{Action, HandSetup};
 use theta_preflop::cards::CardSet;
 use theta_preflop::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::mc::{mask_range, saved_strategy, Subtree};
@@ -39,19 +39,9 @@ pub(crate) fn decisions(save: &Save) -> Vec<SavedDecision> {
     out
 }
 
-fn normal(path: &str) -> String {
-    path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "")
-}
-
 /// The decision a selector names: its position among [`decisions`], or its path.
-pub(crate) fn find<'a>(decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, String> {
-    match selector {
-        Selector::Index(i) => decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => decisions
-            .iter()
-            .find(|d| normal(&format_path(&d.path)) == normal(label))
-            .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|d| format_path(&d.path)))),
-    }
+pub(crate) fn find<'a>(setup: &HandSetup, decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, String> {
+    super::selection::decision_of(selector, setup, decisions.iter().map(|d| (d, &d.path[..])))
 }
 
 /// The decisions from the root to `node`, each with the index of the action taken there.
@@ -106,9 +96,7 @@ pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize)
             if strategy.len() != NUM_CLASSES {
                 return Err("a decision before the flop without hand classes".into());
             }
-            for (r, s) in range.iter_mut().zip(strategy) {
-                *r *= s;
-            }
+            theta_preflop::reach::play_on(&mut range, &strategy);
         }
     }
     Ok(range)
@@ -117,7 +105,7 @@ pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize)
 /// The weight of each combo in `player`'s range at the decision `node` on
 /// `boards` (`ReachRanges.m1739_a`), as `McSolver::reach_combos` has it for
 /// a complete hand. `own` is the board and ranges of a postflop calculation.
-/// Outside HRC mode every card of the board at the node is removed
+/// Every card of the board at the node is removed
 /// ([`theta_preflop::mc::remove_known_board`]).
 pub(crate) fn reach_combos(
     save: &Save,
@@ -126,10 +114,10 @@ pub(crate) fn reach_combos(
     player: usize,
     boards: &[CardSet],
     own: Option<&Subtree>,
-    buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    buckets: &mut theta_preflop::mc::BucketsOf,
 ) -> Result<Vec<f64>, String> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
-    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards, theta_hrc::settings::hand_of(&save.settings)?.0.compat))
+    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
 }
 
 fn reach_combos_as_hrc(
@@ -139,7 +127,7 @@ fn reach_combos_as_hrc(
     player: usize,
     boards: &[CardSet],
     own: Option<&Subtree>,
-    buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    buckets: &mut theta_preflop::mc::BucketsOf,
 ) -> Result<Vec<f64>, String> {
     let table = combos();
     let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));

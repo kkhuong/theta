@@ -361,6 +361,50 @@ fn runs_operations() {
     );
 }
 
+/// However it is asked for, a sampled solve that stops by itself is the one of a call for as many hands: a plain request, a job somebody watches, and a hand kept
+/// in memory as the app does. (On one thread: several never deal alike.)
+#[test]
+fn a_solve_that_stops_by_itself_is_the_one_asked_for_as_many_hands() {
+    let server = start();
+    let addr = server.addr();
+    let hand = |more: Value| {
+        let mut args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 0, "engine": "monte_carlo", "threads": 1, "cache": false});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        args
+    };
+    let until_idle = |path: String, busy: &[&str]| loop {
+        let status = get(addr, &path).json();
+        if !busy.iter().any(|b| status["state"] == *b) {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let asked = || theta_api::call("nash", &hand(json!({"iterations": theta_preflop::mc::settled::MIN_DEALS}))).unwrap().json;
+    let plain = || post(addr, "/api/nash", &hand(json!({}))).json()["result"].clone();
+    let watched = || {
+        let job = post(addr, "/api/jobs/nash", &hand(json!({}))).json()["job"].as_u64().unwrap();
+        until_idle(format!("/api/jobs/{job}"), &["running"])["result"].clone()
+    };
+    let in_memory = || {
+        let id = post(addr, "/api/live", &hand(json!({"iterations": 0}))).json()["session"].as_str().unwrap().to_string();
+        until_idle(format!("/api/live/{id}"), &["building", "running"]);
+        let run = post(addr, &format!("/api/live/{id}/run"), &json!({"until_settled": true, "threads": 1, "wait": true}));
+        assert_eq!(run.status, 200, "{}", run.text());
+        run.json()["result"].clone()
+    };
+    let [asked, plain, watched, in_memory] = std::thread::scope(|s| {
+        let ways: [Box<dyn Fn() -> Value + Send>; 4] = [Box::new(asked), Box::new(plain), Box::new(watched), Box::new(in_memory)];
+        ways.map(|way| s.spawn(way)).map(|way| way.join().unwrap())
+    });
+    let asked = reparsed(&asked);
+    assert_eq!(asked["quality"]["settled"]["settled"], true);
+    for (way, answer) in [("plain", plain), ("a job", watched), ("in memory", in_memory)] {
+        for part in ["nodes", "ev", "quality"] {
+            assert_eq!(answer[part].to_string(), asked[part].to_string(), "{way}: {part}");
+        }
+    }
+}
+
 /// A long calculation as a job: started, watched, stopped, forgotten.
 #[test]
 fn jobs_report_progress_and_can_be_cancelled() {
@@ -441,15 +485,78 @@ fn jobs_report_progress_and_can_be_cancelled() {
     loop {
         let status = get(addr, &format!("/api/jobs/{bad}")).json();
         if status["state"] == "failed" {
-            assert!(status["error"]
-                .as_str()
-                .unwrap()
-                .contains("invalid arguments"));
+            assert_eq!(status["error"], "stacks must be a list, not the text \"many\"");
             break;
         }
         assert!(begun.elapsed().as_secs() < 60);
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// A plain call is on the list of what runs while its caller waits, with what it was asked, and stops when the caller goes away: a program with a time
+/// limit of its own left a solve on every core that nobody could see or stop.
+#[test]
+fn a_plain_call_is_listed_and_ends_with_its_caller() {
+    let server = start();
+    let addr = server.addr();
+    // (Other tests of this program have work of their own on the list.)
+    let pot = 4321;
+    let solve = json!({"board": "KcQd7h4s2c", "pot": pot, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "ante": 0, "accuracy": 0,
+        "max_iterations": 2_000_000_000u64, "cache": false});
+    let mine = || {
+        let all = get(addr, "/api/jobs").json();
+        let of = |job: &Value| get(addr, &format!("/api/jobs/{}/arguments", job["id"])).json();
+        all["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == "job" && j["operation"] == "postflop_solve" && of(j)["arguments"]["pot"] == pot).cloned()
+    };
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        let started = std::time::Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(60), "{what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        started.elapsed()
+    };
+    let body = solve.to_string();
+    let mut caller = connect(addr);
+    write!(caller, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
+    let job = mine().unwrap();
+    assert_eq!((&job["state"], &job["caller_waits"]), (&json!("running"), &json!(true)));
+    assert!(job["started"].as_u64().unwrap() > 1_700_000_000_000, "{job}");
+    drop(caller);
+    let took = wait_for("the solve goes on without its caller", &|| mine().is_none());
+    assert!(took < Duration::from_secs(20), "{took:?}");
+
+    // One that closed only its sending side reads on: a part is no answer to it.
+    let mut half = connect(addr);
+    write!(half, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
+    half.shutdown(std::net::Shutdown::Write).unwrap();
+    let reply = read_reply(half);
+    assert_eq!(reply.status, 400);
+    assert!(reply.text().contains("your side of the connection was closed"), "{}", reply.text());
+
+    // A job is on it too, and stays when it is over.
+    let id = post(addr, "/api/jobs/range", &json!({"range": "AA"})).json()["job"].clone();
+    let listed = || get(addr, "/api/jobs").json()["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == "job" && j["id"] == id).cloned().expect("the job is listed");
+    wait_for("the job does not end", &|| listed()["state"] == "done");
+    assert_eq!((&listed()["caller_waits"], listed().get("result")), (&json!(false), None));
+    assert_eq!(get(addr, &format!("/api/jobs/{id}/arguments")).json(), json!({"operation": "range", "arguments": {"range": "AA"}}));
+    assert_eq!(get(addr, "/api/jobs/999999999/arguments").status, 404);
+
+    // So are a live hand and a flop report.
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 2});
+    let session = post(addr, "/api/live", &hand).json()["session"].clone();
+    let asked = json!({"spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA", "ip_range": "QQ", "max_iterations": 2}, "flops": ["Ks7d2c"]});
+    let report = post(addr, "/api/report_queue", &json!({"action": "add", "args": asked})).json()["result"]["id"].clone();
+    let state = |kind: &str, id: &Value| {
+        let all = get(addr, "/api/jobs").json();
+        all["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == kind && j["id"] == *id).map(|j| j["state"].as_str().unwrap().to_string()).expect(kind)
+    };
+    wait_for("the hand is not solved", &|| state("live", &session) == "idle");
+    wait_for("the report does not end", &|| state("report", &report) == "done");
+    assert_eq!(get(addr, &format!("/api/live/{}/arguments", session.as_str().unwrap())).json(), json!({"operation": "nash", "arguments": hand}));
+    assert_eq!(post(addr, "/api/report_queue", &json!({"action": "arguments", "id": report})).json()["result"], json!({"operation": "postflop_report", "arguments": asked}));
 }
 
 /// A job that is stopped before it has anything to show (while its tree is built, the equity
@@ -1095,11 +1202,8 @@ fn read_one(stream: &mut TcpStream) -> (u16, Vec<u8>) {
     let mut raw = Vec::new();
     let mut byte = [0u8; 1];
     while !raw.ends_with(b"\r\n\r\n") {
-        assert_eq!(
-            stream.read(&mut byte).expect("reply headers"),
-            1,
-            "connection closed inside the headers"
-        );
+        // (`read_exact` goes on after a signal; `read` would end with it.)
+        stream.read_exact(&mut byte).expect("reply headers");
         raw.push(byte[0]);
     }
     let head = std::str::from_utf8(&raw).unwrap();
@@ -1487,8 +1591,6 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
     assert_eq!(status["pid"], std::process::id());
     assert!(status["memory"].is_object());
-    // `cargo test` runs in HRC mode (.cargo/config.toml).
-    assert_eq!(status["compat"], "hrc");
 
     // The page itself holds nothing private and is served under any name, so that the
     // refusal of its first API request can say what to do.
@@ -1868,50 +1970,6 @@ fn live_sessions_keep_the_hand() {
             .as_str()
             .unwrap()
             .contains("no such live session"));
-    }
-}
-
-/// `theta-website http --compat` sets the mode before anything reads it, whatever THETA_COMPAT says,
-/// and `/api/server` reports it.
-#[test]
-fn http_compat_option_sets_the_mode() {
-    use std::io::BufRead;
-    for (option, env, expected) in [
-        (Some("hrc"), None, "hrc"),
-        (Some("fixed"), Some("hrc"), "fixed"),
-        (None, None, "fixed"),
-        (None, Some("hrc"), "hrc"),
-    ] {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_theta-website"));
-        command
-            .args(["http", "--addr", "127.0.0.1:0"])
-            .env("THETA_NO_UPDATE_CHECK", "1")
-            .env_remove("THETA_COMPAT");
-        if let Some(option) = option {
-            command.args(["--compat", option]);
-        }
-        if let Some(env) = env {
-            command.env("THETA_COMPAT", env);
-        }
-        let mut child = command
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let addr: SocketAddr = line
-            .trim()
-            .trim_start_matches("listening on http://")
-            .trim_end_matches('/')
-            .parse()
-            .unwrap();
-        let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
-        let _ = child.kill();
-        let _ = child.wait();
-        assert_eq!(status["compat"], expected, "{option:?} {env:?}");
     }
 }
 

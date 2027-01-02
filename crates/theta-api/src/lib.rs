@@ -6,14 +6,18 @@
 
 #![recursion_limit = "256"]
 
-use theta_preflop::{cards, equity, eval, hands, range};
+use theta_study::street_cards::Street;
+use theta_preflop::{cards, eval, hands, range};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod archive;
+mod badugi_ops;
+mod badugi_quality;
 mod bunching;
 pub mod cache;
 mod convert;
+mod door;
 pub mod models;
 mod study_host;
 pub use theta_study::cash;
@@ -57,6 +61,13 @@ pub use nash::realize_solve_flop;
 pub struct Output {
     pub json: Value,
     pub text: String,
+}
+
+impl Output {
+    /// Whether the operation was told to stop, and this is what it had by then.
+    pub fn was_stopped(&self) -> bool {
+        theta_runtime::control::was_stopped(&self.json)
+    }
 }
 
 impl From<theta_study::Output> for Output {
@@ -114,13 +125,14 @@ pub fn operations() -> Vec<Operation> {
         Operation {
             name: "icm",
             description: "Malmuth-Harville ICM equity of each stack for the given prizes.",
-            input_schema: object(
-                json!({
-                    "stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks in chips (at most 20)."},
-                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                }),
-                &["stacks", "payouts"],
-            ),
+            input_schema: theta_study::icm_tool::icm_schema(),
+        },
+        Operation {
+            name: "icm_bust_outs",
+            description: "What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted \
+                          player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to \
+                          the others at his table in proportion to their stacks.",
+            input_schema: theta_study::icm_tool::bust_outs_schema(),
         },
         Operation {
             name: "eval",
@@ -356,7 +368,7 @@ pub fn operations() -> Vec<Operation> {
                           bounties), node locks, estimate_only first. Returns each player's EV and best-response gain \
                           and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
                           how far from one it is.",
-            input_schema: postflop::multiway_schema(),
+            input_schema: postflop::multiway::schema(),
         },
         Operation {
             name: "postflop_load_multiway",
@@ -386,10 +398,12 @@ pub fn operations() -> Vec<Operation> {
     list.extend(study_ops::operations());
     list.extend(postflop::exploit_operations());
     list.extend(postflop::from_here::operations());
+    list.extend(badugi_ops::operations());
     list.extend(play_ops::operations());
     list.extend(models::operations());
     cache::document(&mut list);
     mode::document(&mut list);
+    door::document(&mut list);
     list
 }
 
@@ -410,6 +424,8 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// every parallel part inside, down to FGS and DE-ICM, stays within it
 /// ([`theta_preflop::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
 ///
+/// The arguments are held to the operation's schema first ([`door`]): a value it does not allow is refused with the field's name.
+///
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 ///
@@ -423,6 +439,20 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
 /// [`call`] without how good the answer is, where that is added to what the operation gives.
 fn answer(name: &str, args: &Value) -> Result<Output, theta_runtime::error::Error> {
     study_host::install();
+    let args = &*door::enter(name, args)?;
+    if !name.starts_with("postflop_") {
+        return Ok(entered(name, args)?);
+    }
+    let mut out = postflop::multiway::in_any_order(args, |args| entered(name, args))?;
+    if let (Some(read), Some(answer)) = (theta_study::spots::who_sits::how_read(args), out.json.as_object_mut()) {
+        out.text.push_str(&format!("\nwarning: {read}"));
+        theta_runtime::warnings::add(answer, vec![read.into()]);
+    }
+    Ok(out)
+}
+
+/// [`call`] of arguments the schema allows.
+fn entered(name: &str, args: &Value) -> Result<Output, String> {
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
     // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
@@ -432,9 +462,20 @@ fn answer(name: &str, args: &Value) -> Result<Output, theta_runtime::error::Erro
     Ok(cache::through(name, args, |args| call_uncached(name, args))?)
 }
 
-/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
-pub fn is_report(path: &std::path::Path) -> bool {
-    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
+/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
+    theta_save::report::file_kind(path)
+}
+
+/// Lets every call of this program write over files without asking: `theta --replace`.
+pub fn replace_files() {
+    door::replace_all();
+}
+
+/// Goes on with the work that waited when the program ended (the report queue). For a program that stays, as it starts.
+pub fn resume() {
+    study_host::install();
+    theta_study::report_queue::resume();
 }
 
 /// [`call`] without the solve cache.
@@ -451,6 +492,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     let (result, warnings) =
         theta_preflop::resources::with_threads(threads, || theta_preflop::range_warn::collect(|| call_op(name, args)));
     let mut out = result?;
+    say_stopped(&mut out);
     if !warnings.is_empty() {
         let list: Vec<Value> = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
         if let Some(obj) = out.json.as_object_mut() {
@@ -463,11 +505,21 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     Ok(out)
 }
 
+/// An operation that was told to stop says so in one place whatever it is: `"cancelled": true` in the answer itself (a solve has it in its `run`
+/// too), and a line of the text.
+fn say_stopped(out: &mut Output) {
+    if out.was_stopped() {
+        theta_runtime::control::mark_stopped(&mut out.json, true);
+        out.text.push_str("\nstopped: this is what was done so far");
+    }
+}
+
 fn call_op(name: &str, args: &Value) -> Result<Output, String> {
     match name {
         "range" => range_op(parse(args)?),
         "equity" => tools::equity_op(parse(args)?),
-        "icm" => icm_op(parse(args)?),
+        "icm" => theta_study::icm_tool::equities(args).map(Output::from).map_err(Into::into),
+        "icm_bust_outs" => theta_study::icm_tool::bust_outs(args).map(Output::from).map_err(Into::into),
         "eval" => eval_op(parse(args)?),
         "nash" => nash::run(parse(args)?),
         "load" => nash::load(parse(args)?),
@@ -503,6 +555,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "hand_categories" => theta_study::postflop::hand_categories(args).map(Output::from),
         "postflop_study" => theta_study::postflop::study(args).map(Output::from),
         "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
+        "quiz_grade" => theta_study::quiz::grade(args).map(Output::from).map_err(Into::into),
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
         "practice_round" => theta_study::practice::round(args).map(Output::from),
         "practice_grade" => theta_study::practice::grade(args).map(Output::from),
@@ -516,7 +569,8 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "file_kind" => theta_study::report_file::kind(args).map(Output::from),
         "fast_pack" => theta_study::packs::run(args).map(Output::from),
         "spot_fingerprint" => cache::fingerprint_op(args),
-        "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
+        "postflop_turn_cards" => theta_study::street_cards::run(Street::Turn, args).map(Output::from).map_err(Into::into),
+        "postflop_river_cards" => theta_study::street_cards::run(Street::River, args).map(Output::from).map_err(Into::into),
         "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => theta_study::myhands::run(args).map(Output::from),
         "tune" => tune::run(args),
@@ -526,7 +580,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
         "play_structures" => play::play_structures(args),
-        _ => postflop::exploit_call(name, args).or_else(|| postflop::from_here::call(name, args).map(|r| r.map_err(String::from))).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => badugi_ops::call(name, args).or_else(|| postflop::exploit_call(name, args)).or_else(|| postflop::from_here::call(name, args).map(|r| r.map_err(String::from))).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
@@ -549,7 +603,7 @@ struct RangeArgs {
 fn range_op(a: RangeArgs) -> Result<Output, String> {
     // The percent field of HRC's editor starts from nothing: no range is needed for it.
     let from_nothing = a.fill.is_some() && a.fill_mode.as_deref() != Some("slider") && a.range.trim().is_empty();
-    let mut r = if from_nothing { [0.0; hands::NUM_CLASSES] } else { range::parse_range(&a.range, theta_preflop::compat::mode()).ok_or("not a valid range")? };
+    let mut r = if from_nothing { [0.0; hands::NUM_CLASSES] } else { range::parse_range(&a.range).ok_or("not a valid range")? };
     if a.fill.is_some() {
         r = tools::fill(&a, &r)?;
     }
@@ -576,33 +630,6 @@ struct EquityArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct IcmArgs {
-    stacks: Vec<f64>,
-    payouts: Vec<f64>,
-}
-
-fn icm_op(a: IcmArgs) -> Result<Output, String> {
-    if a.stacks.is_empty() || a.stacks.len() > 20 {
-        return Err("between 1 and 20 stacks are supported".into());
-    }
-    if a.stacks.iter().any(|&s| !(s > 0.0 && s < 1e15)) {
-        return Err(theta_runtime::fault::said::seat_stacks().text("stacks must be positive numbers below 1e15"));
-    }
-    if a.payouts.is_empty() || a.payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
-    }
-    let e = equity::icm(&a.stacks, &a.payouts);
-    let mut text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
-    let mut json = json!({"equities": e});
-    if let Some(method) = equity::icm_method(a.stacks.len()) {
-        json["icm_method"] = json!(method);
-        text.push_str("\n(by DE-ICM: the same values as the exact count, to about 1e-13)");
-    }
-    Ok(Output { json, text })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct EvalArgs {
     cards: String,
 }
@@ -625,8 +652,8 @@ mod tests {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
-            // packs: list; Play's tournament presets; the Sims Library's list of everything).
-            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots"].contains(&op.name) {
+            // packs: list; Play's tournament presets; the Sims Library's list of everything; badugi's first decision and a new game of it).
+            if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots", "badugi_study", "badugi_play_new"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.
@@ -651,6 +678,7 @@ mod tests {
         let i = call("icm", &json!({"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]})).unwrap();
         assert!((i.json["equities"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum::<f64>() - 100.0).abs() < 1e-9);
         assert_eq!(call("eval", &json!({"cards": "AsKsQsJsTs2c3d"})).unwrap().json["strength"], 7462);
+        assert_eq!(call("badugi_hand", &json!({"cards": "As2h3d4c"})).unwrap().json["name"], "pat A234");
         assert!(call("range", &json!({"range": "AA", "extra": 1})).is_err());
     }
 
@@ -674,7 +702,7 @@ mod tests {
         assert!((total(&with(json!({"equity": pko})).unwrap()) - 135.0).abs() < 1e-6);
         let mtt = json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [900, 2500, 1800]});
         assert!(total(&with(json!({"equity": mtt})).unwrap()) < 110.0);
-        if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_ok() {
+        if theta_preflop::preflop3::table().is_ok() {
             let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
             assert!((total(&with(json!({"equity": fgs})).unwrap()) - 100.0).abs() < 1e-6);
         }
@@ -757,8 +785,10 @@ mod tests {
         for (a, b) in nodes.iter().zip(loaded.json["nodes"].as_array().unwrap()) {
             assert_eq!(a["path"], b["path"]);
             for (x, y) in a["actions"].as_array().unwrap().iter().zip(b["actions"].as_array().unwrap()) {
-                // The file has single precision.
-                assert!((x["frequency"].as_f64().unwrap() - y["frequency"].as_f64().unwrap()).abs() < 1e-4, "{}", a["path"]);
+                // The file has single precision. (No frequency: none of the hands that come here has a strategy.)
+                let (before, after, path) = (x["frequency"].as_f64(), y["frequency"].as_f64(), &a["path"]);
+                let near = before.zip(after).map_or(before == after, |(before, after)| (before - after).abs() < 1e-4);
+                assert!(near, "{path}");
             }
         }
         let more = call("load", &json!({"path": file.to_str().unwrap(), "iterations": 500, "threads": 1})).unwrap();

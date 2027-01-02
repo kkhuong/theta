@@ -10,12 +10,11 @@ use super::call;
 use super::draw_v3::SpotV3;
 use super::drawn::{floored, DrawInfo, Drawn, Folded, Source, CLASS169, MAX_PLAYERS};
 use super::mixes::{Mix, Tags};
-use crate::postflop::multiway::inputs as many;
+use crate::postflop::multiway::inputs::{self, Inputs};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::inputs::Caps;
 use theta_runtime::gains::Rule;
-use theta_study::spots::resolved;
 
 /// The spot and how it is solved: all a solve reads, and what is known of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,21 +24,10 @@ pub struct Spot {
     pub run: Run,
 }
 
-/// A file's list: of two players, or of three and more. They are told apart by how many players' hands they have.
-#[derive(Clone, Debug, PartialEq)]
-pub enum List {
-    Two(Box<resolved::Inputs>),
-    Many(Box<many::Inputs>),
-}
-
-impl Serialize for List {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            List::Two(i) => i.serialize(s),
-            List::Many(i) => i.serialize(s),
-        }
-    }
-}
+/// A file's list, for any number of players.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct List(pub Box<Inputs>);
 
 impl<'de> Deserialize<'de> for List {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<List, D::Error> {
@@ -49,22 +37,11 @@ impl<'de> Deserialize<'de> for List {
 
 impl List {
     pub fn parse(v: &Value) -> Result<List, String> {
-        match v["hands"].as_array().map(Vec::len) {
-            Some(2) => resolved::Inputs::parse(v).map(|i| List::Two(Box::new(i))),
-            Some(_) => many::Inputs::parse(v).map(|i| List::Many(Box::new(i))),
-            None => Err("inputs.hands: a list by player".into()),
-        }
+        inputs::parse(v).map(|list| List(Box::new(list)))
     }
 
     pub fn json(&self) -> Value {
         json!(self)
-    }
-
-    pub fn rules(&self) -> &str {
-        match self {
-            List::Two(i) => i.rules(),
-            List::Many(i) => i.rules(),
-        }
     }
 
     /// The list with one part of it changed.
@@ -96,9 +73,9 @@ impl List {
 
     /// What everybody has with the pot won, by who wins it (None: chips).
     pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
-        match self {
-            List::Two(i) => i.paid()?.map(|p| p.pot_worth(i.tree()?.0.pot)).transpose(),
-            List::Many(i) => i.pot_worth(),
+        match self.0.players() {
+            2 => self.0.paid()?.map(|p| p.pot_worth(self.0.tree()?.0.pot)).transpose(),
+            _ => inputs::worth_of_the_pot(&self.0),
         }
     }
 }
@@ -204,14 +181,11 @@ impl Spot {
     pub fn of(mix: &Mix, d: Drawn) -> Result<Spot, String> {
         let (s, e) = (&mix.solve, &mix.engine);
         d.check()?;
-        if theta_runtime::compat::name() != "fixed" {
-            return Err(format!("this process solves by {} rules (THETA_COMPAT): the data's spots are of the fixed ones", theta_runtime::compat::name()));
-        }
         if d.payoff.kind != mix.tags.payoff {
             return Err(format!("the spot pays {}, the mix is tagged {}", d.payoff.kind, mix.tags.payoff));
         }
         let (_, args) = call::call(&d, s, e)?;
-        let inputs = if d.players.len() == 2 { List::Two(Box::new(resolved::Inputs::of_call(&args)?)) } else { List::Many(Box::new(many::Inputs::of_call(&args)?)) };
+        let inputs = List(Box::new(if d.players.len() == 2 { Inputs::of_call(&args)? } else { inputs::of_call(&args)? }));
         // The one setting no call can say.
         let on_folds = inputs.json()["rake"]["on_folds"].as_bool();
         if on_folds != d.rake.as_ref().map(|r| r.on_folds) {
@@ -330,7 +304,7 @@ impl Spot {
         self.check()?;
         let (v, r) = (self.view()?, &self.run);
         let n = v.weights.len();
-        if !many::SOLVES.contains(&n) {
+        if !inputs::SOLVES.contains(&n) {
             return Err(format!("{n} players to the {}: this build solves 2 to 4", v.street()));
         }
         if n > 2 && r.storage != "f32" {
@@ -338,9 +312,6 @@ impl Spot {
         }
         if rule_of(r, n, &v.payoff).is_none() {
             return Err(format!("a stop at the {:?} of {n} players: not solved by this build", r.target.accuracy_of));
-        }
-        if self.inputs.rules() != theta_runtime::compat::name() {
-            return Err(format!("the spot asks for {} rules, this process solves by {} (THETA_COMPAT)", self.inputs.rules(), theta_runtime::compat::name()));
         }
         Ok(())
     }
@@ -457,12 +428,9 @@ impl View {
             _ => at(list, "/bunching/method")?.as_str().ok_or("inputs.bunching.method: a word")?.to_string(),
         };
         let word = |path| Ok::<_, String>(at(list, path)?.as_str().unwrap_or("?"));
-        let (game, betting, rules) = (word("/poker_game")?, word("/betting")?, word("/rules")?);
+        let (game, betting) = (word("/poker_game")?, word("/betting")?);
         if (game, betting) != (theta_runtime::poker::GAME, theta_runtime::poker::BETTING) {
             unusual.push(format!("game_{betting}_{game}"));
-        }
-        if rules != "fixed" {
-            unusual.push(format!("rules_{rules}"));
         }
         let ante = at(list, "/ante")?.as_f64().zip(at(list, "/ante_type")?.as_str()).ok_or("inputs.ante, inputs.ante_type: a spot of the data says its ante and who pays it (0 for none)")?;
         if at(list, "/blinds_given")? != true {
@@ -527,7 +495,7 @@ mod tests {
     /// A list as resolved.rs writes it.
     fn list(players: usize) -> Value {
         let menu = json!({"bet": [50.0], "raise": [], "reraise": [], "donk": null, "allin": true});
-        json!({"version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": "fixed", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
+        json!({"version": 1, "poker_game": "holdem", "betting": "no_limit", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": true, "ante": 1.0, "ante_type": "big_blind_ante_first",
             "tree": {"board": "Ks7d2c", "pot": 10.0, "stacks": vec![20.0; players], "bets": vec![vec![menu; 3]; players], "bets_and_raises_per_street": 1, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
                 "chip_unit": 0.01, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": 1.0}, "runout_rules": []},
             "hands": vec![json!([[1.0, "AsAh AsAd"], [0.25, "QcJc"]]); players], "rake": null, "payoffs": null, "bunching": null})
@@ -559,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_list_without_a_field_it_needs_is_refused_by_name() {
-        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/rules", "/ante", "/ante_type", "/poker_game", "/betting"] {
+        for path in ["/tree/pot", "/tree/stacks", "/tree/board", "/hands", "/rake", "/payoffs", "/bunching", "/ante", "/ante_type", "/poker_game", "/betting"] {
             let mut l = list(2);
             let (at, k) = path.rsplit_once('/').unwrap();
             l.pointer_mut(at).unwrap().as_object_mut().unwrap().shift_remove(k);

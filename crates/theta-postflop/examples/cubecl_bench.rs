@@ -172,7 +172,7 @@ impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
         theta_postflop::gpu_subtree::SubtreeSolver::bytes(self)
     }
     fn iterate(&mut self, n: u32) {
-        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n).unwrap()
+        theta_postflop::gpu_commands::in_commands(n, |n| theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n)).unwrap()
     }
     fn sync(&self, g: &mut Game) {
         self.sync_strategy_sums(g)

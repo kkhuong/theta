@@ -57,6 +57,16 @@ const PERMS: [[u8; 4]; 24] = [
     [3, 0, 1, 2], [3, 0, 2, 1], [3, 1, 0, 2], [3, 1, 2, 0], [3, 2, 0, 1], [3, 2, 1, 0],
 ];
 
+/// Whether two flops are the same one: the same cards, or the same but for the suits' names where `suits_alike` (no range tells suits apart).
+pub(crate) fn same_flop(a: &[u8], b: &[u8], suits_alike: bool) -> bool {
+    let sorted = |cards: &[u8]| {
+        let mut v = cards.to_vec();
+        v.sort_unstable();
+        v
+    };
+    if suits_alike { canonical(a) == canonical(b) } else { sorted(a) == sorted(b) }
+}
+
 /// Texture order: high card (A first), pairing, suits, connected, then the ranks.
 fn order_key(cards: &[u8]) -> (u8, u8, u8, u8, u8, u8) {
     let mut r: Vec<u8> = cards.iter().map(|c| c / 4).collect();

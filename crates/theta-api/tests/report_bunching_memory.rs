@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 const CHILD: &str = "THETA_TEST_BUNCHING_REPORT";
 
 fn call(op: &str, a: &Value) -> Value {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     theta_api::call(op, a).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 

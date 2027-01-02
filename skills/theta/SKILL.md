@@ -77,8 +77,8 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
 
 ## Seats and units
 
-- Players say U9 U8 U7 LJ HJ CO BTN SB BB, counted back from the big blind. Answer in these names. Theta's preflop answers may say UTG, UTG+1 and BU
-  for the first seats and the button: translate by the place in the list, not by the name.
+- Players say U9 U8 U7 LJ HJ CO BTN SB BB, counted back from the big blind. Answer in these names. Theta's answers use them too; an older
+  file may say UTG, UTG+1 and BU for the first seats and the button: translate by the place in the list, not by the name.
 - `stacks` go in the order of play before the flop, the big blind last, before blinds and antes are posted.
 - **Amounts are chips.** Use the real chips, or 100 to the big blind, and divide on the way back. Bets may be rounded: the answer's
   actions show the size that was solved, so read it there and say that one.
@@ -97,8 +97,9 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
   | `verdict` | What you do |
   |---|---|
   | `good` | Answer |
+  | `good_before_the_flop` | Give the ranges before the flop, and say that how well the play after it is solved nobody measured: no EVs, no play after the flop from it |
   | `rough` | Better solve on first. Else trust which action is best where the gap is wider than `about_equal_ev`, and roughly how much the whole range bets (6 to 9 points off). Not how often one hand mixes, not which of two close sizes |
-  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off. Before the flop with play after it, too: [preflop.md](references/preflop.md), "Not good enough") |
+  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off. A sampled hand that is played on after the flop: [preflop.md](references/preflop.md), "Not good enough") |
 
   Aim at `good` before you quote a frequency: a range's is then right to 2 or 3 points.
   Not good: `to_do` says what helps. If that takes about a minute, do it, and answer from the better solve. If not, or if it is still not good, **tell the player in plain words what is not settled**

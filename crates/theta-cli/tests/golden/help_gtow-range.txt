@@ -11,6 +11,7 @@ Options:
       --combos <COMBOS>  A file with 1326 numbers (JSON array or separated by spaces/commas), GTO Wizard's combo order
       --no-tune          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --file <FILE>      A saved GTO Wizard tree (kk/1 JSON)
+      --replace          Replace the files the command writes where there are some; without it an export asks first
       --line <LINE>      
       --actor <ACTOR>    
   -h, --help             Print help

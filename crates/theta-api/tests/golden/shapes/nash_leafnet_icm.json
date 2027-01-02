@@ -4,6 +4,11 @@
     "ev": {
       "[]": "number"
     },
+    "icm_units": {
+      "chips_in_play": "number",
+      "cste_bb_per_ev": "number",
+      "prizes_left": "number"
+    },
     "iterations": "number",
     "leaf_net": "string",
     "memory": {
@@ -91,6 +96,8 @@
             "range": "string"
           }
         },
+        "gain?": "number",
+        "gain_text?": "string",
         "led_off?": {
           "action": "string",
           "at": "string",
@@ -99,25 +106,25 @@
           "seat": "string"
         },
         "mark?": "string",
+        "mark_text?": "string",
         "path": "string",
         "player": "number",
         "quality": {
-          "about_equal_ev": [
-            "null",
-            "number"
-          ],
+          "about_equal_ev": "number",
           "gain": {
-            "error_pct": "number",
+            "bb": "number",
+            "bound": "string",
             "good_pct": "number",
             "of": "string",
-            "pct": "number"
+            "pct": "number",
+            "rough_pct": "number"
           },
           "moved?": {
             "line": "string",
             "pp": "number",
             "target_pp": "number"
           },
-          "not_good?": {
+          "not_good": {
             "[]": {
               "line": "string",
               "text": "string",
@@ -135,6 +142,7 @@
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
+        "solvable?": "boolean",
         "street": "number",
         "study?": {
           "hook": {
@@ -144,15 +152,14 @@
             "seat": "number",
             "seat_name": "string"
           },
-          "note": "string",
-          "steps": {
-            "[]": "string"
-          }
+          "how": "string",
+          "note": "string"
         },
         "type": "string",
         "unsolved?": {
           "hands": "string",
-          "share": "number"
+          "share": "number",
+          "why": "string"
         },
         "visits": "number"
       }
@@ -160,10 +167,12 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
-        "error_pct": "number",
+        "bb": "number",
+        "bound": "string",
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "moved": {
         "line": "string",

@@ -8,12 +8,13 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run as call, live, fs } from './api.js';
-import { h, clear, field, num, select, text, toast, copyText, runJob, progressBar, fmt, button } from './ui.js';
+import { h, clear, field, num, select, text, toast, copyText, runJob, progressBar, fmt, button, segmented } from './ui.js';
 import {
   decisionOf, defaultAction, actionSelect, query, exportNode, handPathOf, displayOf, chipEv, isMc, subtreeOf, lineText,
-  nameOf, outputTarget, textResult, boardField, cardsNeeded, STREET_NAMES, downloadBlob, workDialog, busyNote, nodeRef, parseCards,
+  nameOf, outputTarget, textResult, boardField, cardsNeeded, STREET_NAMES, downloadBlob, workDialog, busyNote, nodeRef,
 } from './handkit.js';
 import { gridPng, cellsOf } from './gridpng.js';
+import { boardCards } from './boardtext.js';
 import { joinPath as childPath } from './hand.js';
 import { fileOut } from './files.js';
 
@@ -22,7 +23,7 @@ const fileSafe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g,
 /** The board a postflop decision's export needs (the page's, or the postflop calculation's own). */
 function boardFor(ctx, street, given) {
   const fixed = subtreeOf(ctx)?.board || '';
-  const cards = parseCards(given ?? (ctx.board || fixed));
+  const cards = boardCards(given ?? (ctx.board || fixed));
   const need = cardsNeeded(street);
   if (cards.length < need) throw new Error(`This decision is on the ${STREET_NAMES[street]}: choose a board of at least ${need} cards first.`);
   return cards.join('');
@@ -53,12 +54,19 @@ async function exportContent(ctx, s) {
 
 // ---------- Copy as CSV ----------
 
+/** The csv of one action with that action's name over its frequencies. (Its head says whose numbers they are.)
+ *  @param {string} csv @param {string} action */
+export function withAction(csv, action) {
+  const name = /[,"]/.test(action) ? `"${action.replaceAll('"', '""')}"` : action;
+  return csv.replace(/^Hand,Played,EV/, `Hand,${name},EV`);
+}
+
 export async function copyCsv(ctx) {
   const { acts } = decisionOf(ctx);
   const action = defaultAction(ctx, acts);
   if (action === 0 && !isMc(ctx)) throw new Error('The first action (usually the fold) has no EVs against itself: select another action.');
   const content = await exportContent(ctx, spec(ctx, 'csv', { action }));
-  await copyText(content, `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
+  await copyText(withAction(content, acts[action].label), `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
   return content;
 }
 
@@ -70,35 +78,19 @@ export async function exportGrid(ctx) {
   const who = d.seats[d.node.player] || 'Player';
   const name = text(`${who} ${d.acts[action].label} at ${lineText(ctx)}`, { label: 'Range name' });
   let format = 'png';
-  const fmtSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Format' });
   const fmts = [['png', 'PNG image', 'The grid as the page draws it: every action, mixes as splits'], ['html', 'HTML chart', 'HRC\'s page with the 13x13 table of one action (frequency, hand, EV)'], ['csv', 'CSV', 'Hand,Played,EV of one action']];
   const hint = h('p', { class: 'small muted' });
   const actSel = actionSelect(d.acts, action);
   const actField = field('Action (HTML and CSV)', actSel);
   const out = outputTarget('grid.png');
-  const buttons = fmts.map(([v, t, tip]) => {
-    const b = h('button', { type: 'button', role: 'radio', 'data-value': v }, t);
-    b.addEventListener('click', () => set(v));
-    b.title = tip;
-    return b;
-  });
-  fmtSeg.append(...buttons);
-  function set(v) {
+  const show = (v) => {
     format = v;
-    for (const b of buttons) { const on = b.dataset.value === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
     hint.textContent = fmts.find((f) => f[0] === v)[2];
     actField.hidden = v === 'png';
     out.setName(`${fileSafe(name.value)}.${v}`);
-  }
-  fmtSeg.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const i = fmts.findIndex((f) => f[0] === format);
-    const j = (i + (e.key === 'ArrowRight' ? 1 : 2)) % 3;
-    set(fmts[j][0]);
-    buttons[j].focus();
-  });
-  set('png');
+  };
+  const fmtSeg = segmented(fmts, format, show, { label: 'Format' });
+  show(format);
   name.addEventListener('input', () => out.setName(`${fileSafe(name.value)}.${format}`));
   return workDialog({
     title: 'Export grid', width: 560,
@@ -112,7 +104,7 @@ export async function exportGrid(ctx) {
       const r = await out.resolve(file);
       if (r.download && format !== 'png') { downloadBlob(file, content, format === 'html' ? 'text/html' : 'text/csv'); toast(`Exported ${file}`); close(true); return; }
       if (r.download) { downloadBlob(file, content, 'image/png'); toast(`Exported ${file}`); close(true); return; }
-      await fs.write(r.path, content, true);
+      await fs.write(r.path, content);
       toast(`Saved ${r.path}`);
       close(true);
     }, 'primary']],
@@ -203,9 +195,11 @@ export async function exportStrategies(ctx) {
       out.el, status, summary],
     buttons: [['Close', null], ['Export', async () => {
       const args = { path: handPathOf(ctx), scope: scope.value, format: format.value, pretty: pretty.checked };
-      const t = Number(threshold.value);
-      if (!Number.isFinite(t) || t < 0 || t > 100) throw new Error('Node filter threshold %: a number from 0 to 100.');
-      args.threshold = t;
+      if (!threshold.disabled) {
+        const t = Number(threshold.value);
+        if (!Number.isFinite(t) || t < 0 || t > 100) throw new Error('Node filter threshold %: a number from 0 to 100.');
+        args.threshold = t;
+      }
       if (!fDepth.hidden) {
         const dd = Number(depth.value);
         if (!Number.isInteger(dd) || dd < 0) throw new Error('Depth: a whole number, 0 for no limit.');
@@ -296,10 +290,10 @@ export async function handHistories(ctx) {
   const actSel = actionSelect(d.acts, action, { label: 'After this action' });
   const fAct = field('Action', actSel);
   const board = boardField({ value: fixed });
-  const total = num(APP.exportHands, { min: 1, step: 1, label: 'Total hands' });
-  const batch = num(SOLVER.handsPerFile, { min: 500, max: 50000, step: 1, label: 'Hands per file' });
+  const total = num(APP.exportHands, { needs: true, int: true, min: 1, step: 1, label: 'Total hands' });
+  const batch = num(SOLVER.handsPerFile, { needs: true, int: true, min: 500, max: 50000, step: 1, label: 'Hands per file' });
   const format = select([['tournament', 'Tournament'], ['cash', 'Cash game']], raked ? 'cash' : 'tournament', null, { label: 'History format' });
-  const prefix = text('HRC|', { label: 'Player prefix', mono: true });
+  const prefix = text('', { label: 'Player prefix', mono: true });
   const postfix = text('', { label: 'Player postfix', mono: true });
   const firstHand = num('', { min: 1, step: 1, label: 'First hand number', placeholder: 'from the clock' });
   const date = text('', { label: 'Date in the headers', mono: true, placeholder: '2026/01/02 03:04:05 UTC' });
@@ -367,6 +361,6 @@ export async function handHistories(ctx) {
 /** Writes text to a file in the theta folder (a bare name) after asking for the name. */
 export async function saveText(name, content) {
   const path = await fileOut(name);
-  await fs.write(path, content, true);
+  await fs.write(path, content);
   return path;
 }

@@ -8,13 +8,11 @@
 //! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
 //! - [`satellite`]: satellite seats (regular and milestone);
 //! - [`evunits`]: ICM EV units (GTO Wizard's CSTE, CSTE % of pot, TEQ) from a $EV;
-//! - [`ladder`]: payout ladders: the standard ladder of a field and the reader of a pasted lobby table.
+//! - [`ladder`]: payout ladders: the standard ladder of a field, and one given by place.
 
 // The modules were written inside theta-preflop and name these as `crate::...`.
 use theta_runtime::{jmath, resources, tuning};
 
-/// HRC mode: an explicit option of [`mtt_de::MttMethod::resolve`] and [`mttstacks::Generator::new`].
-pub use theta_runtime::compat::Compat;
 
 pub mod bounty;
 pub mod equity;

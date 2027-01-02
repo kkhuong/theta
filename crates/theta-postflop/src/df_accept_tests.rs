@@ -35,14 +35,14 @@ fn kernels() -> Vec<Run> {
     v.extend([
         ("breadth-first", (|g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             let split = s.split_sums();
             s.finish(g)?;
             Ok(split)
         }) as fn(&mut Game, u32) -> Result<bool, Error>),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             let split = s.split_sums();
             s.finish(g);
             Ok(split)

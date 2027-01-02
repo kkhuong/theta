@@ -8,11 +8,10 @@
 
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
-use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality};
+use theta_runtime::quality::{GainOf, Known, Limit, Measured, NotGood, Problem, Quality};
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
-use crate::review;
 use crate::rules::{NotAllowed, other, AnteType, Kind, Move, Structure, Table};
 use crate::solve;
 use crate::tree::{self, Menu, Step};
@@ -77,10 +76,6 @@ pub struct Settings {
     /// on by the rule it was played with; a new one names it ([`crate::play_new`]).
     #[serde(default = "d_before")]
     pub accuracy_of: Rule,
-}
-
-fn not_measured() -> Quality {
-    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
 }
 
 fn yes() -> bool {
@@ -339,8 +334,9 @@ pub struct Decision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement_pp: Option<f64>,
     /// How good the solve is, the gaps in big blinds.
-    #[serde(default = "not_measured")]
     pub quality: Quality,
+    /// The loss is smaller than what the solve can tell apart.
+    pub too_close: bool,
     /// "blueprint", "flop (depth-limited)", "turn (exact)", "river (exact)".
     pub source: String,
     /// theta's strategy by hand class at the node, for the range grid.
@@ -530,11 +526,7 @@ pub fn label(t: &Table, m: Move) -> String {
 }
 
 pub fn fmt_bb(x: f64) -> String {
-    if theta_runtime::amount::is_whole(x) {
-        format!("{}bb", x.round())
-    } else {
-        format!("{:.1}bb", x)
-    }
+    format!("{}bb", theta_runtime::amount::big_blinds_text(x))
 }
 
 fn line_text(t: &Table) -> String {
@@ -1148,7 +1140,7 @@ impl Session {
             [&reach[0], &reach[1]],
             tr,
             other(r_new.button),
-            theta_preflop::play_matrix::GadgetKind::Resolve,
+            crate::matrix::GadgetKind::Resolve,
             HUMAN,
             &alt,
             tremble,
@@ -1505,12 +1497,23 @@ impl Session {
             source = r.source;
             mapped = false;
         }
-        let g = review::grade(&evs, &freqs, chosen, 0.5);
+        let g = theta_grade::grade(&evs, &freqs, chosen, 0.5);
         // A solve whose first decisions had not settled is not graded: no mistake, no EV loss counted.
         let (verdict, ev_loss_bb, counted_loss_bb) = if settled {
             (g.verdict.to_string(), g.ev_loss, g.counted_loss)
         } else {
             ("unsettled".to_string(), 0.0, 0.0)
+        };
+        let quality = {
+            let limit = match t.street {
+                0 => Limit::Counted,
+                1 => Limit::Flop,
+                _ => Limit::TurnOrRiver,
+            };
+            let gain = Known::of(GainOf::Hand, limit, gain_pct);
+            let moving = || NotGood::new(Problem::Decision, "the first decisions of this solve were still moving");
+            let not_good = (!settled).then(moving).into_iter().collect();
+            Quality::of(Measured { pot_value: Some(pot / bbf), not_good, ..gain.into() })
         };
         let l = t.legal().unwrap();
         Ok(Decision {
@@ -1542,15 +1545,8 @@ impl Session {
             verdict,
             settled,
             movement_pp: movement,
-            quality: {
-                let limit = match t.street {
-                    0 => Limit::Counted,
-                    1 => Limit::Flop,
-                    _ => Limit::TurnOrRiver,
-                };
-                let gain = gain_pct.map_or_else(|| Known::NotMeasured("nobody has measured how much a player could still win".into()), |x| Known::Gain(Gain::new(GainOf::Hand, limit, x)));
-                Quality::of(Measured { pot_value: Some(pot / bbf), ..gain.into() })
-            },
+            too_close: quality.too_close(counted_loss_bb),
+            quality,
             source,
             grid,
         })
@@ -1729,7 +1725,8 @@ pub fn level_text(s: &Structure) -> String {
 }
 
 /// Blinds in the one compact form the UI writes everywhere (the owner 2026-12-18): a BB ante `100/200(200)`, an
-/// ante from every player `100(25)/200(25)`, none `100/200`. Chips with thousands separators.
+/// ante from every player `100(25)/200(25)`, none `100/200`; a BB ante of another size than the big blind `100/200 BB ante 100`
+/// (the app's typed.js `blindsOf`, which reads `100/200(25)` as everybody's). Chips with thousands separators.
 pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
     fn chips(x: i64) -> String {
         let d = x.abs().to_string();
@@ -1751,7 +1748,8 @@ pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
         _ if ante == 0 => format!("{s}/{b}"),
         AnteType::None => format!("{s}/{b}"),
         AnteType::Regular => format!("{s}({a})/{b}({a})", a = chips(ante)),
-        AnteType::Bb | AnteType::BbAnteFirst => format!("{s}/{b}({})", chips(ante)),
+        AnteType::Bb | AnteType::BbAnteFirst if ante == bb => format!("{s}/{b}({b})"),
+        AnteType::Bb | AnteType::BbAnteFirst => format!("{s}/{b} BB ante {}", chips(ante)),
     }
 }
 

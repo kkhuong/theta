@@ -64,6 +64,9 @@ pub struct LoadArgs {
     /// Then sample below one decision only.
     #[serde(default)]
     pub(super) solve_branch: Option<branch::SolveBranchArgs>,
+    /// Then deals aimed at rare spots.
+    #[serde(default)]
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Stop sampling once HRC's convergence indicator is below this.
     #[serde(default)]
     pub(super) target_ci: Option<f64>,
@@ -85,7 +88,7 @@ impl LoadArgs {
     pub(super) fn refuse_monte_carlo(&self) -> Result<(), String> {
         let given = [
             ("sampling", self.sampling.is_some()), ("runouts", self.runouts.is_some()), ("rng_state", self.rng_state.is_some()), ("reset", self.reset != ResetArg::None),
-            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("target_ci", self.target_ci.is_some()),
+            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("rare_spots", self.rare_spots.is_some()), ("target_ci", self.target_ci.is_some()),
             ("until_settled", self.until_settled),
             ("save_viewer", self.save_viewer.is_some()),
         ];
@@ -122,6 +125,7 @@ impl LoadArgs {
             reset: ResetArg::None,
             subtree: None,
             more,
+            rare_spots: self.rare_spots.take(),
             export: self.export.take(),
             estimate_only: None,
             view: detail::ViewOptions {
@@ -241,7 +245,7 @@ struct Asked {
 /// The decisions of a file that do not play their solved strategy: per decision the actions with a nodelocked range, and the frequencies
 /// asked of its actions (a frequency lock; null: left to the solve). Without it a hand with such a decision looked like any other.
 fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Nodelocked> {
-    let seats = seat_names(solver.setup.stacks.len(), solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup);
     let of = |(i, node): (usize, &theta_preflop::mc::Node)| {
         let d = node.decision()?;
         let actions: Vec<String> = d.children.iter().enumerate().filter(|(a, _)| d.locked(*a).is_some()).map(|(_, &c)| last_action(&solver.nodes[c].path_string())).collect();

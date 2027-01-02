@@ -6,7 +6,7 @@
 //!
 //! - [`postflop`]: hand categories, the node study, the quiz and flop reports (sets, by class, compare,
 //!   standard sizes, villain model); [`report_summary`] (In short), [`flopsets`] (the flop subsets),
-//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
+//!   [`best_size`], [`street_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
 //!   turn and river card);
 //! - [`myhands`]: My Hands, the review of the hero's imported hands; [`practice`]: Practice, its decisions dealt again;
 //! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
@@ -18,17 +18,21 @@
 //!   ranges as 1326 weights (`gtow_range`);
 //! - [`mode`]: Fast mode and Default mode (the study modes of `postflop_solve` and `nash`); [`packs`]: fast packs,
 //!   spots solved ahead of time into the solve cache;
-//! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
+//! - [`why`]: why a hand bets: the gain of an action taken apart, its kinds and their words.
 
 pub mod accuracy;
 pub mod best_size;
 pub mod cash;
 pub mod defaults;
 pub mod equity;
+/// EV, EQ and EQR of the hand classes of a preflop decision (GTO Wizard's numbers).
+pub mod eqr;
 pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
+/// The ICM calculator (`icm`, `icm_bust_outs`).
+pub mod icm_tool;
 pub mod inputs;
 pub mod linestats;
 pub mod mode;
@@ -40,22 +44,31 @@ pub mod packs;
 pub mod patterns;
 pub mod plots;
 /// Report files (postflop_report_save / _load) and file kinds (file_kind).
+pub mod rare_words;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
-mod progress;
+/// What the pot of a decision before the flop is worth to the player to act.
+pub mod pot;
+pub mod preflop_lock;
+pub mod progress;
+/// The quiz's verdict on a choice (`quiz_grade`).
+pub mod quiz;
 pub mod rangeev;
+/// All-in equity of two or three ranges, and a range filled to a share of hands.
+pub mod rangetools;
+pub mod rarespots;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;
+pub mod street_cards;
 pub(crate) mod tolerances;
 /// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
 pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
 pub mod settle;
 pub mod review;
-pub mod rules;
-pub mod turn_cards;
+pub(crate) mod unbeaten;
 pub mod why;
 pub mod worst_gain;
 
@@ -69,6 +82,11 @@ pub struct Output {
 }
 
 pub(crate) use theta_runtime::objects::call as parse;
+
+/// The example of the page on the solver and its features, compiled and run.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/reference/solver-and-features.md")]
+mod solver_and_features {}
 
 #[cfg(test)]
 mod tests {

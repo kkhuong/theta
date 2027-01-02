@@ -3,15 +3,18 @@
 //! solved Monte Carlo hand (the panel `C_V_`). Hands that reach the decision
 //! are dealt and played out; the result is, per action of the decision, how
 //! often it is taken and what every player ends with, and the statistics of
-//! the lines played (`theta_preflop::mc::linestats`). `text` is the panel's text.
+//! the lines played ([`sampling`]). `text` is the panel's text.
+
+/// The counters, and the sampling that fills them.
+pub mod sampling;
 
 use crate::Output;
-use theta_preflop::abstraction::AbstractionSet;
+use theta_preflop::abstraction::{AbstractionSet, OpenedWhenAsked};
 use theta_preflop::mc::McSolver;
 use theta_runtime::registry::{Limits, Registry};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::cards::Board;
-use theta_preflop::mc::linestats::{Frequency, LineSampler, PlayerStats, Summary};
+use sampling::{Frequency, LineSampler, PlayerStats, Summary};
 use theta_preflop::mc::Rng;
 use theta_library::jfmt::fixed;
 use theta_library::units::Unit;
@@ -60,8 +63,8 @@ pub fn next_part(per_thread: u64, seconds: f64, least: u64, threads: usize) -> u
     if threads == 1 {
         return least;
     }
-    let wanted = per_thread as f64 * 0.05 / seconds.max(1e-6);
-    (wanted as u64).clamp(least, per_thread.saturating_mul(4)).min(least.saturating_mul(1000))
+    let most = per_thread.saturating_mul(4).min(least.saturating_mul(1000));
+    theta_runtime::part_size::next_size(per_thread, seconds, 0.05, least..=most)
 }
 
 /// The number of threads an argument `threads` stands for: 0 is theta's thread setting
@@ -323,10 +326,12 @@ pub fn begin(a: &Args, has_control: bool) -> Result<Started, String> {
 /// played out, and takes every action equally often. After the flop every bucket counts the same.
 fn unsolved_share(solver: &McSolver, node: usize) -> f64 {
     let d = solver.nodes[node].decision().expect("a decision");
-    let missing: Vec<f64> = (0..d.buckets()).map(|b| f64::from(d.shown(b, solver.setup.compat)[0].is_nan())).collect();
-    let reach = (d.street == 0).then(|| solver.reach_classes(node, d.actor));
-    let weight = |b: usize| reach.as_ref().map_or(1.0, |r| r[b] * theta_preflop::hands::class_weight(b) as f64);
-    theta_preflop::mc::or_nothing(theta_preflop::mc::mean_of_the_solved(&missing, weight))
+    let shown: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
+    let missing = theta_preflop::mc::without_strategy(&shown);
+    match d.street {
+        0 => theta_preflop::mc::share_of_classes(&missing, &solver.reach_classes(node, d.actor)),
+        _ => theta_preflop::mc::share_of(&missing, |_| 1.0),
+    }
 }
 
 /// The sampling of decision `node` of `solver` (HRC's "Line EV Sampling"): `bucket_source` gives the hand's
@@ -345,24 +350,12 @@ pub fn sample(
     let n = solver.setup.players();
     let d = solver.nodes[node].decision().expect("a decision");
     let board = match &a.board {
-        Some(text) => Some(Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?.streets),
+        Some(text) => Some(Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets),
         None => None,
     };
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<AbstractionSet>> = None;
-    let class = &theta_preflop::hands::combos().class;
-    let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
-        if source.is_none() {
-            source = Some(bucket_source()?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = given.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    };
+    let mut groups = OpenedWhenAsked::new(bucket_source);
+    let mut buckets = |street: usize, player: usize| groups.buckets_on(&given, street, player);
     let rng = match a.rng_state {
         Some(state) => Rng::new(state),
         None => Rng::for_worker(a.seed, 0),
@@ -377,8 +370,7 @@ pub fn sample(
     }
     let unit = unit_of(if a.display == "base" { "table_equity" } else { &a.display })?;
     let unit = if a.display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit };
-    // HRC's own position names (`PositionNames`); the other operations name seats differently.
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, solver.setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, solver.setup.skip_sb);
     let big_blind = solver.setup.big_blind;
     let labels: Vec<String> = d.children.iter().map(|&c| action_label(&solver.nodes[c].edge[0], big_blind)).collect();
 
@@ -521,8 +513,6 @@ pub fn sample(
         }
     }
     let (mut value, text) = render(&sampler);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

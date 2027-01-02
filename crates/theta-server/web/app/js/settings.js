@@ -16,7 +16,7 @@
 //   fgsRulesEnabled   FGS: use the depth rules (by players left) instead of fgsDepth
 //   fgsRules          the depth rules as HRC's text "min,max,depth;..." (fgs_depth and nash take it);
 //                     null = HRC's '2,4,3;5,7,2;2,10,1' (settingsdialog.js fgsSettings())
-//   tracker           the tracker database (settingsdialog.js trackerSettings())
+//   tracker           the tracker database (tracker.js trackerSettings())
 //   rangesLibrary     the saved-ranges file ('' = theta-ranges.json in the theta folder)
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
 //   libraryFolder     the Sims Library's own folder ('' = library in the theta folder: index.json, favourites.json)

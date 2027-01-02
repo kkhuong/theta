@@ -963,7 +963,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.133649491,
-            "good_pct": 0.05
+            "good_pct": 0.05,
+            "rough_pct": 2.0
           },
           "about_equal_ev": null
         },
@@ -1054,7 +1055,6 @@
             "model": "chip_ev"
           },
           "bunching": "none",
-          "mode": "fixed",
           "algorithm": "dcfr",
           "pruning": false,
           "answer": "average"
@@ -1591,7 +1591,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.133649491,
-            "good_pct": 0.05
+            "good_pct": 0.05,
+            "rough_pct": 2.0
           },
           "about_equal_ev": null
         },
@@ -1682,7 +1683,6 @@
             "model": "chip_ev"
           },
           "bunching": "none",
-          "mode": "fixed",
           "algorithm": "dcfr",
           "pruning": false,
           "answer": "average"

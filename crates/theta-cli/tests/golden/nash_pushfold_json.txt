@@ -3,7 +3,7 @@ exit: 0
 --- stdout
 {
   "seats": [
-    "BU",
+    "BTN",
     "SB",
     "BB"
   ],
@@ -29,7 +29,7 @@ exit: 0
       "path": "[]",
       "type": "decision",
       "player": 0,
-      "seat": "BU",
+      "seat": "BTN",
       "actions": [
         {
           "action": "F",
@@ -50,7 +50,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -80,7 +81,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -105,7 +107,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -135,7 +138,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -165,7 +169,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -195,7 +200,8 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
@@ -225,19 +231,26 @@ exit: 0
         "gain": {
           "of": "hand",
           "pct": 0.000613077114,
-          "good_pct": 0.2
+          "good_pct": 0.2,
+          "rough_pct": 2.0
         },
         "about_equal_ev": 0.0000862139692
       }
     }
   ],
+  "icm_units": {
+    "chips_in_play": 32.0,
+    "prizes_left": 100.0,
+    "cste_bb_per_ev": 0.32
+  },
   "quality": {
     "verdict": "good",
     "text": "quality: good: a player could still win <0.001% of the pot by playing otherwise",
     "gain": {
       "of": "hand",
       "pct": 0.000613077114,
-      "good_pct": 0.2
+      "good_pct": 0.2,
+      "rough_pct": 2.0
     },
     "about_equal_ev": 0.0000862139692
   }

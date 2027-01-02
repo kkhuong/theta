@@ -4,10 +4,15 @@
 
 use theta_runtime::error::Error;
 use super::*;
+use theta_postflop::support;
 use theta_study::spots::blinds::Blinds;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap as Map;
+use theta_runtime::err;
+use theta_postflop::street_sizes::StreetSizes;
 use theta_study::equity::EquityArgs;
+use theta_study::spots::bets;
+use theta_study::spots::caps::allin_commit;
 use theta_study::spots::{CapsArgs, RakeArgs};
 
 /// Written, it is the `spot` of a file: every setting, null where nothing was typed, and nothing of what is about one call on one machine.
@@ -18,12 +23,16 @@ pub struct Call {
     pub pot: f64,
     #[serde(deserialize_with = "theta_runtime::objects::list")]
     pub players: Vec<Player>,
-    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
-    pub bets: Option<Bets>,
+    /// `theta_study::spots::bets`.
+    #[serde(default)]
+    pub bets: Option<Value>,
     #[serde(default)]
     pub cap: Option<u32>,
     #[serde(default)]
     pub allin_threshold: Option<f64>,
+    /// `theta_study::spots::caps`.
+    #[serde(default)]
+    pub allin_commit: Option<Value>,
     #[serde(default)]
     pub round_to: Option<f64>,
     #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
@@ -40,9 +49,6 @@ pub struct Call {
     pub table_stacks: Value,
     #[serde(default)]
     pub moving_button: Option<bool>,
-    /// This program's, or the call is refused.
-    #[serde(default, deserialize_with = "theta_study::rules::held_to", skip_serializing)]
-    pub rules: (),
     /// How finely the chips are counted, where the call says it (a file's list has it).
     #[serde(default, deserialize_with = "theta_study::equity::parts_given", skip_serializing)]
     pub parts_of_a_chip: Option<theta_preflop::grain::Grain>,
@@ -75,7 +81,7 @@ pub struct Call {
     #[serde(default)]
     pub check_every: Option<u32>,
     #[serde(default)]
-    pub algorithm: Option<Algorithm>,
+    pub algorithm: Option<CfrVariant>,
     #[serde(default)]
     pub low_memory: Option<bool>,
     #[serde(default)]
@@ -146,43 +152,12 @@ pub struct Player {
     /// `range_of`.
     #[serde(default)]
     pub range: Value,
-    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
-    pub bets: Option<Bets>,
     #[serde(default)]
     pub invested: Option<f64>,
     #[serde(default)]
     pub seat: Option<usize>,
     #[serde(default)]
     pub sit_out: Option<bool>,
-}
-
-/// `{"bet": [..], "raise": [..], "allin": b}` for every street, or `{"flop": {..}, "turn": {..}, "river": {..}}`.
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Bets {
-    #[serde(default)]
-    bet: Value,
-    #[serde(default)]
-    raise: Value,
-    #[serde(default)]
-    allin: Option<bool>,
-    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
-    pub flop: Option<Street>,
-    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
-    pub turn: Option<Street>,
-    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
-    pub river: Option<Street>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Street {
-    #[serde(default)]
-    bet: Value,
-    #[serde(default)]
-    raise: Value,
-    #[serde(default)]
-    allin: Option<bool>,
 }
 
 /// A nodelock, of a call and in a file (every field there: `theta_runtime::words`).
@@ -257,7 +232,38 @@ pub(super) fn no_model(name: &str) -> String {
 
 impl Call {
     pub fn read(args: &Value) -> Result<Call, Error> {
-        theta_runtime::words::arguments(args)
+        /// Words of two players' calls, or of older ones, that say here where their sizes go.
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Elsewhere {
+            bets: Option<serde::de::IgnoredAny>,
+            runout_bets: Option<serde::de::IgnoredAny>,
+            players: Vec<Elsewhere>,
+        }
+        let elsewhere = Elsewhere::deserialize(args).unwrap_or_default();
+        if let Some(i) = elsewhere.players.iter().position(|p| p.bets.is_some()) {
+            return Err(err!("players[{i}].bets: one player's sizes stand in bets under the player's name, as in \"bets\": {{\"flop\": \"33\", \"BTN\": {{\"flop\": \"33,75\"}}}}"));
+        }
+        if elsewhere.runout_bets.is_some() {
+            return Err("runout_bets: sizes by the turn or river card are for two players; with three and more give bets".into());
+        }
+        let call: Call = theta_runtime::words::arguments(args)?;
+        call.algorithm.map(|rule| support::named(support::Solver::ManyCpu, rule)).transpose().map_err(|e| e.context("algorithm"))?;
+        Ok(call)
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.players.iter().enumerate().map(|(i, p)| super::name_of(p, i)).collect()
+    }
+
+    /// The first street that is played: 0 the flop, 1 the turn, 2 the river.
+    pub fn first_street(&self) -> Result<usize, Error> {
+        Ok(parse_board(&self.board).map_err(|e| err!("board: {e}"))?.len() - 3)
+    }
+
+    /// Every player's bet sizes, by street.
+    pub fn menus(&self) -> Result<Vec<[StreetSizes; 3]>, Error> {
+        bets::menus(self.bets.as_ref(), &self.names(), self.first_street()?)
     }
 
     pub fn equity(&self) -> Result<EquityArgs, String> {
@@ -294,6 +300,7 @@ impl Call {
     pub fn kept(&self) -> Call {
         let mut call = Call {
             equity: theta_study::equity::with_fgs_depth(&self.equity, ("table_stacks", json!(self.table_stacks))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             ..self.clone()
         };
         let values = call.players.iter_mut().map(|p| &mut p.range).chain([&mut call.bunching, &mut call.equity].into_iter().flatten());
@@ -308,11 +315,11 @@ impl Call {
         for (k, x) in [("pot", Some(self.pot)), ("target_exploitability", self.target_exploitability), ("spike_grace", self.spike_grace), ("allin_threshold", self.allin_threshold), ("round_to", self.round_to)] {
             above(k, x)?;
         }
-        let sizes = |b: Option<&Bets>| menus(b, &Default::default()).and_then(|m| m.iter().flat_map(|m| m.bet.iter().chain(&m.raise)).try_for_each(|x| above("bet, raise", Some(*x))));
-        sizes(self.bets.as_ref()).map_err(|e| format!("bets: {e}"))?;
+        self.menus()?;
+        allin_commit(self.allin_commit.as_ref())?;
         self.folded_invested.iter().flatten().try_for_each(|x| above("folded_invested", Some(*x)))?;
         for (i, p) in self.players.iter().enumerate() {
-            sizes(p.bets.as_ref()).and_then(|()| above("stack", Some(p.stack))).and_then(|()| above("invested", p.invested)).map_err(|e| format!("players[{i}].{e}"))?;
+            above("stack", Some(p.stack)).and_then(|()| above("invested", p.invested)).map_err(|e| format!("players[{i}].{e}"))?;
             range_of(p, i)?;
         }
         self.blinds().map_err(|e| format!("small_blind, big_blind, ante: {e}"))?;
@@ -321,6 +328,11 @@ impl Call {
         self.others()?;
         self.table_stacks()?;
         self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))
+    }
+
+    /// `super::order::WhoSits::check` of the call.
+    pub fn check_seats(&self) -> Result<(), Error> {
+        super::order::WhoSits::of(self)?.check()
     }
 
     /// The rake's cap, by either name.
@@ -347,29 +359,4 @@ fn nums(v: &Value, name: &str) -> Result<Vec<f64>, String> {
         Value::Array(a) => a.iter().map(|x| x.as_f64().ok_or(format!("'{name}' must hold numbers"))).collect(),
         x => x.as_f64().map(|x| vec![x]).ok_or(format!("'{name}' must be a list of numbers")),
     }
-}
-
-fn menu(bet: &Value, raise: &Value, allin: Option<bool>) -> Result<StreetMenu, String> {
-    Ok(StreetMenu { bet: nums(bet, "bet")?, raise: nums(raise, "raise")?, allin: allin.unwrap_or(false) })
-}
-
-/// The menus of the flop, the turn and the river; a street not given: `default`'s.
-pub(super) fn menus(bets: Option<&Bets>, default: &[StreetMenu; 3]) -> Result<[StreetMenu; 3], String> {
-    let Some(b) = bets else { return Ok(default.clone()) };
-    let streets = [&b.flop, &b.turn, &b.river];
-    let every = !b.bet.is_null() || !b.raise.is_null() || b.allin.is_some();
-    if streets.iter().all(|s| s.is_none()) {
-        let m = menu(&b.bet, &b.raise, b.allin)?;
-        return Ok([m.clone(), m.clone(), m]);
-    }
-    if every {
-        return Err("bets: one menu for every street (bet, raise, allin) or one for each (flop, turn, river), not both".into());
-    }
-    let mut out = default.clone();
-    for (m, s) in out.iter_mut().zip(streets) {
-        if let Some(s) = s {
-            *m = menu(&s.bet, &s.raise, s.allin)?;
-        }
-    }
-    Ok(out)
 }

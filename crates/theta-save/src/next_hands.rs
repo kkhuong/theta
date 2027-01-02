@@ -8,11 +8,11 @@ use theta_runtime::error::Error;
 use serde_json::Value;
 use std::io::{Read, Seek};
 use std::sync::Arc;
-use theta_preflop::abstraction::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::fgs::known::{differences, worked_out_from, Known, Next};
 use theta_preflop::nash::EquityModel;
-use theta_runtime::stored;
+use theta_runtime::stored::{self, numbers::{planes_of_words, words_of_planes}};
 
 /// The name in the file's words.
 pub const KEY: &str = "next_hands";
@@ -47,7 +47,7 @@ pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>,
         words.extend(&h.bounty);
         words.extend(h.values.iter().map(|v| v.to_bits()));
     }
-    let raw: Vec<u8> = (0..8).flat_map(|b| words.iter().map(move |w| w.to_le_bytes()[b])).collect();
+    let raw: Vec<u8> = planes_of_words(&words);
     if raw.len() as u64 > stored::CHUNK_MAX {
         return Ok(None);
     }
@@ -83,8 +83,7 @@ fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, Error> 
     if sha256 != sum(&from, &raw) {
         return Err("they are damaged: another checksum".into());
     }
-    let n = raw.len() / 8;
-    let all: Vec<u64> = (0..n).map(|i| u64::from_le_bytes(std::array::from_fn(|b| raw[b * n + i]))).collect();
+    let all = words_of_planes(&raw).ok_or("more of them than the file says")?;
     let mut rest = &all[..];
     let mut take = |n: u64| usize::try_from(n).ok().and_then(|n| stored::take(&mut rest, n)).ok_or("they end early");
     let mut out = vec![];
@@ -98,7 +97,7 @@ fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, Error> 
         }
         out.push(Next { stacks, skip_sb: dead == 1, bounty, values });
     }
-    if !rest.is_empty() || raw.len() % 8 != 0 {
+    if !rest.is_empty() {
         return Err("more of them than the file says".into());
     }
     Ok(Known { from, hands: out })

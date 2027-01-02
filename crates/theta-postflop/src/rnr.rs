@@ -139,6 +139,9 @@ impl TrustReadout {
     }
 }
 
+/// A row of values per action, one for each hand, and the hands' weights.
+type ValuesOfHands = (Vec<Vec<f64>>, Vec<f64>);
+
 impl Game {
     /// Turn the trust dial on (or move it): `hero` (0 OOP, 1 IP) solves against a villain who
     /// plays his locks (the read) with probability `p` and plays freely otherwise. Keep calling
@@ -263,12 +266,12 @@ impl Game {
             ro.extend(w.iter().map(|&x| x * a));
             ro.extend(w.iter().map(|&x| x * b));
             let mut out = vec![0.0f32; self.t.hands[hero].len()];
-            rnr_walk::hero_values(&self.t, &self.root, &t.alt, hero, &ro, pay, self.measure(!br), &mut out);
+            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::Hero, hero, &ro, pay, self.measure(!br), &mut out);
             self.per_pair(hero, &out)
         };
         let villain_at = |br: bool| {
             let mut out = vec![0.0f32; self.t.hands[villain].len()];
-            rnr_walk::villain_values(&self.t, &self.root, &t.alt, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
+            rnr_walk::values(&self.t, &self.root, &t.alt, rnr_walk::Who::FreeVillain, villain, &self.t.weights[hero], pay, self.measure(!br), &mut out);
             self.per_pair(villain, &out)
         };
         let ev_vs_read = hero_at(1.0, 0.0, false);
@@ -327,7 +330,26 @@ impl Game {
     /// this game's hand order, as `node_hand_evs` (value per unit of the opponent's compatible
     /// reach, NaN where that is 0). The opponent reaches the node by his average strategy.
     pub fn node_best_response(&self, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), Error> {
-        let v = self.walk_path(path)?;
+        self.best_response_from(self.walk_path(path)?, path, player)
+    }
+
+    /// [`Self::node_best_response`] against a range that is filled up where the opponent hardly ever makes the bet faced (the last action of
+    /// `path`): made less than `at_least` of the time (a share), his hands make it more often, all by as much, but those of `as_they_are` (by
+    /// hand). Below the node he plays as he does. None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, as_they_are: &[bool]) -> Result<Option<ValuesOfHands>, Error> {
+        let (there, filled) = self.walk_path_filled(path, at_least, as_they_are)?;
+        filled.then(|| self.best_response_from(there, path, player)).transpose()
+    }
+
+    /// Of every hand of `player` at `path` the first of its suit twins (itself: none before it): hands the starting position does not tell apart. A
+    /// nodelock since may: ask whether they are worth the same too.
+    pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<u32>, Error> {
+        let hands = self.t.hands[player].len();
+        let board = self.walk_path(path)?.board;
+        Ok(self.t.twins().first_twins(player, &board, hands))
+    }
+
+    fn best_response_from(&self, v: super::PathNode<'_>, path: &str, player: usize) -> Result<ValuesOfHands, Error> {
         let Node::Action(a) = v.node else {
             return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };

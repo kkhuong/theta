@@ -90,24 +90,13 @@ impl<'a> SelfPlay<'a> {
         rng: Rng,
         node: usize,
         boards: Option<&[CardSet]>,
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Self, String> {
         let n = solver.setup.players();
         if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
             return Err(format!("node {node} is not a decision"));
         }
-        let own = solver.subtree().map(|s| s.boards.clone());
-        let boards = match (boards, own) {
-            (Some(given), Some(own)) => {
-                // `McHandEditorInput.m251_a` refuses any other board.
-                if given.len() < own.len() || given.iter().zip(&own).any(|(a, b)| a != b) {
-                    return Err("the board must continue the board of the calculation".into());
-                }
-                Some(given.to_vec())
-            }
-            (Some(given), None) => Some(given.to_vec()),
-            (None, own) => own,
-        };
+        let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
             None => {
@@ -116,25 +105,18 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Classes(branch)
             }
             Some(boards) => {
-                let mut ranges = Vec::with_capacity(n);
-                for player in 0..n {
-                    let range = solver.reach_combos(node, player, &boards, buckets)?;
-                    if range.iter().all(|&w| w == 0.0) {
-                        return Err(format!("player {player} never reaches this decision on this board"));
-                    }
-                    ranges.push(Some(range));
-                }
-                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n, solver.setup.compat)?)
+                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| format!("{} never gets here on this board", solver.seats()[player]))?;
+                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
     /// file, which may be written on another thread).
     pub fn with_rng(&self, rng: Rng) -> SelfPlay<'a> {
         let hands = vec![0; self.worker.hands.len()];
-        SelfPlay { solver: self.solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
+        SelfPlay { solver: self.solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
     }
 
     /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).
@@ -192,6 +174,19 @@ pub(super) fn play(solver: &McSolver, rng: &mut Rng, deal: &mut Deal, mut index:
                 let strategy = d.average(bucket);
                 index = d.children[choose(&strategy, rng.next_double())];
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sampled decision is drawn by the rule of every decision, also where a frequency is hit exactly.
+    #[test]
+    fn the_running_sum_decides() {
+        for (r, action) in [(0.5, 0), (0.25, 0), (0.75, 1)] {
+            assert_eq!(choose(&[0.5, 0.5], r), action, "{r}");
         }
     }
 }

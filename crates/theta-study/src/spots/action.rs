@@ -106,6 +106,13 @@ pub(crate) struct Taken {
     pub ev: Option<Option<f64>>,
 }
 
+impl Taken {
+    /// Whether the play after it is solved: a fold, or an action the range takes often enough for both players to have learned it.
+    pub fn is_solved(&self) -> bool {
+        self.action.action == Kind::Fold || crate::why::split::is_learned(self.frequency.unwrap_or(0.0))
+    }
+}
+
 pub(crate) fn said<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
@@ -142,6 +149,8 @@ pub(crate) struct Node {
     pub to_call: f64,
     /// The pot in the unit of the EVs (0 but at a decision).
     pub pot_value: f64,
+    /// Under payouts, what the pot is worth to the player to act (`equity::pot_swing`): what the quiz holds a loss against.
+    pub pot_swing: Option<f64>,
     /// The pot EQR divides by, of each player (NaN but at a decision).
     pub eqr_pot: [f64; 2],
     /// Nodelocked by one of Theta's operations.

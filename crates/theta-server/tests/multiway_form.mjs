@@ -23,9 +23,9 @@ const PLAYERS = [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, 
 const BASE = { board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', '100'] }, cap: 2, iterations: 150, bunching: 'none' };
 const form = (x) => M.spotForm(null, { ...BASE, ...x });
 const TABLE = '12, 25, 30, 25.5, 20'; // HJ CO BTN SB BB
-const RIVER = { river: { bet: [75], raise: [100], allin: true } };
+const RIVER = { river: { bet: '75,a', raise: '100' } };
 const api = (x, seats = null) => ({
-  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
+  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
 });
 // The game's own chips at 2,500/5,000 and $1/$3, typed in chips and in big blinds: one question; nodelocks by the names their bets have there.
 {
@@ -70,7 +70,7 @@ if (mode === '--cases') {
   const cases = Object.entries(MODELS).map(([name, [f, a]]) => ({ name, form: M.requestOf(form(f)), api: a }));
   cases.push({ name: 'nodelock', form: M.requestOf(form({ locks: [LOCK] })), api: api({ locks: [LOCK] }) });
   // Each setting alone, on a turn (a street to come) and a river; `forced` with the form's reasons ignored.
-  const VALUES = { allinThreshold: 300, maxBet: 5, maxBetTotal: 12, maxRaises: 0, increment: 2, minBet: 4, roundTo: 1, spikeGrace: 10, memoryMb: 4000, samples: 500 };
+  const VALUES = { allinThreshold: 300, commitFlop: 65, commitTurn: 15, commitRiver: 15, maxBet: 5, maxBetTotal: 12, maxRaises: 0, increment: 2, minBet: 4, roundTo: 1, spikeGrace: 10, memoryMb: 4000, samples: 500 };
   const values = (s) => (s.kind === 'select' ? s.options.map((o) => o[0]).filter((v) => String(v) !== String(s.def)) : s.kind === 'grid' ? [{ '0bet': { river: '50' }, '2raise': { river: '60' } }] : [VALUES[s.key]]);
   const open = S.MULTIWAY_SETTINGS.map((s) => ({ ...s, off: null, colOff: {}, rowOff: null }));
   const settings = [];
@@ -144,10 +144,16 @@ const old = { ...structuredClone(M.DEFAULT_FORM), ...BASE, device: '' };
 eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { board: 'Kh7d2c' }).device, M.requestOf(old).device ?? 'left out'], ['auto', 'auto', 'left out']);
 eq('an old form with a device', M.requestOf({ ...old, device: 'cpu' }).device, 'cpu');
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
-refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
+eq('sizes go as they are typed', M.requestOf(form({ bets: { ...BASE.bets, river: ['75, 33', '50 | a'] } })).bets, { river: { bet: '75, 33', raise: '50 | a' } });
+{
+  // One player's own sizes, with a lead, on the turn: by name, and back.
+  const own = form({ board: 'Kh7d2c5s', ownSizes: { '0donk': { turn: '25' }, '2bet': { flop: '10', turn: '50' }, '1raise': { river: '60 | a' } } });
+  const { bets } = M.requestOf(own);
+  eq('own sizes by name, of the streets that are played', [bets.BB, bets.CO, bets.BTN], [{ turn: { donk: '25' } }, { river: { raise: '60 | a' } }, { turn: { bet: '50' } }]);
+  eq('own sizes read back', M.requestOf(M.spotForm(null, M.requestFields(M.requestOf(own)).fields)).bets, bets);
+}
 eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
 refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
-refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
 refuses('FGS: the raised level\'s ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE, anteType: 'bb_blind_first', ante: 1, nextAt: 1, nextSb: 1, nextBb: 2 })), 'equity.next_level.ante', 'its ante is not given');
 {
   const later = { model: 'fgs', payouts: '50, 30, 20', table: TABLE, anteType: 'none', nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2 };
@@ -159,6 +165,13 @@ refuses('FGS: the ante is asked', () => M.requestOf(form({ model: 'fgs', payouts
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 
 // From a preflop line: chips at 100 a big blind, seats HJ CO BU SB BB, the CO opened, BU and BB called.
+// What was put in before the flop goes along where it was typed, and is the server's to fill in (and to say) where it was not.
+{
+  const puts = (...put) => M.requestOf(form({ model: 'icm', payouts: '50, 30, 20', table: TABLE, players: PLAYERS.map((p, i) => ({ ...p, put: put[i] ?? '' })) })).players.map((p) => p.invested);
+  eq('put in before: nobody said', puts(), [undefined, undefined, undefined]);
+  eq('put in before: as typed', puts('1', '4', '4'), [1, 4, 4]);
+  eq('put in before: one said, the server refuses it', puts('1'), [1, undefined, undefined]);
+}
 const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', stacks: [1200, 2500, 3000, 2550, 2300], equity: { model: 'icm', payouts: [50, 30, 20] } };
 const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
@@ -183,7 +196,7 @@ eq('the smallest bet: only one above the big blind, or a file\'s "none"', [1, 'n
   const U = await load('amounts.js');
   const NONE = `board bets cap cash rake iterations accuracy threads bunching folded lineFolded bunchCount dealt potType depth posGuess blindsOf model payouts seated deadSb
     fieldLeft mttMethod satSeats satValue satExtra bountyMode koAmount bounties pkoFactor otherBounty mysteryPool mysteryEnvelopes anteType movingButton fgsDepth fgsDepth3 nextAt nextAnteType
-    contPlayers contSteps contPot amounts bigBlind chipsTyped rules parts_of_a_chip allinThreshold maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
+    contPlayers contSteps contPot amounts bigBlind chipsTyped rules parts_of_a_chip allinThreshold commitFlop commitTurn commitRiver maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
     ownSizes live players locks sb`.split(/\s+/); // (The last three have amounts inside, and setBlinds looks there.)
   const { one, lists, player } = U.AMOUNT_FIELDS;
   const all = [...one, ...lists, ...U.STEPS];
@@ -227,7 +240,7 @@ eq('node', [n.type, n.actor, n.other, n.pot, n.potStart, n.toCall, n.behind, n.a
 const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { AKs: { cls: 'AKs', strategy: [0.5] }, AA: { cls: 'AA', strategy: [0.25] } }, hands: [['AhKh', 'AKs', 1], ['AsKs', 'AKs', 0], ['AhAs', 'AA', 0.25], ['AcAd', 'AA', 0.25]].map(([combo, cls, x]) => ({ combo, cls, strategy: [x] })) });
 eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
 const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;
-eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo, plainFile.bets.river], [1, ['75', '']]);
+eq('a file by API: what it does not say is the solver\'s', [plainFile.roundTo, plainFile.bets.river], ['', ['75', '60']]);
 const deadForm = M.spotForm(null, { ...BASE, players: [PLAYERS[0], { ...PLAYERS[1], pos: 'HJ' }, { ...PLAYERS[2], pos: 'CO' }], model: 'icm', payouts: '50, 30, 20', table: '20, 45, 30, 20', deadSb: true });
 const deadSent = M.requestOf(deadForm);
 eq('a dead small blind opened', M.requestOf(M.spotForm(null, M.requestFields(deadSent).fields)), deadSent);
@@ -235,10 +248,8 @@ for (const method of ['separable', 'exact']) {
   const asked = M.requestFields(api({ bunching: { ...MODELS.bunching[1].bunching, method } }));
   eq(`${method} bunching in a file: marginal, and said`, [asked.fields.bunching, asked.note], ['auto', `bunching is marginal with three or more players (the file asks for ${method})`]);
 }
-// A file solved by other rules names them, and a solve from its form says so (the solver refuses it, theta-study rules.rs); another spot does not.
+// A file whose hand is counted otherwise than a new one says so, and a solve from its form too; another spot does not.
 {
-  const f = M.spotForm(null, M.requestFields({ ...deadSent, rules: 'hrc' }).fields);
-  eq('the rules of a file', [M.requestOf(f).rules, 'rules' in M.requestOf(M.spotForm(f, M.requestFields(deadSent).fields)), 'rules' in M.requestOf(M.freshForm())], ['hrc', false, false]);
   const counted = M.spotForm(null, M.requestFields({ ...deadSent, parts_of_a_chip: 100 }).fields);
   eq('how finely a file counts chips', [M.requestOf(counted).parts_of_a_chip, 'parts_of_a_chip' in M.requestOf(M.spotForm(counted, M.requestFields(deadSent).fields)), 'parts_of_a_chip' in M.requestOf(M.freshForm())], [100, false, false]);
 }

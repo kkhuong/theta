@@ -12,16 +12,14 @@
 //   path()          the decision on screen;  action() the action chosen (isolated) or null
 //   mc()            a Monte Carlo (full) tree
 //   apply(steps, label, { path, iterations })  runs the steps, redraws, shows replies before / after
-//   lockFrequency(path)  the app's EV-ordered frequency lock (push/fold)
 //   board()         the board of a postflop decision ('' = none)
 // }
 
-import { h, field, num, dialog, toast, copyText, fmt, segmented } from './ui.js';
+import { h, field, num, dialog, toast, copyText, fmt, isMac, segmented } from './ui.js';
 import { rangeText, classMeans } from './range.js';
 import { openRangeEditor } from './editor.js';
 
 const name = (path) => path.slice(1, -1);
-const isMac = () => /Mac|iP(hone|ad)/.test(navigator.platform || navigator.userAgent || '');
 const mod = () => (isMac() ? '⌘' : 'Ctrl+');
 
 /** An action's range counting how often each hand gets here (HRC's Copy Range). */
@@ -146,27 +144,29 @@ export const COMMANDS = {
     await page.apply([{ set_strategy: { node: name(path), ranges, lock: lockBox.checked, ...boardOf(page, d) } }], 'Set the strategy', { path });
   },
   async frequencyLock(page, path) {
-    if (!page.mc()) { await page.lockFrequency(path); return; }
-    const d = page.decision(path);
+    const decision = page.decision(path);
+    const mc = page.mc();
     let mode = 'freq';
-    const inputs = d.node.actions.map((a, i) => num('', { min: 0, max: 100, step: 0.1, label: `${labelOf(d, i)} target`, width: '90px' }));
+    const inputs = decision.node.actions.map((_, action) => num('', { min: 0, max: 100, step: 0.1, label: `${labelOf(decision, action)} target`, width: '90px' }));
     const hint = h('p', { class: 'small muted' });
-    const setHint = () => { hint.textContent = mode === 'freq' ? 'Target % of the hands that get here, per action; empty: Auto (the others share the rest). The server keeps sampling to these frequencies.' : 'An edge per action in the display unit: the action is taken by the hands whose EV for it is at least this much better than the alternatives; empty: none.'; };
+    const setHint = () => { hint.textContent = mode === 'freq' ? `Target % of the hands that get here, per action; empty: Auto (the others share the rest). ${mc ? 'The server keeps sampling to these frequencies.' : 'The hands that lose least by it change their play, as with a nodelock after the flop; another action\'s nodelock stays while that leaves one free. The spot is then solved on.'}` : 'An edge per action in the display unit: the action is taken by the hands whose EV for it is at least this much better than the alternatives; empty: none.'; };
     setHint();
-    const seg = segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (v) => { mode = v; setHint(); }, { label: 'Lock by', small: true });
+    // (An edge steers the sampling: a push/fold solve has none.)
+    const seg = mc && segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (chosen) => { mode = chosen; setHint(); }, { label: 'Lock by', small: true });
     const ok = await dialog({
       title: 'Frequency lock',
-      body: [seg, hint, h('div', { class: 'grid2' }, d.node.actions.map((a, i) => field(`${labelOf(d, i)} (now ${fmt.pct1(d.acts[i].frequency)})`, inputs[i])))],
+      body: [seg || null, hint, h('div', { class: 'grid2' }, decision.deco.map(({ index, label }) => field(`${label} (now ${fmt.pct1(decision.acts[index].frequency)})`, inputs[index])))],
       buttons: [['Cancel', null], ['Reset', 'reset'], ['Lock', true, 'primary']],
     });
     if (!ok) return;
-    const vals = inputs.map((x) => (x.value === '' ? null : Number(x.value)));
+    const typed = ok === 'reset' ? [] : inputs.map((field) => (field.value === '' ? null : Number(field.value)));
     const lock = ok === 'reset'
-      ? { node: name(path), targets: d.node.actions.map(() => -1), edge: [] }
+      ? { node: name(path), targets: decision.node.actions.map(() => -1), edge: [] }
       : mode === 'freq'
-        ? { node: name(path), targets: vals.map((v) => (v == null ? -1 : Math.max(0, Math.min(100, v)) / 100)), edge: [] }
-        : { node: name(path), targets: d.node.actions.map(() => -1), edge: vals.map((v) => v ?? 0) };
-    await page.apply([{ frequency_lock: lock }], ok === 'reset' ? 'Frequency lock removed' : 'Frequency lock set', { path });
+        ? { node: name(path), targets: typed.map((percent) => (percent == null ? -1 : Math.max(0, Math.min(100, percent)) / 100)), edge: [] }
+        : { node: name(path), targets: decision.node.actions.map(() => -1), edge: typed.map((edge) => edge ?? 0) };
+    const nothingAsked = typed.every((number) => !number && !(mode === 'freq' && number === 0));
+    await page.apply([{ frequency_lock: lock }], nothingAsked ? 'Frequency lock removed' : 'Frequency lock set', { path });
   },
   async bestResponse(page, path, ai) {
     const d = page.decision(path);
@@ -220,7 +220,7 @@ export function nodeMenuItems(page, path, ai) {
     { label: isLocked ? `Unlock ${a}` : `Lock ${a} as played`, keys: 'Alt+L', run: run(() => COMMANDS.toggleLock(page, path, ai)) },
     { label: 'Unlock this decision', disabled: !d.node.actions.some((x) => x.locked), run: run(() => COMMANDS.unlockAll(page, path)) },
     { label: 'Set strategy of the decision…', disabled: needsBoard, run: run(() => COMMANDS.setStrategy(page, path)) },
-    { label: mc ? 'Frequency lock…' : 'Lock a frequency…', run: run(() => COMMANDS.frequencyLock(page, path)) },
+    { label: 'Frequency lock…', run: run(() => COMMANDS.frequencyLock(page, path)) },
     { label: 'Best response', keys: 'Alt+B', disabled: postflop(d), title: 'The hands whose EV for this action is at least the first action\'s take it; locked', run: run(() => COMMANDS.bestResponse(page, path, ai)) },
     mc ? { sep: true } : null,
     mc ? { label: `Prune ${a}`, keys: `${m}D`, run: run(() => COMMANDS.prune(page, path, ai)) } : null,

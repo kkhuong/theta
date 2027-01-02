@@ -12,7 +12,7 @@
 //!
 //! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a third
 //! without play after the flop, five times with it (results/preflop_stop_2027-01-01). So a hand passes only when even the upper one,
-//! [`Gain::at_most`], with a margin for its error ([`ERRORS_TO_BE_SURE`]), is small enough. It is what can be won *before the flop*: the play after it stays. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
+//! [`Gain::at_most`], with a margin for its error ([`ERRORS_TO_STOP`]), is small enough. It is what can be won *before the flop*: the play after it stays. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
 //! between the two, the measure deals more of them ([`AllSeats::undecided`]).
 //!
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
@@ -32,9 +32,10 @@ pub const SETTLED_MOVE_POINTS: f64 = 1.5;
 /// newer EVs, a hand on average. Only hands that lose count: with gains set off against losses, a game passed whose chart was still improving.
 pub const SETTLED_MOVE_WORTH_BB: f64 = 0.01;
 
-/// The upper bound of the gain counts with this many of its standard errors more: one measure can lie below the truth, and a solve that looks at every
-/// doubling stops at the first that does. With three that is one measure in 700.
-pub const ERRORS_TO_BE_SURE: f64 = 3.0;
+/// Standard errors a bound of the gain that is looked at once is taken with, to be sure of it.
+pub const ERRORS_TO_BE_SURE: f64 = 2.0;
+/// The same for a solve that looks at every doubling and stops at the first good look: one measure can lie below the truth. With three that is one in 700.
+pub const ERRORS_TO_STOP: f64 = 3.0;
 
 /// What all seats together may still gain in a hand that has settled, big blinds.
 pub fn gain_limit_bb(plays_on: bool) -> f64 {
@@ -106,18 +107,22 @@ pub struct AllSeats {
 }
 
 impl AllSeats {
-    /// The upper bound with its margin ([`ERRORS_TO_BE_SURE`]).
-    pub fn surely_at_most(&self) -> f64 {
-        self.at_most + ERRORS_TO_BE_SURE * self.error
+    /// What is surely less than the truth, and what is surely more: each bound is a number of its own deals and has their noise, `errors` standard errors of it
+    /// at most ([`ERRORS_TO_BE_SURE`], [`ERRORS_TO_STOP`]).
+    pub fn surely_between(&self, errors: f64) -> (f64, f64) {
+        (
+            self.at_least - errors * self.error,
+            self.at_most + errors * self.error,
+        )
     }
 
-    /// The lower bound with the same margin.
-    fn surely_at_least(&self) -> f64 {
-        self.at_least - ERRORS_TO_BE_SURE * self.error
+    /// The upper bound a solve stops by.
+    pub fn surely_at_most(&self) -> f64 {
+        self.surely_between(ERRORS_TO_STOP).1
     }
 
     /// `big_blind`: what one is worth in the unit of the gains.
-    pub(super) fn of(gains: &[Gain], big_blind: f64) -> AllSeats {
+    pub fn of(gains: &[Gain], big_blind: f64) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
         AllSeats {
             at_least: sum(|g| g.at_least) / big_blind,
@@ -128,7 +133,8 @@ impl AllSeats {
 
     /// The limit (big blinds) lies between the two bounds: more new deals may tell.
     pub(super) fn undecided(&self, limit_bb: f64) -> bool {
-        self.surely_at_most() >= limit_bb && self.surely_at_least() < limit_bb
+        let (at_least, at_most) = self.surely_between(ERRORS_TO_STOP);
+        at_most >= limit_bb && at_least < limit_bb
     }
 
     /// How many times the new deals should bring the upper bound under the limit, if it ever comes there: the distance of the two bounds is mostly the
@@ -261,6 +267,7 @@ mod tests {
             learnt_from: deals,
             deals_each: 20_000,
             plays_on: false,
+            holds_a_frequency: false,
             gains: at_most
                 .iter()
                 .map(|&at_most| Gain {

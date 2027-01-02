@@ -4,7 +4,6 @@
 
 use theta_preflop::betting::{ActionKind, AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
-use theta_preflop::compat::Compat;
 use theta_preflop::nash::{AlgorithmKind, Decision, EquityModel, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
 
@@ -19,8 +18,7 @@ fn eight_players() -> Solver {
         10_000,
         5_000,
         10_000,
-    )
-    .with_compat(Compat::Fixed);
+    );
     setup.ante_type = AnteType::BigBlindBlindFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap())],

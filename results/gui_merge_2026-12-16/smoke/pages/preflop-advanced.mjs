@@ -43,7 +43,7 @@ export default async function (t) {
   put($('input[aria-label="Target stack"]'), '-1');
   click('Solve');
   await sleep(200);
-  check('a mistake names its field', /target stack is above 0/.test(text('.solve-bar .err')) && t.w.document.activeElement?.getAttribute('aria-label') === 'Target stack', text('.solve-bar .err'));
+  check('a mistake names its field', /Target stack: .*[Aa]bove 0/.test(text('.solve-bar .err')) && t.w.document.activeElement?.getAttribute('aria-label') === 'Target stack', text('.solve-bar .err'));
 
   // The whole hand with the leaf net: solved in one go, not sampled on.
   $('.seg[aria-label="Payout model"] [data-value="chip"]').click();

@@ -10,7 +10,7 @@ fn args(seats: [usize; 3]) -> Value {
         "players": [player("A", "KK,QQ", seats[0]), player("B", "AA,AK", seats[1]), player("C", "TT,AQ", seats[2])],
         "table_stacks": [40, 40, 40, 40],
         "equity": {"model": "icm", "payouts": [50, 30, 20]},
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "iterations": 2, "threads": 1,
     })
 }

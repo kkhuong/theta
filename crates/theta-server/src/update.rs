@@ -60,8 +60,6 @@ struct Shared {
     checked: bool,
     phase: Option<Phase>,
     restart: Option<Arc<Restart>>,
-    /// Jobs started through `/api/jobs`: those still running are calculations a restart stops.
-    jobs: Vec<u64>,
 }
 
 fn shared() -> MutexGuard<'static, Shared> {
@@ -194,41 +192,10 @@ fn apply_args(body: &[u8]) -> Result<Apply, Error> {
     theta_runtime::words::body(body).context("expected {\"force\": true}")
 }
 
-/// A job was started through `/api/jobs`.
-pub fn note_job(id: u64) {
-    let mut shared = shared();
-    shared.jobs.retain(|id| theta_api::control::running(*id));
-    shared.jobs.push(id);
-}
-
-/// Operations answered while the client waits (`POST /api/<operation>`: the app runs nash, load, convert and the
-/// like this way). The guard counts one while it lives.
-static WAITED_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// One operation a client is waiting for (see [`running`]); dropped when it is answered or panics.
-pub struct Calculating(());
-
-impl Calculating {
-    pub fn start() -> Calculating {
-        WAITED_ON.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Calculating(())
-    }
-}
-
-impl Drop for Calculating {
-    fn drop(&mut self) {
-        WAITED_ON.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-    }
-}
-
-/// Calculations a restart would stop: running jobs, operations a client is waiting for (they were not counted, so
-/// an update restarted the server in the middle of a solve the app had asked for), and live sessions that are
-/// iterating.
+/// Calculations a restart would stop: jobs, operations a client is waiting for (the app runs nash, load, convert and the
+/// like this way) and live sessions that are iterating.
 fn running() -> usize {
-    let waited_on = WAITED_ON.load(std::sync::atomic::Ordering::SeqCst);
-    let jobs: Vec<u64> = shared().jobs.clone();
-    let jobs = jobs.into_iter().filter(|id| theta_api::control::running(*id)).count();
-    jobs + theta_api::live::working() + waited_on
+    theta_api::control::running() + theta_api::live::working()
 }
 
 pub fn status() -> Value {
@@ -441,7 +408,7 @@ pub fn restarted() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_args, running, update_rebuilds, Calculating};
+    use super::{apply_args, running, update_rebuilds};
 
     /// A misspelled `force` was no force, and a stopped update without a word why.
     #[test]
@@ -457,7 +424,7 @@ mod tests {
     #[test]
     fn an_operation_a_client_waits_for_is_running() {
         let before = running();
-        let calculating = Calculating::start();
+        let calculating = theta_api::control::Waited::new("nash", &serde_json::json!({}), &Default::default());
         assert_eq!(running(), before + 1);
         drop(calculating);
         assert_eq!(running(), before);

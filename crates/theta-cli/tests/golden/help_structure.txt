@@ -19,6 +19,8 @@ Options:
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --bounty <BOUNTY>
           With --bounty-type ko: the bounty on every player
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --progressive-factor <PROGRESSIVE_FACTOR>
           With --bounty-type pko: share of a bounty that is paid out
       --chips <CHIPS>

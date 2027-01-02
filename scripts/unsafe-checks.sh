@@ -207,8 +207,9 @@ for spec in $(printf '%s\n' "${todo[@]}" | sort -u | tr ' ' '#'); do
     run "miri $crate ($mfilt)${cpu:+ $cpu}" env_cpu miri_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- $mfilt
   fi
   if [ $asan = 1 ] && [ -n "$afilt" ]; then
+    # (--nocapture: a failed test says why at once, not after the last one, which a time limit may cut off.)
     # shellcheck disable=SC2086
-    run "asan $crate ($afilt)${cpu:+ $cpu}" env_cpu asan_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- --test-threads "$CARGO_BUILD_JOBS" $afilt
+    run "asan $crate ($afilt)${cpu:+ $cpu}" env_cpu asan_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- --nocapture --test-threads "$CARGO_BUILD_JOBS" $afilt
   fi
 done
 kani_pass "${files[@]}"

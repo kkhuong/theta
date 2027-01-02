@@ -126,7 +126,7 @@ pub struct Lens {
 }
 
 impl Lens {
-    /// At least the lengths any plan of `run` has, on either subtree kernel. Nodelocks come on top (`estimate::model_lock_bytes`).
+    /// At least the lengths any plan of `run` has, on either subtree kernel. Nodelocks come on top (`estimate::decision_lock_bytes`).
     pub fn bound(run: &Run) -> Lens {
         let c = run.count;
         let (n0, n1) = (run.hands[0] as u64, run.hands[1] as u64);

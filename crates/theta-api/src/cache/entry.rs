@@ -10,7 +10,6 @@ pub(super) struct Entry {
     pub format: u64,
     pub version: String,
     pub build: String,
-    pub compat: String,
     pub operation: String,
     /// Seconds since 1970.
     pub stored_at: u64,
@@ -42,7 +41,6 @@ pub struct Stats {
     pub effective_limit_bytes: u64,
     pub free_disk_bytes: Option<u64>,
     pub version: String,
-    pub compat: &'static str,
     /// Fast packs' entries, not counted above; left out where there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned: Vec<Value>,

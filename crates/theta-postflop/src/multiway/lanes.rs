@@ -10,7 +10,7 @@
 //!
 //! Safe code only.
 
-use super::showdown::{combo_cards_table, combo_table, SemiWeights, SNAP};
+use super::showdown::{combo_cards_table, combo_table, compare, SemiWeights, SNAP};
 use crate::simd::v::{add, mul, sub, wide, V};
 
 /// What the terminals of one call share: a river's (or, for folds, any board's) tables and the traverser.
@@ -294,12 +294,6 @@ struct TwoWay<'a, const K: usize> {
     tol: V<K>,
 }
 
-/// Class of strength `x` against `s`: 0 weaker, 1 tied, 2 stronger.
-#[inline(always)]
-fn cls(x: u16, s: u16) -> usize {
-    (x >= s) as usize + (x > s) as usize
-}
-
 impl<const K: usize> TwoWay<'_, K> {
     /// The value of combo `ch`. `ol`: per combo of the live opponent, reach times payoff in its class against `ch`'s
     /// strength (`TwoWayRows` works both products of a row entry out again for every hand; a combo changes class twice
@@ -566,7 +560,7 @@ pub(super) fn sweep_u<const K: usize>(
                         if y == ho {
                             continue;
                         }
-                        let psi = &psi[cls(sb, s)];
+                        let psi = &psi[compare(sb, s)];
                         let own = both[ct[y][hi] as usize][0];
                         v = add(v, mul(wide(r), sub(add(psi[hi], psi[y]), own)));
                     }
@@ -580,7 +574,7 @@ pub(super) fn sweep_u<const K: usize>(
                         if y == ho {
                             continue;
                         }
-                        let c = cls(sc, s);
+                        let c = compare(sc, s);
                         let of = &ct[y];
                         let same = both[of[hi] as usize][1];
                         let other = uj[of[ho] as usize][c];
@@ -767,15 +761,7 @@ pub(super) fn folded_showdown<const K: usize>(
                 mul(rj[c], mix(p.klt[c], p.keq[c], p.kgt[c], (u[0], u[2]))),
             );
         }
-        let ucls = |sb: u16, sc: u16| {
-            if sb < sc {
-                u[2]
-            } else if sb == sc {
-                u[1]
-            } else {
-                u[0]
-            }
-        };
+        let ucls = |sb: u16, sc: u16| u[compare(sc, sb)];
         let tol: V<K> = std::array::from_fn(|q| {
             SNAP * u.iter().fold(0f64, |m, x| m.max(x[q].abs())) * p.jtot[52][q] * p.ktot[52][q]
         });
@@ -826,7 +812,8 @@ pub(super) fn semi<const K: usize>(
     let mut sep = std::mem::take(&mut sc.sep);
     sep.clear();
     sep.resize(out.len(), [0.0; K]);
-    let ub = std::array::from_fn(|a| std::array::from_fn(|c| w.map(|w| w.ub[a][c])));
+    let parts = w.map(|w| w.parts());
+    let ub = std::array::from_fn(|a| std::array::from_fn(|c| parts.map(|w| w.ub[a][c])));
     sweep_u(b, sc, (j, reach_j), (k, reach_k), &ub, |h, v| sep[h] = v);
     fill(b, sc, (j, reach_j), (k, reach_k), |p, lt, eq| {
         let gt = std::array::from_fn(|y| neg(p.jtot[y], lt[y], eq[y]));
@@ -844,10 +831,10 @@ pub(super) fn semi<const K: usize>(
         let (cc, ct) = (combo_cards_table(), combo_table());
         let st = |c: usize| b.strength[c];
         let (lg, le, ag, ae) = (
-            w.map(|w| w.lg),
-            w.map(|w| w.le),
-            w.map(|w| w.ag),
-            w.map(|w| w.ae),
+            parts.map(|w| w.lg),
+            parts.map(|w| w.le),
+            parts.map(|w| w.ag),
+            parts.map(|w| w.ae),
         );
         let tol: V<K> = std::array::from_fn(|q| SNAP * w[q].max() * p.jtot[52][q] * p.ktot[52][q]);
         let jat = |i: usize| b.hands[j][tj[i] as usize] as usize;

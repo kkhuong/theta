@@ -45,8 +45,6 @@ impl Device {
 
     fn failing(fail_at: u64) -> Device {
         let alone = theta_runtime::tuning::device_test_guard();
-        // theta's own mode, as users get it (`cargo test` sets HRC's, which stays on the CPU); read after this.
-        std::env::remove_var("THETA_COMPAT");
         std::env::set_var("THETA_TUNE", "off");
         std::env::set_var("THETA_DEVICE_WARNINGS", "off");
         let deals = Rc::new(Cell::new(0));
@@ -210,16 +208,9 @@ fn chunks_go_to_the_device_too() {
             assert_eq!((device.deals(), &out["run"]["device"]), (6000, &json!("gpu")), "{}", out["run"]);
         }
     }
-    // The CPU's chunks are what they were: one thread deals the same hands in one piece or in chunks (on one board each;
-    // the extra boards' generator starts from each piece's first state).
-    let cpu = json!({"device": "cpu", "iterations": 60_000, "runouts": 1});
-    let (whole, chunks) = (nash(cpu.clone()), watched(cpu));
-    let (whole, chunks) = (whole.unwrap(), chunks.unwrap());
-    for (w, c) in whole["ev"].as_array().unwrap().iter().zip(chunks["ev"].as_array().unwrap()) {
-        // The average is summed per piece: the last digits may differ, the hands may not.
-        let (w, c) = (w.as_f64().unwrap(), c.as_f64().unwrap());
-        assert!((w - c).abs() <= 1e-9 * w.abs(), "{w} vs {c}");
-    }
+    // One thread of the CPU deals the same hands in one piece or in chunks, extra boards included, and adds them up the same.
+    let cpu = json!({"device": "cpu", "iterations": 60_000});
+    assert_eq!(nash(cpu.clone()).unwrap()["ev"], watched(cpu).unwrap()["ev"]);
 }
 
 /// Finding 4: a branch solve deals on the CPU: said under `gpu`, refused under `gpu_only` before anything is dealt.
@@ -366,7 +357,7 @@ fn fgs_at_the_automatic_depth_is_the_same_game_on_the_device() {
     };
     let (auto, future) = ev("gpu", None, 1);
     use theta_preflop::fgs::gpu;
-    match gpu::refusal(theta_runtime::compat::Compat::Fixed).or_else(|| gpu::ready().err()) {
+    match gpu::refusal().or_else(|| gpu::ready().err()) {
         None => {
             // Every future hand on the device, though `gpu` leaves so few to the CPU; in double-float their last digits may differ.
             let (strict, future) = ev("gpu_only", None, 1);

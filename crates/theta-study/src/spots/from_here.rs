@@ -11,19 +11,18 @@
 use super::lock::compare_nodes;
 use super::*;
 use crate::postflop::PerPlayer;
+use crate::rare_words::{self, TooLittle};
 use crate::worst_gain::Sides;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_runtime::quality::ROUGH_GAIN_PCT;
 use theta_postflop::solver::cut_out::{CutOut, Entrance, GainsAt};
-use theta_preflop::rare::{reached_text, Mark};
+use crate::rarespots::lines::{reached_text, Mark};
 
 
 /// What a decision is solved on to, % of the pot there, where the call names nothing.
 pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
 pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
-/// What a decision hardly any hand comes to lacks after the flop.
-pub(super) const HARDLY_WORKED_ON: &str = "the solver hardly worked on it";
 /// Iterations between two looks at how exact it is.
 pub(super) const LOOK_EVERY: u32 = 25;
 /// What a player may win more against the whole hand than before, % of the pot: a rounding.
@@ -47,6 +46,8 @@ pub(super) struct Exactness {
     reached: f64,
     reached_text: String,
     pub mark: Option<Mark>,
+    /// What the mark means, in full sentences.
+    mark_text: Option<String>,
 }
 
 impl Exactness {
@@ -55,6 +56,7 @@ impl Exactness {
         let sides = at.gain.map_or(Sides::default(), |gain| Sides::of(gain, pot_value, &bunching::two_seats(spot.kept.typed.as_deref())));
         let solved = sides.worst_gain.as_ref().is_some_and(|w| w.gain_pct <= ROUGH_GAIN_PCT);
         let reached = at.reached();
+        let mark = Mark::of(reached, solved);
         Exactness {
             gain: at.gain.map(PerPlayer::from),
             exploitability_pct: at.gain.map(|[oop, ip]| (oop + ip) / 2.0 / pot_value * 100.0),
@@ -64,7 +66,8 @@ impl Exactness {
             comes: at.comes.into(),
             reached,
             reached_text: reached_text(reached),
-            mark: Mark::of(reached, solved),
+            mark,
+            mark_text: mark.map(|m| rare_words::in_full(m, reached, TooLittle::Work).into()),
         }
     }
 
@@ -85,7 +88,7 @@ impl Exactness {
         let Some(mean) = self.exploitability_pct else {
             return "nobody gets here by the play of the solved hand: the numbers here are leftovers, not a strategy".into();
         };
-        let mark = self.mark.map_or(String::new(), |m| format!("; {}", m.says(HARDLY_WORKED_ON)));
+        let mark = self.mark.map_or(String::new(), |m| format!("; {}", rare_words::in_short(m, TooLittle::Work)));
         format!("{mean:.3}% of the pot here{}; the betting comes here {} of the time{mark}", self.sides.beside(mean, 3), self.reached_text)
     }
 }
@@ -118,6 +121,14 @@ pub(super) fn of_one_solve(spot: &Spot) -> Result<(), Error> {
     }
 }
 
+/// The path and the line of the decision `line` of a spot whose strategies are those of one solve.
+pub(super) fn decision_of_one_solve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), Error> {
+    of_one_solve(spot)?;
+    let (path, line) = super::resolve(spot, line)?;
+    spot.decision_at(&path)?;
+    Ok((path, line))
+}
+
 /// The accuracy a call asks for, % of the pot at the decision.
 pub(super) fn accuracy_asked(accuracy: Option<f64>) -> Result<f64, Error> {
     let accuracy = accuracy.unwrap_or(DEFAULT_ACCURACY_PCT);
@@ -134,7 +145,7 @@ pub(super) fn iterations_asked(most: Option<u32>) -> Result<u32, Error> {
 
 /// Whether the part from `path` on can be solved by itself: on a flop it is nearly the whole hand.
 pub(super) fn past_the_flop(spot: &Spot, path: &str) -> bool {
-    crate::mode::board_cards(&spot.board) > 3 || path.split(':').any(lock::is_card)
+    crate::mode::board_cards(&spot.board) > 3 || path.split(':').any(lock::is_card_name)
 }
 
 // ---------------------------------------------------------------- postflop_accuracy_at
@@ -178,9 +189,7 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
     let a: AccuracyArgs = crate::parse(args)?;
     let (handle, spot) = spot_for(&a.handle, &a.file)?;
     let mut spot = spot.lock().unwrap();
-    of_one_solve(&spot)?;
-    let (path, line) = super::resolve(&mut spot, &a.line)?;
-    spot.decision_at(&path)?;
+    let (path, line) = decision_of_one_solve(&mut spot, &a.line)?;
     let here = exactness(&spot, &path)?;
     spot.engine.release_pool();
     let text = format!("{path}: {}", here.text());
@@ -300,11 +309,9 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     let (accuracy, cap) = (accuracy_asked(a.accuracy)?, iterations_asked(a.max_iterations)?);
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    of_one_solve(&spot)?;
+    let (path, line) = decision_of_one_solve(&mut spot, &a.line)?;
     spot.engine.may_edit_locks()?;
     may_solve_on(&spot, 1)?;
-    let (path, line) = super::resolve(&mut spot, &a.line)?;
-    spot.decision_at(&path)?;
     if !past_the_flop(&spot, &path) {
         return Err("solving on from here is for a turn or a river: from a decision on the flop it is nearly the whole hand, which postflop_resolve solves on".into());
     }
@@ -332,7 +339,9 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         compare: compare_nodes(&before.node, &after.node, before.ev, after.ev),
         before: before.here, after: after.here, whole_before: before.whole, whole_after: after.whole, node: after.node.json, results: results_json(&spot),
     };
-    Ok(Output { json: json!(done), text })
+    let mut json = json!(done);
+    theta_runtime::control::mark_stopped(&mut json, done.ending == Ending::Cancelled);
+    Ok(Output { json, text })
 }
 
 /// The spot's files say that one decision was solved on.

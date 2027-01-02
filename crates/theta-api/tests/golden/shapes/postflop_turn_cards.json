@@ -7,6 +7,78 @@
       "[]": []
     }
   },
+  "postflop_river_cards": {
+    "after": "string",
+    "board": "string",
+    "cards": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "ev": "number",
+            "frequency": "number",
+            "key": "string",
+            "label": "string"
+          }
+        },
+        "behind": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "card": "string",
+        "combos": "number",
+        "equity": "number",
+        "ev": "number",
+        "ev_weight": "number",
+        "groups": {
+          "[]": "string"
+        },
+        "invested": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "other_ev": "number",
+        "pot": "number"
+      }
+    },
+    "groups": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "frequency": "number",
+            "key": "string",
+            "label": "string"
+          }
+        },
+        "card_list": {
+          "[]": "string"
+        },
+        "cards": "number",
+        "equity": "number",
+        "ev": "number",
+        "group": "string",
+        "label": "string"
+      }
+    },
+    "handle": "string",
+    "line": "string",
+    "player": "string",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "good_pct": "number",
+        "of": "string",
+        "pct": "number",
+        "rough_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    }
+  },
   "postflop_solve": {
     "algorithm": "string",
     "best_response": {
@@ -34,7 +106,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -268,7 +341,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {

@@ -3570,6 +3570,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.8",
+ "theta-cards",
+ "theta-draw",
  "theta-history",
  "theta-hrc",
  "theta-library",
@@ -3608,6 +3610,21 @@ dependencies = [
  "tauri-plugin-dialog",
  "theta-runtime",
  "theta-server",
+]
+
+[[package]]
+name = "theta-draw"
+version = "0.1.0"
+dependencies = [
+ "theta-cards",
+ "theta-runtime",
+]
+
+[[package]]
+name = "theta-grade"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -3650,6 +3667,7 @@ name = "theta-payout"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "serde",
  "serde_json",
  "theta-runtime",
 ]
@@ -3672,7 +3690,9 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.8",
+ "theta-cards",
+ "theta-draw",
+ "theta-grade",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",
@@ -3686,7 +3706,6 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.8",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -3704,7 +3723,6 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.8",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -3718,8 +3736,10 @@ dependencies = [
  "crc32fast",
  "libc",
  "libm",
+ "rayon",
  "serde",
  "serde_json",
+ "sha2 0.10.8",
  "zstd",
 ]
 
@@ -3764,6 +3784,8 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "theta-cards",
+ "theta-grade",
  "theta-history",
  "theta-hrc",
  "theta-library",

@@ -928,7 +928,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0928745109
         }
@@ -1775,7 +1776,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0928745109
         }
@@ -3358,7 +3360,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.104345281,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0626071689
         }
@@ -4196,7 +4199,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.0818524257,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0982229108
         }
@@ -4946,7 +4950,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.094452072,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.198349351
         }
@@ -5377,7 +5382,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.0499302952,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.149790886
         }
@@ -5716,7 +5722,8 @@
           "gain": {
             "of": "decision",
             "pct": 2.62628029,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 7.87884087,
           "not_good": [
@@ -6573,7 +6580,8 @@
           "gain": {
             "of": "decision",
             "pct": 0.0440041307,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.264024784
         }

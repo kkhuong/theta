@@ -158,8 +158,8 @@ fn file_formats() {
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
     std::env::set_var("THETA_MEMORY_MB", "4096");
-    // theta's own behaviour, as users get it: `cargo test` sets THETA_COMPAT=hrc (.cargo/config.toml).
-    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS"] {
+    // As users get it.
+    for k in ["THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS"] {
         std::env::remove_var(k);
     }
     let guard = TempDir::new("golden-formats");
@@ -167,7 +167,7 @@ fn file_formats() {
     let tmp = tmp_dir.display().to_string();
     let t = |name: &str| tmp_dir.join(name).display().to_string();
     let pins_path = root().join("tests/golden/formats.json");
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = theta_runtime::recordings::updating();
     let want: BTreeMap<String, String> =
         std::fs::read_to_string(&pins_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let mut p = Pins { update, want, got: BTreeMap::new(), bad: vec![] };

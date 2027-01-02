@@ -20,7 +20,6 @@
 
 use super::settled::{gain_limit_bb, AllSeats, Look};
 use super::*;
-use crate::hands::class_weight;
 use serde::{Deserialize, Serialize};
 use theta_runtime::error::Error;
 
@@ -33,7 +32,8 @@ const LOOK_EVERY: u64 = 256;
 /// The bucket of a hand plays as the strategy has it: nodelocks leave it no choice.
 const AS_PLAYED: u8 = u8::MAX;
 
-/// What one player could still win by playing otherwise, in the unit of the hand's EVs.
+/// What one player could still win by playing otherwise on the hand's first street, in the unit of the hand's EVs. What he could win by playing otherwise on a
+/// later one is not in it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gain {
@@ -41,7 +41,8 @@ pub struct Gain {
     pub at_least: f64,
     /// Its standard error.
     pub error: f64,
-    /// What the best reply to all the deals wins on those same deals.
+    /// What the best reply to all the deals wins on those same deals: more than the truth on average. A single value has the noise of its deals, about
+    /// [`Self::error`], and can be below it.
     pub at_most: f64,
 }
 
@@ -52,10 +53,13 @@ pub struct Accuracy {
     /// The deals the strategies were learnt from, and the new ones they were measured with: for each player, and fewer for one who was known sooner.
     pub learnt_from: u64,
     pub deals_each: u64,
-    /// Whether the hand is played on after its first street. Then the deals are far too few: with [`MOST`] of them
+    /// Whether the hand is played on after its first street: then the gains are not all that could be won. And the deals are far too few: with [`MOST`] of them
     /// [`Gain::at_least`] was up to 3 times too small for the worst seat and [`Gain::at_most`] up to 8 times too large
     /// (results/answer_quality_2027-01-01, `how_many_deals.tsv`).
     pub plays_on: bool,
+    /// Whether a decision of the first street is held to a frequency (not hand by hand): what its player could win while he keeps to it nobody measures, and
+    /// his gain here leaves it out.
+    pub holds_a_frequency: bool,
     /// By player.
     pub gains: Vec<Gain>,
     pub decisions: Vec<Learnt>,
@@ -139,7 +143,7 @@ impl McSolver {
             let deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
             let seed = Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure);
             let gains = self.gains(deals_each, threads, seed)?;
-            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), gains, decisions: self.learnt() };
+            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), holds_a_frequency: self.holds_a_frequency(), gains, decisions: self.learnt() };
             if care == Care::UntilDecided {
                 self.measure_until_decided(&mut accuracy, threads, seed)?;
             }
@@ -277,6 +281,12 @@ impl McSolver {
         })
     }
 
+    fn holds_a_frequency(&self) -> bool {
+        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let mut decisions = self.nodes.iter().filter_map(Node::decision);
+        decisions.any(|d| d.street == street && d.store.target.is_some())
+    }
+
     /// Whether there is betting on a street after the first.
     fn plays_on(&self) -> bool {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
@@ -342,11 +352,7 @@ impl McSolver {
             }
             for bucket in 0..d.buckets {
                 // (A regret is weighted by the visits so far, half of them on average. A visit has one hand, of any of the buckets; a deal here has `hands`.)
-                let share = if self.buckets_are_classes(0) {
-                    class_weight(bucket) as f64 / 1326.0
-                } else {
-                    1.0 / d.buckets as f64
-                };
+                let share = self.share_of_deals(d.node, bucket);
                 let base = store.regrets(bucket);
                 for a in 0..d.actions {
                     out[d.at + bucket * d.actions + a] =
@@ -455,14 +461,8 @@ impl McSolver {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let every_hand = self.dealer.is_none() && street == 0;
         let plays_on = self.plays_on();
-        let mut worker = Worker {
-            rng: rng.clone(),
-            shared: false,
-            buffer: Vec::new(),
-            hands: vec![0; if every_hand { n - 1 } else { n }],
-            runouts: None,
-            spare: None,
-        };
+        let dealt_hands = if every_hand { n - 1 } else { n };
+        let mut worker = Worker::new(rng.clone(), false, dealt_hands);
         let deal = Deal {
             buckets: [None, None, None, None],
             hands: vec![0; n],
@@ -726,14 +726,20 @@ mod tests {
             CheckRules::app(false),
         )
         .unwrap();
-        let places = crate::rare::exact_decisions(&exact);
-        for n in &mc.nodes {
+        let of_path = |path: String| {
+            let here = |n: &crate::nash::Node| n.decision().is_some() && n.path_string() == path;
+            exact.nodes.iter().position(here).expect("the same tree")
+        };
+        let places: Vec<usize> = (mc.nodes.iter())
+            .map(|n| n.decision().map_or(0, |_| of_path(n.path_string())))
+            .collect();
+        for (n, &place) in mc.nodes.iter().zip(&places) {
             if let Some(d) = n.decision() {
                 let plays: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| d.average(c)).collect();
                 let rows: Vec<Vec<f64>> = (0..d.children.len())
                     .map(|a| plays.iter().map(|p| p[a]).collect())
                     .collect();
-                exact.set_strategy(places[&n.path_string()], &rows).unwrap();
+                exact.set_strategy(place, &rows).unwrap();
             }
         }
         let gains = (0..stacks.len())

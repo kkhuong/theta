@@ -10,7 +10,7 @@
 //!   given hands again (Repeat my misses). Each hand comes with the table as it was faced (seat, cards, board, pot,
 //!   what there is to call, chips behind, the line so far in Theta's names) and the choices, most aggressive first.
 //!   Its `answer` (Theta's mix and each action's EV) is for `practice_grade`; a page shows it only after a pick.
-//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_preflop::grade`: Theta's best action, or one
+//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_grade::grade`: Theta's best action, or one
 //!   it takes at least 10% of the time, plays as Theta and costs 0), with Theta's mix, each action's cost, the hand's
 //!   EV with the mix, EQ, EQR and pot odds (a call faced), and what was played at the table.
 //! - `practice_score`: a round's score from its graded picks: hands played as Theta, EV lost beside what the same
@@ -23,9 +23,11 @@ use theta_runtime::quality::Quality;
 use crate::equity::AnteKind;
 use crate::myhands::answer::{Decision, MixKind, Replay, Review, Street, Verb};
 use crate::Output;
+use theta_runtime::amount::big_blinds_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
+use theta_runtime::split_mix::SplitMix64;
 
 const BYS: [&str; 5] = ["spot", "class", "position", "street", "line"];
 
@@ -133,12 +135,7 @@ struct Item {
     /// The leak it is of, in the grouping asked for.
     key: String,
     /// How good the solve behind the answer is.
-    #[serde(default = "not_measured")]
     quality: Quality,
-}
-
-fn not_measured() -> Quality {
-    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
 }
 
 /// An action before the decision, in the app's words.
@@ -265,19 +262,12 @@ fn kind_from_name(name: &str) -> MixKind {
     }
 }
 
-/// SplitMix64: a small repeatable generator for the shuffle.
-struct Mix(u64);
+/// A repeatable shuffle.
+struct Mix(SplitMix64);
 impl Mix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
     fn shuffle<T>(&mut self, v: &mut [T]) {
         for i in (1..v.len()).rev() {
-            let j = (self.next() % (i as u64 + 1)) as usize;
+            let j = (self.0.next() % (i as u64 + 1)) as usize;
             v.swap(i, j);
         }
     }
@@ -297,7 +287,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         if a.act.street != 0 || d.table.at.is_some_and(|x| before_the_flop && k >= x) {
             continue;
         }
-        let amount = fmt_bb(a.act.chips() / bb);
+        let amount = big_blinds_text(a.act.chips() / bb);
         let text = match a.verb {
             Verb::Fold => "fold".to_string(),
             Verb::Check => "check".to_string(),
@@ -325,7 +315,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         Decision::Preflop(p) => {
             let other = [d.action, d.best].into_iter().find(|x| *x != "fold").unwrap_or("push");
             let stack = replay.and_then(|r| r.players.get(r.hero)).map_or(0.0, |p| p.stack) / bb;
-            let (name, kind) = if other == "call" { ("Call all-in".to_string(), MixKind::Call) } else { (format!("All-in {}bb", fmt_bb(stack)), MixKind::Allin) };
+            let (name, kind) = if other == "call" { ("Call all-in".to_string(), MixKind::Call) } else { (format!("All-in {}bb", big_blinds_text(stack)), MixKind::Allin) };
             let ev_other = p.edge_bb.map(|e| if d.action == "fold" { -e } else { e });
             let bf = if d.best == "fold" { 0.0 } else { 1.0 };
             let mix = vec![(of(name, kind, bf, ev_other), other.to_string()), (of("Fold".into(), MixKind::Fold, 1.0 - bf, p.edge_bb.map(|_| 0.0)), "fold".into())];
@@ -366,16 +356,6 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
         key: String::new(),
         quality: decision.quality(),
     })
-}
-
-/// Big blinds as the app writes them: two decimals under 10, one from 10, trailing zeros dropped.
-fn fmt_bb(x: f64) -> String {
-    let t = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
-    if t.contains('.') {
-        t.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        t
-    }
 }
 
 /// A decision's leak key in a grouping (My Hands' own keys for spot, class, street and line; position as the seats).
@@ -446,7 +426,7 @@ pub fn round(args: &Value) -> Result<Output, String> {
     let mut leaks: Vec<Leak> = groups.into_iter().map(|(key, (n, misses, l))| Leak { key, decisions: n, misses, loss_bb: r3(l), loss_per_decision: r3(l / n as f64) }).collect();
     leaks.sort_by(|x, y| y.loss_bb.unwrap_or(0.0).total_cmp(&x.loss_bb.unwrap_or(0.0)).then(y.misses.cmp(&x.misses)));
 
-    let mut rng = Mix(a.seed.unwrap_or(1));
+    let mut rng = Mix(SplitMix64::new(a.seed.unwrap_or(1)));
     let mut items: Vec<&Item> = if let Some(only) = &a.only {
         let mut v: Vec<&Item> = only.iter().filter_map(|id| all.iter().map(|x| &x.1).find(|x| x.id == *id)).collect();
         rng.shuffle(&mut v);
@@ -496,7 +476,7 @@ pub fn grade(args: &Value) -> Result<Output, String> {
     let has_ev = evs.iter().all(|e| e.is_finite());
     let (best, loss, counted, verdict) = if has_ev {
         // My Hands' grading: in bb, a loss under 0.5bb is a small mistake.
-        let g = theta_preflop::grade::grade(&evs, &freqs, pick, 0.5);
+        let g = theta_grade::grade(&evs, &freqs, pick, 0.5);
         (g.best, Some(g.ev_loss), Some(g.counted_loss), g.verdict)
     } else {
         // No EVs (preflop under ICM): Theta's most frequent action.
@@ -567,13 +547,14 @@ mod tests {
         };
         let table = json!({"board": "Ks7d2c", "pot_bb": 7.85, "to_call_bb": 1.95, "behind_bb": 36.8, "at": 4,
                            "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
+        let quality = Quality::of_gain(theta_runtime::quality::Limit::Flop, Some(0.05));
         json!({
             "decisions": [
                 {"hand": "h1", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "As4s", "class": "A4s",
-                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table,
+                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table, "quality": quality,
                  "odds": {"call": {"pot": 7.85, "call": 1.95, "pot_odds": 0.198980, "equity": 0.346, "eqr": 0.86}}},
                 {"hand": "h2", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "Jd8d", "class": "J8s",
-                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table},
+                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table, "quality": quality},
                 {"hand": "h3", "date": "2026-12-15", "street": "preflop", "spot": "push or fold", "position": "BTN", "cards": "KdJc", "class": "KJo",
                  "action": "fold", "best": "push", "verdict": "mistake", "loss_bb": 0.42, "edge_bb": -0.42, "table": {"board": "", "at": 2}},
             ],
@@ -591,7 +572,7 @@ mod tests {
     /// A review comes from outside: a decision without a name Practice needs, or with it misspelled, is refused with its place, not dealt with nothing there.
     #[test]
     fn a_missing_or_misspelled_name_is_refused() {
-        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
+        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards", "quality"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
             for name in names {
                 for misspelled in [false, true] {
                     let mut r = review();

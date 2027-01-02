@@ -268,9 +268,6 @@ impl EquityArgs {
             EquityArgs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
                 check_payouts(&payouts)?;
                 check_bounty(&bounty, other_bounty)?;
-                if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                    return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
-                }
                 let method = match method {
                     MttMethodArg::Auto => crate::defaults::now().mtt_method,
                     MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
@@ -285,14 +282,8 @@ impl EquityArgs {
                 }
             }
             EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
-                if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
-                    return Err("a satellite needs at least one seat and a positive seat_value".into());
-                }
                 if seats > 1_000_000 {
                     return Err("a satellite has at most a million seats".into());
-                }
-                if extra.iter().any(|x| !x.is_finite() || *x < 0.0) {
-                    return Err("extra must be non-negative numbers".into());
                 }
                 check_bounty(&bounty, other_bounty)?;
                 if let Some(MilestoneArgs { target }) = milestone {
@@ -419,6 +410,29 @@ impl From<BountyArgs> for Bounty {
 /// The largest amount of chips taken ([`theta_preflop::grain`]).
 pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 
+/// What the pot is worth to `player` under a tournament's payoffs, before and after the flop: what he has with it won, less what he has on average with it
+/// won by one of the others. `won_by`: of each player who can win it, his place and what everyone then has. None: nobody else can win it.
+pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
+    let own = |takes_it: bool| won_by.iter().filter(move |(winner, _)| (*winner == player) == takes_it).map(|(_, equities)| equities[player]);
+    let lost: Vec<f64> = own(false).collect();
+    let swing = own(true).next()? - lost.iter().sum::<f64>() / lost.len() as f64;
+    swing.is_finite().then_some(swing)
+}
+
+/// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still
+/// in, without the bounties. `at_table`: the chips of the table's `players`, in the stacks and in the pot. `None`: a model without a plain
+/// ladder (chip EV, a satellite with a target stack).
+pub fn chips_and_prizes(model: &EquityModel, grain: Grain, at_table: f64, players: usize) -> Option<Result<(f64, f64), String>> {
+    let (payouts, elsewhere): (&[f64], &[f64]) = match model {
+        EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
+        EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
+        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
+    };
+    // In whole units: doubles added up would give one hand in two sizes of chips two sums (67.64250000000001 and 6764.25).
+    let chips = grain.chips(grain.units(at_table) + elsewhere.iter().map(|&stack| grain.units(grain.outer(stack))).sum::<i64>());
+    Some(theta_preflop::evunits::prizes_left(payouts, players + elsewhere.len()).map(|prizes| (chips, prizes)))
+}
+
 /// `chips` as an amount of a hand (0 or more) counted in `grain`: a number the engine can count.
 pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
     if !chips.is_finite() || chips < 0.0 {
@@ -433,11 +447,8 @@ pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
     Ok(grain.units(chips))
 }
 
-/// The grain of a new hand with these amounts of chips and this big blind (None: nobody named one), [`Grain::for_hand`]. HRC mode counts hundredths, as HRC does.
-pub fn grain_of(amounts: &[(String, f64)], big_blind: Option<f64>, compat: theta_preflop::betting::Compat) -> Grain {
-    if compat.is_hrc() {
-        return Grain::ONE;
-    }
+/// The grain of a new hand with these amounts of chips and this big blind (None: nobody named one), [`Grain::for_hand`].
+pub fn grain_of(amounts: &[(String, f64)], big_blind: Option<f64>) -> Grain {
     let big_blind = big_blind.filter(|b| b.is_finite() && *b > 0.0);
     Grain::for_hand(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>(), big_blind)
 }
@@ -453,9 +464,18 @@ pub fn parts_of_a_file(solved: Grain, new: Grain) -> Option<Value> {
     (solved != new).then(|| solved.per_chip().into())
 }
 
+/// Into the settings of a spot that a file gives back: how finely it was counted (`solved`), where a new call of them would be counted otherwise
+/// (`new`). Under chip EV between two players there is none.
+pub fn put_parts_back(settings: &mut Value, solved: Option<Grain>, new: impl Fn(&Value) -> Grain) {
+    let parts = solved.and_then(|g| parts_of_a_file(g, new(settings)));
+    if let Some((m, parts)) = settings.as_object_mut().zip(parts) {
+        m.insert("parts_of_a_chip".into(), parts);
+    }
+}
+
 pub fn parts_schema() -> Value {
     let smallest = theta_preflop::grain::SMALLEST_OF_BIG_BLIND;
-    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind (HRC mode: always 100). The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
+    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
 }
 
 /// The amounts of a table by name, as the checks and the warnings call them.
@@ -483,7 +503,7 @@ pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, 
         return Err(said::blinds("big_blind").text("big_blind must be a positive number of chips"));
     }
     if sb > bb {
-        return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
+        return Err(said::small_over_big().text(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})")));
     }
     blind("ante", ante)?;
     amount("splash", splash, grain)?;
@@ -501,12 +521,7 @@ pub(crate) fn roundings(amounts: &[(String, f64)], grain: Grain) -> Vec<String> 
         .iter()
         .filter_map(|(name, x)| {
             let kept = grain.rounded(*x)?;
-            let why = if theta_preflop::compat::hrc() {
-                "HRC mode keeps hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
-            } else {
-                "The finest amount is a millionth of a chip, less with very large stacks."
-            };
-            Some(format!("{name}: {x} was played as {kept}. {why}"))
+            Some(format!("{name}: {x} was played as {kept}. The finest amount is a millionth of a chip, less with very large stacks."))
         })
         .collect()
 }
@@ -557,7 +572,7 @@ pub fn schema() -> Value {
                     "rake": {
                         "type": "object", "additionalProperties": false, "required": ["fraction", "cap"],
                         "properties": {
-                            "fraction": {"type": "number", "description": "Share of the pot, e.g. 0.05."},
+                            "fraction": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "Share of the pot, e.g. 0.05."},
                             "cap": {"type": "number", "description": "Largest rake per hand, in chips."},
                             "type": {
                                 "enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full",
@@ -574,15 +589,15 @@ pub fn schema() -> Value {
                                 other_stacks of the whole field (as mtt_icm).",
                 "properties": {
                     "model": {"const": "satellite"},
-                    "seats": {"type": "integer", "minimum": 1},
+                    "seats": {"type": "integer", "minimum": 1, "description": "Places that win a seat."},
                     "seat_value": {"type": "number"},
                     "extra": {"type": "array", "items": {"type": "number"}, "default": []},
-                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
+                    "other_stacks": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
                     "bounty": bounty,
                     "other_bounty": {"type": "number", "default": 0},
                     "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
                                   "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
-                                  "properties": {"target": {"type": "number"}}}
+                                  "properties": {"target": {"type": "number", "exclusiveMinimum": 0}}}
                 }
             },
             {
@@ -591,10 +606,10 @@ pub fn schema() -> Value {
                 "properties": {
                     "model": {"const": "mtt_icm"},
                     "payouts": {"type": "array", "items": {"type": "number"}, "description": "All prizes from first place down."},
-                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players at the other tables, in chips."},
+                    "other_stacks": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Stacks of the players at the other tables, in chips."},
                     "bounty": bounty,
                     "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
-                    "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."}
+                    "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer. \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."}
                 }
             },
             {
@@ -633,7 +648,7 @@ pub fn schema() -> Value {
                         "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind", "ante"],
                         "description": "Blinds go up for the simulated hands from this depth on.",
                         "properties": {
-                            "at_depth": {"type": "integer", "minimum": 1},
+                            "at_depth": {"type": "integer", "minimum": 1, "description": "The future hand (1: the next one) from which these blinds count."},
                             "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "minimum": 0, "description": "0: none. Above 0, the call's ante_type says who posts it, also where the ante of this hand is 0."}
                         }
                     },

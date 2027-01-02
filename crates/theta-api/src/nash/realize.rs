@@ -183,6 +183,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         reset,
         // Sampling after the rounds.
         more: _,
+        rare_spots: _,
         // Nothing is bucketed without betting after the flop, and a subtree has no realization.
         abstraction: _,
         subtree: _,
@@ -358,10 +359,9 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         solver.set_realization(Some(Arc::new(table)));
         // The strategies learnt so far valued the flop otherwise: their averages start again,
         // the regrets carry on.
-        let compat = solver.setup.compat;
         for node in &mut solver.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.reset(false, compat);
+                d.reset(false);
             }
         }
         text.push_str(&format!(

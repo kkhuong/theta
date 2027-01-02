@@ -29,7 +29,7 @@ export default async function (t) {
   tools()[0].click(); await sleep(100);
   click('Delete', $('.mn')); await sleep(200);
   check('delete seat', seatRows() === 9);
-  const stack = (i) => Number($$('.st-seats input[type=number]').filter((x) => /stack$/.test(x.getAttribute('aria-label')))[i].value);
+  const stack = (i) => Number($$('.st-seats input.num-in').filter((x) => /stack$/.test(x.getAttribute('aria-label')))[i].value);
   const s0 = stack(0);
   tools()[0].click(); await sleep(100);
   click('Duplicate', $('.mn')); await sleep(200);
@@ -91,8 +91,8 @@ export default async function (t) {
   click('Typical payout curve…', $('.mn'));
   await sleep(200);
   const d = dialog();
-  input(d.querySelectorAll('input[type=number]')[0], '6');
-  input(d.querySelectorAll('input[type=number]')[1], '1000');
+  input(d.querySelectorAll('input.num-in')[0], '6');
+  input(d.querySelectorAll('input.num-in')[1], '1000');
   click('Fill', d.querySelector('footer'));
   await sleep(300);
   check('typical curve', /6 places paid/.test(text('.pane-l')), text('.pane-l .fld-h'));

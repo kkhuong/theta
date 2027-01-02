@@ -3,11 +3,13 @@
 //! and four to `multiway::solve_full`; both give the same form, so the outputs of any number of players are the same lists.
 
 use super::arrays::{self, f32s_of};
-use super::form::{self, List, Spot, View};
+use crate::postflop::multiway::inputs;
+use super::form::{self, Spot, View};
 use serde::{Deserialize, Serialize};
-use theta_postflop::kernel::CfrVariant;
-use theta_postflop::multiway::{self, solver::Algorithm};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway;
 use theta_postflop::realize::{self, FlopDevice, FlopFull, FullAsk};
+pub use theta_postflop::realize::SolvedWith;
 use theta_postflop::solver::{BuildOptions, Target};
 
 /// The outputs of one solve. Arrays are base64 little-endian f32 (strategies u16 in 1/65,535), one value per combo the board
@@ -72,20 +74,6 @@ pub struct Decision {
     pub actions: Vec<String>,
     pub strategy: String,
     pub action_ev: String,
-}
-
-/// The settings the solved game says it has (`run` says what was asked for).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SolvedWith {
-    pub rules: String,
-    pub algorithm: String,
-    pub averaging: u32,
-    pub storage: String,
-    pub rounding: String,
-    /// Suits left out of the tree as twins of others; river cards solved once for several.
-    pub suits_reduced: bool,
-    pub rivers_merged: bool,
-    pub bunching: String,
 }
 
 /// What the solve gave: the outputs, the device that solved and why the GPU refused when asked for.
@@ -153,15 +141,9 @@ fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
         players,
         decisions,
         solved_with: SolvedWith {
-            rules: theta_runtime::compat::name().into(),
             // The averaging weight has a field of its own.
             algorithm: if ["dcfr-g3", "dcfr-g4", "dcfrg3", "dcfrg4"].contains(&w.algorithm.as_str()) { "dcfr".into() } else { w.algorithm.clone() },
-            averaging: w.averaging,
-            storage: w.storage.clone(),
-            rounding: w.rounding.clone(),
-            suits_reduced: w.suits_reduced,
-            rivers_merged: w.rivers_merged,
-            bunching: w.bunching.clone(),
+            ..w.clone()
         },
         exploitability_pct: f.exploitability * pct,
         curve: f.curve.iter().map(|&(i, e)| (i, e * pct)).collect(),
@@ -190,7 +172,6 @@ pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Optio
     let r = &s.run;
     let gpu = device == "gpu";
     let same = [
-        ("rules (THETA_COMPAT changes them)", s.inputs.rules(), got.rules.as_str()),
         ("algorithm", &r.algorithm, &got.algorithm),
         ("bunching", &v.bunching, &got.bunching),
         ("storage", if gpu { &got.storage } else { &r.storage }, &got.storage),
@@ -216,8 +197,9 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
     let down = s.inputs.checked_down()?;
     let unknown = || format!("{} with averages weighted by t^{}: not solved by this build", r.algorithm, r.averaging);
     let (target_pct, max_iterations, check_every, bunching) = (r.target.accuracy_pct, r.target.max_iterations, r.check_every, v.bunching.clone());
-    let f = match (&s.inputs, &down) {
-        (List::Two(i), List::Two(down)) => {
+    let (i, down) = (&*s.inputs.0, &*down.0);
+    let f = match i.players() {
+        2 => {
             let variant = match r.algorithm.as_str() {
                 "dcfr" => u8::try_from(r.averaging).ok().and_then(CfrVariant::of_averaging),
                 "dcfr+" if r.averaging == 4 => Some(CfrVariant::DcfrPlus),
@@ -238,19 +220,18 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
                 variant: variant.ok_or_else(unknown)?,
             })?
         }
-        (List::Many(i), List::Many(down)) => {
+        _ => {
             let algorithm = match (r.algorithm.as_str(), r.averaging) {
-                ("dcfr", 2) => Algorithm::Dcfr,
-                ("dcfr", 3) => Algorithm::DcfrG3,
-                ("dcfr", 4) => Algorithm::DcfrG4,
-                ("dcfr+", 4) => Algorithm::DcfrPlus,
+                ("dcfr", 2) => CfrVariant::Dcfr,
+                ("dcfr", 3) => CfrVariant::DcfrG3,
+                ("dcfr", 4) => CfrVariant::DcfrG4,
+                ("dcfr+", 4) => CfrVariant::DcfrPlus,
                 _ => return Err(unknown()),
             };
-            let List::Many(chips) = s.inputs.in_chips()? else { return Err("the list in chips has other players".into()) };
-            let game = |i: &crate::postflop::multiway::inputs::Inputs| Ok(i.game(algorithm, multiway::solver::default_memory_limit(), Some(false))?);
-            multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), fingerprint: &|g| i.fingerprint(g), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
+            let chips = s.inputs.in_chips()?.0;
+            let game = |list: &inputs::Inputs| Ok(inputs::game(list, algorithm, multiway::solver::default_memory_limit(), Some(false))?);
+            multiway::solve_full(&multiway::ManyAsk { build: &|| game(i), checkdown: &|| game(down), fingerprint: &|g| inputs::fingerprint(i, g), in_chips: &|| game(&chips), worth, bunching, algorithm, target_pct, max_iterations, check_every })?
         }
-        _ => return Err("the list checked down has other players".into()),
     };
     let device = match f.device {
         FlopDevice::Gpu => "gpu",

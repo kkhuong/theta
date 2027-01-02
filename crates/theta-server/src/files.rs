@@ -6,13 +6,16 @@
 //!   directory of the server's own for hands that have not been saved anywhere yet and for uploads,
 //!   `open` the one in it for the 3-way solves a page shows (cleared: `clear_old_work`).
 //! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
-//!   "dir", "size", "modified"}]}`, directories first, names in order.
+//!   "dir", "size", "modified", "kind"}]}`, directories first, names in order. `kind`: what a `.theta` file holds ("preflop",
+//!   "postflop", "multiway"), else null.
 //! * `GET /api/fs/stat?path=P`: `{"path", "exists", "dir", "size", "modified"}`.
 //! * `GET /api/fs/download?path=FILE`: the file, as an attachment (for a browser on another machine).
 //! * `POST /api/fs/upload?name=NAME` with the file as the body puts it into `work`/uploads;
 //!   `?path=FILE[&overwrite=1]` writes that file. Answers `{"path", "size"}`.
 //! * `POST /api/fs/mkdir` `{"path"}` creates a directory.
-//! * `POST /api/fs/remove` `{"path"}` deletes a file, inside `work` only.
+//! * `POST /api/fs/remove` `{"path"}` deletes a file, inside `work` only: what the pages clear by themselves.
+//! * `POST /api/fs/delete` `{"path"}` deletes a file, or an empty folder, that a person chose, anywhere in the root.
+//! * `POST /api/fs/move` `{"path", "to"}` moves or renames a file or folder in the root; 409 where `to` exists. Answers `{"path"}`, the new one.
 //!
 //! **The root.** `theta-website` keeps every file it reads or writes in one directory, the root:
 //! `~/theta` unless `--root DIR` names another (`--workspace` is the old name of the option). The
@@ -48,7 +51,7 @@ pub fn set_workspace(dir: impl Into<PathBuf>) {
 }
 
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).filter(|p| p.is_dir())
+    theta_runtime::cache::home().filter(|p| p.is_dir())
 }
 
 /// `~/theta`: the root when `--root` names none.
@@ -347,10 +350,11 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, Error> {
         if text.is_empty() || text == "builtin" || text.starts_with("live:") {
             return Ok(());
         }
+        let text = &theta_runtime::files::in_home(text).unwrap_or_else(|| text.clone());
         let resolved = allowed(text)?;
         let given = Path::new(text);
         let plain = given.is_absolute() && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
-        if !plain {
+        if !plain || given.as_os_str() != inner.as_str().unwrap_or_default() {
             *inner = Value::String(resolved.to_string_lossy().into_owned());
         }
         Ok(())
@@ -446,6 +450,51 @@ fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
     }
 }
 
+/// Where a move goes: `"to"` of its body.
+fn body_to(body: &[u8]) -> Result<PathBuf, Answer> {
+    #[derive(serde::Deserialize)]
+    struct To {
+        to: String,
+    }
+    let To { to } = theta_runtime::words::body(body).map_err(|e| error(400, format!("the request body is not {{\"path\": \"...\", \"to\": \"...\"}}: {e}")))?;
+    let to = allowed(&to).map_err(|m| error(403, m))?;
+    not_among_pages_files(&to).map_err(|m| error(400, m))?;
+    Ok(to)
+}
+
+/// Whether the server itself needs this folder: the root, or one it is in (the work folder).
+fn needed(path: &Path) -> bool {
+    [root(), Some(work_dir()), Some(open_dir(&work_dir()))].into_iter().flatten().any(|own| own.starts_with(path))
+}
+
+/// Deletes what a person chose. A folder goes only when nothing is in it: one click never takes files that were not named.
+fn delete(path: &Path) -> Answer {
+    if needed(path) {
+        return error(400, format!("{} is a folder Theta needs", path.display()));
+    }
+    let gone = if path.is_dir() { std::fs::remove_dir(path) } else { std::fs::remove_file(path) };
+    match gone {
+        Ok(()) => Answer::Json(200, json!({"path": text(path), "removed": true})),
+        Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => error(400, format!("{} is not empty: delete or move its files first", path.display())),
+        Err(e) => error(if e.kind() == std::io::ErrorKind::NotFound { 404 } else { 400 }, format!("cannot delete {}: {e}", path.display())),
+    }
+}
+
+fn move_to(from: &Path, to: &Path) -> Answer {
+    if needed(from) {
+        return error(400, format!("{} is a folder Theta needs", from.display()));
+    }
+    // (A name that only changes its capitals is the same file where the disk does not tell them apart.)
+    let same = theta_runtime::tempdir::canonical(from).ok().is_some_and(|a| theta_runtime::tempdir::canonical(to).is_ok_and(|b| a == b));
+    if to.exists() && !same {
+        return error(409, format!("{} exists already", to.display()));
+    }
+    match theta_runtime::files::replace(from, to) {
+        Ok(()) => Answer::Json(200, json!({"path": text(to)})),
+        Err(e) => error(if e.kind() == std::io::ErrorKind::NotFound { 404 } else { 400 }, format!("cannot move {} to {}: {e}", from.display(), to.display())),
+    }
+}
+
 /// A file name without anything that would leave the directory it is put in.
 fn plain_name(name: &str) -> Option<String> {
     let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
@@ -497,7 +546,8 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 let is_dir = meta.is_dir();
                 // (Reports are not opened from files for now: no list offers one. Only a .theta file is looked into: a pipe would wait for ever.)
                 let theta = meta.is_file() && entry.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("theta"));
-                if theta && theta_api::is_report(&entry.path()) {
+                let kind = if theta { theta_api::file_kind(&entry.path()) } else { None };
+                if kind == Some("report") {
                     continue;
                 }
                 entries.push((
@@ -506,7 +556,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     json!({
                         "name": name, "path": text(&entry.path()), "dir": is_dir,
                         "size": if is_dir { Value::Null } else { json!(meta.len()) },
-                        "modified": modified(&meta),
+                        "modified": modified(&meta), "kind": kind,
                     }),
                 ));
             }
@@ -574,8 +624,8 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     return error(400, e);
                 }
             }
-            if given_path && target.exists() && !overwrite {
-                return error(409, format!("{} exists already", target.display()));
+            if let Err(e) = theta_runtime::files::ask_before(&target, overwrite || !given_path, "path") {
+                return error(409, e);
             }
             match std::fs::write(&target, body) {
                 Ok(()) => Answer::Json(200, json!({"path": text(&target), "size": body.len()})),
@@ -610,7 +660,9 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 Err(e) => error(400, format!("cannot remove {}: {e}", path.display())),
             }
         }
-        "upload" | "mkdir" | "remove" => Answer::MethodNotAllowed("POST"),
+        "delete" if method == "POST" => body_path(body).map_or_else(|answer| answer, |path| delete(&path)),
+        "move" if method == "POST" => body_path(body).and_then(|from| Ok((from, body_to(body)?))).map_or_else(|answer| answer, |(from, to)| move_to(&from, &to)),
+        "upload" | "mkdir" | "remove" | "delete" | "move" => Answer::MethodNotAllowed("POST"),
         other => error(404, format!("nothing at /api/fs/{other}")),
     }
 }

@@ -20,7 +20,6 @@ fn node(args: &[&str]) -> Option<(String, String, bool)> {
 }
 
 fn cases() -> Option<Value> {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let (out, err, ok) = node(&["--cases"])?;
     assert!(ok, "{err}");
     Some(serde_json::from_str(&out).unwrap())
@@ -103,6 +102,7 @@ fn the_table_of_every_decision_is_the_trees() {
     let mut four = uneven.clone();
     let players = four["players"].as_array_mut().unwrap();
     players.insert(1, json!({"name": "HJ", "stack": 9, "range": "88,AJs,T9s"}));
+    four["seats"]["in_pot"].as_array_mut().unwrap().push(json!("HJ"));
     let mut seen = 0;
     for (args, lines) in [(river, vec!["x-x-x"]), (&uneven, vec!["x-x-x", "b6"]), (&four, vec!["x-x-x-x"]), (&turn, vec!["x-x-x", "x-x-x-/Ah", "x-x-x-/Ah-x", "x-x-x-/Ah-x-x-x", "x-x-x-/Tc-x-b5.94"])] {
         let mut a = args.clone();
@@ -257,7 +257,7 @@ fn asked_again(calls: &[Value]) -> Option<Vec<Value>> {
 /// A river nobody bets on: `players` as (stack, invested, hand).
 fn river(pot: f64, players: &[(f64, f64, &str)], more: Value) -> Value {
     let players: Vec<Value> = players.iter().zip(["A", "B", "C", "D"]).map(|((stack, put, hand), name)| json!({"name": name, "stack": stack, "invested": put, "range": hand})).collect();
-    let mut v = json!({"board": "Kc Qd 7h 4s 2c", "pot": pot, "players": players, "bets": {"river": {"bet": [], "raise": [], "allin": false}}, "iterations": 1, "bunching": "none", "ante": 0, "small_blind": 0.5, "big_blind": 1});
+    let mut v = json!({"board": "Kc Qd 7h 4s 2c", "pot": pot, "players": players, "bets": {"river": {"bet": [], "raise": []}}, "iterations": 1, "bunching": "none", "ante": 0, "small_blind": 0.5, "big_blind": 1});
     v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     v
 }

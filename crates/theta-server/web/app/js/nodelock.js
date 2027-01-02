@@ -9,10 +9,11 @@
 
 import { amountUnit } from './simsmodel.js';
 import { run } from './api.js';
+import { boardCards } from './boardtext.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv, filledShares, valued } from './frequencies.js';
+import { inNodeOrder } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 
@@ -37,13 +38,8 @@ export function combosOf(name) {
   return out;
 }
 
-/** The board's cards ("Ks 9d 5c" or "Ks9d5c") as a set of "Ks", "9d", ... */
-export function boardSet(board) {
-  const b = String(board || '').replace(/\s+/g, '');
-  const out = new Set();
-  for (let i = 0; i + 1 < b.length; i += 2) out.add(b[i].toUpperCase() + b[i + 1].toLowerCase());
-  return out;
-}
+/** The board's cards as a set of "Ks", "9d", ... */
+export const boardSet = (board) => new Set(boardCards(board));
 
 /** A combo in suit symbols: "As4s" -> "A♠4♠". */
 export const comboText = (c) => c.replace(/[shdc]/g, (x) => '♠♥♦♣'[SUIT_ORDER.indexOf(x)]);
@@ -100,7 +96,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const dealt = path.split(':').slice(2).some((t) => /^[2-9TJQKA][shdc]$/.test(t));
   const st = {
     mode: 'range', tab: 'range', scope: 'all', earlier: 'none', runouts: false,
-    simLocked: false, shares: current.slice(), pin: null, moved: false,
+    simLocked: false, shares: current.slice(), pin: null, moved: false, set: [],
+    says: [], // what the server warns of for the shares as set
     paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
     painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
     inSim: new Set(), // combos the sim already holds nodelocked here (postflop_locks)
@@ -108,13 +105,31 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   };
 
   // ---------- the mix each combo would play ----------
-  let evFill = null;
-  let fillFrom = live; // with the values of actions a hand never took, as soon as they are there
-  const valuesRead = valued(live, () => run('postflop_exploit', { handle, line: path })).then((x) => { if (x !== live) { fillFrom = x; evFill = null; if (st.moved && dlg.open) draw(); } });
-  function rangeFill() {
-    if (st.mode !== 'range' || !st.moved) return null;
-    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares, st.locks?.unbeaten || []);
-    return evFill;
+  let fill = null; // what the server would nodelock for the shares as set: { "AhKh": [share per action] }
+  let asked = 0; // the last one asked for counts
+  let fillRead = Promise.resolve();
+  const rangeFill = () => (st.mode === 'range' && st.moved ? fill : null);
+  /** The action moved last and a pinned one are set; the others are left to the hands (null), whose shares the answer says. */
+  const sharesAsked = () => inNodeOrder(deco, st.shares.map((x, i) => (st.set.includes(i) ? x : null)));
+  /** Asks for the hands of the shares as set; until they are there the grid shows the ones before. */
+  function readFill() {
+    const mine = ++asked;
+    if (!st.moved) { fill = null; st.says = []; return; }
+    const current = () => mine === asked && dlg.open;
+    fillRead = run('postflop_lock', { handle, line: path, frequencies: sharesAsked(), preview: true }).then((r) => {
+      if (!current()) return;
+      fill = r.strategy;
+      st.says = r.warnings || [];
+      const now = mean(live);
+      st.shares = st.shares.map((x, i) => (st.set.includes(i) ? x : now[deco[i].index]));
+      draw();
+    }, (e) => {
+      if (!current()) return;
+      fill = null; // (not the hands of other numbers)
+      st.says = [];
+      draw();
+      right.prepend(problemEl(about('Nodelock', e), { small: true }));
+    });
   }
   function mixOf(x) {
     const p = st.painted.get(x.hand) || st.painted.get(classOf(x.hand));
@@ -141,16 +156,16 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   }
 
   // ---------- edits ----------
-  const snapshot = () => ({ painted: new Map(st.painted), shares: st.shares.slice(), moved: st.moved });
+  const snapshot = () => ({ painted: new Map(st.painted), shares: st.shares.slice(), moved: st.moved, set: st.set.slice() });
   const push = () => { st.hist.push(snapshot()); if (st.hist.length > 100) st.hist.shift(); };
   function undo() {
     const last = st.hist.pop();
     if (!last) return;
     Object.assign(st, last);
-    evFill = null;
+    readFill();
     draw();
   }
-  function reset() { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; st.pin = null; evFill = null; draw(); }
+  function reset() { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; st.pin = null; readFill(); draw(); }
   /** The paint mix by action index (st.paint is in deco order). */
   function paintMix() { const m = new Array(n).fill(0); deco.forEach((a, i) => { m[a.index] = st.paint[i]; }); return m; }
   function paintKeys(keys) { push(); for (const k of keys) st.painted.set(k, paintMix()); st.mode = 'hands'; draw(); }
@@ -166,7 +181,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const was = others.reduce((t, j) => t + s[j], 0);
     s[i] = v;
     for (const j of others) s[j] = was > 1e-9 ? (s[j] / was) * (room - v) : (room - v) / others.length;
-    st.shares = s; st.moved = true; evFill = null;
+    st.shares = s; st.moved = true; st.set = fixed != null ? [i, fixed] : [i];
+    readFill();
     draw();
   }
 
@@ -242,8 +258,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const paintedN = [...byClass.keys()].filter((c) => byClass.get(c).some(isPainted)).length;
     const head = h('div', { class: 'row nl-head' }, tabs, h('span', { style: { flex: '1' } }),
       paintedN ? h('span', { class: 'small muted' }, `${paintedN} of ${byClass.size} hands nodelocked`) : null,
-      button('Nodelock all', () => { push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
-      button('Unlock all', () => { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; evFill = null; draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
+      button('Nodelock all', async () => { await fillRead; if (st.mode === 'range' && st.moved && !fill) return; push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
+      button('Unlock all', () => { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; readFill(); draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
     let body;
     if (st.tab === 'range') body = grid();
     else if (st.tab === 'class') body = classes();
@@ -342,7 +358,6 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   async function loadLocks() {
     try { st.locks = await run('postflop_locks', { handle, line: path }); } catch { st.locks = { details: [], held: [] }; }
-    evFill = null; // (the hands that never fold are known now)
     st.simLocked = (st.locks.locked || []).length > 0;
     if (!st.simLocked) { theory = current; keepTheory(tkey, current); }
     const here = (st.locks.details || []).find((d) => d.path === path);
@@ -354,17 +369,14 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   /** postflop_lock's arguments for the panel as set. */
   function lockArgs() {
     const args = { handle, line: path, earlier: st.earlier, all_runouts: st.runouts || undefined };
-    if (st.mode === 'range' && st.moved) return { ...args, strategy: rangeFill(), filled: filledShares(deco, st.shares) };
+    if (st.mode === 'range' && st.moved) return { ...args, frequencies: sharesAsked() };
     if (st.painted.size) return { ...args, strategy: Object.fromEntries(st.painted), partial: st.scope === 'painted' };
     return args; // as solved
   }
 
-  /** Nodelock and re-solve, once: busy from the click on, also while the values are read; a panel closed meanwhile nodelocks nothing. */
+  /** Nodelock and re-solve, once. */
   async function apply() {
     if (st.busy) return;
-    st.busy = true; drawRight();
-    await valuesRead;
-    if (!dlg.open) return;
     if (await serverEdit(lockArgs(), 'Nodelock')) close();
   }
 
@@ -403,6 +415,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
         button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
     const applyCard = h('div', { class: 'nl-card' },
+      st.mode === 'range' ? st.says.map((text) => h('p', { class: 'small warn-text', role: 'status' }, `${text[0].toUpperCase()}${text.slice(1)}.`)) : null,
       button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', apply, { kind: 'primary nl-apply', disabled: st.busy }),
       h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
       button('Cancel', () => close(), { kind: 'sm' }));

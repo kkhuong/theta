@@ -57,6 +57,7 @@ eq('changedLines: one change per step', lines.every((l) => l.change.length === 2
 const size = (l) => Math.max(...l.change.map((x) => Math.abs(x ?? 0)));
 eq('changedLines: largest first', lines.every((l, i) => i === 0 || size(lines[i - 1]) >= size(l)), true);
 eq('changedLines: our names', lines.every((l) => ['BB', 'BTN'].includes(l.player)), true);
+eq('a line in words', [M.lineWords('OOP x, IP b33, BB allin', { oop: 'BB', ip: 'BTN' }), M.lineWords('root', null), M.actionWord('f'), M.actionWord('r55')], ['BB check, BTN b33, BB all-in', 'first decision', 'fold', 'r55']);
 eq('fmtPoints', [M.fmtPoints(5), M.fmtPoints(2.5)], ['5', '2.5']);
 
 process.stdout.write(JSON.stringify({ checks }));

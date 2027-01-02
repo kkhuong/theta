@@ -19,6 +19,8 @@ Options:
           Frequencies per "all", class or hand, as JSON: '{"all":[0,1],"AA":[1,0]}'. Absent: as solved
       --accuracy <ACCURACY>
           Solve until the mistakes are at most this % of the pot (default: what the file was solved to)
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --accuracy-of <ACCURACY_OF>
           largest-gain or mean-gain, as in `postflop solve` (default: as the file was solved) [possible values: largest-gain, mean-gain]
       --max-iterations <MAX_ITERATIONS>

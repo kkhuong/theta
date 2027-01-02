@@ -20,11 +20,11 @@ export function qualityNote(quality, { help = null, sampled = false, ...beside }
   return h('div', { class: `rare-note quality-note quality-${words.kind}`, role: 'note' },
     h('p', null, h('b', null, `${words.title}. `), words.text),
     words.more.map((t) => h('p', null, t)),
-    label ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => help && todo && help(todo) }, label)) : null);
+    label ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => help && todo && help(todo) }, label)) : null);
 }
 
 /** What stands there while the page does it. @param {() => void} stop */
 export function solvingOnNote(stop) {
   return h('div', { class: 'rare-note quality-note', role: 'status' },
-    h('p', null, 'Solving on. New numbers come when it is done.'), h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: stop }, 'Stop')));
+    h('p', null, 'Solving on. New numbers come when it is done.'), h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: stop }, 'Stop')));
 }

@@ -12,12 +12,13 @@
 
 
 #[path = "fast.rs"]
-mod fast;
+pub(crate) mod fast;
 use theta_runtime::error::{Context, Error};
 use crate::deals::{Clash, NoDeal};
 use crate::lock_error::LockError;
 use crate::tree::NoNode;
 use theta_runtime::err;
+pub use fast::positive_shares;
 pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
@@ -27,16 +28,13 @@ pub(crate) mod rnr;
 mod node_values;
 pub use rnr::TrustReadout;
 pub use theta_runtime::gains::{Gains, Rule, Target};
-#[path = "why.rs"]
-pub mod why;
-// Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
 #[path = "measure.rs"]
 mod measure;
 pub use measure::both_values;
-use measure::{both_values_counted, chance_rows_sum, values, Mode};
+use measure::{values, Mode};
 // Simultaneous updates (an experiment, off: results/speed_exp_2026-12-22).
 #[path = "simultaneous.rs"]
 mod simultaneous;
@@ -49,8 +47,12 @@ pub mod cut_out;
 #[path = "averaging.rs"]
 pub(crate) mod averaging;
 
-#[path = "model_lock.rs"]
-pub mod model_lock;
+/// The way in for what sits on top of the solver: every decision of one player visited, and locked where the visitor says so.
+#[path = "decisions.rs"]
+pub mod decisions;
+/// The same for one decision: what its actions are worth against parts of the other player's range.
+#[path = "open_decision.rs"]
+pub mod open_decision;
 
 use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::arena::Row;
@@ -466,11 +468,9 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let mut d = Discount::weighted(self.iteration, averaging);
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
-            d.pos = 1.0;
-        }
-        d
+        let d = Discount::weighted(self.iteration, averaging);
+        // (`Step::held`.)
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) { Discount { pos: 1.0, ..d } } else { d }
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -588,7 +588,8 @@ impl Game {
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
-    /// reference the fast kernel is checked against.
+    /// reference the fast kernel is checked against (tests and the `reference` feature).
+    #[cfg(any(test, feature = "reference"))]
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
         let d = self.next_discount(self.wanted_averaging());
@@ -629,7 +630,8 @@ impl Game {
     /// Root values per hand of `p` on the f64 walk.
     fn f64_values(&self, p: usize, mode: Mode) -> Vec<f64> {
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
-        values(&self.t, &self.root, p, &self.t.weights[1 - p], mode, rake, true, false, &self.apart)
+        let [v] = values(&self.t, &self.root, p, &self.t.weights[1 - p], [mode], rake, true, &self.apart);
+        v
     }
 
     /// The same per hand pair, both players.
@@ -1275,26 +1277,13 @@ impl Game {
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), Error> {
         let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
-        if strategy.len() != n_act * n {
-            return Err(LockError::Values { path: path.into(), values: strategy.len(), actions: n_act, hands: n }.into());
-        }
         let mask: Vec<bool> = match mask {
             Some(m) if m.len() != n => return Err(LockError::Mask { path: path.into(), values: m.len(), hands: n }.into()),
             Some(m) => m.to_vec(),
             None => vec![true; n],
         };
-        let mut st = strategy.to_vec();
-        for h in (0..n).filter(|&h| mask[h]) {
-            let sum: f32 = (0..n_act).map(|i| st[i * n + h].max(0.0)).sum();
-            if !(sum > 0.0) || !sum.is_finite() {
-                return Err(LockError::EmptyRow { path: path.into(), hand: h }.into());
-            }
-            for i in 0..n_act {
-                st[i * n + h] = st[i * n + h].max(0.0) / sum;
-            }
-        }
+        let lock = crate::locks::nodelock(path, strategy.to_vec(), mask, n_act)?;
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
-        let lock = crate::tree::NodeLock { strategy: st, mask };
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
         // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).
@@ -1372,8 +1361,8 @@ impl Game {
     }
 
     /// GTOpen's cold-hero restart (github.com/MatthewPDingle/GTOpen, Apache-2.0, crates/solver/src/warm.rs
-    /// `restart_after_locks` with a player model: `Kept::forgot`; the idea reimplemented here): after the other player's
-    /// game changed (a player model or a trusted read on him), `hero`'s regrets start from nothing, every average
+    /// `restart_after_locks`: `Kept::forgot`; the idea reimplemented here): after the other player's
+    /// game changed (locks or a trusted read on him), `hero`'s regrets start from nothing, every average
     /// starts again (locked hands keep their rows, as `restart_averaging`) and the DCFR clock goes back to 0. The
     /// other player keeps his regrets where he is free. Regrets that speak for the equilibrium slow the hero's way to
     /// his answer against the read; from nothing he finds it sooner (measured: results/cold_hero_2026-12-22). A
@@ -1537,6 +1526,15 @@ impl Game {
     /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
     /// below answers for every card, as on the full tree, without expanding it.
     pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, Error> {
+        self.walk_path_filled(path, 0.0, &[]).map(|(there, _)| there)
+    }
+
+    /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), its hands take it
+    /// more often, all by as much as is missing. Those of `as_they_are` (by hand; past its end: no) do not. Also whether anything was filled.
+    pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32, as_they_are: &[bool]) -> Result<(PathNode<'_>, bool), Error> {
+        let tokens = crate::tree::path_tokens(path)?;
+        let last = tokens.len().saturating_sub(1);
+        let mut filled = false;
         // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
         let mut board = match &self.root {
@@ -1548,15 +1546,19 @@ impl Game {
         let mut perm: Option<[Vec<u32>; 2]> = None;
         let at = |perm: &Option<[Vec<u32>; 2]>, p: usize, h: usize| perm.as_ref().map_or(h, |q| q[p][h] as usize);
         let mut node = &self.root;
-        for tok in crate::tree::path_tokens(path)? {
+        for (step, tok) in tokens.into_iter().enumerate() {
             node = match node {
                 Node::Action(a) => {
                     let i = crate::tree::child_index(node, &tok).ok_or_else(|| crate::tree::missing(node, &tok, path))?;
                     let n = self.t.hands[a.player].len();
                     let mut avg = vec![0.0f32; a.actions.len() * n];
                     fast::average_of(a, n, &mut avg);
+                    let took = |h: usize| avg[i * n + at(&perm, a.player, h)];
+                    let fills = |h: usize| !as_they_are.get(h).copied().unwrap_or(false);
+                    let missing = if at_least > 0.0 && step == last { missing_to(at_least, &reach[a.player], took, fills) } else { 0.0 };
+                    filled |= missing > 0.0;
                     for (h, r) in reach[a.player].iter_mut().enumerate() {
-                        *r *= avg[i * n + at(&perm, a.player, h)];
+                        *r *= took(h) + if fills(h) { missing } else { 0.0 };
                     }
                     &a.children[i]
                 }
@@ -1586,7 +1588,7 @@ impl Game {
                 _ => return Err(NoNode::PastTheEnd { path: path.into() }.into()),
             };
         }
-        Ok(PathNode { node, reach, board, perm, map })
+        Ok((PathNode { node, reach, board, perm, map }, filled))
     }
 
     /// The child tokens of the node at `path` as on the full tree: actions (`c`, `f`, `bN`) or,
@@ -1695,11 +1697,12 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (ev, mes) = both_values_counted(
+        let [ev, mes] = values(
             &self.t,
             &self.root,
             player,
             &self.t.weights[1 - player],
+            [Mode::Average, Mode::PioMes],
             rake,
             true,
             &self.apart,
@@ -1738,14 +1741,13 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let v = values(
+        let [v] = values(
             &self.t,
             node,
             player,
             reach_opp,
-            Mode::Average,
+            [Mode::Average],
             rake,
-            true,
             true,
             &self.apart,
         );
@@ -1761,7 +1763,7 @@ impl Game {
 
     /// Per-hand lock-aware MES and matchup weight at `node`.
     ///
-    /// MES is `both_values`'s second component divided by the opponent
+    /// MES is `Mode::PioMes`'s values divided by the opponent
     /// matchup. A locked node of this player follows the average strategy.
     /// The weight is the same matchup times our reach as `node_ev_weight`.
     pub fn node_mes_weight(
@@ -1775,7 +1777,7 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (_ev, mes) = both_values_counted(&self.t, node, player, reach_opp, rake, true, &self.apart);
+        let [mes] = values(&self.t, node, player, reach_opp, [Mode::PioMes], rake, true, &self.apart);
         let m = fold_values(&self.t, player, reach_opp, 1.0);
         let mes = mes.into_iter().zip(&m).map(|(x, d)| x / d).collect();
         let w = m
@@ -1891,41 +1893,10 @@ impl UnitWalker {
 }
 
 #[derive(Clone, Copy)]
-struct Discount {
-    pos: f32,
-    neg: f32,
-    strat: f32,
-}
-
-/// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
-/// walk, `crate::gpu_split`, applies them as `fast::walk` does).
-// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
-#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
-    let d = Discount::weighted(t, averaging);
-    (d.pos, d.neg, d.strat)
-}
-
-impl Discount {
-    /// The DCFR discounts of iteration `t` (1-based).
-    fn at(t: u32) -> Discount {
-        let t = t as f64;
-        let prev = t - 1.0;
-        Discount {
-            // t^1.5 as t * sqrt(t) and x^2 as x * x: IEEE-exact on every platform (no libm pow).
-            pos: if prev > 0.0 {
-                let p = prev * prev.sqrt();
-                (p / (p + 1.0)) as f32
-            } else {
-                0.0
-            },
-            neg: if prev > 0.0 { 0.5 } else { 0.0 },
-            strat: {
-                let r = prev / t;
-                (r * r) as f32
-            },
-        }
-    }
+pub(crate) struct Discount {
+    pub(crate) pos: f32,
+    pub(crate) neg: f32,
+    pub(crate) strat: f32,
 }
 
 
@@ -1985,6 +1956,7 @@ pub fn average(strat_sum: &[f32], n_act: usize, n: usize) -> Vec<f32> {
 
 /// `par`: split work across threads at chance nodes: the turn deal and the river deals right
 /// below it (rayon's work stealing balances the nested split). Below that, runs sequentially.
+#[cfg(any(test, feature = "reference"))]
 fn cfr(
     g: &Tables,
     node: &mut Node,
@@ -1996,7 +1968,7 @@ fn cfr(
     par: bool,
 ) -> Vec<f64> {
     // Worth 0 without opponent reach; the traverser's decisions below still learn (regret discount, own reach into
-    // the strategy sums) while it reaches them itself: `fast::zero_opponent`, results/b200_stall_2026-12-23.
+    // the strategy sums) while it reaches them itself: `street::nodes`, results/b200_stall_2026-12-23.
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
         let zero = vec![0.0; g.hands[trav].len()];
         if reach_t.iter().all(|&r| r == 0.0) {
@@ -2042,9 +2014,7 @@ fn cfr(
             invested[trav],
         ),
         Node::Chance(ch) => {
-            let w = ch.weight;
             let cards = ch.cards.clone();
-            let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
             let one = |child: &mut Node, c: Card| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
@@ -2064,10 +2034,7 @@ fn cfr(
                     *slot = child.with(|x| one(x, c));
                 }
             }
-            if !ch.mirrors.is_empty() {
-                return chance_rows_sum(g, trav, ch, &rows, |_| None, n).into_iter().map(|x| x * w).collect();
-            }
-            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * w).collect()
+            measure::chance_rows_sum(g, trav, ch, |i| &rows[i], |_| None)
         }
         Node::Action(a) => {
             let p = a.player;
@@ -2129,7 +2096,8 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                     let vals: Vec<Vec<f64>> = a
                         .children
                         .iter()
-                        .map(|c| values(g, c, player, reach_o, Mode::BestResponse, rake, false, false, &AtomicU64::new(0)))
+                        .map(|c| values(g, c, player, reach_o, [Mode::BestResponse], rake, false, &AtomicU64::new(0)))
+                        .map(|[v]| v)
                         .collect();
                     let mut choice = vec![0usize; n];
                     let mut best = vec![f64::NEG_INFINITY; n];
@@ -2362,6 +2330,15 @@ pub fn showdown_values(
         v[h] = (pot + invested) * win - invested * lose + pot / 2.0 * tie;
     }
     v
+}
+
+/// How much more often (a share of the time) each hand of `reach` that `fills` takes an action: as much as every hand would have to for the whole
+/// range to take it `at_least` of the time, where each takes it `took`. Where some hands do not fill, the range stays below that: the few others must
+/// not make up for them, or one hand alone would be half of the range. 0: it is taken that often, or no hand fills.
+fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32, fills: impl Fn(usize) -> bool) -> f32 {
+    let sum = |part: &dyn Fn(usize) -> f32| reach.iter().enumerate().map(|(h, &r)| r as f64 * part(h) as f64).sum::<f64>();
+    let (all, taking, filling) = (sum(&|_| 1.0), sum(&took), sum(&|h| fills(h) as u8 as f32));
+    if filling <= 0.0 { 0.0 } else { (at_least as f64 - taking / all).max(0.0) as f32 }
 }
 
 #[cfg(test)]

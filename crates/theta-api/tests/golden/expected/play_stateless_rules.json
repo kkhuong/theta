@@ -703,10 +703,12 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.0564035018,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.00296118385
             },
+            "too_close": false,
             "source": "blueprint",
             "grid": {
               "$array_len": 169,
@@ -790,7 +792,8 @@
           "gain": {
             "of": "hand",
             "pct": 0.0564035018,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.00296118385
         }
@@ -961,7 +964,7 @@
             "ante_type": "bb"
           },
           "big_blind": 200,
-          "blinds": "100/200(100)"
+          "blinds": "100/200 BB ante 100"
         },
         "stats": {
           "hands": 0,
@@ -1038,7 +1041,7 @@
     },
     {
       "op": "play_new",
-      "error": "stack_bb must be 10 to 200"
+      "error": "stack_bb must be at least 10 and at most 200, not 500"
     }
   ]
 }

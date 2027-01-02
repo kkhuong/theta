@@ -7,7 +7,7 @@
       "json": {
         "seats": [
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -145,7 +145,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00086578805,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.000051947283
             }
@@ -263,7 +264,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00086578805,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.000051947283
             }
@@ -280,14 +282,15 @@
           "gain": {
             "of": "hand",
             "pct": 0.00086578805,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.000051947283
         }
       },
       "text": [
         "CO    start    12.0000  ev    12.1276  (+0.1276)  exploitable by 0.000007",
-        "BU    start    12.0000  ev    12.2204  (+0.2204)  exploitable by 0.000010",
+        "BTN   start    12.0000  ev    12.2204  (+0.2204)  exploitable by 0.000010",
         "SB    start    12.0000  ev    11.8926  (-0.1074)  exploitable by 0.000011",
         "BB    start    12.0000  ev    11.7594  (-0.2406)  exploitable by 0.000017",
         "",
@@ -306,7 +309,7 @@
       "json": {
         "seats": [
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -444,7 +447,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00147606305,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0000885637827
             }
@@ -562,7 +566,8 @@
               "gain": {
                 "of": "hand",
                 "pct": 0.00147606305,
-                "good_pct": 0.2
+                "good_pct": 0.2,
+                "rough_pct": 2.0
               },
               "about_equal_ev": 0.0000885637827
             }
@@ -579,14 +584,15 @@
           "gain": {
             "of": "hand",
             "pct": 0.00147606305,
-            "good_pct": 0.2
+            "good_pct": 0.2,
+            "rough_pct": 2.0
           },
           "about_equal_ev": 0.0000885637827
         }
       },
       "text": [
         "CO    start    12.0000  ev    12.1310  (+0.1310)  exploitable by 0.000030",
-        "BU    start    12.0000  ev    12.2234  (+0.2234)  exploitable by 0.000002",
+        "BTN   start    12.0000  ev    12.2234  (+0.2234)  exploitable by 0.000002",
         "SB    start    12.0000  ev    11.8972  (-0.1028)  exploitable by 0.000003",
         "BB    start    12.0000  ev    11.7483  (-0.2517)  exploitable by 0.000011",
         "",

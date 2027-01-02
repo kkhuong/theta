@@ -1,7 +1,7 @@
 // theta app: other bet sizes at one decision of a solved 2-way spot, in words and rows. No DOM (crates/theta-server/tests/from_here.mjs).
 // `r`: postflop_other_sizes' answer.
 
-import { sizesIn } from './payouts.js';
+import { sizesIn } from './typed.js';
 import { drawnAction, orderActions } from './simsmodel.js';
 
 /** @typedef {import('../../../types/operations').Answers['postflop_other_sizes']} Tried */

@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Called with the progress of the work, a JSON object (the operation decides its fields).
 pub type ProgressFn = Arc<dyn Fn(&Value) + Send + Sync>;
@@ -26,9 +27,53 @@ pub struct Control {
 }
 
 impl Control {
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
     /// Whether the work was told to stop, as a question a sampler can keep and ask from any thread.
     pub fn stopped(self) -> Arc<dyn Fn() -> bool + Send + Sync> {
         Arc::new(move || self.cancel.load(Ordering::Relaxed))
+    }
+}
+
+/// Whether the work of this thread was told to stop. (A loop that builds its result piece by piece asks between two pieces.)
+pub fn cancelled() -> bool {
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Control::is_cancelled))
+}
+
+/// Writes into an operation's answer that it was told to stop, where it was: the answer is what it had by then.
+pub fn mark_stopped(answer: &mut Value, stopped: bool) {
+    if stopped {
+        answer[STOPPED] = json!(true);
+    }
+}
+
+/// Whether an answer says that its operation was told to stop. (A solve says it in its `run`.)
+pub fn was_stopped(answer: &Value) -> bool {
+    answer[STOPPED] == true || answer["run"][STOPPED] == true
+}
+
+const STOPPED: &str = "cancelled";
+
+/// How long work goes on between two looks at whether it was told to stop. (One iteration of a large tree can take longer: that is the least.)
+pub const LOOK: Duration = Duration::from_millis(400);
+
+/// The iterations that fit into a [`LOOK`], by how long the last stretch of them took.
+#[derive(Default)]
+pub struct Pace {
+    /// Seconds an iteration.
+    each: Option<f64>,
+}
+
+impl Pace {
+    pub fn stretch(&self) -> u64 {
+        // (Nothing known yet: one iteration says it.)
+        self.each.map_or(1, |each| (LOOK.as_secs_f64() / each.max(1e-9)) as u64).max(1)
+    }
+
+    pub fn took(&mut self, iterations: u64, time: Duration) {
+        self.each = Some(time.as_secs_f64() / iterations.max(1) as f64);
     }
 }
 
@@ -36,18 +81,22 @@ thread_local! {
     static CURRENT: RefCell<Option<Control>> = const { RefCell::new(None) };
 }
 
-struct Installed(Option<Control>);
-
-impl Drop for Installed {
-    fn drop(&mut self) {
-        CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-    }
-}
-
 /// Runs `f` on this thread under `control`; the control that was there before comes back afterwards.
 pub fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
-    let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
+    let _for_now = crate::scoped::for_now(&CURRENT, Some(control));
     f()
+}
+
+/// `f` for another thread (a pool's), with this thread's control and its watch of what is being built ([`building`]).
+pub fn carry<R>(f: impl FnOnce() -> R) -> impl FnOnce() -> R {
+    let (control, watch) = (current(), crate::interrupt::current());
+    move || {
+        let _for_now = crate::interrupt::for_now(watch);
+        match control {
+            Some(control) => under(control, f),
+            None => f(),
+        }
+    }
 }
 
 /// The control of the work running on this thread.
@@ -58,6 +107,22 @@ pub fn current() -> Option<Control> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is carried to another thread is gone from it afterwards, also when the work breaks off: a pool keeps its threads.
+    #[test]
+    fn what_is_carried_does_not_stay() {
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let _watched = crate::interrupt::for_now(Some(crate::interrupt::Watch { stop, phase: None }));
+        let broken = under(Control::default(), || carry(|| {
+            assert!(current().is_some() && crate::interrupt::stopped());
+            panic!("for the test");
+        }));
+        let left = std::thread::spawn(move || {
+            let broke = std::panic::catch_unwind(std::panic::AssertUnwindSafe(broken)).is_err();
+            (broke, current().is_some(), crate::interrupt::stopped())
+        });
+        assert_eq!(left.join().unwrap(), (true, false, false));
+    }
 
     #[test]
     fn installed_and_restored() {
@@ -83,7 +148,7 @@ mod tests {
 /// with the error [`crate::interrupt::STOPPED`], since there is no result
 /// yet to return.
 pub fn building() -> Building {
-    let Some(control) = current() else { return Building(None) };
+    let Some(control) = current() else { return Building { _watch: None } };
     let started = std::time::Instant::now();
     let progress = control.progress.clone();
     let phase: Option<crate::interrupt::PhaseFn> = progress.map(|progress| {
@@ -91,6 +156,7 @@ pub fn building() -> Building {
             let status = match name {
                 "tree" => "Building the tree",
                 "equities" => "Calculating the equity tables",
+                "equilibrium" => "Solving the hand without the models first",
                 "loading" => "Loading",
                 "results" => "Preparing the results",
                 other => other,
@@ -102,7 +168,7 @@ pub fn building() -> Building {
         }) as crate::interrupt::PhaseFn
     });
     let watch = crate::interrupt::Watch { stop: control.cancel.clone(), phase };
-    Building(Some(crate::interrupt::set(Some(watch))))
+    Building { _watch: Some(crate::interrupt::for_now(Some(watch))) }
 }
 
 /// [`building`] for the making of the result of an operation that calculated
@@ -116,18 +182,12 @@ pub fn results() -> Building {
 }
 
 /// Holds the watch that was there before [`building`], and puts it back.
-pub struct Building(Option<Option<crate::interrupt::Watch>>);
-
-impl Drop for Building {
-    fn drop(&mut self) {
-        if let Some(before) = self.0.take() {
-            crate::interrupt::set(before);
-        }
-    }
+pub struct Building {
+    _watch: Option<crate::scoped::ForNow<std::cell::RefCell<Option<crate::interrupt::Watch>>>>,
 }
 
 /// The building is over and something can be shown from here on: a cancel
 /// now stops the sampling, which returns what it has.
 pub fn building_done() {
-    crate::interrupt::set(None);
+    crate::interrupt::clear();
 }

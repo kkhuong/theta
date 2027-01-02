@@ -28,7 +28,7 @@ export default async function (t) {
 
   await menu();
   item('Copy as CSV').click();
-  check('copy as CSV (enumerated)', await until(() => /^Hand,Played,EV/.test(clipboard.text), 10000), clipboard.text.slice(0, 40));
+  check('copy as CSV (enumerated)', await until(() => /^Hand,(Raise|All-in|Call|Limp)[^,]*,EV/.test(clipboard.text), 10000), clipboard.text.slice(0, 40));
 
   let d = await open('Quick graph…');
   check('quick graph', await until(() => d.querySelectorAll('svg.ht-svg path.ht-line').length >= 2, 20000), text(d).slice(0, 160));

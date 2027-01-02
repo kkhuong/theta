@@ -246,12 +246,11 @@ fn realization_schema() -> Value {
             "caps": {"type": "object", "additionalProperties": false, "properties": {
                 "min_bet": {"type": ["number", "string"],
                             "description": "The smallest bet of the postflop solves, and the least a raise goes up by, in chips; a raise also goes up \
-                                            by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind, or none under \
-                                            HRC's rules. Less than the big blind is refused. \"none\": neither, as every hand solved before 2026-12-30."}}},
+                                            by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind. Less than the big blind is refused. \"none\": neither, as every hand solved before 2026-12-30."}}},
             "target_pct": {"type": "number", "exclusiveMinimum": 0, "default": 2.0,
                            "description": "Each postflop solve stops at this exploitability (% of the pot) ..."},
             "accuracy_of": theta_study::accuracy::schema_of_flops(),
-            "max_iterations": {"type": "integer", "minimum": 20, "default": 60, "description": "... or after this many iterations."},
+            "max_iterations": {"type": "integer", "minimum": 1, "default": 60, "description": "... or after this many iterations."},
             "min_frequency": {"type": "number", "minimum": 0, "default": 0.002,
                               "description": "Ends reached in fewer deals than this share are not solved: they take the \
                                               mean table of the solved ends with the same role (in or out of position) \

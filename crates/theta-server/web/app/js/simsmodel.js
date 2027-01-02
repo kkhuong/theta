@@ -17,8 +17,10 @@
 //   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
 //   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
+import { plain, signOf } from './gridnumber.js';
 import { SOLVER } from './defaults.js';
 import { decorate, inkOn } from './actions.js';
+import { boardCards } from './boardtext.js';
 import { setView, viewNow } from './answerunit.js';
 import { weakerSide } from './problem.js';
 import { ruleWords } from './stoprule.js';
@@ -35,7 +37,7 @@ import { ruleWords } from './stoprule.js';
 /**
  * What a cell or a combo of the grid holds: how often each action (by its place in the answer) and what the hand is worth.
  * @typedef {{ strategy: number[], ev?: Num, equity?: Num, eqr?: Num, actionEv: Num[] }} Played
- * @typedef {Played & { cls: string, combos: number, share: number, unsolved?: boolean }} Cell
+ * @typedef {Played & { cls: string, combos: number, share: number, unsolved?: boolean }} Cell (unsolved: no strategy, rarespots.js)
  * @typedef {Played & { combo: string, cls: string, weight: number }} Combo
  */
 /** An action of a decision as it is drawn. @typedef {{ kind: string, size: number, token: string, label: string, short: string, freq: Num, ev?: Num, raw?: object }} ShownAction */
@@ -53,7 +55,7 @@ import { ruleWords } from './stoprule.js';
  * The cards of the decision strip.
  * @typedef {{ index: number, status: string }} Placed
  * @typedef {Placed & { kind: 'street', street: string, cards: string[], pot: Num, empty?: boolean, first?: boolean }} StreetCard
- * @typedef {Placed & { kind: 'seat', pos: string, stack: number, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
+ * @typedef {Placed & { kind: 'seat', pos: string, name?: string, stack: number | null, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
  * @typedef {Placed & { kind: 'end', text: string }} EndCard
  * @typedef {{ kind: 'next', status: string, text: string }} NextCard
  * @typedef {Placed & { kind: 'folds', from: string, to: string, count: number, freq: number, cards: SeatCard[] }} FoldsCard
@@ -119,13 +121,13 @@ export const chipsABlind = (spot) => { const x = Number(spot?.big_blind); return
 export function bb(x, unit = unitSuffix()) {
   if (x == null || !Number.isFinite(x)) return '–';
   const a = Math.abs(x);
-  return `${x < 0 ? '−' : ''}${trim(a, a > 0 && a < 1 ? 3 : 2)}${unit}`;
+  const decimals = a > 0 && a < 1 ? 3 : 2;
+  return `${signOf(x, decimals)}${trim(a, decimals)}${unit}`;
 }
 /** An EV with its sign: +1.37bb, −0.27bb, 0bb. @param {Num} x @param {number} [d] */
 export function signed(x, d = 2) {
   if (x == null || !Number.isFinite(x)) return '–';
-  const r = Math.round(x * 10 ** d) / 10 ** d;
-  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(d)}${unitSuffix()}`;
+  return `${plain(x, d, true)}${unitSuffix()}`;
 }
 /** A frequency 0..1 as the strip and the panels write it: "43.5%", "<0.1%", "0%". @param {Num} f @param {number} [d] */
 export function pct(f, d = 1) {
@@ -179,8 +181,6 @@ export function cardText(id) {
   const r = id[0].toUpperCase();
   return { t: (r === 'T' ? '10' : r) + SUITS[id[1].toLowerCase()][0], color: SUITS[id[1].toLowerCase()][1] };
 }
-/** @param {string | null | undefined} board */
-export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). @param {Num} x @param {number} [d] */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
@@ -188,13 +188,11 @@ const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Mat
 /** Default mode's iteration cap and accuracy target (% of the pot) where the form leaves them blank: the solver's.
  *  @param {string | null | undefined} board */
 export function defaultMaxIterations(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
+  return boardCards(board).length <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
 }
 /** @param {string | null | undefined} board */
 export function defaultAccuracyPct(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
+  return boardCards(board).length <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
 }
 
 /**
@@ -269,6 +267,19 @@ export function postflopNode(raw, ctx) {
   };
 }
 
+/** What the end of a line says: who wins the pot, or the pot that is shown down. `i`: the end's place on the line. @param {ReadonlyArray<{ node: any, token?: string | null }>} line (any: a node of either page, or its end) @param {number} i */
+export function endText(line, i) {
+  const own = line[i]?.node;
+  if (own?.text) return String(own.text); // (A preflop line says its own: simspremodel.js preflopEnd.)
+  const last = line.slice(0, i).reverse().find((s) => s.node.type === 'decision');
+  if (!last) return 'Hand over';
+  const { node } = last;
+  const action = node.actions.find((/** @type {{ token: string }} */ a) => a.token === last.token);
+  const left = node.stacks.map((/** @type {[string, number]} */ x) => x[0]).filter((/** @type {string} */ p) => p !== node.actor);
+  if (action?.kind === 'fold' && left.length === 1) return `${left[0]} wins ${bb(node.pot - (node.toCall || 0))}`; // (What nobody called goes back.)
+  return `Showdown for ${bb(node.pot + (action?.kind === 'call' || action?.kind === 'allin' ? Math.min(node.toCall || 0, node.behind?.[node.actorKey] ?? Infinity) : 0))}`;
+}
+
 /**
  * The decision strip of a line: `line` is the nodes along it ({ node, token }: token = the step taken from that node,
  * null at the last one). Returns cards { kind: 'street'|'seat'|'end', status: 'past'|'cur'|'next', ... } in order:
@@ -293,7 +304,7 @@ export function stripCards(line, { cur = line.length - 1 } = {}) {
       cards.push({ kind: 'street', street: next, cards: dealt ? [dealt] : [], empty: !dealt, pot: step.pot ?? null, index: i, status });
       return;
     }
-    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || 'Hand over' }); return; }
+    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || endText(line, i) }); return; }
     const s = n.street.toUpperCase();
     if (s !== street) {
       street = s;
@@ -355,7 +366,7 @@ export function heat(t) {
  * actions (index = the strategy's position). opts: { view: 'ev'|'equity'|'eqr'|'strategy', height: 'norm'|'range',
  * layout: 'vert'|'horiz', combos: [{ strategy[] }] for horizontal }.
  * Returns { inRange, parts: [{ color, flex }], bars: [[{ color, flex }]], fill (0..100), num, ink }.
- * @param {Pick<Cell, 'strategy' | 'ev' | 'equity' | 'eqr'> & { share?: number, unsolved?: boolean } | null | undefined} cell @param {ReadonlyArray<{ color: string, index: number }>} actions @param {{ view?: string, height?: string, layout?: string, combos?: Array<{ strategy: number[] }> }} [opts]
+ * @param {Pick<Cell, 'strategy' | 'ev' | 'equity' | 'eqr' | 'unsolved'> & { share?: number } | null | undefined} cell @param {ReadonlyArray<{ color: string, index: number }>} actions @param {{ view?: string, height?: string, layout?: string, combos?: Array<{ strategy: number[] }> }} [opts]
  */
 export function cellView(cell, actions, opts = {}) {
   if (!cell) return { inRange: false, parts: [], /** @type {Array<Array<{ color: string, flex: number }>>} */ bars: [], fill: 0, num: '', ink: '#9A9A9A' };
@@ -367,7 +378,7 @@ export function cellView(cell, actions, opts = {}) {
     : [];
   const fill = opts.height === 'range' ? Math.max(6, Math.min(100, (cell.share ?? 1) * 100)) : 100;
   const v = opts.view;
-  const num = v === 'ev' ? (cell.ev == null ? '' : (Math.round(cell.ev * 100) / 100).toFixed(2).replace('-', '−').replace(/^−0\.00$/, '0.00'))
+  const num = v === 'ev' ? (cell.ev == null ? '' : plain(cell.ev, 2))
     : v === 'equity' ? (cell.equity == null ? '' : (cell.equity * 100).toFixed(1))
       : v === 'eqr' ? (cell.eqr == null || !((cell.equity ?? 0) > 0) ? '' : (cell.eqr * 100).toFixed(0))
         : '';

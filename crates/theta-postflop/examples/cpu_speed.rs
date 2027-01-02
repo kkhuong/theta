@@ -42,7 +42,7 @@ const NARROW3: [&str; 3] = [
 ];
 
 /// The board of `BOARD` or `BOARD@X`.
-fn parse_board(text: &str) -> Result<Vec<u8>, Error> {
+fn board_of(text: &str) -> Result<Vec<u8>, Error> {
     Ok(theta_postflop::cards::parse_board(
         text.split('@').next().unwrap_or(text),
     )?)
@@ -147,7 +147,7 @@ fn hash_3way(n: &mt::Node, h: &mut H) {
 }
 
 fn hu(board: &str, storage: &str, its: usize, checks: usize) -> ([f64; 2], f64, f64, u64) {
-    let board = parse_board(board).unwrap();
+    let board = board_of(board).unwrap();
     let flop = board.len() == 3;
     let sizes = StreetSizes {
         bet: if flop { vec![75.0] } else { vec![33.0, 75.0] },
@@ -221,17 +221,18 @@ fn three(
     checks: usize,
 ) -> ([f64; 2], f64, f64, u64) {
     let u = |x: f64| (x * mt::UNIT as f64).round() as i64;
-    let board = parse_board(board).unwrap();
+    let board = board_of(board).unwrap();
     let flop = board.len() == 3;
     let behind = match pots_behind() {
         Some(x) => [9.0 * x; 3],
         None if icm => [21.0, 16.0, 31.0],
         None => [97.5; 3],
     };
-    let m = mt::StreetMenu {
+    let m = StreetSizes {
         bet: vec![50.0],
         raise: vec![],
         allin: !flop,
+        ..Default::default()
     };
     let cfg = mt::TreeConfig {
         board,
@@ -240,6 +241,7 @@ fn three(
         menus: vec![[m.clone(), m.clone(), m]; 3],
         cap: if flop { 1 } else { 2 },
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: mt::Caps::default(),
         round_to: u(0.1),
         chip: mt::UNIT,

@@ -1,6 +1,7 @@
 # The files that draw random numbers | the row of the list in docs/reference/saves.md, "Random numbers" (tests/seeds.rs).
 theta-preflop/src/mc.rs | Monte Carlo before the flop
 theta-preflop/src/mc/accuracy.rs | how good a dealt hand is
+theta-preflop/src/mc/stretch.rs | Monte Carlo before the flop
 theta-preflop/src/mc/ranges.rs | Monte Carlo before the flop
 theta-preflop/src/mc/runouts.rs | Monte Carlo before the flop
 theta-preflop/src/mc/branch.rs | Monte Carlo below one decision
@@ -47,3 +48,15 @@ theta-preflop/src/fgs/gpu/reference.rs | checks and tests
 theta-preflop/src/mc_gpu/accuracy.rs | checks and tests
 theta-runtime/src/stored.rs | checks and tests
 theta-pio/src/walk/original_pio.rs | checks and tests
+theta-cards/src/badugi.rs | Badugi deals and sampling
+theta-draw/src/solve/blueprint.rs | Badugi deals and sampling
+theta-draw/src/hands/draw_value.rs | Badugi deals and sampling
+theta-draw/src/solve/hand_buckets.rs | Badugi deals and sampling
+theta-draw/src/solve/table/file.rs | Badugi deals and sampling
+theta-draw/src/solve/table/trainer.rs | Badugi deals and sampling
+theta-draw/src/solve/ranges.rs | Badugi deals and sampling
+theta-draw/src/solve/checkpoint.rs | Badugi deals and sampling
+theta-play/src/badugi/session.rs | Badugi deals and sampling
+theta-draw/src/solve/referee.rs | checks and tests
+theta-draw/src/solve/pairs.rs | Badugi deals and sampling
+theta-runtime/src/split_mix.rs | the shared generator itself

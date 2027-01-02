@@ -82,8 +82,7 @@ pub(super) fn last_iterate(spot: &Spot, run: &Run) -> Result<Option<String>, Str
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mode = spot.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules());
-    let settings = theta_postflop::file_words::Caller::beside(&json!({"spot": spot.kept.typed.as_ref().map(|a| a.said())}), spot.payoffs.as_ref().map(|p| p.in_words()), None, mode, Value::Null);
+    let settings = theta_postflop::file_words::Caller::beside(&json!({"spot": spot.kept.typed.as_ref().map(|a| a.said())}), spot.payoffs.as_ref().map(|p| p.in_words()), None, Value::Null);
     spot.engine.with_game(|g| theta_postflop::save::named(g, &settings).map(|w| (w, g.notes.tournament.clone()))).ok()?.ok()
 }
 
@@ -126,7 +125,7 @@ pub(super) fn of_the_mix(spot: &super::Spot) -> Result<Option<String>, String> {
     }
     let ask = spot.engine.with_game(|g| Ask::of(g))?;
     #[cfg(test)]
-    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: theta_postflop::support::Method::Two(v), ..ask });
+    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: v, ..ask });
     Ok(note(&ask))
 }
 

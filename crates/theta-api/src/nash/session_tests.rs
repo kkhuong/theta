@@ -28,7 +28,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         let step = json!({"lock": lock});
         let read = |steps: &[Step]| {
             let mut s = s.clone();
-            assert!(!run_nash(steps, &mut s, 1, 1.0).unwrap());
+            assert!(!run_nash(steps, &mut s, 1, 1.0, &mut vec![]).unwrap());
             s
         };
         let locked = read(&steps(json!([step])));
@@ -37,7 +37,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         assert_eq!(evs(&locked), evs(&fresh), "{bunching}");
         // The lock alone, as the engine leaves it: other numbers with folders, the same without.
         let mut bare = s.clone();
-        let target: Vec<f64> = crate::nash::session::parse("22+,A2s+,A2o+", &s.setup).unwrap().iter().map(|&x| f64::from(x)).collect();
+        let target: Vec<f64> = theta_preflop::range::parse_whole("22+,A2s+,A2o+").unwrap().iter().map(|&x| f64::from(x)).collect();
         bare.lock(0, 1, &target).unwrap();
         assert_eq!(evs(&bare) != evs(&locked), bunching == "folded");
         // A best response in the middle of the steps is that to the strategies as they are.
@@ -46,7 +46,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         let best = json!({"best_response": {"node": node, "action": 1}});
         let (once, twice) = (read(&steps(json!([step, best]))), {
             let mut s = locked.clone();
-            run_nash(&steps(json!([best])), &mut s, 1, 1.0).unwrap();
+            run_nash(&steps(json!([best])), &mut s, 1, 1.0, &mut vec![]).unwrap();
             s
         });
         assert_eq!(evs(&once), evs(&twice), "{bunching}");
@@ -166,7 +166,7 @@ fn monte_carlo_steps() {
     // A line that is rarely reached is sampled with a warning, one never reached is refused.
     let rare = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.004"}], "solve_branch": {"node": "R220", "iterations": 250}})).unwrap().json;
     assert_eq!(rare["warnings"][0]["code"], "rarely_reached");
-    assert_eq!(rare["warnings"][0]["players"], json!(["BU"]));
+    assert_eq!(rare["warnings"][0]["players"], json!(["BTN"]));
     let never = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.00001"}], "solve_branch": {"node": "R220", "iterations": 250}}));
     assert!(never.unwrap_err().contains("never reached"));
 }

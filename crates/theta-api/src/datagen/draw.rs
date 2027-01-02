@@ -16,24 +16,21 @@
 use serde::{Deserialize, Serialize};
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::realize::FLOPS44;
+use theta_runtime::split_mix::SplitMix64;
 
 /// SplitMix64: integer only, the same sequence on every machine.
-pub struct IntRng(u64);
+pub struct IntRng(SplitMix64);
 
 impl IntRng {
     /// The generator of spot `n` under the mix's `seed`.
     pub fn for_spot(seed: u64, n: u64) -> Self {
-        let mut r = IntRng(seed ^ n.wrapping_add(1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+        let mut r = IntRng(SplitMix64::new(seed ^ n.wrapping_add(1).wrapping_mul(0xD1B5_4A32_D192_ED03)));
         r.next_u64();
         r
     }
 
     pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        self.0.next()
     }
 
     /// Uniform in `0..m` (`m >= 1`; multiply-high, no rejection: a bias below 2^-40 for every `m` used here).
@@ -565,7 +562,7 @@ fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
 /// The class order of today's code: all-in equity against a random hand, strongest first (what `class_order`
 /// in a new mix is frozen from; ties keep the class index order).
 pub fn strength_order() -> Vec<usize> {
-    let strength = theta_preflop::realize::equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
+    let strength = theta_preflop::realize::equity_vs(&vec![1.0; NUM_CLASSES]);
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
     order

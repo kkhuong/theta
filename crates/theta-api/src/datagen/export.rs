@@ -58,8 +58,10 @@ pub fn tour_features(s: &Spot, v: &View) -> Result<[[f64; 4]; 2], String> {
     if v.payoff == "icm" {
         return Ok(tournament_features_icm(v.pot, b, &v.others, &v.payouts));
     }
-    let super::form::List::Two(i) = &s.inputs else { return Err("the tournament net's features are of two players".into()) };
-    let pays = i.paid()?.ok_or("chips have no prize value")?;
+    if s.inputs.0.players() != 2 {
+        return Err("the tournament net's features are of two players".into());
+    }
+    let pays = s.inputs.0.paid()?.ok_or("chips have no prize value")?;
     let total = b[0] + b[1] + v.pot;
     Ok(tournament_features(v.pot, b, |p, x| pays.final_stacks([x.max(0.0), (total - x).max(0.0)], false, true).map_or(f64::NAN, |w| w[p])))
 }
@@ -116,7 +118,7 @@ pub fn made_for(r: &Record, v: &View) -> Result<MadeFor, String> {
         poker_game: theta_runtime::poker::GAME.into(), betting: theta_runtime::poker::BETTING.into(),
         net: r.tags.net.clone(), pot_players: v.weights.len(), start: v.street().into(), payoff: v.payoff.clone(), game: r.tags.game.clone(), tree: r.spot.beside.menu.clone(),
         ante: v.ante.0, ante_type: v.ante.1.clone(), rake: v.most_rake > 0.0, bunching: v.bunching.clone(),
-        model, method, method_chosen, rules: r.spot.inputs.rules().into(),
+        model, method, method_chosen,
     })
 }
 

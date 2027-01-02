@@ -82,14 +82,8 @@ fn action_label(action: &Action, big_blind: i64) -> String {
 fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), String> {
     use crate::nash::saved_line;
     use crate::nash::Selector;
-    let text = a.node.trim();
-    let selector = match text.parse::<usize>() {
-        Ok(index) => Selector::Index(index),
-        Err(_) if text.is_empty() => Selector::Index(0),
-        Err(_) => Selector::Label(text.to_string()),
-    };
     let decisions = saved_line::decisions(save);
-    let decision = saved_line::find(&decisions, &selector)?;
+    let decision = saved_line::find(&theta_hrc::settings::hand_of(&save.settings)?.0, &decisions, &Selector::typed(&a.node))?;
     let mut path = decision.path.clone();
     let node = match a.action {
         None => decision.id,
@@ -121,7 +115,7 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
         steps.push((taken, strategy, reach));
     }
     let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
-    Ok((Bunching::from_line(setup.players(), steps, setup.compat), theta_preflop::betting::format_path(&path)))
+    Ok((Bunching::from_line(setup.players(), steps), theta_preflop::betting::format_path(&path)))
 }
 
 /// The preflop line to a node of a solved hand (`path` a file or "live:<id>", `node` a decision,
@@ -142,7 +136,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
             save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
         })?;
-        let decision = crate::nash::decision_named(&solver, &a.node)?;
+        let decision = crate::nash::decision_named(&*solver, &a.node)?;
         let node = match a.action {
             None => decision,
             Some(action) => {
@@ -155,7 +149,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
         viewer_line(&save, &a)?
     };
     let n = setup.players();
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, setup.skip_sb);
     Ok((bunching, names, line))
 }
 
@@ -176,7 +170,7 @@ pub fn run(a: Args) -> Result<Output, String> {
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
             save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
         })?;
-        let decision = crate::nash::decision_named(&solver, &a.node)?;
+        let decision = crate::nash::decision_named(&*solver, &a.node)?;
         let node = match a.action {
             None => decision,
             Some(action) => {
@@ -199,7 +193,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     }
   let render = |bunching: &Bunching| -> (Value, String) {
     let n = setup.players();
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, setup.skip_sb);
     let total = bunching.samples;
     // The table of the panel (`BunchingLabelProvider`), tab-separated.
     let mut text = String::from("Player\tAction\tRange\tMatched\tPassed of Total\tSamples Passed\tUnknown Cards\n");
@@ -251,7 +245,7 @@ pub fn run(a: Args) -> Result<Output, String> {
   };
 
     // In parts, so that a job can show the counts so far and be stopped; the draws are those of
-    // one press of HRC's button, and so is its counter (in HRC mode one above the samples drawn).
+    // one press of HRC's button.
     let control = crate::control::current();
     let started = std::time::Instant::now();
     let mut reported = started;
@@ -267,9 +261,8 @@ pub fn run(a: Args) -> Result<Output, String> {
             per_thread = theta_study::linestats::next_part(per_thread, began.elapsed().as_secs_f64(), 20_000, threads);
         }
         done += part;
-        bunching.samples = done + u64::from(theta_preflop::compat::hrc());
         let Some(control) = &control else { continue };
-        if done < a.samples && control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if done < a.samples && control.is_cancelled() {
             cancelled = true;
             break;
         }
@@ -284,8 +277,6 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
     }
     let (mut value, text) = render(&bunching);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

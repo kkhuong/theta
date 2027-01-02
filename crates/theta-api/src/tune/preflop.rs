@@ -31,7 +31,6 @@ use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::nash_gpu::{self, TreeKind};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
-use theta_runtime::compat::Compat;
 
 /// Iterations of each timed push/fold solve (raise trees by CFR+: [`RAISE_ITERATIONS`]).
 const ITERATIONS: usize = 100;
@@ -103,7 +102,7 @@ pub(crate) fn spot(sp: Spot) -> Result<Solver, String> {
         120_000
     };
     let mut setup =
-        HandSetup::new(vec![stack; players], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        HandSetup::new(vec![stack; players], 10_000, 5_000, 10_000);
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let model = if icm {
         EquityModel::Icm {
@@ -128,7 +127,7 @@ pub(crate) fn spot(sp: Spot) -> Result<Solver, String> {
         &rules,
         CheckRules::app(false),
     )?;
-    s.set_bunching(Bunching::default_for(Compat::Fixed))?;
+    s.set_bunching(Bunching::OF_A_NEW_SOLVE)?;
     Ok(s)
 }
 
@@ -219,7 +218,7 @@ fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<Stri
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
     } else {
-        nash_gpu::refusal(Compat::Fixed)
+        nash_gpu::refusal()
     };
     if let Some(why) = skip {
         detail.insert(
@@ -345,7 +344,7 @@ mod tests {
             let s = spot(sp).unwrap();
             assert_eq!(s.setup.players(), sp.players);
             assert_eq!(s.setup.ante_type, AnteType::BigBlindAnteFirst);
-            assert_eq!(s.bunching(), Bunching::default_for(Compat::Fixed));
+            assert_eq!(s.bunching(), Bunching::OF_A_NEW_SOLVE);
             assert!(s.gpu_exact(), "{sp:?}: only exact classes are measured");
             // With the default bunching the raise tree has ends the kernel refuses: tune writes the CPU and the reason.
             assert_eq!(

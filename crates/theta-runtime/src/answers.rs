@@ -7,7 +7,7 @@
 use serde_json::Value;
 
 /// Fields of a list that are not in it, by their place, and why.
-pub const LEFT_OUT: [(&str, &str); 11] = [
+pub const LEFT_OUT: [(&str, &str); 13] = [
     ("version", "the form of the list, not the game"),
     ("poker_game", "the first word of the game's own fingerprint"),
     ("betting", "the second word of it"),
@@ -16,6 +16,8 @@ pub const LEFT_OUT: [(&str, &str); 11] = [
     ("rake", "the game as built has it"),
     ("table", "the hand as built has all of it"),
     ("blinds_given", "words: whether the call named the blinds"),
+    ("dealt_in", "words: the players in the pot are listed in the order they act, and who folded counts by `bunching`"),
+    ("seats", "the same"),
     ("flop_values/accuracy_of", "what the flop solves' accuracy is held against: how exact they are, no part of the game (`gains::Rule`)"),
     ("payoffs/method_chosen", "words: who chose the method; the method is in it"),
     ("payoffs/model/method_chosen", "the same"),
@@ -41,10 +43,6 @@ pub fn of_a_list(list: &Value) -> Vec<u8> {
     LEFT_OUT.iter().for_each(|(place, _)| drop_at(m, place));
     let payoffs = &list["payoffs"];
     let model = if payoffs["model"].is_object() { &payoffs["model"] } else { payoffs };
-    if payoffs.is_null() {
-        // (HRC's rules are about what the ends pay and the hand before the flop, whose own fingerprint has them.)
-        drop_at(m, "rules");
-    }
     if !["fgs", "continuation"].iter().any(|n| model["name"] == *n) {
         OF_THE_NEXT_HANDS.iter().chain(&["payoffs/moving_button"]).for_each(|place| drop_at(m, place));
     } else if [&list["ante"], &model["next_level"]["ante"]].iter().all(|a| a.as_f64().is_none_or(|a| a == 0.0)) {
@@ -112,11 +110,11 @@ mod tests {
     #[test]
     fn a_list_in_bytes() {
         let n = |x: f64| [&b"n"[..], &x.to_le_bytes()].concat();
-        let list = json!({"version": 1, "rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "tree": {"pot": 3}, "of_later": null, "start": {"board": "x", "line": "y"}, "bunching": {"b": [true, null, 2], "a": "x"}, "payoffs": null});
+        let list = json!({"version": 1, "small_blind": 1, "ante": 0, "ante_type": "every_player", "tree": {"pot": 3}, "of_later": null, "start": {"board": "x", "line": "y"}, "bunching": {"b": [true, null, 2], "a": "x"}, "payoffs": null});
         assert_eq!(of_a_list(&list), [&b"{bunching\0{a\0sx\0b\0[tz"[..], &n(2.0), b"]}start\0{board\0sx\0line\0sy\0}tree\0{pot\0", &n(3.0), b"}}"].concat());
-        // Icm: the rules count, blinds and the button do not; with the next hands they do.
-        let icm = json!({"rules": "hrc", "small_blind": 1, "ante": 0, "ante_type": "every_player", "payoffs": {"moving_button": true, "model": {"name": "icm", "method_chosen": "auto"}}});
-        assert_eq!(of_a_list(&icm), b"{payoffs\0{model\0{name\0sicm\0}}rules\0shrc\0}");
+        // Icm: blinds and the button do not count; with the next hands they do.
+        let icm = json!({"small_blind": 1, "ante": 0, "ante_type": "every_player", "payoffs": {"moving_button": true, "model": {"name": "icm", "method_chosen": "auto"}}});
+        assert_eq!(of_a_list(&icm), b"{payoffs\0{model\0{name\0sicm\0}}}");
         assert_eq!(of_a_list(&json!({"bunching": -0.0})), of_a_list(&json!({"bunching": 0})));
         // How exact the flop solves behind a hand are is no part of it.
         let flops = |more: Value| of_a_list(&json!({"flop_values": more}));
@@ -124,7 +122,7 @@ mod tests {
         assert!(flops(mean) == flops(json!({"flops": 8})) && flops(largest) == flops(json!({"flops": 8})) && flops(json!({"flops": 9})) != flops(json!({"flops": 8})));
         let mut fgs = icm.clone();
         fgs["payoffs"]["model"]["name"] = json!("fgs");
-        assert_eq!(of_a_list(&fgs), [&b"{ante\0"[..], &n(0.0), b"payoffs\0{model\0{name\0sfgs\0}moving_button\0t}rules\0shrc\0small_blind\0", &n(1.0), b"}"].concat());
+        assert_eq!(of_a_list(&fgs), [&b"{ante\0"[..], &n(0.0), b"payoffs\0{model\0{name\0sfgs\0}moving_button\0t}small_blind\0", &n(1.0), b"}"].concat());
         fgs["payoffs"]["model"]["next_level"] = json!({"ante": 2});
         assert!(of_a_list(&fgs).windows(9).any(|w| w == b"ante_type"));
     }

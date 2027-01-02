@@ -425,6 +425,9 @@ impl Solve for Solving<'_> {
     fn measure(&mut self) -> Result<f64, Error> {
         theta_runtime::gains::worst_gain(&self.part.gains())
     }
+    fn watched(&self) -> bool {
+        true
+    }
     fn cancelled(&self) -> bool {
         (self.stop)()
     }

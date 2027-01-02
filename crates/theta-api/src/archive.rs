@@ -49,7 +49,7 @@ pub fn bubble_schema() -> Value {
             "path": {"type": "string", "description": "A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; \
                                                        or give stacks and equity."},
             "stacks": of("stacks"),
-            "big_blind": {"type": "number", "description": "Accepted as nash takes it; only FGS and continuation go by the blinds."},
+            "big_blind": {"type": "number", "exclusiveMinimum": 0, "description": "Accepted as nash takes it; only FGS and continuation go by the blinds."},
             "small_blind": {"type": "number"},
             "ante": {"type": "number", "minimum": 0, "description": "FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none."},
             "ante_type": of("ante_type"),
@@ -125,7 +125,7 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             let ante = a.ante.unwrap_or(0.0);
             let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, ante, 0.0);
             amounts.extend(equity.amounts());
-            let grain = grain_of(&amounts, Some(a.big_blind), theta_preflop::compat::mode());
+            let grain = grain_of(&amounts, Some(a.big_blind));
             // The blinds are optional here: only the stacks count.
             check_table(&a.stacks, 1.0, 0.0, ante, 0.0, grain)?;
             amount("big_blind", a.big_blind, grain)?;
@@ -133,7 +133,6 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             warnings = rounding_warnings(&amounts, grain);
             let units = |chips: f64| grain.units(chips);
             let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(ante))
-                .with_compat(theta_preflop::compat::mode())
                 .with_grain(grain);
             setup.ante_type = a.ante_type.unwrap_or_default().into();
             setup.skip_sb = a.skip_sb;
@@ -142,10 +141,30 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             (setup, equity.into_model(players, grain)?)
         }
     };
-    let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
+    let factors = theta_library::bubble::bubble_factors(&setup, &model)?;
     let n = setup.players();
-    let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
+    let names = theta_preflop::named::shown_names(n, setup.skip_sb);
     Ok(Factors { names, factors, warnings })
+}
+
+/// Which decisions of the tree are written.
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum ScopeArg {
+    #[default]
+    All,
+    Depth,
+    Through,
+    Selected,
+}
+
+/// What the EVs of a tournament are shown in.
+#[derive(Deserialize, Default, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum DisplayArg {
+    #[default]
+    TableEquity,
+    RegularPrizes,
 }
 
 /// The export's settings, HRC's dialog's.
@@ -154,8 +173,8 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
 pub struct ExportOptions {
     #[serde(default)]
     output: Option<String>,
-    #[serde(default = "d_scope")]
-    scope: String,
+    #[serde(default)]
+    scope: ScopeArg,
     #[serde(default)]
     depth: usize,
     #[serde(default)]
@@ -170,8 +189,8 @@ pub struct ExportOptions {
     board: Option<String>,
     #[serde(default = "d_format")]
     format: String,
-    #[serde(default = "d_display")]
-    display: String,
+    #[serde(default)]
+    display: DisplayArg,
 }
 
 #[derive(Deserialize)]
@@ -180,8 +199,8 @@ pub struct ExportArgs {
     path: String,
     #[serde(default)]
     output: Option<String>,
-    #[serde(default = "d_scope")]
-    scope: String,
+    #[serde(default)]
+    scope: ScopeArg,
     #[serde(default)]
     depth: usize,
     #[serde(default)]
@@ -196,17 +215,10 @@ pub struct ExportArgs {
     board: Option<String>,
     #[serde(default = "d_format")]
     format: String,
-    #[serde(default = "d_display")]
-    display: String,
+    #[serde(default)]
+    display: DisplayArg,
 }
 
-fn d_display() -> String {
-    "table_equity".into()
-}
-
-fn d_scope() -> String {
-    "all".into()
-}
 fn d_threshold() -> f64 {
     0.1
 }
@@ -234,8 +246,7 @@ fn option_properties() -> Value {
                                                     calculation, extends its own board to later streets."},
         "display": {"type": "string", "enum": ["table_equity", "regular_prizes"], "default": "table_equity",
                     "description": "The unit of the EVs of a tournament hand: percent of the table's equity before the hand \
-                                    or of the regular prizes (named in equity.json's equityUnit). HRC, and HRC mode \
-                                    (THETA_COMPAT=hrc), always export table equity."},
+                                    or of the regular prizes (named in equity.json's equityUnit). HRC always exports table equity."},
         "format": {"type": "string", "enum": ["json", "text"], "default": "json",
                    "description": "json: the archive (settings.json, equity.json, nodes/N.json). text: HRC's plain-text \
                                    list of the ranges of every action before the flop."}
@@ -275,19 +286,8 @@ struct Source<'a> {
 
 /// The buckets of a saved hand's own abstraction, read when first needed.
 fn saved_buckets(settings: &Value) -> impl FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, String> + '_ {
-    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
-    move |boards: &[CardSet], street: usize, player: usize| {
-        if source.is_none() {
-            source = Some(crate::nash::bucket_source(settings)?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(theta_preflop::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = boards.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    }
+    let mut groups = theta_preflop::abstraction::OpenedWhenAsked::new(|| crate::nash::bucket_source(settings));
+    move |boards: &[CardSet], street: usize, player: usize| groups.buckets_on(boards, street, player)
 }
 
 pub fn json_export(a: ExportArgs) -> Result<Output, String> {
@@ -349,7 +349,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
         Some(_) => crate::nash::quality::of_solver(solver)?,
         None => crate::nash::quality::of_save(&save)?,
     };
-    let decision = |text: &str| crate::nash::decision_named(&solver, text);
+    let decision = |text: &str| crate::nash::decision_named(solver, text);
     export_of(Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets, quality }, &options)
 }
 
@@ -360,20 +360,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
 pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, a: &ExportOptions, quality: Quality) -> Result<Value, String> {
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let normal = |path: &str| path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "");
-    let decision = |text: &str| -> Result<usize, String> {
-        let text = text.trim();
-        match text.parse::<usize>() {
-            Ok(index) => decisions.get(index).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-            Err(_) if text.is_empty() => Ok(0),
-            Err(_) => decisions
-                .iter()
-                .copied()
-                .find(|&i| normal(&solver.nodes[i].path_string()) == normal(text))
-                .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
-        }
-    };
+    let decision = |text: &str| crate::nash::decision_named(solver, text);
     let mut buckets =
         |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, String> { Err("a hand of the enumerated engine has no board".into()) };
     if a.board.is_some() {
@@ -393,7 +380,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let Source { tree, settings, pre_hand, own, decision, buckets: buckets_on, quality } = source;
     let boards = match &a.board {
         Some(text) => {
-            let board = Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?.streets;
+            let board = Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets;
             // HRC refuses a board that does not continue the calculation's own.
             if own.as_ref().is_some_and(|own| own.len() > board.len() || own.iter().zip(&board).any(|(a, b)| a != b)) {
                 return Err("board: it must start with the board of the calculation".into());
@@ -402,28 +389,20 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
         }
         None => own.clone().unwrap_or_default(),
     };
-    let scope = match a.scope.as_str() {
-        "all" => Scope::All,
-        "depth" => Scope::Depth(a.depth),
-        "through" => Scope::Through { node: decision(a.node.as_deref().ok_or("node: scope through needs a decision")?)?, depth: a.depth },
-        "selected" => Scope::Selected(a.nodes.iter().map(|n| decision(n)).collect::<Result<_, _>>()?),
-        _ => return Err("scope must be all, depth, through or selected".into()),
+    let scope = match a.scope {
+        ScopeArg::All => Scope::All,
+        ScopeArg::Depth => Scope::Depth(a.depth),
+        ScopeArg::Through => Scope::Through { node: decision(a.node.as_deref().ok_or("node: scope through needs a decision")?)?, depth: a.depth },
+        ScopeArg::Selected => Scope::Selected(a.nodes.iter().map(|n| decision(n)).collect::<Result<_, _>>()?),
     };
-    if !(0.0..=100.0).contains(&a.threshold) {
-        return Err("threshold: a percentage between 0 and 100".into());
-    }
     let threshold = a.threshold / 100.0;
-    let regular_prizes = match a.display.as_str() {
-        "table_equity" => false,
-        "regular_prizes" => true,
-        _ => return Err("display must be table_equity or regular_prizes".into()),
-    };
+    let regular_prizes = a.display == DisplayArg::RegularPrizes;
     let hand = Hand { tree, settings, pre_hand, boards: &boards, subtree: own.is_some(), regular_prizes };
     if a.format == "text" {
         let text = format!("{}\n{}", quality.text, archive::text(&hand, &scope, threshold)?);
         return Ok(match &a.output {
             Some(file) => {
-                std::fs::write(file, &text).map_err(|e| format!("{file}: {e}"))?;
+                theta_runtime::files::write_over(file.as_ref(), &text).map_err(|e| format!("{file}: {e}"))?;
                 with(&quality, json!({"file": file}), format!("wrote {file}"))
             }
             None => Output { json: json!({"text": text, "quality": quality}), text },

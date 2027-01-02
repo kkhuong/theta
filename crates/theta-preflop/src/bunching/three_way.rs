@@ -364,7 +364,6 @@ mod tests {
     use super::*;
     use crate::hands::class_index;
     use crate::preflop3::{self, Order};
-    use crate::compat::Compat;
 
     /// The folds, the jam and the call of the spot of results/bunching_3way_2026-12-22.
     fn spot() -> (Vec<FolderModel>, Vec<f64>, Vec<f64>) {
@@ -380,7 +379,7 @@ mod tests {
         let (folds, jam, call) = spot();
         let all = vec![1.0; N];
         let shift = measure(2, [&jam, &call, &all], &folds, NOISE).unwrap();
-        let table = preflop3::table(Compat::Fixed).unwrap();
+        let table = preflop3::table().unwrap();
         for (hand, dealt) in [("TT", 0.3895), ("AKo", 0.3833), ("76s", 0.2598), ("22", 0.2499)] {
             let x = class_index(hand).unwrap();
             let mut row = [0.0; ORDERS];

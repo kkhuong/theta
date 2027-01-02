@@ -26,7 +26,7 @@
 //! the strategy reported for a node is the weighted average of the
 //! strategies played there.
 
-use crate::betting::{end_state, format_path, Action, ActionKind, Compat, HandSetup, Position};
+use crate::betting::{end_state, format_path, Action, ActionKind, HandSetup, Position};
 use crate::eval::evaluate;
 use crate::hands::{combos, NUM_CLASSES};
 use crate::nash::{children, settle, EndSet, EquityModel, Valuation};
@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod accuracy;
 pub mod boardlock;
 mod gpu;
+mod learnt;
 pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
@@ -88,34 +89,38 @@ pub mod bunching {
             let child = line.get(i + 1).map_or(node, |&(next, _)| next);
             steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
         }
-        Ok(Bunching::from_line(solver.setup.players(), steps, solver.setup.compat))
+        Ok(Bunching::from_line(solver.setup.players(), steps))
     }
 }
 mod convergence;
 pub mod memory;
 pub mod progress;
-pub mod linestats;
+pub mod hands_from;
+mod stretch;
 pub mod live;
 mod lookahead;
 mod moved;
+pub mod settled;
 pub mod playout;
 mod prune;
 pub mod realization;
 mod ranges;
+pub mod aimed;
 mod runouts;
 mod saved;
-pub mod settled;
+mod together;
 mod view;
 
-pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
+pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch, Stop};
 pub use accuracy::{Accuracy, Care, Gain};
 pub use moved::{Learnt, Moved, COMMON};
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
+pub use stretch::Stretch;
 pub use progress::{Progress, RunControl, TimeLeft, Until};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
-pub use view::{mean_of_the_solved, or_nothing, saved_updated, NOT_SOLVED};
+pub use view::{mean_of_the_solved, or_nothing, saved_has_played, share_of, share_of_classes, without_strategy, NOT_SOLVED};
 use ranges::RangeDealer;
 
 /// Maps hole cards on a board to a bucket index, per street (HRC `oj`).
@@ -188,6 +193,9 @@ impl Buckets for ClassBuckets {
     }
 }
 
+/// The bucket of every combo on a street of a board, for a player (`(street, player)`; -1: none), as the calculation's abstraction has it.
+pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, String> + 'a;
+
 /// What a count mixed into a seed counts ([`McSolver::run_seed`], [`McSolver::branch_seed`]): equal counts of two kinds give two seeds.
 #[derive(Clone, Copy)]
 #[repr(u64)]
@@ -198,8 +206,10 @@ enum SeedOf {
     Reset = u64::MAX - 1,
     /// The updates of the decision a branch solve starts at.
     Branch = u64::MAX - 2,
+    /// The number of a decision that deals are aimed at ([`aimed`]), so that each draws cards of its own.
+    Learner = u64::MAX - 3,
     /// The updates of all decisions, for the deals that measure them.
-    Measure = u64::MAX - 3,
+    Measure = u64::MAX - 4,
 }
 
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).
@@ -859,7 +869,8 @@ pub struct Decision {
     fold_despite_check: bool,
     /// ... and the check does not end the hand.
     check_continues: bool,
-    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
+    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest. A bucket with [`NOT_SOLVED`] is not locked: it had no
+    /// strategy when its action was locked as it was played ([`Self::lock_current`]).
     locks: Vec<Option<Vec<f64>>>,
     /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
     /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
@@ -867,6 +878,13 @@ pub struct Decision {
     /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
     /// without a warm-up. Shown values only: never saved, and not subtracted from what [`Self::values`] saves.
     warm_values: Box<[f64]>,
+}
+
+/// Of a bucket's locked frequencies, one per action ([`NOT_SOLVED`]: not locked): which are locked, they, and their sum.
+fn locked_in(fixed: Vec<f64>) -> (Vec<bool>, Vec<f64>, f64) {
+    let locked = fixed.iter().map(|f| !f.is_nan()).collect();
+    let total = fixed.iter().copied().map(or_nothing).sum();
+    (locked, fixed, total)
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -962,20 +980,21 @@ impl Decision {
     /// action: the average strategy, except after the flop in a whole hand,
     /// where HRC keeps no average per bucket and this is the current strategy.
     pub fn average(&self, bucket: usize) -> Vec<f64> {
-        if self.is_locked() {
+        if self.is_locked_for(bucket) {
             // HRC has this for nodes that keep strategy sums per bucket only (it fails on the
             // others); a node without them shares out what the locks leave by its regrets.
-            let n = self.children.len();
             let base = self.store.sums(bucket).unwrap_or(self.store.regrets(bucket));
-            let values: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-            let (locked, fixed, total) = self.locked_at(bucket);
-            return locked_strategy(&values, &locked, &fixed, total, false);
+            return self.beside_the_locks(bucket, base, false);
         }
         self.store.average(bucket)
     }
 
     fn is_locked(&self) -> bool {
         self.locks.iter().any(Option::is_some)
+    }
+
+    fn is_locked_for(&self, bucket: usize) -> bool {
+        self.locks.iter().flatten().any(|f| !f[bucket].is_nan())
     }
 
     /// The first action is a fold although checking is free (it is never played then, unless it is locked).
@@ -987,35 +1006,32 @@ impl Decision {
     /// Whether the locks fix all that a bucket's hands do here.
     fn holds(&self, bucket: usize) -> bool {
         self.is_locked() && {
-            let total: f64 = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-            total >= 1.0 || self.locks.iter().all(Option::is_some)
+            let (locked, _, total) = self.locked_at(bucket);
+            total >= 1.0 || locked.iter().all(|&l| l)
         }
     }
 
     /// Which actions are locked, their frequencies for a bucket, and the sum of those.
     fn locked_at(&self, bucket: usize) -> (Vec<bool>, Vec<f64>, f64) {
-        let locked: Vec<bool> = self.locks.iter().map(Option::is_some).collect();
-        let fixed: Vec<f64> = self.locks.iter().map(|l| l.as_ref().map_or(f64::NAN, |f| f[bucket])).collect();
-        let total = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-        (locked, fixed, total)
+        locked_in(self.locks.iter().map(|l| l.as_ref().map_or(NOT_SOLVED, |f| f[bucket])).collect())
     }
 
-    /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`), in the hand's mode `compat`.
-    fn current(&self, bucket: usize, out: &mut [f64], compat: Compat) {
-        if !self.is_locked() {
+    /// A bucket's strategy where actions are locked: the rest by the values that the store has from `base` on ([`locked_strategy`]).
+    // (Always inlined: `current` is called at every decision of a deal.)
+    #[inline(always)]
+    fn beside_the_locks(&self, bucket: usize, base: usize, shift: bool) -> Vec<f64> {
+        let values: Vec<f64> = (0..self.children.len()).map(|a| self.store.data[base + a].get()).collect();
+        let (locked, fixed, total) = self.locked_at(bucket);
+        locked_strategy(&values, &locked, &fixed, total, shift)
+    }
+
+    /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`).
+    fn current(&self, bucket: usize, out: &mut [f64]) {
+        if !self.is_locked_for(bucket) {
             return self.store.current(bucket, self.fold_despite_check, out);
         }
-        let n = self.children.len();
         let base = self.store.regrets(bucket);
-        let regrets: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-        let (locked, mut fixed, total) = self.locked_at(bucket);
-        if self.fold_despite_check && compat.is_hrc() {
-            // HRC drops a locked fold here unless that leaves nothing to choose
-            // (in HRC mode only: otherwise a locked fold is played as locked).
-            let count = locked.iter().filter(|&&l| l).count();
-            fixed[0] = if count + 1 >= n { f64::NAN } else { 0.0 };
-        }
-        out[..n].copy_from_slice(&locked_strategy(&regrets, &locked, &fixed, total, true));
+        out[..self.children.len()].copy_from_slice(&self.beside_the_locks(bucket, base, true));
     }
 
     /// Fixes how often each bucket takes `action` (`my.a(int, double[])`):
@@ -1035,7 +1051,7 @@ impl Decision {
         let new: Vec<f64> = frequencies.iter().map(|f| f.clamp(0.0, 1.0)).collect();
         for (bucket, &mine) in new.iter().enumerate() {
             let others: f64 =
-                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| f[bucket]).sum();
+                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| or_nothing(f[bucket])).sum();
             let total = others + mine;
             if total > 1.0 {
                 let scale = (1.0 - mine) / (total - mine);
@@ -1050,7 +1066,7 @@ impl Decision {
         Ok(())
     }
 
-    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`).
+    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`). Hands without a strategy have none to lock: they stay open.
     pub fn lock_current(&mut self, action: usize) -> Result<(), String> {
         if self.locks.get(action).is_some_and(Option::is_some) {
             return Ok(());
@@ -1058,7 +1074,7 @@ impl Decision {
         if action >= self.children.len() {
             return Err(format!("the node has no action {action}"));
         }
-        let now: Vec<f64> = (0..self.buckets()).map(|b| self.average(b)[action]).collect();
+        let now: Vec<f64> = (0..self.buckets()).map(|b| self.shown(b)[action]).collect();
         self.drop_targets();
         self.locks[action] = Some(now);
         Ok(())
@@ -1076,8 +1092,7 @@ impl Decision {
     /// its strategy until new deals come in, others are cleared. Actions
     /// locked to ranges and a frequency lock exclude each other: setting
     /// one removes the other.
-    /// `compat`: the hand's mode ([`HandSetup::compat`]), as for [`Self::reset`].
-    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64], compat: Compat) -> Result<(), String> {
+    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64]) -> Result<(), String> {
         let n = self.children.len();
         if wanted.len() != n || edge.len() != n {
             return Err(format!("the node has {n} actions"));
@@ -1114,7 +1129,7 @@ impl Decision {
             let (wanted, edge): (Vec<f64>, Vec<f64>) = (wanted.iter().map(single).collect(), edge.iter().map(single).collect());
             store.target = Some(Target::new(&wanted, &edge, origin.code()));
             self.store = store;
-            self.reset(true, compat);
+            self.reset(true);
         } else {
             store.target = Some(Target::new(&wanted, edge, origin.code()));
             self.store = store;
@@ -1177,8 +1192,7 @@ impl Decision {
     /// "reset"): the strategy sums, and with `regrets` the regrets and the
     /// update count too. HRC scales them to almost nothing instead of
     /// clearing them, so the strategy shown stays the same until new deals come in.
-    /// `compat`: the hand's mode ([`HandSetup::compat`]).
-    pub fn reset(&mut self, regrets: bool, compat: Compat) {
+    pub fn reset(&mut self, regrets: bool) {
         let (n, kind) = (self.children.len(), self.store.kind);
         const TINY: f64 = 1.0e-20;
         let shrink = |range: std::ops::Range<usize>| {
@@ -1196,15 +1210,11 @@ impl Decision {
                 }
             }
         }
-        if kind.sums_apart() && !compat.is_hrc() {
-            // Outside HRC mode the store is first brought up to date, so that
-            // the exact counter (and the edges of a frequency lock) carry on
-            // from where they are rather than from the last write-out.
-            self.store.write_out();
-        }
         if kind.sums_apart() {
-            // `mD.a(double)`, `mz.b(double)`: the sums restart from what was
-            // last written out, and the exact counter from the one in the array.
+            // The store is first brought up to date, so that the exact counter
+            // (and the edges of a frequency lock) carry on from where they are.
+            // `mD.a(double)`, `mz.b(double)`: the sums restart from what is then written out.
+            self.store.write_out();
             for cell in &self.store.written {
                 cell.set(cell.get() * TINY);
             }
@@ -1465,6 +1475,8 @@ impl Deal {
 /// Per-thread state: the generator and the scratch space of the traversal (`ma`).
 struct Worker {
     rng: Rng,
+    /// How much an update below a decision counts ([`Branch::counts`]); 1 everywhere else.
+    weight: f64,
     /// Other threads update the same stores meanwhile ([`McSolver::run_parallel`] with more than
     /// one thread): regret and counter updates are atomic. Off for a worker that has the tree to
     /// itself, whose updates are plain loads and stores of the same values (the same bits).
@@ -1477,6 +1489,16 @@ struct Worker {
     spare: Option<Deal>,
 }
 
+/// Numbers in a walk's scratch space at the start; it grows with the tree.
+const WALK_BUFFER: usize = 1024;
+
+impl Worker {
+    /// For a walk over the tree of a hand of `players`, one board a showdown.
+    fn new(rng: Rng, shared: bool, players: usize) -> Worker {
+        Worker { weight: 1.0, rng, shared, buffer: vec![0.0; WALK_BUFFER], hands: vec![0; players], runouts: None, spare: None }
+    }
+}
+
 pub struct McSolver {
     /// Of the call that made the hand; its file has it, and a later call that names none deals with it ([`Self::run_seed`]).
     pub seed: u64,
@@ -1484,11 +1506,13 @@ pub struct McSolver {
     /// Its file has it.
     pub stale: Option<String>,
     /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
-    pub rare_pass: Option<crate::rare::RarePass>,
+    pub rare_pass: Option<aimed::AimedPass>,
     /// What was measured of the strategies as they are ([`Self::measure`]); None: nothing since they changed. Its file has it.
     pub accuracy: Option<Accuracy>,
     /// The strategies as they were on the way ([`Self::learnt`]).
     halves: std::sync::Mutex<moved::Halves>,
+    /// See [`Self::is_half_learnt`].
+    half_learnt: bool,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
     updates_unseen: u64,
     pub setup: HandSetup,
@@ -1579,7 +1603,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1589,7 +1613,7 @@ impl McSolver {
     /// ranges of the root node `mg`). The tree must start on the street the
     /// boards end with.
     pub fn set_subtree(&mut self, subtree: Subtree) -> Result<(), String> {
-        let dealer = RangeDealer::new(subtree, self.setup.players(), self.setup.compat)?;
+        let dealer = RangeDealer::new(subtree, self.setup.players())?;
         let street = self.nodes[0].decision().map(|d| d.street);
         if street != Some(dealer.subtree.street()) {
             return Err(format!(
@@ -1607,9 +1631,30 @@ impl McSolver {
         self.dealer.as_ref().map(|d| &d.subtree)
     }
 
+    /// The board hands are dealt on, cumulative per street: the `given` one, which has to continue that of a postflop calculation, else the calculation's own; `None`
+    /// for a whole hand without one.
+    fn board_for_hands(&self, given: Option<&[u64]>) -> Result<Option<Vec<u64>>, String> {
+        let own = self.subtree().map(|s| s.boards.as_slice());
+        match (given, own) {
+            // `McHandEditorInput.m251_a` refuses any other board.
+            (Some(given), Some(own)) if !given.starts_with(own) => Err("the board must continue the board of the calculation".into()),
+            _ => Ok(given.or(own).map(<[u64]>::to_vec)),
+        }
+    }
+
     /// Whether the buckets of a node on `street` are the 169 hand classes.
     pub fn buckets_are_classes(&self, street: usize) -> bool {
         street == 0 || self.abstraction.by_class()
+    }
+
+    /// In how many of the deals that come to the decision `node` its player holds a hand of `bucket`, before anybody has folded.
+    fn share_of_deals(&self, node: usize, bucket: usize) -> f64 {
+        let decision = self.nodes[node].decision().expect("a decision");
+        if self.buckets_are_classes(decision.street) {
+            crate::hands::class_weight(bucket) as f64 / combos().cards.len() as f64
+        } else {
+            1.0 / decision.buckets() as f64
+        }
     }
 
     /// The tree in the explicit form [`Self::from_tree`] takes.
@@ -1735,7 +1780,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, halves: Default::default(), accuracy: None, half_learnt: false, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.
@@ -1759,43 +1804,6 @@ impl McSolver {
         })
     }
 
-    /// Runs `iterations` sampled deals on the calling thread. With the same
-    /// generator state this reproduces HRC's sampling loop exactly.
-    pub fn run(&mut self, iterations: u64) {
-        let n = self.setup.players();
-        self.remember_the_start();
-        self.prepare_runouts();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-        worker.runouts = self.runouts_for(&worker.rng);
-        let mut sums = vec![0.0; n];
-        {
-            let (index, before) = (WalkIndex::new(&self.nodes), self.learnt_from());
-            let mut remember_at = moved::Halves::next_after(before);
-            for dealt in before + 1..=before + iterations {
-                self.iterate(index.as_ref(), &mut worker, &mut sums);
-                if dealt == remember_at {
-                    self.remember(dealt);
-                    remember_at = moved::Halves::next_after(dealt);
-                }
-            }
-        }
-        for (total, s) in self.ev_sum.iter_mut().zip(&sums) {
-            *total += s;
-        }
-        self.rng = worker.rng;
-        self.iterations += iterations;
-        self.now_dealt(iterations);
-    }
-
-    /// Runs `iterations` deals spread over `threads` threads that update the
-    /// same regrets, as HRC does. Fast, but the result depends on how the
-    /// threads interleave.
-    ///
-    /// The deals are handed out in batches of [`deal_batch`] from a shared
-    /// counter, so fast cores (Apple silicon's performance cores) take more
-    /// of them than slow ones instead of waiting for them. Each thread keeps
-    /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
-    /// exactly the sequence it dealt before the batches.
     /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
     /// else `seed` mixed with what the hand has learnt, so a later run deals new hands: the updates of all its decisions, which
     /// its file has too, so a hand read back goes on as the one in memory. (Not the deals: a call on one thread, a branch
@@ -1864,59 +1872,6 @@ impl McSolver {
     /// `Rng::for_worker(seed, 0)` on a hand that has learnt nothing, else other hands than its earlier calls dealt.
     pub fn call_rng(&self, seed: u64) -> Rng {
         Rng::for_worker(self.run_seed(seed), 0)
-    }
-
-    pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
-        let n = self.setup.players();
-        self.remember_the_start();
-        // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
-        // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
-        // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
-        // keeps its seed.
-        let seed = self.run_seed(seed);
-        self.prepare_runouts();
-        let batch = deal_batch();
-        let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
-        let this = &*self;
-        let index = WalkIndex::new(&this.nodes);
-        let index = index.as_ref();
-        let next = AtomicU64::new(0);
-        let (next, before) = (&next, this.learnt_from());
-        let shared = threads > 1;
-        let sums: Vec<Vec<f64>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..threads)
-                .map(|t| {
-                    scope.spawn(move || {
-                        let rng = Rng::for_worker(seed, t);
-                        let runouts = this.runouts_for(&rng);
-                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
-                        let mut sums = vec![0.0; n];
-                        loop {
-                            let start = next.fetch_add(batch, Ordering::Relaxed);
-                            if start >= iterations {
-                                break;
-                            }
-                            let end = (start + batch).min(iterations);
-                            for _ in start..end {
-                                this.iterate(index, &mut worker, &mut sums);
-                            }
-                            if moved::Halves::due(before + start, before + end) {
-                                this.remember(before + end);
-                            }
-                        }
-                        sums
-                    })
-                })
-                .collect();
-            handles.into_iter().map(|h| h.join().expect("worker panicked")).collect()
-        });
-        for thread in sums {
-            for (total, s) in self.ev_sum.iter_mut().zip(&thread) {
-                *total += s;
-            }
-        }
-        self.iterations += iterations;
-        self.now_dealt(iterations);
     }
 
     /// Deals one hand and walks the tree (`mn`, mode 0; with a subtree, mode 1).
@@ -2038,11 +1993,11 @@ impl McSolver {
         if worker.buffer.len() <= at + 2 * n {
             worker.buffer.resize(((at + 2 * n) << 1).next_power_of_two(), 0.0);
         }
-        d.current(bucket, &mut worker.buffer[at..at + n], self.setup.compat);
+        d.current(bucket, &mut worker.buffer[at..at + n]);
         // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
         // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
-        // against that). HRC explores it.
-        if !self.setup.compat.is_hrc() && d.holds(bucket) {
+        // against that).
+        if d.holds(bucket) {
             return self.sample(worker, at, n, f64::INFINITY);
         }
         self.sample(worker, at, n, d.store.data[0].get())
@@ -2120,7 +2075,7 @@ impl McSolver {
                     let reach = if a == sampled { reach } else { 0.0 };
                     worker.buffer[at + n + a] = self.walk_one(worker, deal, d.children[a], player, own_decisions, reach, below);
                 }
-                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
+                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }
@@ -2649,7 +2604,7 @@ mod tests {
         for model in models {
             let solve = |inline: bool| {
                 INLINE_ENDS.with(|f| f.set(inline));
-                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000, 180_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000, 180_000], 10_000, 5_000, 10_000);
                 let rules = TreeRules::General(Default::default());
                 let solver = McSolver::new(setup, model.clone(), 6, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4]));
                 INLINE_ENDS.with(|f| f.set(false));
@@ -2671,7 +2626,7 @@ mod tests {
         use crate::tree::CheckNode;
         let solve = |old: bool| {
             OLD_WALK.with(|f| f.set(old));
-            let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+            let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000], 10_000, 5_000, 10_000);
             let mut mc = McSolver::with_postflop(
                 setup,
                 EquityModel::ChipEv { rake: None },
@@ -2700,7 +2655,7 @@ mod tests {
                 let n = d.children.len();
                 let mut wanted = vec![None; n];
                 wanted[0] = Some(0.4);
-                d.set_targets(&wanted, &vec![0.0; n], Compat::Hrc).unwrap();
+                d.set_targets(&wanted, &vec![0.0; n]).unwrap();
             }
             mc.run(15_000);
             mc.run(5_000);
@@ -2743,7 +2698,7 @@ mod tests {
         for model in models {
             let solve = |inline: bool| {
                 INLINE_ENDS.with(|f| f.set(inline));
-                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000], 10_000, 5_000, 10_000);
                 let rules = TreeRules::General(Default::default());
                 let check = CheckRules::app(false);
                 let solver = Solver::with_rules(setup, model.clone(), 3, AlgorithmKind::FictitiousPlay, &rules, check);
@@ -2797,7 +2752,7 @@ mod tests {
     #[test]
     fn heads_up_agrees_with_the_enumerated_solver() {
         use crate::nash::{AlgorithmKind, Solver};
-        let setup = || HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = || HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let model = || EquityModel::ChipEv { rake: None };
         let mut exact = Solver::new(setup(), model(), 3, AlgorithmKind::FictitiousPlay).unwrap();
         exact.iterate(300).unwrap();

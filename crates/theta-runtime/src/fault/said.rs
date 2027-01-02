@@ -92,6 +92,13 @@ pub fn board(problem: &str) -> Fault {
     .field("board")
 }
 
+pub const WRITE_BOARD: &str = "Write the board like Kh7d2c.";
+
+/// A text that is no board, or has commas in it.
+pub fn board_unread(text: &str) -> Fault {
+    board(&format!("\"{}\" is not a board.", text.trim())).fix(WRITE_BOARD)
+}
+
 // ---------------------------------------------------------------- pot, stacks, blinds, sizes, rake
 
 pub fn pot() -> Fault {
@@ -150,6 +157,20 @@ pub fn max_bet(cap: &str) -> Fault {
 
 pub fn min_bet() -> Fault {
     say(Code::Blinds, "The smallest bet is less than a big blind.", "The smallest bet in no-limit hold'em is one big blind: leave it blank, or enter a larger one.").field("caps.min_bet")
+}
+
+/// A hand-history text with no hand in it that is read; `cash`: it has cash hands.
+pub fn no_hands(cash: bool) -> Fault {
+    let (plain, fix) = if cash {
+        ("These are cash hands, and only tournament hands are read.", "Use the hand histories of tournaments.")
+    } else {
+        ("No hand could be read from this text.", "Use whole hand histories, as the poker room writes them. Import says which rooms are read.")
+    };
+    say(Code::BadRequest, plain, fix).field("text")
+}
+
+pub fn small_over_big() -> Fault {
+    say(Code::Blinds, "The small blind is larger than the big blind.", "Enter the small blind first, then the big blind.").field("small_blind")
 }
 
 pub fn blinds(field: &str) -> Fault {
@@ -235,6 +256,11 @@ pub fn rake() -> Fault {
     .field("rake")
 }
 
+pub fn rake_and_prizes() -> Error {
+    const WHY: &str = "Rake is for cash games; a tournament with prizes has none.";
+    say(Code::Rake, WHY, "Take the rake out, or choose chip EV.").field("rake").error(WHY)
+}
+
 // ---------------------------------------------------------------- tournaments
 
 /// `field`: "equity.payouts", or "payouts" where an operation takes them bare.
@@ -255,6 +281,26 @@ pub fn seating() -> Fault {
         "Enter everyone's stack by seat, or choose ICM.",
     )
     .field("equity")
+}
+
+/// Players listed in another order than their positions act in after the flop.
+pub fn seats_order() -> Fault {
+    say(Code::Seating, "The player who acts first after the flop has to come first.", "Swap the two positions, with their ranges.").field("seats")
+}
+
+/// The same of the two blinds, where nobody said how many were dealt in.
+pub fn seats_order_of_the_blinds() -> Fault {
+    say(
+        Code::Seating,
+        "The small blind acts first after the flop at a table of three or more, the big blind heads-up.",
+        "Heads-up: set \"Players at the table\" to 2. Else swap the two positions, with their ranges.",
+    )
+    .field("seats")
+}
+
+/// Positions that the table does not have, or that two players share.
+pub fn seats_of_the_table() -> Fault {
+    say(Code::Seating, "These positions do not fit the table.", "Choose other positions, or change \"Players at the table\".").field("seats")
 }
 
 pub fn fgs_depth() -> Fault {
@@ -360,10 +406,19 @@ pub fn storage_lock() -> Fault {
     )
 }
 
+pub fn lock_without_hands() -> Fault {
+    say(
+        Code::Nodelock,
+        "No hand gets to this decision, so there is no range whose frequency could be set.",
+        "Nodelock an earlier decision so that hands get here, or give the hands here a strategy of their own.",
+    )
+    .field("frequency")
+}
+
 pub fn lock_frequency() -> Fault {
     say(
         Code::Nodelock,
-        "A frequency has to be between 0% and 100%.",
+        "Each frequency has to be between 0% and 100%, and all of them together no more than 100%.",
         "Enter how often the action is taken.",
     )
     .field("frequency")
@@ -600,6 +655,21 @@ pub fn bad_request() -> Fault {
     say(Code::BadRequest, "Theta could not use one of the values it was sent.", "Check the fields for a blank or a word where a number belongs. If they are all right, this is a bug: the details say where.")
 }
 
+/// Files that one call would write over without a word.
+pub fn files_there(paths: &[&str]) -> Fault {
+    let names: Vec<&str> = paths.iter().map(|path| name_of(path)).collect();
+    let (exist, they_are) = if names.len() == 1 { ("exists", "it is") } else { ("exist", "they are") };
+    say(Code::FileThere, format!("{} {exist} already.", names.join(" and ")), format!("Choose another name, or say that {they_are} to be replaced."))
+}
+
+/// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code). `advice`: ": write 1.5, without quotes", or nothing.
+pub fn value(name: &str, what: &str, advice: &str) -> Fault {
+    let plain = |text: &str| text.replace('_', " ");
+    let (name, what) = (plain(name), plain(what.split(", not ").next().unwrap_or(what)));
+    let name = name.chars().take(1).flat_map(char::to_uppercase).chain(name.chars().skip(1)).collect::<String>();
+    say(Code::Value, format!("{name} {what}{advice}."), "Change it and try again.")
+}
+
 pub fn broke_down() -> Fault {
     say(Code::BrokeDown, "The solve went wrong and its strategy cannot be trusted, so none is shown.", "Solve it again; if it happens again, change a bet size or a range a little, and report it with the details.")
 }
@@ -682,6 +752,9 @@ mod tests {
             stopped(),
             bad_request(),
             broke_down(),
+            files_there(&["b.theta"]),
+            files_there(&["b.theta", "b.hrcv"]),
+            value("max_iterations", "must be at least 0, not -1", ""),
             internal(),
         ];
         for f in all {

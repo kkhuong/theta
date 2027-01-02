@@ -350,9 +350,8 @@ fn a_frequency_target_is_reached_on_the_device() {
     for wanted in [0.05, 0.3, 0.8] {
         let new = || {
             let mut s = accuracy::spots(true)[1].solver(1, 8);
-            let compat = s.setup.compat;
             accuracy::decision(&mut s, 0)
-                .set_targets(&[None, Some(wanted)], &[0.0; 2], compat)
+                .set_targets(&[None, Some(wanted)], &[0.0; 2])
                 .unwrap();
             s
         };

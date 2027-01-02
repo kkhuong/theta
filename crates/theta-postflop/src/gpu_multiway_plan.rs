@@ -30,10 +30,13 @@
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::cards::Card;
+use crate::gpu_commands::CommandSize;
 use crate::multiway::payoff::code_of;
-use crate::multiway::run::{Check, Outcome, Plan};
+use crate::multiway::run::{Check, Outcome, Plan, Step};
+use theta_runtime::control::Control;
 use crate::multiway::showdown::Route;
-use crate::multiway::solver::{Algorithm, Game};
+use crate::method::CfrVariant;
+use crate::multiway::solver::Game;
 use crate::multiway::tree::{ActionNode, Node};
 use crate::run::{Now, Solve};
 use crate::settle::{Settle, SettleConfig};
@@ -206,7 +209,7 @@ pub struct Plan3 {
     pub decisions: Vec<u32>,
     /// Whether the game keeps strategy sums (not the low-memory last iterate).
     pub sums: bool,
-    pub algorithm: Option<Algorithm>,
+    pub algorithm: Option<CfrVariant>,
     /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
     pub df: bool,
     /// Per traverser and depth, the terminals (ranges into `list`) whose payoff for that traverser depends on the
@@ -401,33 +404,6 @@ pub fn split_payoff(table: &[f32], folded: &[bool], trav: usize) -> ([f32; 10], 
         *c = *x as f32;
     }
     (cells, [w[0] as f32, w[1] as f32, w[2] as f32, w[3] as f32, top as f32])
-}
-
-/// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
-/// (positive regrets, negative regrets, strategy sums, CFR+ floor).
-pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
-    let tf = t as f32;
-    let ta = {
-        let x = (tf - 1.0).max(0.0);
-        x * x.sqrt()
-    };
-    let lin = (tf - 1.0) / tf;
-    match alg {
-        Algorithm::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
-        Algorithm::DcfrG3 => (ta / (ta + 1.0), 0.5, lin * lin * lin, false),
-        Algorithm::DcfrG4 => (ta / (ta + 1.0), 0.5, lin * lin * lin * lin, false),
-        Algorithm::DcfrPf => {
-            let c = t - 1;
-            let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
-            let tg = (c - base4) as f32;
-            let g = tg / (tg + 1.0);
-            (ta / (ta + 1.0), 0.5, g * g * g, false)
-        }
-        Algorithm::CfrPlus => (1.0, 1.0, lin, true),
-        Algorithm::Linear => (lin, lin, lin, false),
-        Algorithm::DcfrPlus => (ta / (ta + 1.0), 0.0, lin * lin * lin * lin, true),
-        _ => (1.0, 1.0, 1.0, false),
-    }
 }
 
 /// Flatten `game` (which `unsupported` accepted).
@@ -1066,7 +1042,8 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
 /// deepest depth up: the depth's terminals (in batches of `slots`), its decisions and chance nodes (mode 0).
 pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
     s.iteration += 1;
-    let (pos, neg, gamma, plus) = discounts(plan.algorithm.unwrap_or(Algorithm::Dcfr), s.iteration);
+    // (The rules this kernel has neither predict nor weigh a round: `support.rs` refuses the others.)
+    let crate::kernel::Step { pos, neg, strat: gamma, clip: plus, .. } = plan.algorithm.unwrap_or(CfrVariant::Dcfr).step(s.iteration);
     for trav in 0..3u32 {
         let base = Params { pos, neg, gamma, plus: plus as u32, mode: 0, ..plan.params(trav) };
         let only = s.changed;
@@ -1185,7 +1162,8 @@ struct OnGpu<'a, S: ?Sized> {
     /// The last measurement: every player's EV and gain, and the largest gain.
     last: (Vec<f64>, Vec<f64>),
     worst: f64,
-    on_check: &'a mut dyn FnMut(&Check),
+    control: Option<Control>,
+    on_step: &'a mut dyn FnMut(&Step),
 }
 
 impl<S: Solver3 + ?Sized> OnGpu<'_, S> {
@@ -1205,13 +1183,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
     /// As many a call as the backend takes: nothing is read between them.
     fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         self.ran = true;
-        let (mut left, most) = (n as u32, self.s.most_per_call().max(1));
-        while left > 0 {
-            let now = left.min(most);
-            self.s.iterate(now)?;
-            left -= now;
-        }
-        Ok(())
+        CommandSize::Fixed(self.s.most_per_call()).run(n as u32, |now| self.s.iterate(now))
     }
     fn measure(&mut self) -> Result<f64, Error> {
         self.worst = 0.0;
@@ -1233,9 +1205,14 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
         self.s.relock(self.game)
     }
     fn progress(&mut self, now: &Now) {
-        if let Some(pct) = now.checked {
-            (self.on_check)(&Check { iteration: now.iterations as u32, max_gain: self.worst, max_gain_pct_pot: pct });
-        }
+        let check = now.checked.map(|pct| Check { iteration: now.iterations as u32, max_gain: self.worst, max_gain_pct_pot: pct });
+        (self.on_step)(&Step { iteration: now.iterations as u32, cap: now.cap as u32, check });
+    }
+    fn watched(&self) -> bool {
+        self.control.is_some()
+    }
+    fn cancelled(&self) -> bool {
+        self.control.as_ref().is_some_and(Control::is_cancelled)
     }
 }
 
@@ -1248,9 +1225,9 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
 /// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
 /// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
 /// backend's is an error too.
-pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, Error> {
+pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let norm = (0..3).map(|p| game.norm(p)).collect();
-    let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, on_check };
+    let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, control: theta_runtime::control::current(), on_step };
     let ended = crate::run::solve(&mut g, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
     if g.ran {
         g.s.write_back(g.game)?;
@@ -1260,7 +1237,7 @@ pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_fin
     }
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
     // for hand EVs walks the written-back game once more.
-    Ok(Outcome { ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })
+    Ok(Outcome { cancelled: ended.why == crate::run::Why::Cancelled, ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })
 }
 
 /// The solve loop against backends that fail without saying so (no GPU needed).

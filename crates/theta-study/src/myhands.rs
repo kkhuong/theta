@@ -10,7 +10,7 @@
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
 //!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
-//!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
+//!   decision is graded with Play's grading (`theta_grade::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
@@ -52,11 +52,12 @@ use crate::equity::AnteKind;
 use crate::spots::action::{Action, Kind, Taken};
 use crate::spots::exploit::{explain, WhyArgs};
 use crate::spots::same_combo;
-use theta_preflop::grade::grade;
+use theta_grade::grade;
 use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
+use theta_runtime::amount::big_blinds_text;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -263,7 +264,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // Graded postflop hands solved with the folded players' cards (""), and without, by reason.
     let mut bunched: BTreeMap<&'static str, usize> = BTreeMap::new();
     if hands.is_empty() {
-        return Err("no hand could be read from the text (import_hands reads most sites)".into());
+        return Err(theta_history::view::nothing_read(&text).into());
     }
     // A hand read twice (the same file dropped twice, or a newer export of the same tables) is kept once
     // (after GTOpen 1.46.0): the first copy stays, so no flop is solved twice.
@@ -307,7 +308,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
             postflop_done += 1;
         }
     }
+    let mut cancelled = false;
     for (k, h) in hands.iter().enumerate() {
+        if theta_runtime::control::cancelled() {
+            cancelled = true;
+            notes.push(format!("stopped: {k} of {} hands reviewed", hands.len()));
+            break;
+        }
         let Some(hero) = h.hero else { continue };
         let n = h.count();
         let bb = h.big_blind.max(crate::tolerances::NOT_ZERO);
@@ -441,14 +448,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let quality = Quality::worst_of(decisions.iter().map(|d| (d.common().hand.to_string(), d.quality())));
     quality.say(&mut text);
-    Ok(Output {
-        json: json!({"quality": quality, "hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
+    let mut json = json!({"quality": quality, "hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, replays.len())), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
-                     "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
-        text,
-    })
+                     "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"});
+    theta_runtime::control::mark_stopped(&mut json, cancelled);
+    Ok(Output { json, text })
 }
 
 /// Why a hand is not graded: its pot is not known.
@@ -514,19 +520,7 @@ fn flop_roles(a: &Args, h: &Hand) -> Result<(&'static str, &'static str), String
 
 /// The folded players of a hand that saw the flop 2-way, as postflop_solve's `bunching`: theta's 8-max charts for the
 /// hand's preflop line, at the depth of the shorter of the two left. An error says why the charts know none of the folds.
-fn folded_charts(h: &Hand, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
-    if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
-}
-
-/// The spot's `bunching` where [`folded_charts`] has none: off, with the reason (an opened spot must not read as if the user
-/// had turned it off).
-fn none_said(why: &str) -> Value {
-    use crate::spots::bunching::{none_because, NOBODY};
-    if why == NOBODY { json!(NOBODY) } else { none_because(why) }
-}
-
-/// [`folded_charts`] in every mode.
-fn charts_of_line(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+fn folded_charts(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
     let n = pf.folded.len();
     if n == 2 {
         return Err("nobody folded");
@@ -559,6 +553,13 @@ fn charts_of_line(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<V
         out["left_out"] = json!(left);
     }
     if crate::spots::bunching::charts_know(&out) { Ok(out) } else { Err(crate::spots::bunching::ONLY_UNKNOWN) }
+}
+
+/// The spot's `bunching` where [`folded_charts`] has none: off, with the reason (an opened spot must not read as if the user
+/// had turned it off).
+fn none_said(why: &str) -> Value {
+    use crate::spots::bunching::{none_because, NOBODY};
+    if why == NOBODY { json!(NOBODY) } else { none_because(why) }
 }
 
 
@@ -711,6 +712,9 @@ fn postflop_review(
     let mut last_bet: Option<(usize, f64, bool, f64)> = None;
     let result = (|| -> Result<(), String> {
         for (at, act) in h.actions.iter().enumerate().filter(|(_, x)| x.street >= 1) {
+            if theta_runtime::control::cancelled() {
+                return Err("stopped before the end of the hand".into());
+            }
             let st = act.street;
             while street < st {
                 let card = board.get(street).ok_or("missing card")?.clone();
@@ -754,11 +758,7 @@ fn postflop_review(
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 if let Some((name, x)) = &node.hand {
-                    let mut evs = x.action_ev.clone();
-                    // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
-                    if evs.iter().any(|e| e.is_nan()) {
-                        evs = crate::spots::best_values(&handle, &path, name)?;
-                    }
+                    let evs = crate::spots::values_of_hand(&handle, &path, name, &x.action_ev, actions)?;
                     let freqs = &x.strategy;
                     if evs.len() == actions.len() {
                         let g = grade(&evs, freqs, i, 0.5 * bb * rate);
@@ -824,7 +824,7 @@ fn postflop_review(
                                 board: board[..street.min(board.len())].concat(), pot_bb: r3(money.pot / bb), to_call_bb: r3(money.call / bb),
                                 behind_bb: r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), at: Some(at), line: Some(line_names.clone()),
                             },
-                            why, too_close: quality.too_close(g.counted_loss / rate / bb), quality: Some(quality),
+                            why, too_close: quality.too_close(g.counted_loss / rate / bb), quality,
                             prizes: icm.then(|| Prizes { loss: r6(g.counted_loss), ev_loss: r6(g.ev_loss), prizes_per_bb: r6(rate * bb) }),
                             hand: h.id().into(), date: h.date().into(), cards: hero_cards.clone(), class: class.into(),
                         });
@@ -860,7 +860,7 @@ fn first_flop_action_for(line: &[String], oop: bool) -> bool {
 }
 
 fn short(a: &Action, bb: f64) -> String {
-    let amount = fmt_bb(a.amount.unwrap_or(0.0) / bb);
+    let amount = big_blinds_text(a.amount.unwrap_or(0.0) / bb);
     match a.action {
         Kind::Fold => "fold".into(),
         Kind::Check => "check".into(),
@@ -873,18 +873,6 @@ fn short(a: &Action, bb: f64) -> String {
 /// What the smaller tree is, said with each decision it graded.
 const SMALL_TREE: &str = "the full tree was over the memory limit: solved with one flop bet size (50%) and only check or all-in on the turn and river, so bets there are graded against those";
 
-/// Big blinds as the app writes them: two decimals under 10 bb, one from 10 bb, trailing zeros dropped ("7.5", "3.13",
-/// "34.3", "2").
-fn fmt_bb(x: f64) -> String {
-    // Halves away from zero, as the app's numbers (3.125 -> 3.13).
-    let s = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    }
-}
-
 /// A tree action in Theta's own names, as the app writes them (simsmodel.js postflopLabel): "Fold", "Check",
 /// "Call 1.9bb", "b33 (1.9bb)", "r50 (6.8bb)" (rNN: the raise as % of the pot after calling, Pio's convention, to
 /// the street total shown), "All-in 36.8bb" (what it puts in now). `mine`: the player's chips on the street before it.
@@ -894,10 +882,10 @@ fn theta_name(a: &Action, mine: f64, bb: f64) -> String {
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
-        Kind::Call => format!("Call {}bb", fmt_bb(amount / bb)),
-        _ if a.is_allin() => format!("All-in {}bb", fmt_bb(amount / bb)),
-        Kind::Bet => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
-        Kind::Raise => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
+        Kind::Call => format!("Call {}bb", big_blinds_text(amount / bb)),
+        _ if a.is_allin() => format!("All-in {}bb", big_blinds_text(amount / bb)),
+        Kind::Bet => format!("b{pct} ({}bb)", big_blinds_text(amount / bb)),
+        Kind::Raise => format!("r{pct} ({}bb)", big_blinds_text((mine + amount) / bb)),
     }
 }
 
@@ -923,7 +911,7 @@ fn fmt_chips(x: f64) -> String {
 /// "Bet 3.13 bb (50%)", "Raise 9.38 bb (60%)", "All-in 34.3 bb" (the amount is what the action puts in now, as the
 /// tree's own labels).
 fn label_bb(a: &Action, bb: f64) -> String {
-    let (amount, pct) = (fmt_bb(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
+    let (amount, pct) = (big_blinds_text(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
@@ -938,7 +926,7 @@ fn label_bb(a: &Action, bb: f64) -> String {
 /// 6 bb", "Call 2 bb", "All-in 34.3 bb", "Check", "Fold". A hand history's "raise" is a bet when nobody has bet on
 /// the street yet.
 fn played_text(kind: Does, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
-    let amount = fmt_bb(added / bb);
+    let amount = big_blinds_text(added / bb);
     match kind {
         Does::Fold => "Fold".into(),
         Does::Check => "Check".into(),
@@ -1007,7 +995,7 @@ fn replay_actions(h: &Hand) -> Vec<Replayed> {
                 Verb::Bet => format!("bets {x}{all_in}"),
                 Verb::Raise => format!("raises to {x}{all_in}"),
             };
-            Replayed { act: a.clone(), verb, text: words(format!("{} bb", fmt_bb(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
+            Replayed { act: a.clone(), verb, text: words(format!("{} bb", big_blinds_text(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
         })
         .collect()
 }
@@ -1183,7 +1171,7 @@ fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Acti
     })
 }
 
-/// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
+/// How loud a tree action is (`crate::why::split::loudness`): fold 0, check or call 1, a bet or raise 2 +
 /// its street total. WHY explains the louder of two actions against the quieter.
 fn loudness(a: &Action) -> f64 {
     match a.action {
@@ -1199,8 +1187,8 @@ fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
 }
 
 /// WHY against every other choice (GTOpen 1.52.0's idea, re-implemented): the hero's action `i` against every other
-/// action `j` the solve has at the decision that is solved (a fold, or one the range takes at least `PLAYED` of
-/// the time), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
+/// action `j` the solve has at the decision that is solved (a fold, or one the range takes often enough
+/// for it), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
 /// with both), with the indices of the louder and the quieter action. `yours`: which of the two the hero played; `edge_bb`: EV(yours) - EV(other) for the combo, in bb.
 /// Order: where the hero's action is not the best, the best first (`best`); then by how often the solve plays each
 /// with the combo, most first.
@@ -1213,7 +1201,7 @@ fn whys_for(d: &Graded) -> Vec<(usize, usize, Why)> {
         b(y).cmp(&b(x)).then(freqs.get(y).copied().unwrap_or(0.0).total_cmp(&freqs.get(x).copied().unwrap_or(0.0))).then(x.cmp(&y))
     });
     let mut out = Vec::new();
-    for j in others {
+    for j in others.into_iter().take_while(|_| !theta_runtime::control::cancelled()) {
         let (quiet, loud) = if loudness(&actions[i].action) < loudness(&actions[j].action) { (i, j) } else { (j, i) };
         let Some(w) = why_for(d.handle, d.path, Some(&actions[quiet].action), Some(&actions[loud].action), d.hero_cards, per_bb) else {
             continue;
@@ -1244,7 +1232,7 @@ struct Graded<'a> {
 impl Graded<'_> {
     /// Whether the play after action `j` is solved: a fold, or one the range takes often enough.
     fn solved(&self, j: usize) -> bool {
-        self.actions[j].action.action == Kind::Fold || self.actions[j].frequency.unwrap_or(0.0) >= theta_postflop::solver::why::PLAYED
+        self.actions[j].is_solved()
     }
 }
 
@@ -1371,7 +1359,7 @@ fn odds_for(d: &Graded, m: &Money, equity: Option<f64>, whys: &[(usize, usize, W
     // semi-bluff before the river).
     let plain = || -> Option<(bool, bool)> {
         let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
-        weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
+        weak.then_some((true, has_draw || crate::why::kinds::is_draw_kind(hand_kind)))
     };
     let mut bluffs: Vec<(usize, Bluff)> = Vec::new();
     for (k, &j) in reads_wanted.iter().enumerate() {
@@ -1424,7 +1412,7 @@ mod tests {
             let h = of_a_test(json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions}));
             let pf = preflop(&h);
             let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
-            charts_of_line(&h, &pf, (live[0], live[1]))
+            folded_charts(&h, &pf, (live[0], live[1]))
         };
         let (f, c, r) = ("fold", "call", "raise");
         let open = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, c, 120.0)]).unwrap();
@@ -1626,8 +1614,8 @@ mod tests {
         assert_eq!(played_text(Does::Raise, false, 1500.0, false, 200.0), "Bet 7.5 bb");
         assert_eq!(played_text(Does::Raise, true, 1200.0, false, 200.0), "Raise 6 bb");
         assert_eq!(played_text(Does::Call, true, 400.0, false, 200.0), "Call 2 bb");
-        assert_eq!(fmt_bb(11.875), "11.9");
-        assert_eq!(fmt_bb(2.0), "2");
+        assert_eq!(big_blinds_text(11.875), "11.9");
+        assert_eq!(big_blinds_text(2.0), "2");
     }
 
     #[test]

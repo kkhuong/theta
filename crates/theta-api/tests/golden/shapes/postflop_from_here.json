@@ -13,6 +13,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -36,7 +37,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -84,6 +86,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -138,7 +141,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -223,7 +227,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -410,6 +415,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -435,6 +441,7 @@
         "oop": "number"
       },
       "mark": "null",
+      "mark_text": "null",
       "pot": "number",
       "pot_value": "number",
       "reached": "number",
@@ -586,7 +593,8 @@
       "gain": {
         "good_pct": "number",
         "of": "string",
-        "pct": "number"
+        "pct": "number",
+        "rough_pct": "number"
       },
       "text": "string",
       "to_do": {

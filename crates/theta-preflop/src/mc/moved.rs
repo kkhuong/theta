@@ -14,7 +14,7 @@
 use super::settled::MIN_DEALS;
 use super::*;
 use crate::hands::class_weight;
-use crate::rare::{line_reach, McLines, RARE};
+use crate::reach::{share_of_all_hands, RARE};
 use serde::{Deserialize, Serialize};
 
 /// The strategies are remembered at [`MIN_DEALS`], at twice and at half of it, and so on, down to this many halvings.
@@ -178,10 +178,9 @@ impl McSolver {
         let before = halves
             .before_the_last_half(deals)
             .filter(|(_, was)| was.len() == self.nodes.len());
-        let (street, lines) = (
-            self.nodes[0].decision().map_or(0, |d| d.street),
-            McLines::new(self),
-        );
+        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let by_class = self.subtree().is_none() && self.buckets_are_classes(0);
+        let parents = by_class.then(|| self.parents());
         let first_street = self
             .nodes
             .iter()
@@ -189,11 +188,12 @@ impl McSolver {
             .filter_map(|(i, n)| Some((i, n.decision().filter(|d| d.street == street)?)));
         first_street
             .filter_map(|(i, d)| {
-                let (reached, range) = self.comes_here(i, d, lines.as_ref(), deals);
+                let (reached, range) = self.comes_here(i, d, parents.as_deref(), deals);
                 let moved = before.and_then(|(at, was)| {
                     Some(d.moved_since(
                         was[i].as_ref()?,
                         &range,
+                        |bucket| self.share_of_deals(i, bucket),
                         (deals as f64 / *at as f64).log2(),
                     ))
                 });
@@ -213,26 +213,41 @@ impl McSolver {
         &self,
         index: usize,
         d: &Decision,
-        lines: Option<&McLines>,
+        parents: Option<&[Option<usize>]>,
         deals: u64,
     ) -> (f64, Vec<f64>) {
-        let Some(steps) = lines.and_then(|l| l.line(index)) else {
+        let by_class = |way: &Vec<(usize, usize)>| {
+            way.iter().all(|&(at, _)| {
+                self.nodes[at]
+                    .decision()
+                    .is_some_and(|d| d.buckets() == NUM_CLASSES)
+            })
+        };
+        let way = parents.map(|p| self.line_by(p, index)).filter(by_class);
+        let Some(way) = way else {
             return (
                 d.visits() as f64 / deals.max(1) as f64,
                 vec![1.0; d.buckets()],
             );
         };
-        let mut range: Vec<f64> = (0..d.buckets()).map(|c| class_weight(c) as f64).collect();
-        for s in steps.iter().filter(|s| s.actor == d.actor) {
-            range.iter_mut().zip(&s.strategy).for_each(|(w, x)| *w *= x);
-        }
-        (line_reach(&steps, self.setup.players()).reached, range)
+        let reached = (0..self.setup.players())
+            .map(|player| share_of_all_hands(&self.reach_along(&way, player)))
+            .product();
+        let mut range = self.reach_along(&way, d.actor);
+        (range.iter_mut().enumerate()).for_each(|(class, w)| *w *= f64::from(class_weight(class)));
+        (reached, range)
     }
 }
 
 impl Decision {
-    /// How far the play of `range` moved since `was`, `doublings` of the deals ago.
-    fn moved_since(&self, was: &Was, range: &[f64], doublings: f64) -> Moved {
+    /// How far the play of `range` moved since `was`, `doublings` of the deals ago. `share_of_deals`: [`McSolver::share_of_deals`] here.
+    fn moved_since(
+        &self,
+        was: &Was,
+        range: &[f64],
+        share_of_deals: impl Fn(usize) -> f64,
+        doublings: f64,
+    ) -> Moved {
         let (actions, all) = (self.children.len(), range.iter().sum::<f64>());
         // A mean of n deals is 1 / n as uncertain (squared), and what it moved since n0 of them is 1 / n0 - 1 / n: as if it had been so few deals.
         let now_visits = self.visits() as f64;
@@ -271,12 +286,8 @@ impl Decision {
                 let (best, second) = two_best(&values)?;
                 let moved = (values[best] - values[second])
                     - f64::from(was.values[b * actions + best] - was.values[b * actions + second]);
-                (moved.is_finite() && between > 0.0).then(|| {
-                    (
-                        moved.abs() * (self.share_of_deals(b) / between).sqrt(),
-                        range[b],
-                    )
-                })
+                (moved.is_finite() && between > 0.0)
+                    .then(|| (moved.abs() * (share_of_deals(b) / between).sqrt(), range[b]))
             })
             .collect();
         gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -289,27 +300,12 @@ impl Decision {
             })
             .map(|g| g.0);
         let ev_noise = of_one_deal.map(|x| {
-            x / (now_visits
-                * (0..self.buckets())
-                    .map(|b| self.share_of_deals(b))
-                    .fold(1.0, f64::min))
-            .sqrt()
+            x / (now_visits * (0..self.buckets()).map(&share_of_deals).fold(1.0, f64::min)).sqrt()
         });
         Moved {
             points: points / doublings,
             worth: worth.map(|worth| worth / doublings),
             ev_noise,
-        }
-    }
-}
-
-impl Decision {
-    /// How many of the deals that come here somebody holds a hand of `bucket` in.
-    fn share_of_deals(&self, bucket: usize) -> f64 {
-        if self.buckets() == crate::hands::NUM_CLASSES {
-            class_weight(bucket) as f64 / 1326.0
-        } else {
-            1.0 / self.buckets() as f64
         }
     }
 }
