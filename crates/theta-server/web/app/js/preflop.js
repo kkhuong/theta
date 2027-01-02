@@ -50,11 +50,11 @@ import { createTree } from './pftree.js';
 import { streetBoard, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
 import { CHANGED, staleWatch } from './stale.js';
-import { asking, PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
+import { asking, notSolved, PREFLOP_FORMS, WAIT, wasAsked } from './formandsolve.js';
 import { SILENT } from './follower.js';
 import { preflopSims } from './simspre.js';
 import { tournamentSetup } from './simstourney.js';
-import { Problem } from './problem.js';
+import { isOffline, Problem } from './problem.js';
 import { seatValueOf } from './payouts.js';
 
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -157,13 +157,15 @@ export function preflopPage() {
       path = null;
       resetHand();
       toSims = redesign();
-      const taken = asking(PREFLOP_FORMS[form.kind]);
+      const form_key = PREFLOP_FORMS[form.kind];
+      const taken = asking(form_key);
+      let is_taken = false;
       const heard = solver.on(() => {
         const run = solver.current;
-        const is_taken = !!run?.session && (!!run.progress || run.state === 'idle');
-        if (run?.spot === spot && run.state !== 'failed' && !is_taken) return;
-        if (run?.spot === spot && is_taken) taken();
-        heard();
+        if (run?.spot !== spot) { heard(); return; }
+        if (run.state === 'failed') { heard(); if (!isOffline(run.error)) notSolved(form_key); return; }
+        if (!is_taken && run.session && (run.progress || run.state === 'idle')) { is_taken = true; taken(); }
+        if (run.state === 'idle') heard();
       });
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());

@@ -48,7 +48,9 @@ The top bar and the list stay drawn from the server's list (`GET /api/jobs`), th
 
 Callers: `postflop`, `multiway`, `preflop` (with `spotform`, `treeform`, `tourneyform`, `cash`), `simstourney`, `autosizing`, `myhands`, `practice`, `importer`, `files`, `library`, `running`, `home`, `icm`, `simsstore`.
 
-**From the engine:** the question of an open spot, named `spot` (`SpotCall`) as `postflop_load` says it today. Not in each answer of `postflop_node`, which is asked at every click, but where a handle is given or found again: the solve's answer, `postflop_load`, `postflop_resolve`, and one question for an open handle. To be settled with F3.
+**From the engine:** the question of an open spot, named `spot` (`SpotCall`) as `postflop_load` says it today. Not in each answer of `postflop_node`, which is asked at every click, but where a handle is given: the solve's answer, `postflop_load`, `postflop_resolve`, for two to four players. For a handle found again the page asks `postflop_spot` once; without a
+handle that lists the open spots, in place of `postflop_close` with "". What nobody typed is absent in `spot`; what Theta took for it stands beside it under `inputs`, to
+show and not to keep. (Settled with F3, 2027-01-02.)
 
 ## The parts of the Postflop page
 
@@ -98,5 +100,5 @@ Each has its test first and is green alone.
 ## Decided
 
 - A name nobody knows: in an old kept form it is said once and dropped; in a file it is said, and the file stays as it is.
-- No new operation for the question of an open spot unless F3 finds no better place.
+- The question of an open spot has an operation of its own, `postflop_spot`: no second way to ask the same.
 - No look of the app changes.

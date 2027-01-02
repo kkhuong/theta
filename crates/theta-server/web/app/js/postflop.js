@@ -17,7 +17,7 @@
 import { APP, SOLVER } from './defaults.js';
 import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { CHANGED, staleWatch } from './stale.js';
-import { asking, letSolveGo, WAIT, wasAsked } from './formandsolve.js';
+import { asking, letSolveGo, notSolved, WAIT, wasAsked } from './formandsolve.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
@@ -443,6 +443,7 @@ export function postflopPage() {
     } catch (error) {
       showProblem(formErr, error, formBody);
       goes_on = isOffline(error);
+      if (!goes_on) notSolved('postflop.form');
       if (!handle) stale.clear();
     } finally {
       if (!left) {

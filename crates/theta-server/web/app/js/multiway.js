@@ -19,7 +19,7 @@ import { asksAnte, isTournament } from './payouts.js';
 import { Problem, asProblem, isOffline } from './problem.js';
 import { numbersIn } from './typed.js';
 import { CHANGED } from './stale.js';
-import { asking, letSolveGo, WAIT, wasAsked } from './formandsolve.js';
+import { asking, letSolveGo, notSolved, WAIT, wasAsked } from './formandsolve.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { betSizeFields, SIZES_HELP } from './betsizeform.js';
@@ -278,7 +278,8 @@ export function multiwayPage() {
       sayInPassing(answerSays(result));
     } catch (error) {
       formError(error);
-      if (isOffline(error)) goes_on = true;
+      goes_on = isOffline(error);
+      if (!goes_on) notSolved('multiway.form');
     } finally {
       if (!left) {
         if (!goes_on) store.set('multiway.job', null);

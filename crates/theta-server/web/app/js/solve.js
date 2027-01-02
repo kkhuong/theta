@@ -207,10 +207,12 @@ export async function solve(spot) {
     run.state = 'idle';
     run.finished = Date.now();
     await autosaveRun(run);
-  } catch (e) {
+  } catch (error) {
     if (run !== current) return;
     run.state = 'failed';
-    run.error = asProblem(e);
+    run.error = asProblem(error);
+    // (A hand that was refused is not the one on screen. One that is lost, or whose server is away, may still be found again.)
+    if (!isOffline(error) && !lostSession(error)) store.set(KEY, null);
   }
   remember();
   emit('state');
