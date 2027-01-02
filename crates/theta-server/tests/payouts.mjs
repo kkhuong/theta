@@ -26,7 +26,7 @@ const form = (x) => ({ ...structuredClone(P.DEFAULT_FORM), ...x });
 const RIVER = { board: 'Kh7d2c5s9h', pot: 6, stack: 20, oop: 'AA,KQs,QJs,76s,99:0.5', ip: 'KK,AKs,JTs,A5s,T9s', oopPos: 'BB', ipPos: 'BTN', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 };
 const SEATS = { seated: true, table: '12, 45, 8, 30, 25.5, 20' }; // LJ HJ CO BTN SB BB
 const LIST = { behind: '20, 30', others: '12, 45, 8, 25.5' };
-/** What the page sends (postflop.js argsOf). */
+/** What the page sends (postflop/setup.js argsOf). */
 const request = (f) => {
   const args = { board: f.board, pot: f.pot, stack: f.stack, oop_range: f.oop, ip_range: f.ip, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(f.board.length / 2 - 3).map((s) => [s, { bet: f.bets[s][0], raise: f.bets[s][1] }])), cap: f.cap, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default' };
   const b = P.bunchingArg(f);
@@ -271,8 +271,8 @@ const study = { exploitability_pct: 1, file_info: { contents: 'strategy' }, spot
 eq('strategies only', [U.answerSays(study).map((w) => w.text), U.usedRows(study)[1].slice(0, 2), U.fileHolds({ file_info: { contents: 'full' } })], [['Strategies only: to study; solving on starts anew.'], ['File', 'strategies only: to study; solving on starts anew'], '']);
 eq('a 3-way solve', U.answerSays({}), []);
 // The page of a 2-way file opened after a solve does not keep that solve's accuracy line.
-const opens = readFileSync(path.join(jsDir, 'postflop.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];
-eq('opening a file takes the line away', /solveInfo = opened;\s*accEl\.hidden = true;/.test(opens), true);
+const opens = readFileSync(path.join(jsDir, 'postflop/files.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];
+eq('opening a file takes the line away', /onScreen\.solveInfo = opened;\s*pageParts\.solving\.accEl\.hidden = true;/.test(opens), true);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

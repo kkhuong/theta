@@ -1,6 +1,7 @@
 // Run by tests/problems.rs: what the app makes of an error (web/app/js/problem.js, and the forms that check before they send:
 // postflopform.js, tourney.js). argv[2] = web/app/js.
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { appFiles } from './app_files.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -100,7 +101,7 @@ answer({ state: 'done', result: kept });
 eq('a job that wrote its file', (await A.jobs.status(1)).result, kept);
 
 // An event of the app's own that is sent has somebody who listens (theta:show-arg had nobody).
-const code = readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(path.join(jsDir, f), 'utf8')).join('\n');
+const code = appFiles(jsDir).map((f) => readFileSync(path.join(jsDir, f), 'utf8')).join('\n');
 const sentEvents = [...code.matchAll(/new CustomEvent\('([^']+)'/g)].map((m) => m[1]);
 eq('events are sent', sentEvents.length > 2, true);
 eq('events nobody hears', sentEvents.filter((e) => !code.includes(`addEventListener('${e}'`)), []);

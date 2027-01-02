@@ -4,6 +4,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[path = "common/scripts.rs"]
+mod scripts;
+use scripts::scripts;
+#[path = "common/module_path.rs"]
+mod module_path;
+use module_path::resolve;
+
 /// Circles from before this test, whose modules only call each other once all are there.
 const KNOWN: [&[&str]; 2] = [
     &["amounts.js", "payouts.js"],
@@ -12,24 +19,23 @@ const KNOWN: [&[&str]; 2] = [
 
 type Modules = BTreeMap<String, Vec<String>>;
 
+/// The module `spec` names in an import of `from` (both by their names below `app/js`).
+fn named(from: &str, spec: &str) -> String {
+    resolve(from, spec).trim_start_matches('/').to_string()
+}
+
 /// The modules of `folder`, each with those it imports at its head (one it loads on demand, `import(..)`, is there late anyway).
 fn modules(folder: &Path) -> Modules {
-    let files = std::fs::read_dir(folder)
-        .unwrap()
-        .map(|e| e.unwrap().path());
-    files
-        .filter(|p| p.extension().is_some_and(|e| e == "js"))
-        .map(|p| {
-            let text = std::fs::read_to_string(&p).unwrap();
+    scripts(folder)
+        .into_iter()
+        .map(|(name, text)| {
             let from = text
-                .split("from './")
+                .split("from '.")
                 .skip(1)
                 .filter_map(|rest| rest.split_once('\''))
-                .map(|(name, _)| name.to_string());
-            (
-                p.file_name().unwrap().to_string_lossy().into_owned(),
-                from.collect(),
-            )
+                .map(|(rest, _)| named(&name, &format!(".{rest}")))
+                .collect();
+            (name, from)
         })
         .collect()
 }
@@ -80,6 +86,14 @@ fn no_module_of_the_app_imports_itself_through_others() {
         new.is_empty(),
         "move what both need into a module of its own: {new:?}"
     );
+}
+
+#[test]
+fn an_import_is_named_from_its_own_folder() {
+    assert_eq!(named("a.js", "./b.js"), "b.js");
+    assert_eq!(named("a.js", "./page/b.js"), "page/b.js");
+    assert_eq!(named("page/a.js", "./b.js"), "page/b.js");
+    assert_eq!(named("page/a.js", "../b.js"), "b.js");
 }
 
 #[test]

@@ -3,7 +3,8 @@
 //
 //   node tests/page_settings.mjs WEB_APP_JS_DIR            the checks
 //   node tests/page_settings.mjs WEB_APP_JS_DIR --cases    JSON for the server: { page: { setting: arguments } }
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { appFiles } from './app_files.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -136,12 +137,12 @@ const now = Date.now;
 Date.now = () => 1;
 eq('names made in the same millisecond differ', new Set(Array.from({ length: 50 }, unique)).size, 50);
 Date.now = now;
-for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+for (const f of appFiles(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
   if (/joinPath\(.*Date\.now\(\)|saveTo:.*Date\.now\(\)/.test(line)) bad.push(`${f}: a file named by the time alone (api.js, unique): ${line.trim().slice(0, 90)}`);
 }
 
 // The server's classes run from 22 up, the grid from AA down: a class's place on it is range.js cellOf / cellClass, never its index divided.
-for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+for (const f of appFiles(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
   if (/k % 13\) \*|k \/ 13\) \*/.test(line)) bad.push(`${f}: a hand class drawn at its index (range.js, cellOf): ${line.trim().slice(0, 90)}`);
 }
 
