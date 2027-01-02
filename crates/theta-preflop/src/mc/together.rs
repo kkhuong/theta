@@ -17,7 +17,8 @@
 
 use super::branch::{Branch, Stop};
 use super::{McSolver, NodeKind, SeedOf};
-use crate::rare::{share_of_all_hands, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS};
+use super::aimed::{AIMED_DEALS, OLD_COUNTS_AS, ROUNDS};
+use crate::reach::share_of_all_hands;
 use theta_runtime::error::Error;
 
 /// How much the average ranges count beside those of the moment. (2 % and 10 % did alike.)

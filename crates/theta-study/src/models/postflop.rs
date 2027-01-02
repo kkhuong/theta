@@ -18,7 +18,7 @@
 //! of it on the size nearest the model's usual size (% of the pot); then the fold share of what
 //! does not raise likewise. A decision the model has no number for stays free (it adapts).
 //! The hands of the solved strategy keep their order, and the locks are suit-symmetric. On the river a hand that nothing the
-//! other player holds beats never folds, whatever the model's number (`theta_postflop::unbeaten`): the others make up for it, and
+//! other player holds beats never folds, whatever the model's number (`crate::unbeaten`): the others make up for it, and
 //! where they cannot, `never_folds` in the answer says what was asked and what was reached.
 
 use super::profile::{name_of, named as called, Number, Profile, Stat};
@@ -618,7 +618,7 @@ pub fn lock_model(
             })
         });
         let kept = if board_len == 5 && groups.contains(&2) {
-            theta_postflop::unbeaten::unbeaten(n.board, &hands[0], hands[1].iter().zip(n.other_reach).map(|(&h, &w)| (h, w as f64)))
+            crate::unbeaten::unbeaten(n.board, &hands[0], hands[1].iter().zip(n.other_reach).map(|(&h, &w)| (h, w as f64)))
         } else {
             Vec::new()
         };

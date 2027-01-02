@@ -96,4 +96,4 @@ Each hand's kind of call (`bet` of a call's split): before the river, a call tha
 being ahead, or by splitting the pot, is a drawing call (a draw), an underdog call (a made hand) or a float; else a
 call that "splits the pot" when it gains more by that than from worse hands, a value call otherwise. Either is a
 bluff-catcher when what it loses to better hands is at least 30 % of its gains and worse hands bring at least that
-share too (or more than the split does) (`theta_postflop::exploit::call_kind`).
+share too (or more than the split does) (`theta_study::why::kinds::call_kind`).
