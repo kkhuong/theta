@@ -21,7 +21,7 @@ in the same order** as Monte Carlo's. For example 6 players 30bb, 3 in a pot: 1,
 | A free check | `rest_first` | `fold_despite_check`, `check_continues` | two questions to the same children. Monte Carlo's are stored, not worked out: after pruning HRC keeps the old answer |
 | Players of an end | who is in, or who put chips in | who is in, and their order by chips | each needs its own |
 | Street of an end | known | not known in a file of HRC's | the file |
-| Equities at an end | by player, then result | by result, then player | speed of each; the values already come from one place, `EndSet` |
+| Equities at an end | by player, for the 13 orders in which three players can finish | by result, for 9: each player against the best before | **real**: they count other results; the values already come from one place, `EndSet` |
 | What is learnt at a decision | strategy, regrets, last EVs, the read, the folded players' shares; 169 classes | one store of atomic cells in HRC's layouts, by bucket | **real**: threads share it, files hold it |
 | What is learnt at an end | reach, tables of outcomes, three-way weights | nothing | **real** |
 | Nodelock | a flag for each action | frequencies for each action and bucket | F1 |
@@ -37,7 +37,7 @@ A new file, `tree/hand.rs`:
     pub struct HandTree<D, E> { nodes: Vec<Node<D, E>> }          // pre-order, 0 is the root
     pub struct Node<D, E> { above: Option<Above>, edge: Vec<Action>, path: Vec<Action>, kind: NodeKind<D, E> }
     pub enum NodeKind<D, E> { Decision(Turn<D>), End(HandEnd<E>) }
-    pub struct Turn<D> { actor: u8, street: u8, children: Vec<usize>, own: D }
+    pub struct Turn<D> { actor: usize, street: usize, children: Vec<usize>, own: D }
     pub struct HandEnd<E> { street: Option<u8>, own: E }
 
 - `D` and `E` are the solver's: today's `Decision` and `End` without the fields above. Nothing inside them changes, so the nodelock (F1) and this do not meet.
@@ -52,11 +52,12 @@ Why not one trait over two types: that is what there is now, four times. Why not
 ## 3. What it costs Monte Carlo
 
 - **Speed.** A deal over the whole tree does not read these nodes: `WalkIndex` packs the tree at the start of every sampling call, and the GPU has its own copy. **Deals to one branch do** (`mc/branch.rs: walk_line`, `walk_all`, `walk_one`: the rare
-  spots), and so does a tree too large for the packed form. There `actor` and `street` become one byte each and everything else stays where it was, so little is expected, but it is measured.
-- **Memory.** A node has 304 bytes. `actor` and `street` take 16 and need 2; the node above needs 8 to 12. The aim is 304 again, held by a test, since the answer's memory figures count these bytes. If it does not fit, it is at
-  most 16 bytes a node: 0.3 of 45 MB for 8 players with play after the flop (19,683 nodes, 169 buckets; less with more buckets).
+  spots), and so does a tree too large for the packed form. Everything a deal reads there stays in the node, so little is expected, but it is measured.
+- **Memory.** A node has 304 bytes, and the node above it 16 to 24 more: 0.3 to 0.5 of 45 MB for 8 players with play after the flop (19,683 nodes, 169 buckets; less with more buckets). Nothing is packed
+  to save them (the owner, 2 January: plain code first). The answer's memory figures count them, so those move.
 - Later, not here: the paths are 4.7 of those 45 MB and could be worked out from the node above. They are read as slices in many places.
-- Checked by: deals a second over the whole tree for two players and for 8 with play after the flop, deals a second to one branch, seconds of an exact solve, release build, before and after, several runs each. Slower beyond the noise is not merged.
+- Checked by: deals a second over the whole tree for two players and for 8 with play after the flop, deals a second to one branch, seconds of an exact solve, release build, before and after, several runs each. Up to 5 % slower in all, against main 7aa2eca5d, is accepted for plainer code (the owner, 2 January). Before, one thread, deals a second: 2 players 3.01
+  million over the whole tree and 2.95 million to one decision, 6 players 0.42 and 1.85 million, 8 players played on 0.195 and 0.42 million.
 
 ## 4. Commits, each with the same answers to the bit
 
@@ -73,7 +74,7 @@ F4 owns what the walk asks: `children`, `settle`, `follow`, `check_down` in `nas
 tests); a wrong node above after an edit (to add: a check of every node above, after every edit, in tests); the count of bytes before building apart from the built tree (to add: a test
 that they are the same to the byte; the code promises it, and no test that compares them was found).
 
-**What moves:** no number of a solve. The words of one refusal where two existed for the same fault. The memory figures only if 304 bytes are not reached.
+**What moves:** no number of a solve. The words of one refusal where two existed for the same fault. The memory figures, by the bytes of section 3.
 
 ## 5. For the coordinator: forced actions
 
