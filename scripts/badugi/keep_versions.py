@@ -22,7 +22,8 @@ PLAIN = f"https://huggingface.co/datasets/{DATASET}/resolve/"
 # From this many passes on a table was averaged otherwise than by t. Tables not named here: by t alone.
 CHANGED = {
     "3max-6bb": [(2365160, "t4")], "3max-10bb": [(53060, "t4"), (1484900, "t1")], "4max-10bb": [(0, "t4"), (854580, "t1")],
-    **dict.fromkeys(("3max-15bb", "3max-20bb", "4max-15bb", "4max-20bb", "4max-6bb", "5max-6bb", "6max-6bb"), [(0, "t4")]),
+    **dict.fromkeys(("4max-15bb", "4max-20bb", "4max-6bb", "5max-6bb", "6max-6bb"), [(0, "t4")]),
+    "3max-15bb": [(0, "t4"), (775520, "t1")], "3max-20bb": [(0, "t4"), (712620, "t1")],
 }
 
 
