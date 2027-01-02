@@ -647,7 +647,7 @@ pub(crate) fn works() -> Vec<Work> {
         let status = shared.status.lock().unwrap();
         Work {
             kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
-            about: shared.asked.get().and_then(|q| running::about(&q.arguments)),
+            about: shared.asked.get().and_then(|question| running::about(&question.arguments)),
             amounts: None,
             state: match status.state {
                 State::Building | State::Running => running::State::Running,

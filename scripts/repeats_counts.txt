@@ -91,7 +91,7 @@ theta-script copied 19
 theta-server copied 80
 theta-study copied 489
 theta-update copied 38
-app one-letter 5686
+app one-letter 5640
 theta-api one-letter 3496
 theta-cards one-letter 552
 theta-check one-letter 123
@@ -106,12 +106,12 @@ theta-library one-letter 551
 theta-payout one-letter 295
 theta-pio one-letter 1527
 theta-play one-letter 900
-theta-postflop one-letter 6905
+theta-postflop one-letter 6903
 theta-preflop one-letter 2802
-theta-runtime one-letter 1172
+theta-runtime one-letter 1169
 theta-save one-letter 316
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4748
+theta-study one-letter 4712
 theta-tracker one-letter 11
 theta-update one-letter 52
