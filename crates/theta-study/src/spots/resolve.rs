@@ -40,70 +40,14 @@ pub(super) fn named<'a>(locked: impl Iterator<Item = &'a String>, beside: &'a Va
     locks.into_iter().chain(left).collect()
 }
 
-/// The error `e` of the file's lock at `path`: where the storage takes no nodelock, with what the caller can do (the storage is the file's).
-fn no_room(path: &str, e: String) -> String {
-    if theta_runtime::fault::of(&e).is_none_or(|f| f.code != theta_runtime::fault::Code::StorageLock) {
-        return e;
-    }
-    theta_runtime::fault::said::storage_lock()
-        .text(format!("{path} is locked by a PioSolver command in the file, and a spot solved again in the file's storage cannot hold that lock: with plain: true it is solved without the file's locks"))
-}
-
 /// Puts everything `from` has nodelocked, its bonuses and its trusted read on `spot`, the same tree not solved yet.
 pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
-    let paths = from.engine.locked_paths()?;
-    // A lock of a raw command of Pio's comes back as Theta's nodelock, as from a `.cfr`: a spot has one kind only (`Engine::may_edit_locks`).
-    let raw = from.fast && from.engine.may_edit_locks().is_err();
-    if spot.fast {
-        spot.engine.with_game(|g| from.engine.with_game(|f| g.attach_from(f)))???;
-        if raw {
-            // (Copied with the rest, and its hands would go on not learning beside the nodelock.)
-            spot.engine.with_game(theta_postflop::locks::clear_pios)?;
-        }
-    } else if paths.iter().any(|p| p.split(':').any(lock::is_card_name)) {
-        // As `postflop_lock` does: the lock's own command goes to the twin card, the strategy's stays.
-        spot.engine.tell_twin_cards_apart();
-    }
-    let mut now_thetas = vec![];
-    for path in &paths {
-        let theirs = from.engine.lock_at(path)?;
-        if spot.fast && theirs.is_some() {
-            continue;
-        }
-        // Pio's locks hold the play a hand has: on a tree not solved yet, that is the file's.
-        let (rows, hands) = match theirs {
-            Some((rows, mask)) => (rows, Some(mask)),
-            None => (from.strategy(path)?, from.engine.pio_lock_at(path)?.map(|held| (0..NUM_COMBOS).map(|i| held.contains(&i)).collect())),
-        };
-        if spot.fast {
-            spot.engine.fast_lock(path, &rows, hands.as_deref()).map_err(|e| no_room(path, e))?;
-            now_thetas.push(path.clone());
-            continue;
-        }
-        let numbers: Vec<String> = rows.iter().flatten().map(|x| if x.is_finite() { x.to_string() } else { "0".into() }).collect();
-        spot.engine.cmd(&format!("set_strategy {path} {}", numbers.join(" ")))?;
-        let player = spot.engine.with_game(|g| g.strategy_at(path).map(|x| x.0))??;
-        let part = match &hands {
-            Some(mask) => !spot.engine.dealt_hands(path, player)?.iter().all(|&i| mask[i]),
-            None => false,
-        };
-        match hands.filter(|_| part) {
-            Some(mask) => {
-                let mask: Vec<&str> = mask.iter().map(|x| if *x { "1" } else { "0" }).collect();
-                spot.engine.cmd(&format!("combo_lock_node {path} {}", mask.join(" ")))?;
-            }
-            None => drop(spot.engine.cmd(&format!("lock_node {path}"))?),
-        }
-    }
+    let now_thetas = lock::door::take_over(spot, &mut from)?;
     // What sits on the tree. The rest is [`the_rest`]'s, once the spot is solved. (No `..`: a new field is decided on in both.)
-    let Kept { nodelocks, model, typed: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
-    (spot.kept.nodelocks, spot.kept.model) = (nodelocks, model);
+    let Kept { nodelocks: _, model: _, typed: _, inputs: _, iterations: _, stale: _, ladders: _, target: _ } = from.kept;
     if !now_thetas.is_empty() {
         spot.file_notes.push(format!("locked by a PioSolver command in the file, nodelocked by Theta now: {}", now_thetas.join(", ")));
-        now_thetas.iter().for_each(|path| spot.kept.nodelocks.put_unknown(path));
     }
-    spot.nodelocks.guessed = from.nodelocks.guessed.take();
-    spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.file_notes.extend(from.file_notes.drain(..).filter(|n| !n.starts_with("opened to study")));
     Ok(())
 }

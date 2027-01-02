@@ -76,16 +76,8 @@ pub(super) fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: 
             continue;
         }
         edit.remember(spot, &p)?;
-        let model = model_beneath(spot, &p)?;
         let strat = spot.strategy(&p)?;
-        if spot.fast {
-            spot.engine.fast_lock(&p, &strat, None)?;
-        } else {
-            let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-            spot.engine.cmd(&format!("set_strategy {p} {}", numbers.join(" ")))?;
-            spot.engine.cmd(&format!("lock_node {p}"))?;
-        }
-        spot.kept.nodelocks.put(&p, Asked::EarlierPlay, model);
+        door::nodelock(spot, &p, &strat, None, Asked::EarlierPlay)?;
         out.push(p);
     }
     Ok(out)

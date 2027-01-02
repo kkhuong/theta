@@ -31,19 +31,20 @@ struct Book {
 `kept.locked` and `kept.held` become `book.paths()` and `book.held()`; `named`, `played`, `shares`, `incentives`, `put` and `guessed` go into the above.
 
 ## The door
-`Nodelocks { book, engine }`, the only code that may call the engine's `fast_lock`, `fast_unlock`, `unlock_raw`, `set_incentives`, `attach_from` and Pio's lock commands (they become
-private to its module, so the compiler says it).
+`lock/door.rs`: functions on a spot, each changing the tree and the list together. What writes into the tree (`lock/tree.rs`: `fast_lock`, `fast_unlock`, `lock_by_command`,
+`unlock_raw`, `set_incentives`, `attach_from`) is private to `lock`, so the compiler refuses a caller that goes round it. Two ways round are left that the compiler does
+not see: a command of Pio's given to `Engine::cmd` as text, and `Engine::with_game`, which hands out the whole game (the player model's fit writes through it).
 
-| Door | Who comes through it today |
+| Door | Who comes through it |
 |---|---|
-| `add(path, asked, hands, rows)` | lock.rs `lock`, `hold_earlier`; ladder.rs `run_steps`; exploit.rs `aside_copy`; resolve.rs and cfr_locks.rs `put_back` |
-| `take_off(path)`, `take_off_all()` | lock.rs `lock`, `book_edit` |
-| `undo(last, all, at path)` | lock.rs `book_edit`; `lock` itself, when a runout fails part way |
-| `bonus(path, per action)` | lock.rs `incentives` |
-| `prices(path)`: a value of its own, `FitPrices`, that puts back the bonus that was there when it is dropped, also on an error or Stop | the fit "exploit", and nobody else; nothing for the book |
-| `put_model(..)`, `take_model_off()` (who wins: below) | as_model.rs |
-| `copy_to(spot)` | exploit.rs `aside_copy`, ladder.rs, resolve.rs |
-| `after_upi()` | upi.rs: the text goes to the engine as it is, then the book is made to agree with the tree |
+| `nodelock`, `nodelock_unasked` | lock.rs `lock`, `hold_earlier`, undo; ladder.rs `run_steps`; exploit.rs `aside_copy`; cfr_locks.rs `put_back` |
+| `take_off`, `take_all_off`, `take_pios_off` | lock.rs `lock`, `book_edit` |
+| `restore` | undo; `lock` itself, when a runout fails part way |
+| `bonus`, `the_trees_bonuses` | `incentives`, undo; opening.rs |
+| `FitPrices` (`lock/prices.rs`) | the fit "exploit", and nobody else |
+| `take_model_off` | as_model.rs |
+| `copy_to`, `take_over` | exploit.rs `aside_copy`; resolve.rs |
+| `after_upi` | upi.rs: the text goes to the engine as it is, then the list is made to agree with the tree |
 
 ## Where the code says otherwise than the plan
 1. **Each hand's play stays in the tree, not in the type.** It is there already; a second copy is one more thing to keep level, and a player model or `all_runouts` nodelocks
@@ -57,9 +58,9 @@ private to its module, so the compiler says it).
 6. **Bonuses share undo with nodelocks**, so they are in the book though they are no nodelock.
 
 ## Who wins on a modelled player's decision
-The user's nodelock, whichever came first: the model leaves those decisions out, and a later nodelock of the user's takes the model's place there. Taken off again, **today the
-decision is free and learns on**; the model plays there again only after undo, or when it is put on anew. A user would expect the model. That moves answers, so step 1 keeps today's way
-and the random test states it; the change is the commit after step 1, with its own test and the answers that move.
+The user's nodelock, whichever came first: the model leaves those decisions out, and a later nodelock of the user's takes the model's place there. Taken off again (unlock, unlock
+all, undo), the model plays there again, and the answer says so. A model put on after the nodelock has no play for that decision: it is free then, and the answer says to put the
+model on again. Tests: `theta-api/tests/nodelock_and_model.rs`.
 
 ## Step 1 in commits (same answers to the bit, no golden moves)
 1. Moves only: lock.rs (1,500 lines with its tests) into `lock/`: request, play, worth, earlier, book, list, bonus. (The module keeps its name: fifty callers.)
@@ -68,7 +69,7 @@ and the random test states it; the change is the commit after step 1, with its o
 4. `lock` and `lock_rows` in steps.
 
 **The test that would have caught this week's faults:** random calls through the door (add, held, partial, runouts, undo, unlock, UPI, model on and off), and after each one the book and
-the tree name the same decisions and hands, and undoing all of it gives the first tree back to the bit. Heads-up in step 1, each solver in step 2.
+the tree name the same decisions and hands, and undoing all of it leaves no nodelock and no bonus (`lock/door_tests.rs`). Heads-up in step 1, each solver in step 2.
 
 ## Decided (the coordinator, 2 January)
 - Nodelocked hands that learn on (3+) or stand still (two): step 2, with numbers. By the code both play the nodelock alike; what differs is where a hand learns on from once it is free.

@@ -1,0 +1,264 @@
+//! Random calls through the door: after each, the tree and what the spot knows of it say the same, and undo gives back what was there.
+
+use super::*;
+use theta_runtime::split_mix::SplitMix64;
+
+/// What a spot has nodelocked, by the tree and by its own list.
+#[derive(Clone, PartialEq, Debug)]
+struct Seen {
+    /// Every decision with a lock in the tree: its rows and hands.
+    tree: std::collections::BTreeMap<String, NodeLockBits>,
+    list: std::collections::BTreeMap<String, String>,
+    bonuses: std::collections::BTreeMap<String, Vec<u32>>,
+}
+
+/// A lock's play to the bit, hand by hand (a hand that is not nodelocked: none).
+type NodeLockBits = Vec<Option<Vec<u64>>>;
+
+fn one_of<'a>(random: &mut SplitMix64, all: &[&'a str]) -> &'a str {
+    all[random.below(all.len())]
+}
+
+fn with(handle: &str) -> Arc<Mutex<Spot>> {
+    get(handle).unwrap()
+}
+
+fn seen(handle: &str) -> Seen {
+    let spot = with(handle);
+    let spot = spot.lock().unwrap();
+    let mut tree = std::collections::BTreeMap::new();
+    for path in spot.engine.locked_paths().unwrap() {
+        let Some((rows, hands)) = spot.engine.lock_at(&path).unwrap() else {
+            continue;
+        };
+        let play = |combo: usize| {
+            hands[combo].then(|| rows.iter().map(|action| action[combo].to_bits()).collect())
+        };
+        tree.insert(path, (0..NUM_COMBOS).map(play).collect());
+    }
+    let list = spot.kept.nodelocks.locked().into_iter().map(|path| {
+        let asked = format!("{:?}", spot.kept.nodelocks.at(&path).unwrap().asked);
+        (path, asked)
+    });
+    let bonuses = spot
+        .engine
+        .with_game(|g| g.incentives_set())
+        .unwrap()
+        .into_iter()
+        .map(|path| {
+            let bonus = spot.engine.incentives_at(&path).unwrap().unwrap();
+            (path, bonus.into_iter().map(f32::to_bits).collect())
+        });
+    Seen {
+        tree,
+        list: list.collect(),
+        bonuses: bonuses.collect(),
+    }
+}
+
+/// The list and the tree name the same decisions and hands, and the same bonuses; a decision that only the tree has is the player model's.
+fn in_step(handle: &str, after: &str) {
+    let now = seen(handle);
+    let spot = with(handle);
+    let mut spot = spot.lock().unwrap();
+    for path in now.list.keys() {
+        let Some((_, hands)) = spot.engine.lock_at(path).unwrap() else {
+            panic!("{after}: {path} is on the list and not nodelocked");
+        };
+        let NodeKind::Decision { player, .. } = spot.node(path).unwrap() else {
+            panic!("{path}")
+        };
+        let dealt = spot.engine.dealt_hands(path, player).unwrap();
+        if let Some(named) = spot.kept.nodelocks.named(path) {
+            let free = dealt.iter().find(|&&combo| named[combo] && !hands[combo]);
+            assert_eq!(free, None, "{after}: {path}: a hand that was named is free");
+        }
+    }
+    let modelled = modelled_player(&spot);
+    for path in now.tree.keys().filter(|path| !now.list.contains_key(*path)) {
+        let NodeKind::Decision { player, .. } = spot.node(path).unwrap() else {
+            panic!("{path}")
+        };
+        assert_eq!(
+            Some(player),
+            modelled,
+            "{after}: {path} is nodelocked and on no list"
+        );
+    }
+    let mut listed = spot.nodelocks.incentives.clone();
+    listed.sort();
+    assert_eq!(
+        listed,
+        now.bonuses.keys().cloned().collect::<Vec<_>>(),
+        "{after}: the bonuses"
+    );
+}
+
+const LINES: [&str; 5] = [
+    "",
+    "check",
+    "check, bet 50",
+    "check, check, 2h",
+    "check, check, 2h, check",
+];
+
+/// Every hand plays one action of its decision: the last, or the first.
+fn one_action(handle: &str, line: &str, last: bool) -> Value {
+    let spot = with(handle);
+    let mut spot = spot.lock().unwrap();
+    let path = resolve(&mut spot, line).unwrap().0;
+    let count = spot.children(&path).unwrap().len();
+    let at = if last { count - 1 } else { 0 };
+    json!({ "all": (0..count).map(|action| u8::from(action == at)).collect::<Vec<_>>() })
+}
+
+fn nodelock_call(random: &mut SplitMix64, handle: &str) -> Value {
+    let line = one_of(random, &LINES);
+    let runouts = line.contains("2h") && random.below(3) == 0;
+    let mut call = match random.below(7) {
+        0 | 1 => json!({"strategy": one_action(handle, line, random.below(2) == 0)}),
+        2 => {
+            let mut some = one_action(handle, line, true);
+            let every = some["all"].take();
+            json!({"strategy": {one_of(random, &["KK", "QQ", "JJ"]): every}, "partial": true})
+        }
+        3 => {
+            json!({"frequency": {"action": one_of(random, &["check", "bet 50"]), "frequency": 0.4}})
+        }
+        4 => json!({"strategy": one_action(handle, line, true), "earlier": "line"}),
+        _ => json!({"unlock": true}),
+    };
+    (call["line"], call["all_runouts"]) = (json!(line), json!(runouts));
+    call
+}
+
+fn model(handle: &str, player: &str) -> Value {
+    let value = |value: f64| json!({"value": value, "evidence": "estimated"});
+    json!({"handle": handle, "player": player, "max_iterations": 0,
+           "model": {"name": "folder", "description": "", "kind": "custom", "preflop": {},
+                     "postflop": {"any": {"fold_to_bet": value(0.7), "raise_vs_bet": value(0.0), "stab": value(0.2)}}}})
+}
+
+#[test]
+fn the_list_and_the_tree_stay_in_step_whatever_is_called() {
+    let (mut done, mut undone) = (std::collections::BTreeMap::new(), 0);
+    for seed in 0..12 {
+        let args = json!({"board": "Kh7d2c5s", "pot": 10, "ante": 0, "stack": 20, "oop_range": "KK,77,A7,QJs,JT", "ip_range": "AK,QQ,JJ,T9s,86s",
+                          "bets": {"turn": {"bet": "50"}, "river": {"bet": "50"}}, "threads": 1, "device": "cpu", "accuracy": 1.0, "max_iterations": 60});
+        let solved = build_and_solve(&crate::parse(&args).unwrap(), None)
+            .unwrap()
+            .0;
+        let handle = register(None, solved);
+        let mut random = SplitMix64::new(seed);
+        let nothing = seen(&handle);
+        assert!(nothing.tree.is_empty());
+        for step in 0..30 {
+            let before = seen(&handle);
+            let edits = with(&handle).lock().unwrap().nodelocks.edits.len();
+            let mut edit_of = None;
+            let (name, result) = match random.below(12) {
+                0..=6 => {
+                    let mut call = nodelock_call(&mut random, &handle);
+                    (call["handle"], call["max_iterations"]) = (json!(handle), json!(0));
+                    edit_of = Some(());
+                    (format!("lock {call}"), lock(&call))
+                }
+                7 => {
+                    let line = one_of(&mut random, &LINES);
+                    let count = one_action(&handle, line, true)["all"]
+                        .as_array()
+                        .unwrap()
+                        .len();
+                    let mut call = json!({"handle": handle, "line": line});
+                    match random.below(3) {
+                        0 => call["clear"] = json!(true),
+                        _ => {
+                            call["incentives"] =
+                                json!((0..count).map(|a| a as f64 + 0.5).collect::<Vec<_>>())
+                        }
+                    }
+                    edit_of = Some(());
+                    (format!("bonus {call}"), incentives(&call))
+                }
+                8 => {
+                    let call = json!({"handle": handle, one_of(&mut random, &["undo", "undo", "undo_all", "unlock_all"]): true, "max_iterations": 0});
+                    (format!("lock {call}"), lock(&call))
+                }
+                9 => {
+                    let player = one_of(&mut random, &["oop", "ip"]);
+                    let call = model(&handle, player);
+                    (
+                        format!("model on {player}"),
+                        crate::spots::as_model::run(&call),
+                    )
+                }
+                10 => {
+                    let call = json!({"handle": handle, "off": true, "max_iterations": 0});
+                    ("model off".to_string(), crate::spots::as_model::run(&call))
+                }
+                _ => {
+                    let commands = one_of(
+                        &mut random,
+                        &[
+                            "unlock_all",
+                            "unlock_node r:0:c",
+                            "lock_node r:0:c\nunlock_node r:0:c",
+                        ],
+                    );
+                    let call = json!({"handle": handle, "commands": commands});
+                    (format!("upi {commands}"), crate::spots::upi::upi(&call))
+                }
+            };
+            let after = format!("seed {seed}, step {step}, {name}");
+            in_step(&handle, &after);
+            let kind = name.split(' ').next().unwrap().to_string();
+            match result {
+                Ok(_) => *done.entry(kind.clone()).or_insert(0) += 1,
+                Err(error) => {
+                    // ("No edit to undo", "no model": refused, and nothing has changed.)
+                    assert_eq!(
+                        seen(&handle),
+                        before,
+                        "{after}: refused ({error}), and yet changed"
+                    );
+                    *done.entry("refused".to_string()).or_insert(0) += 1;
+                    continue;
+                }
+            }
+            if kind == "model" {
+                // The user's nodelock wins, whichever came first.
+                let now = seen(&handle);
+                assert_eq!(now.list, before.list, "{after}");
+                for path in now.list.keys() {
+                    assert!(
+                        now.tree[path] == before.tree[path],
+                        "{after}: {path}: the model plays over the user's nodelock"
+                    );
+                }
+            }
+            // What the call did, undone, is what was there.
+            let more = with(&handle).lock().unwrap().nodelocks.edits.len() > edits;
+            if edit_of.is_some() && more && random.below(3) == 0 {
+                lock(&json!({"handle": handle, "undo": true, "max_iterations": 0})).unwrap();
+                in_step(&handle, &format!("{after}, undone"));
+                assert_eq!(seen(&handle), before, "{after}, undone");
+                undone += 1;
+            }
+        }
+        let _ = crate::spots::as_model::run(
+            &json!({"handle": handle, "off": true, "max_iterations": 0}),
+        );
+        let _ = lock(&json!({"handle": handle, "undo_all": true, "max_iterations": 0}));
+        in_step(&handle, "all undone");
+        assert_eq!(seen(&handle), nothing, "seed {seed}: all undone");
+        spots().remove(&handle);
+    }
+    eprintln!("{done:?}, {undone} undone at once");
+    for kind in ["lock", "bonus", "model", "upi"] {
+        assert!(
+            done.get(kind).is_some_and(|count| *count > 10),
+            "{done:?}: the test hardly calls {kind}"
+        );
+    }
+    assert!(undone > 20, "{undone}");
+}

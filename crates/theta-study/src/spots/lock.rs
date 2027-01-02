@@ -15,11 +15,14 @@ use theta_runtime::error::Error;
 
 mod bonus;
 mod book;
+pub(super) mod door;
 mod earlier;
 mod list;
 mod nodelock;
 mod play;
+mod prices;
 mod request;
+mod tree;
 mod worth;
 
 pub use bonus::*;
@@ -28,6 +31,7 @@ use earlier::*;
 pub use list::*;
 pub(super) use nodelock::{Asked, Nodelock, Nodelocks};
 pub(crate) use play::*;
+pub(super) use prices::FitPrices;
 pub use request::*;
 pub(crate) use worth::*;
 
@@ -151,9 +155,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let applied = (|| -> Result<(), String> {
         for target in &targets {
             if raw {
-                // (No edit for undo: it knows Theta's nodelocks.)
-                spot.engine.unlock_raw(target)?;
-                spot.kept.nodelocks.keep(|other| other != target);
+                door::take_pios_off(&mut spot, target)?;
                 continue;
             }
             let actions = spot.actions(target)?;
@@ -163,7 +165,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             }
             edit.remember(&spot, target)?;
             if request.unlock {
-                then.push(take_off(&mut spot, target)?);
+                then.push(door::take_off(&mut spot, target)?);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
@@ -188,19 +190,6 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             let NodeKind::Decision { player, .. } = spot.node(target)? else { return Err(format!("{target} is not a decision")) };
             let shares = set_shares::set(&mut spot, target, player, &actions, &asked, &strategy)?;
             frozen.extend(hold_earlier(&mut spot, target, earlier, &mut edit)?);
-            let model = model_beneath(&mut spot, target)?;
-            if spot.fast {
-                spot.engine.fast_lock(target, &strategy, if request.partial { Some(&named) } else { None })?;
-            } else {
-                let numbers: Vec<String> = strategy.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-                spot.engine.cmd(&format!("set_strategy {target} {}", numbers.join(" ")))?;
-                if request.partial {
-                    let mask: Vec<&str> = named.iter().map(|x| if *x { "1" } else { "0" }).collect();
-                    spot.engine.cmd(&format!("combo_lock_node {target} {}", mask.join(" ")))?;
-                } else {
-                    spot.engine.cmd(&format!("lock_node {target}"))?;
-                }
-            }
             if request.partial {
                 kind = "partial";
             }
@@ -208,14 +197,14 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             let goes_on = !request.partial && spot.kept.nodelocks.has(target) && !spot.kept.nodelocks.holds(target);
             // (Those named before count on, where it goes on.)
             let before = spot.kept.nodelocks.named(target).filter(|_| goes_on);
-            let named = named.iter().enumerate().map(|(hand, &now)| now || before.is_some_and(|before| before[hand])).collect();
-            spot.kept.nodelocks.put(target, Asked::Set { named, shares }, model);
+            let named_now = named.iter().enumerate().map(|(hand, &now)| now || before.is_some_and(|before| before[hand])).collect();
+            door::nodelock(&mut spot, target, &strategy, request.partial.then_some(named.as_slice()), Asked::Set { named: named_now, shares })?;
         }
         if left_out.len() == targets.len() { Err(exploit::no_hand_gets_to(&path)) } else { Ok(()) }
     })();
     if let Err(error) = applied {
         for prior in edit.nodes.iter().rev() {
-            let _ = restore(&mut spot, prior);
+            let _ = door::restore(&mut spot, prior);
         }
         return Err(error);
     }
@@ -293,6 +282,9 @@ fn compare_nodes(nb: &Node, na: &Node, vb: [f64; 2], va: [f64; 2]) -> Value {
     let node_ev = |p: usize| json!({"before": nb.values[p].ev, "after": na.values[p].ev});
     json!({"game_value": {"oop": value(0), "ip": value(1)}, "node_ev": {"oop": node_ev(0), "ip": node_ev(1)}, "actions": actions})
 }
+
+#[cfg(test)]
+mod door_tests;
 
 #[cfg(test)]
 mod rest_tests {

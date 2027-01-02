@@ -52,9 +52,8 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
         (None, None, true) => {
             for p in spot.nodelocks.incentives.clone() {
                 edit.remember(&spot, &p)?;
-                spot.engine.set_incentives(&p, None)?;
+                door::bonus(&mut spot, &p, None)?;
             }
-            spot.nodelocks.incentives.clear();
         }
         (Some(line), v, clear) => {
             if v.is_some() == clear {
@@ -84,8 +83,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
             let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path] };
             for t in &targets {
                 edit.remember(&spot, t)?;
-                spot.engine.set_incentives(t, row.clone())?;
-                set_listed(&mut spot.nodelocks.incentives, t, row.is_some());
+                door::bonus(&mut spot, t, row.clone())?;
             }
         }
         (None, Some(_), _) => return Err("incentives: give the line of the decision".into()),

@@ -156,7 +156,7 @@ pub(super) fn open(path: &str, own: Own, take: Take) -> Result<Spot, String> {
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.file_notes.extend(spot.kept.model.as_ref().map(contents::PlayedAs::note));
-    spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
+    lock::door::the_trees_bonuses(&mut spot)?;
     spot.results = spot_results(&mut spot)?;
     let paid_otherwise = paid_otherwise(contents.pot_worth.as_ref(), &spot)?;
     let as_paid = paid_otherwise.is_none();

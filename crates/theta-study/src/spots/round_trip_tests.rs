@@ -1009,7 +1009,7 @@ fn incentives_are_in_the_file() {
     }
     // Pio's format has no place for them.
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
-    spot.engine.set_incentives("r:0", Some(vec![0.0, 60.0])).unwrap();
+    lock::door::bonus(&mut spot, "r:0", Some(vec![0.0, 60.0])).unwrap();
     let saved = save_spot(&mut spot, &d.join("spot.cfr").to_string_lossy(), false).unwrap();
     assert!(saved.warnings.unwrap()[0].contains("bonuses"));
 }

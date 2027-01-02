@@ -245,19 +245,13 @@ impl Engine {
         self.game(|g| g.state_fingerprint())
     }
 
-    /// Everything attached to `from`'s game, set on this one too (`Game::attach_from`).
-    pub fn attach_from(&self, from: &Engine) -> Result<(), String> {
-        from.may_edit_locks()?;
-        from.game(|f| self.game(|g| g.attach_from(f)))??.map_err(String::from)
-    }
-
     pub(super) fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
 
     /// `game` for a reader or a lock of the node at `path`: the compact storage's shared river subtrees on the way
     /// (theta-postflop `rivers`) are built first (`Game::unshare_along`: that river deal only).
-    fn game_at<R>(&self, path: &str, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+    pub(super) fn game_at<R>(&self, path: &str, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.game(|g| g.unshare_along(path).map(|()| f(g)))?.map_err(String::from)
     }
 
@@ -289,13 +283,6 @@ impl Engine {
     /// Pio's algorithms: every dealt card its own (`theta_pio`'s `Session::tell_twin_cards_apart`).
     pub fn tell_twin_cards_apart(&mut self) {
         self.session.tell_twin_cards_apart();
-    }
-
-    /// Takes away the lock a command of Pio's set at `path`, on a spot of Theta's kernel; the averages begin again.
-    pub fn unlock_raw(&mut self, path: &str) -> Result<(), String> {
-        self.cmd(&format!("unlock_node {path}"))?;
-        self.game(|g| if g.iteration > 0 { g.restart_averaging(10) })?;
-        self.look_for_raw_locks()
     }
 
     /// Whether the decision at `path` is locked by a command of Pio's, wholly or in part.
@@ -539,37 +526,6 @@ impl Engine {
         self.game(|g| g.restore_bunching(b))?.map_err(String::from)
     }
 
-    /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
-    /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
-    pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {
-        self.may_edit_locks()?;
-        self.game_at(path, |g| {
-            // Any card on an isomorphic build; `lock_strategy` keeps the reduced tree when the
-            // lock is suit-symmetric and builds the full tree otherwise.
-            let (player, avg) = g.strategy_at(path)?;
-            let hands = g.t.hands[player].clone();
-            let n = hands.len();
-            let n_act = avg.len() / n.max(1);
-            if rows.len() != n_act {
-                return Err(format!("{} strategy rows for {n_act} actions", rows.len()));
-            }
-            let mut st = vec![0f32; n_act * n];
-            let mut m = vec![false; n];
-            for (h, &(c1, c2)) in hands.iter().enumerate() {
-                let i = tp::cards::combo_index(c1, c2);
-                for k in 0..n_act {
-                    st[k * n + h] = rows[k][i].max(0.0) as f32;
-                }
-                m[h] = mask.is_none_or(|mask| mask[i]);
-                if m[h] && (0..n_act).map(|k| st[k * n + h]).sum::<f32>() <= 0.0 {
-                    // A hand the rows leave empty plays the first action.
-                    st[h] = 1.0;
-                }
-            }
-            g.lock_strategy(path, &st, Some(&m)).map_err(String::from)
-        })?
-    }
-
     /// Each hand's EV at `path` for `player`, in the payoff's units (chips, or $ under ICM and
     /// bounties), and its weight (reach x matchups), both in Pio's 1326-hand order; NaN / 0 for
     /// hands not in the range.
@@ -584,11 +540,6 @@ impl Engine {
             }
             Ok(out)
         })?
-    }
-
-    pub fn fast_unlock(&self, path: &str) -> Result<bool, String> {
-        self.may_edit_locks()?;
-        self.game_at(path, |g| g.unlock_strategy(path))?.map_err(String::from)
     }
 
     pub fn iteration(&self) -> Result<u64, String> {
@@ -728,7 +679,7 @@ impl Engine {
         })?
     }
 
-    /// The `lock_strategy` nodelock at `path` as `fast_lock` takes it back: action-major rows in Pio's 1326-hand
+    /// The `lock_strategy` nodelock at `path` as `lock::door::nodelock` takes it back: action-major rows in Pio's 1326-hand
     /// order and the nodelocked hands (Pio's `show_locked_combos`); `None` when the decision has none. Below a card an
     /// isomorphic build left out, the twin's lock read through the suit swap, so a restore gives the same lock.
     pub fn lock_at(&self, path: &str) -> Result<Option<NodeLock>, String> {
@@ -847,12 +798,6 @@ impl Engine {
             walk(&g.root, &mut "r:0".to_string(), &mut out);
             out
         })
-    }
-
-    /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
-    pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
-        self.may_edit_locks()?;
-        self.game_at(path, |g| g.set_incentives(path, incentives))?.map_err(String::from)
     }
 
     /// "Trust the read" on (`hero` 0/1, level `p`) or off (`None`): theta-postflop's RNR.

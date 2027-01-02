@@ -491,14 +491,12 @@ fn run_steps(
     keep: bool, strategy16: bool,
 ) -> Result<(Vec<Row>, bool), String> {
     for (p, rows) in earlier {
-        copy.engine.fast_lock(p, rows, None)?;
-        copy.kept.nodelocks.put_unknown(p);
+        super::lock::door::nodelock_unasked(copy, p, rows, None)?;
     }
     let control = theta_runtime::control::current();
     let mut rows = Vec::new();
     for (k, (&pts, plan)) in steps.iter().zip(planned).enumerate() {
-        copy.engine.fast_lock(path, &plan.rows, None)?;
-        copy.kept.nodelocks.put_unknown(path);
+        super::lock::door::nodelock_unasked(copy, path, &plan.rows, None)?;
         // Progress: the step's solve, with which step it is.
         let inner = control.clone().map(|c| {
             let outer = c.progress.clone();

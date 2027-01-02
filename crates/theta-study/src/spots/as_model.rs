@@ -16,7 +16,8 @@ use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
-use crate::models::postflop::{lock_model, Fit, player_index, unlock_model, NEVER_FOLDS};
+use super::lock::door;
+use crate::models::postflop::{lock_model, Fit, player_index, NEVER_FOLDS};
 
 /// What is on a spot: whose decisions the model holds (0 OOP, 1 IP), and what `postflop_locks` says of it.
 #[derive(Clone)]
@@ -169,11 +170,8 @@ fn take_off(a: Args) -> Result<Output, String> {
         Some(s) => player_index(s)?,
         None => player(handle).ok_or("no model is on this spot")?,
     };
-    let user_locks = spot.kept.nodelocks.locked();
-    let removed = spot.engine.with_game(|g| unlock_model(g, p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
+    let removed = door::take_model_off(&mut spot, p)?;
     forget(handle);
-    (spot.kept.model, spot.nodelocks.put) = (None, None);
-    super::lock::forget_the_model(&mut spot);
     let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(handle)))?;
     let mut text = format!("model off: {removed} decisions unlocked");
     crate::accuracy::went_to(&run).into_iter().for_each(|l| text.push_str(&format!("\n{l}")));
@@ -220,10 +218,8 @@ fn put_on(a: Args) -> Result<Done, String> {
     // its own numbers. (What "off" does, so that a new number gives what "off" and then it would.)
     let mut without = None;
     if let Some(old) = before {
-        spot.engine.with_game(|g| unlock_model(g, old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
+        door::take_model_off(&mut spot, old)?;
         forget(&handle);
-        (spot.kept.model, spot.nodelocks.put) = (None, None);
-        super::lock::forget_the_model(&mut spot);
         // (Also where the new model is only to be nodelocked.)
         let first = Again { max: a.max_iterations.filter(|n| *n > 0), ..again };
         let run = spot.solve_again(first, |s, to| run_solver(s, to.accuracy, to.max, check_every, Some(&handle)))?;
