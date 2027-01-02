@@ -158,3 +158,30 @@ the dither follows every digit), and theta-api's `postflop_multiway` (at most 0.
 
 **One case moves more:** three or more players, begun with a rule that keeps negative regrets (dcfr) and gone on with one that does not (cfr+, pcfr+ ...), from a file or not. The first round still counted the old negative regrets in full; they are dropped at once
 now, as two players do (`a_rule_without_negative_regrets_drops_those_it_finds`).
+
+**Solves converge as before.** Rounds until the largest gain is 0.1 % / 0.03 % of the pot, measured every 5 rounds; before -> after where it differs, "no": not in 400 rounds. Pot 30, stacks 60 / 25 / 35 / 20, bets 50 % and all-in, one raise level, chips.
+
+| Rule | Rows | 3 players, turn Qh9c5d2s | 3 players, turn Ks7s2d9d | 3 players, river | 4 players, river |
+|---|---|---|---|---|---|
+| dcfr | f32 | 255 / no | 60 / 125 | 90 / 190 | 65 / 115 |
+| dcfr | 16-bit | 265 / no | 60 / 120 | 100 / 200 | 70 / 115 |
+| dcfr+ | f32 | 175 / 355 | 50 / 100 | 95 / 195 | 55 / 80 |
+| dcfr+ | 16-bit | 130 -> 135 / 395 | 50 / 100 | 105 / 210 | 55 / 80 |
+| pcfr+ | f32 | 290 / no | 130 / 290 | 195 / 475 | 110 / 175 |
+| pcfr+ | 16-bit | 290 / no | 130 / 295 | 195 / 475 | 110 / 175 |
+| apdcfr+ | f32 | 325 -> 320 / no | 125 -> 140 / 225 -> 220 | 155 / 235 -> 455 | 135 -> 140 / 200 -> 215 |
+| apdcfr+ | 16-bit | 365 -> 335 / no | 135 -> 140 / 200 -> 210 | 155 -> 180 / 240 -> 300 | 130 -> 170 / 195 -> 250 |
+
+apdcfr+ moves both ways because it is that sensitive, not because of the table. Forty solves each with the starting ranges nudged by up to a millionth, rounds to 0.03 %, mean (least to most):
+
+| apdcfr+ | before | after |
+|---|---|---|
+| 3 players, river, f32 | 300 (235 to 435) | 311 (220 to 510) |
+| 3 players, river, 16-bit | 328 (220 to 460) | 328 (215 to 535) |
+| 4 players, river, f32 | 262 (160 to 385) | 262 (175 to 390) |
+| 4 players, river, 16-bit | 254 (170 to 420) | 248 (165 to 395) |
+
+dcfr, nudged the same way, stays within 5 to 10 rounds before and after in both storages (190 to 200, and 115 to 120).
+
+**Two limits of the dropped regrets.** A decision that nobody comes to is left alone, so an old negative regret waits there until somebody comes; it plays as 0. And for the adaptive rules (apcfr+, apdcfr+) the drop counts as a move of the regret, which sets the
+next prediction, with two players too; the test leaves those rules out.
