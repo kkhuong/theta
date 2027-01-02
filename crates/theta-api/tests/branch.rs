@@ -181,12 +181,12 @@ fn viewer_save_views() {
         }
         for format in ["html", "csv"] {
             let export = json!({"format": format, "node": "1", "action": 1, "display": display, "title": "t"});
-            // (How good the numbers are is on a line of its own: a viewer save has too little of the hand to measure it.)
+            // (How good the numbers are is on a line of its own over a page: a viewer save has too little of the hand to measure it.)
             let of = |path: &str| {
                 let mut out = theta_api::call("load", &json!({"path": path, "export": export})).unwrap().json["export"].clone();
                 let content = out["content"].as_str().unwrap();
                 let table: Vec<&str> = content.lines().filter(|l| !l.contains("quality: ")).collect();
-                assert_eq!(table.len() + 1, content.lines().count());
+                assert_eq!(table.len() + usize::from(format == "html"), content.lines().count());
                 out["content"] = json!(table.join("\n"));
                 out
             };
