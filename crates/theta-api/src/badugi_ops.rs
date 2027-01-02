@@ -14,13 +14,13 @@ use theta_runtime::control;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 
-/// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 mod play;
 mod tables;
 
 use play::*;
 use tables::*;
 
+/// What an answer says of the cards of players who folded.
 const NO_BUNCHING: &str = "none";
 const FOLDED_APART: &str = "each folded range against each hand by itself";
 

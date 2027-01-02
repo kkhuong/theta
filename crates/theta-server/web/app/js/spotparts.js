@@ -55,7 +55,9 @@ export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
   const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
   const deck = cardDeck('Pick board cards', (c) => {
-    f.board = clicked(cards(), c, 5).join('');
+    const now = clicked(cards(), c, 5).join('');
+    if (now === cards().join('')) return;
+    f.board = now;
     save(); sync();
   });
   const cards = () => boardCards(f.board);

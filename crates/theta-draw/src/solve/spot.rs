@@ -454,8 +454,8 @@ impl TableStrategy {
         self.walk_with(line, None)
     }
 
-    /// The same where seat `free` may have done what the strategy never does: nobody asks for its range, which then stays as
-    /// it was.
+    /// The same where seat `free` may have done what the strategy never does with any hand, though it is one of its choices:
+    /// nobody asks for its range, which then stays as it was.
     pub(super) fn walk_with(
         &self,
         line: &[Choice],

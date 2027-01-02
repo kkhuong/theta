@@ -115,7 +115,8 @@ impl TablePlay {
         if self.hand.actor() != Some(self.human) || self.hand.phase() != Phase::Betting {
             return Err(PlayError::NotYourBet);
         }
-        if !self.hand.legal_bets().contains(&action) {
+        // The strategy's own bets, fewer than the rules allow: past them the bots have no answer.
+        if !self.strategy.bets(&self.hand).contains(&action) {
             return Err(RuleError::IllegalBet(action).into());
         }
         self.human_act(Act::Bet(action))
@@ -126,6 +127,10 @@ impl TablePlay {
         let mask = discard_mask(self.hand.hole(self.human), discard)?;
         if self.hand.actor() != Some(self.human) || self.hand.phase() != Phase::Drawing {
             return Err(PlayError::NotYourDraw);
+        }
+        let most = self.strategy.spec().max_draw;
+        if mask.count_ones() > u32::from(most) {
+            return Err(PlayError::TooManyCards(most));
         }
         self.human_act(Act::Draw(mask))
     }
@@ -177,6 +182,8 @@ impl TablePlay {
         while let Some(seat) = self.hand.actor().filter(|&seat| seat != self.human) {
             debug_assert!(!self.hand.folded(seat));
             let act = choice_of(&*self.strategy, &self.hand, &mut self.rng);
+            // No answer because the file fails is not the same as a spot that was never trained.
+            self.strategy.still_read()?;
             self.act(act.unwrap_or_else(|| passive(&self.hand)))?;
         }
         if self.over() {
@@ -303,7 +310,11 @@ impl TablePlay {
             human: self.human,
             actor,
             hero: cards_view(hole),
-            legal: if yours { hand.legal_bets() } else { vec![] },
+            legal: if yours {
+                self.strategy.bets(hand)
+            } else {
+                vec![]
+            },
             drawing,
             draw_hint: hint,
             your_turn: yours,
@@ -316,8 +327,10 @@ impl TablePlay {
             cap: hand.cap_on(),
             bot_kind: BotKind::Table,
             bot_status: format!(
-                "The bots play the trained {players}-max strategy, {} passes.",
-                self.strategy.passes()
+                "The bots play the trained {players}-max strategy, {} passes: at most {} bets a round and {} cards a draw.",
+                self.strategy.passes(),
+                self.strategy.spec().max_bets,
+                self.strategy.spec().max_draw
             ),
             bot_training: false,
         }
@@ -397,6 +410,39 @@ mod tests {
         }
     }
 
+    /// The strategy knows four bets a round and three cards a draw, though the rules allow more: past that the bots would
+    /// have no answer. So a player who always raises and throws all it may is never offered more, and refused it.
+    #[test]
+    fn a_player_cannot_leave_the_game_the_bots_know() {
+        let mut play = table(3, 20);
+        let (mut capped, mut drew) = (0, 0);
+        for _ in 0..12 {
+            while !play.over() {
+                let view = play.view();
+                if view.drawing {
+                    assert!(play.human_discard(&view.hero.cards).is_err(), "four cards");
+                    play.human_discard(&view.hero.cards[..6]).unwrap();
+                    drew += 1;
+                    continue;
+                }
+                let more = [BetAction::Bet, BetAction::Raise];
+                let raise = view.legal.iter().find(|bet| more.contains(bet)).copied();
+                if play.hand.bets_made() >= play.strategy.spec().max_bets {
+                    assert_eq!(raise, None, "{:?}", view.legal);
+                    assert!(play.human_bet(BetAction::Raise).is_err(), "a fifth bet");
+                    capped += usize::from(play.hand.legal_bets().contains(&BetAction::Raise));
+                }
+                let calls = [BetAction::Check, BetAction::Call];
+                let call = view.legal.iter().find(|bet| calls.contains(bet));
+                play.human_bet(raise.or(call.copied()).unwrap()).unwrap();
+            }
+            let taken = play.taken.len();
+            assert_eq!(play.review().unwrap().len(), taken);
+            play.deal_next().unwrap();
+        }
+        assert!(capped > 0 && drew > 0, "{capped} {drew}");
+    }
+
     #[test]
     fn throwing_the_best_hand_away_is_a_mistake_in_any_company() {
         let mut play = table(3, 300);
@@ -414,7 +460,7 @@ mod tests {
         let best = ["As", "2h", "3d", "4c"].map(card);
         play.hand.set_hole(play.human, best);
         play.taken.clear();
-        play.human_discard("As2h3d4c").unwrap();
+        play.human_discard("As2h3d").unwrap();
         play.times = 4_000;
         while !play.over() {
             let v = play.view();

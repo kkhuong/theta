@@ -142,6 +142,8 @@ pub enum StoreError {
     /// Settings that no file can be kept of.
     Unsuited,
     NotOne,
+    /// Made by a later version of this program.
+    Newer,
     EndsEarly,
     Damaged,
     OtherGame,
@@ -164,6 +166,7 @@ impl fmt::Display for StoreError {
             Solve(e) => e.fmt(f),
             Unsuited => f.write_str("a kept strategy needs the full deck, groups of hands, merged lines and the two-choice menu, and plays for every seat"),
             NotOne => f.write_str("not a Badugi strategy or training"),
+            Newer => f.write_str("the file was made by a newer version of Theta; update Theta to read it"),
             EndsEarly => f.write_str("the file ends early"),
             Damaged => f.write_str("the file is damaged"),
             OtherGame => f.write_str("the file was made for another game"),

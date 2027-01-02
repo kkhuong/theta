@@ -96,6 +96,7 @@ pub(in crate::solve) fn loss(
     };
     let all = live.iter().map(gain).sum::<f64>() / live.len() as f64;
     go_on()?;
+    strategy.still_read()?;
     Ok(all)
 }
 
@@ -119,6 +120,7 @@ pub(in crate::solve) fn choices_worth(
     let acts = acts(&at.hand, view.draw, game.spec());
     let mut worth = side.choices(&at.hand, &r, &view, &acts);
     go_on()?;
+    strategy.still_read()?;
     let met = r.apart(&at.buckets);
     for row in worth.chunks_mut(met.len()) {
         row.iter_mut().zip(&met).for_each(|(v, &m)| {

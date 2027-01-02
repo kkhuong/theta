@@ -13,6 +13,7 @@ use crate::rules::{BetAction, Hand, Phase, RuleError};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use theta_cards::cards::Card;
 
@@ -53,6 +54,8 @@ impl Chances {
 /// A finished strategy for a table.
 pub struct TableStrategy {
     pub(super) rows: Chances,
+    /// Set once the file failed while it was played by.
+    pub(super) unread: AtomicBool,
     pub(in crate::solve) labels: Arc<Labels>,
     pub(in crate::solve) spec: TableSpec,
     pub(super) passes: u64,
@@ -80,6 +83,7 @@ impl TableStrategy {
         });
         Self {
             rows: Chances::Held(rows.collect()),
+            unread: AtomicBool::new(false),
             labels: labels.clone(),
             spec: spec.clone(),
             passes,
@@ -105,6 +109,27 @@ impl TableStrategy {
         self.passes
     }
 
+    /// What is kept of a decision. None where training never was, and where the file fails: see [`Self::still_read`].
+    fn row(&self, view: &View) -> Option<Cow<'_, [u8]>> {
+        self.rows.get(view).unwrap_or_else(|_| {
+            self.unread.store(true, Relaxed);
+            None
+        })
+    }
+
+    /// An error once the strategy's file could not be read while it was played by: what was played since may be no answer of it.
+    pub fn still_read(&self) -> Result<(), SolveError> {
+        if self.unread.load(Relaxed) {
+            return Err(SolveError::StrategyFile);
+        }
+        Ok(())
+    }
+
+    /// The bets this strategy knows at `hand`, in the order of its choices: fewer than the rules may allow.
+    pub fn bets(&self, hand: &Hand) -> Vec<BetAction> {
+        bets(hand, &self.spec)
+    }
+
     /// What every bucket does at `h`, one row of buckets per action. None where training never was.
     pub(in crate::solve) fn rows_at(
         &self,
@@ -114,7 +139,8 @@ impl TableStrategy {
         let Some(view) = View::of(h, &self.spec) else {
             return Ok(None);
         };
-        let row = self.rows.get(&view).map_err(|_| SolveError::StrategyFile)?;
+        let row = self.row(&view);
+        self.still_read()?;
         let n = if view.draw {
             2
         } else {
@@ -128,12 +154,7 @@ impl TableStrategy {
 
     /// One row of buckets per action, each scaled to 1.
     pub(super) fn rows_of(&self, view: &View, n: usize, buckets: &BadugiHandBuckets) -> Vec<f32> {
-        self.scaled(
-            self.rows.get(view).ok().flatten().as_deref(),
-            view,
-            n,
-            buckets,
-        )
+        self.scaled(self.row(view).as_deref(), view, n, buckets)
     }
 
     fn scaled(
@@ -173,7 +194,7 @@ pub trait Player {
 impl Player for TableStrategy {
     fn chances(&self, h: &Hand, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
         let view = View::of(h, &self.spec)?;
-        let row = self.rows.get(&view).ok()??;
+        let row = self.row(&view)?;
         let i = combo_index(hole);
         let (bucket, k) = (
             self.labels.of[i] as usize,

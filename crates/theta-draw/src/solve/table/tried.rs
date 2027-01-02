@@ -210,7 +210,9 @@ impl TableStrategy {
         let place = self.walk_with(line, Some(me))?.place;
         let mut now = place.hand.clone();
         now.set_hole(me, hole);
-        let chances = self.chances(&now, hole).ok_or(SolveError::NeverPlayed)?;
+        let chances = self.chances(&now, hole);
+        self.still_read()?;
+        let chances = chances.ok_or(SolveError::NeverPlayed)?;
         let mut choices = chances;
         if let Some(act) =
             also.filter(|act| choices.iter().all(|known_choice| known_choice.0 != *act))
@@ -248,6 +250,7 @@ impl TableStrategy {
                 sums.join(&part);
             }
         }
+        self.still_read()?;
         let best = sums.best();
         let told = choices
             .iter()

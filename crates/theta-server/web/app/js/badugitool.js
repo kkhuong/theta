@@ -71,14 +71,20 @@ export function badugiTool() {
   /** @type {'quick' | 'blueprint' | 'table'} */
   let botKind = 'blueprint';
   let players = 2;
+  /** Counts the tables picked: only the last one is shown. */
+  let offered = 0;
   /** Big blinds each; null: the table's usual stack. @type {number | null} */
   let stack = null;
   const pickEl = h('div', { class: 'bs-tables' });
   /** The tables there is a strategy for, and how deep each is. The bot can be chosen only where there is more than one.
    * @param {number} n @param {number | null} [each] */
   async function offer(n, each = null) {
+    // No start before the table that is picked is there: it would be one of the table before.
+    const mine = ++offered;
+    startBtn.disabled = true;
     try {
       const r = /** @type {import('./badugimodel.js').Study} */ (await run('badugi_study', { players: n, stack_bb: each ?? undefined }));
+      if (mine !== offered) return;
       players = n;
       const stacks = r.ready ? r.stacks_bb : [], deepAbove = r.ready ? r.deep_above_bb : Infinity;
       stack = r.ready ? r.stack_bb : null;
@@ -87,7 +93,7 @@ export function badugiTool() {
         stacks.length > 1 && segmented(stacks.map((x) => [String(x), x > deepAbove ? `Over ${deepAbove}bb` : `${x}bb`]), String(stack), (x) => { stack = Number(x); bots(); }, { label: 'Stacks' }),
       ].filter(Boolean));
       bots();
-    } catch (e) { showProblem(errEl, e); }
+    } catch (e) { showProblem(errEl, e); } finally { if (mine === offered && !busy) startBtn.disabled = false; }
   }
   /** Heads-up with 20 big blinds there are bots who solve as they go. */
   const solvers = () => players === 2 && (stack == null || stack === 20);
@@ -205,7 +211,7 @@ export function badugiTool() {
     const over = v.phase === 'showdown' || v.phase === 'over';
     const where = v.phase === 'drawing' ? DRAWS[v.street] : STREETS[v.street];
     status.textContent = (over ? `Hand ${v.hand_no}. ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no}, ${where}, pot ${v.pot}`)
-      + (v.last_off != null ? `. Draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_off).toFixed(1)}% of the pot` : '');
+      + (v.last_off != null ? `${over ? '' : '.'} Draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_off).toFixed(1)}% of the pot` : '');
     logEl.textContent = (v.log || []).join('\n');
     logEl.scrollTop = logEl.scrollHeight;
   }

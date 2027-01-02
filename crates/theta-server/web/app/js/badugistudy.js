@@ -255,6 +255,7 @@ export function badugiStudy() {
       on === 'loss' ? segmented(order().map((i) => [here().choices[i], label(here().choices[i])]), lossOf(), (x) => { losing = x; paintLook(); paintBoxes(); }, { label: 'Action', small: true }) : null,
       on === 'ev' ? heatLegend('0', end(false)) : on === 'loss' ? heatLegend('0', end(full < Math.max(...[...boxes.values()].map((x) => heat(x) ?? 0))), { up: true }) : null,
       ready ? null : h('span', { class: 'small muted' }, possible ? 'EV is being counted…' : here().exact_by_net ? 'No EV where a net solved draw 1 alone.' : 'The chart has EV between two players, after the first draw. Anywhere else, pick your hand for its EV.'),
+      on === 'strategy' ? null : h('span', { class: 'small muted' }, 'Each EV is the average of all hands with those live cards.'),
     ].filter(Boolean));
     if (!ready) for (const b of lookEl.querySelectorAll('button')) if (b.dataset.value !== 'strategy') b.disabled = true;
     return on;
@@ -311,7 +312,7 @@ export function badugiStudy() {
       const values = choices.map((c) => yours.choices.find((x) => x.choice === c)?.wins ?? null);
       const most = (/** @type {'error' | 'wins_error'} */ what) => bb(2 * Math.max(...yours.choices.map((x) => x[what])) / big, 'bb');
       const said = yours.choices.filter((x) => x.chance > 0.005).map((x) => `${label(x.choice)} ${Math.round(100 * x.chance)}% of the time`).join(', ');
-      clear(to, [wins([{ weight: 1, values }]), h('p', { class: 'small muted' }, `Played out 20,000 times by the trained strategy: each EV is right to about ${most('wins_error')}, the gaps to about ${most('error')}.`,
+      clear(to, [wins([{ weight: 1, values }]), h('p', { class: 'small muted' }, `These four cards, played out 20,000 times by the trained strategy. 19 times in 20, each EV is right to within ${most('wins_error')} and the gaps to within ${most('error')}. Where the best EV and the strategy differ, trust the EV.`,
         solved ? ` It is not the solve above: trained, this hand plays ${said}.` : '', yours.known ? '' : ' Rough: the strategy hardly ever gets here with this hand.')].filter(Boolean));
     } catch (e) { if (trying === job) { trying = null; to.textContent = ''; showProblem(errEl, e); } }
   }
