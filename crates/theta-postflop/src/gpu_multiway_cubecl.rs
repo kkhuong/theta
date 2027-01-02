@@ -1429,7 +1429,7 @@ pub fn up(
         let v = list[(lo + yy) as usize];
         let out = (vs[v as usize] + h) as usize;
         // Dead for the traverser (an opponent without reach): worth 0, except that the traverser's own decisions
-        // still update while its row has mass (children dead, worth 0): the CPU's `cfr` and the Metal `up`,
+        // still update while its row has mass (children dead, worth 0): the CPU's `street::nodes` and the Metal `up`,
         // results/multiway_zero_reach_2026-12-23. Every index is in bounds for any node (no short-circuit needed).
         let own_decision = mode == 0 && kind[v as usize] == ACTION && player[v as usize] == trav && nz[nzi[(v * 3 + trav) as usize] as usize] != 0;
         if !alive(nz, nzi, v, trav) && !own_decision {

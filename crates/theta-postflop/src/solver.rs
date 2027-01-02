@@ -12,12 +12,13 @@
 
 
 #[path = "fast.rs"]
-mod fast;
+pub(crate) mod fast;
 use theta_runtime::error::{Context, Error};
 use crate::deals::{Clash, NoDeal};
 use crate::lock_error::LockError;
 use crate::tree::NoNode;
 use theta_runtime::err;
+pub use fast::positive_shares;
 pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
@@ -1870,10 +1871,10 @@ impl UnitWalker {
 }
 
 #[derive(Clone, Copy)]
-struct Discount {
-    pos: f32,
-    neg: f32,
-    strat: f32,
+pub(crate) struct Discount {
+    pub(crate) pos: f32,
+    pub(crate) neg: f32,
+    pub(crate) strat: f32,
 }
 
 /// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
@@ -1976,7 +1977,7 @@ fn cfr(
     par: bool,
 ) -> Vec<f64> {
     // Worth 0 without opponent reach; the traverser's decisions below still learn (regret discount, own reach into
-    // the strategy sums) while it reaches them itself: `fast::zero_opponent`, results/b200_stall_2026-12-23.
+    // the strategy sums) while it reaches them itself: `street::nodes`, results/b200_stall_2026-12-23.
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
         let zero = vec![0.0; g.hands[trav].len()];
         if reach_t.iter().all(|&r| r == 0.0) {
