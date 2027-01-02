@@ -1942,7 +1942,7 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
 /// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
 /// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
 /// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
-fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
+pub(crate) fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     let (mut s, mut w) = (0.0, 0.0);
     for &i in idx {
         if weights[i] > 0.0 && values[i].is_finite() {
