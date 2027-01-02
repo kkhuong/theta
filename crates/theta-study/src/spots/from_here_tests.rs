@@ -67,6 +67,23 @@ fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
     }
 }
 
+/// An exact decision of a loose hand: the answers say that the hands that come there are the loose hand's, and stop saying it once the hand is solved.
+#[test]
+fn an_exact_decision_of_a_loose_hand_says_whose_hands_come() {
+    let h = turn(12, json!({}));
+    let at = || run(accuracy_at, json!({"handle": h, "line": RIVER})).unwrap();
+    assert!(at()["ranges_text"].is_null(), "a loose decision says so itself: {}", at());
+    let on = solve_on(&json!({"handle": h, "line": RIVER})).unwrap();
+    let says = on.json["ranges_text"].as_str().unwrap_or_else(|| panic!("{}", on.text)).to_string();
+    assert!(says.starts_with("The hands that get here are from a hand accurate to ") && says.ends_with("Solve the whole hand further for EVs to trust."), "{says}");
+    assert!(on.text.contains(&says), "{}", on.text);
+    assert_eq!(at()["ranges_text"], json!(says), "read again");
+    assert_eq!(run(solve_on, json!({"handle": h, "line": RIVER, "accuracy": 2})).unwrap()["ranges_text"], json!(says), "exact already");
+    exploit::call("postflop_resolve", &json!({"handle": h, "accuracy": 0.5, "max_iterations": 3000})).unwrap().unwrap();
+    assert!(at()["ranges_text"].is_null(), "{}", at());
+    spots().remove(&h);
+}
+
 /// With nodelocks, folded players' cards and ICM together, and a card that is read from its twin.
 #[test]
 fn nodelocks_folded_cards_and_payouts_together() {

@@ -114,6 +114,16 @@ impl Whole {
     pub fn of(spot: &Spot) -> Whole {
         Whole { exploitability_pct: spot.exploitability_pct(), sides: spot.sides(), best_response: spot.results.mes.into() }
     }
+
+    /// Whether the hands that come to its decisions, and so the EVs there, are those of a hand that is not solved yet, however exact a decision is.
+    pub fn is_loose(&self) -> bool {
+        self.exploitability_pct > SOLVED_PCT
+    }
+
+    /// What to know of a decision that is exact where the hand is not. (Measured: play there gets nearer to that of the solved hand, the EVs do not.)
+    fn ranges_text(&self) -> Option<String> {
+        self.is_loose().then(|| format!("The hands that get here are from a hand {}. Solve the whole hand further for EVs to trust.", crate::mode::accuracy_text(self.exploitability_pct)))
+    }
 }
 
 /// Refuses a spot whose strategies are not those of one solve.
@@ -190,17 +200,26 @@ struct AccuracyAt {
     whole: Whole,
     /// postflop_solve_on takes this decision: it is on a turn or a river, and hands come there.
     can_solve_on: bool,
+    /// [`Whole::ranges_text`], where the decision itself is solved.
+    ranges_text: Option<String>,
 }
 
 pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
     let a: AccuracyArgs = crate::parse(args)?;
+    if let (None, Some(file)) = (&a.handle, &a.file) {
+        if is_multiway_file(file) {
+            return Err(multiway_file().error(format!("{file} is a pot with three or more players: how exact one decision is, solving on from there and other sizes there are for two players only so far")));
+        }
+    }
     let (handle, spot) = spot_for(&a.handle, &a.file)?;
     let mut spot = spot.lock().unwrap();
     let (path, line, _) = named(&mut spot, &a.line)?;
     let here = exactness(&spot, &path)?;
     spot.engine.release_pool();
-    let text = format!("{path}: {}", here.text());
-    Ok(Output { json: json!(AccuracyAt { can_solve_on: past_the_flop(&spot, &path) && here.gain.is_some(), handle, path, line, here, whole: Whole::of(&spot) }), text })
+    let whole = Whole::of(&spot);
+    let ranges_text = whole.ranges_text().filter(|_| here.largest_pct() <= SOLVED_PCT);
+    let text = [Some(format!("{path}: {}", here.text())), ranges_text.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    Ok(Output { json: json!(AccuracyAt { can_solve_on: past_the_flop(&spot, &path) && here.gain.is_some(), handle, path, line, here, whole, ranges_text }), text })
 }
 
 pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
@@ -272,6 +291,8 @@ struct SolvedOn {
     after: Exactness,
     whole_before: Whole,
     whole_after: Whole,
+    /// [`Whole::ranges_text`], where the decision is as exact as it gets.
+    ranges_text: Option<String>,
     /// As postflop_lock's and postflop_node's; the spot's, as postflop_solve's.
     compare: Value,
     node: Value,
@@ -337,14 +358,16 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     if ending == Ending::PutIn {
         note_the_change(&spot, &path, &before.here, &after.here)?;
     }
+    let ranges_text = after.whole.ranges_text().filter(|_| matches!(ending, Ending::PutIn | Ending::ExactAlready));
     let text = format!(
-        "{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average",
-        ending.said(), before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct
+        "{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average{}",
+        ending.said(), before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct,
+        ranges_text.as_ref().map_or(String::new(), |t| format!("\n{t}"))
     );
     let done = SolvedOn {
         handle: a.handle, path, line, ending, said: ending.said(), accuracy, reached: after.here.largest_pct() <= accuracy, ran_out, iterations, elapsed_ms: started.elapsed().as_millis() as u64,
         compare: compare_nodes(&before.node, &after.node, before.ev, after.ev),
-        before: before.here, after: after.here, whole_before: before.whole, whole_after: after.whole, node: after.node.json, results: results_json(&spot),
+        before: before.here, after: after.here, whole_before: before.whole, whole_after: after.whole, ranges_text, node: after.node.json, results: results_json(&spot),
     };
     let mut json = json!(done);
     theta_runtime::control::mark_stopped(&mut json, ending == Ending::Cancelled);

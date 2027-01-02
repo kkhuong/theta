@@ -210,6 +210,11 @@ impl DecisionAt {
     pub fn pot_now(&self) -> f64 {
         self.pot + self.invested[0] + self.invested[1]
     }
+
+    /// The chips a call puts in (0: there is no bet to call).
+    pub fn to_call(&self) -> f64 {
+        self.invested[1 - self.player] - self.invested[self.player]
+    }
 }
 
 impl Spot {

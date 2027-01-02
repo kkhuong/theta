@@ -83,6 +83,9 @@ fn a_nodelock_opens_with_the_players_name() {
     assert_eq!((&spot["locks"][0]["player"], &spot["locks"][1]["player"]), (&json!("BB"), &json!("SB")), "{spot}");
     args["locks"] = spot["locks"].clone();
     call("postflop_solve_multiway", &args).unwrap();
+    // What works for two players only says that, not where else the file opens.
+    let e = call("postflop_accuracy_at", &json!({"file": file, "line": ""})).unwrap_err();
+    assert!(e.contains("for two players only so far"), "{e}");
 }
 
 #[test]

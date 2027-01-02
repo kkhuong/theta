@@ -864,7 +864,8 @@
             "ip": 10.5259779
           }
         },
-        "can_solve_on": true
+        "can_solve_on": true,
+        "ranges_text": null
       },
       "text": [
         "r:0: 3.416% of the pot here (weaker side: in position, 4.111%); the betting comes here 100.0% of the time"
@@ -922,7 +923,8 @@
             "ip": 10.5259779
           }
         },
-        "can_solve_on": true
+        "can_solve_on": true,
+        "ranges_text": null
       },
       "text": [
         "r:0:c:c:7c: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time"
@@ -1029,6 +1031,7 @@
             "ip": 10.5242765
           }
         },
+        "ranges_text": "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust.",
         "compare": {
           "game_value": {
             "oop": {
@@ -1818,7 +1821,8 @@
         "r:0:c:c:7c: Solved on from here. The rest of the hand is as it was.",
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
-        "the whole hand: 3.416% -> 3.404% of the pot exploitable on average"
+        "the whole hand: 3.416% -> 3.404% of the pot exploitable on average",
+        "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust."
       ]
     },
     {
@@ -1922,6 +1926,7 @@
             "ip": 10.5242765
           }
         },
+        "ranges_text": "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust.",
         "compare": {
           "game_value": {
             "oop": {
@@ -2711,7 +2716,8 @@
         "r:0:c:c:7c: This decision is as exact as that already: nothing to solve.",
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
-        "the whole hand: 3.404% -> 3.404% of the pot exploitable on average"
+        "the whole hand: 3.404% -> 3.404% of the pot exploitable on average",
+        "The hands that get here are from a hand accurate to 3.4% of the pot. Solve the whole hand further for EVs to trust."
       ]
     },
     {
@@ -2832,6 +2838,8 @@
         "worth": 0.376705553,
         "worth_pct": 1.88352777,
         "verdict": "not_solved_enough",
+        "to_do": "Solve the whole hand to 1% of the pot or better, then try the sizes again.",
+        "read_as": [],
         "here": {
           "gain": {
             "oop": 0.0557777431,
@@ -2893,7 +2901,7 @@
         "  Bet 10 (50%)            0.7%   EV 14.746",
         "  Bet 5 (25%)            11.3%   EV 12.480   new",
         "  Bet 24 (120%)          35.7%   EV 16.208   new",
-        "no verdict between the sizes: for that the two solves and the hand have to be exact to 1% of the pot, and hands have to come here",
+        "no verdict between the sizes: for that the two solves and the hand have to be exact to 1% of the pot, and hands have to come here. Solve the whole hand to 1% of the pot or better, then try the sizes again.",
         "With the sizes of the tree a player could still win 0.05% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.06% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time.",
@@ -2902,7 +2910,7 @@
     },
     {
       "op": "postflop_other_sizes",
-      "error": "sizes: none of them is another bet here: the tree has them already, or the rules allow no other"
+      "error": "None of these sizes is a new bet here: the tree has them already, or the rules allow no other. Try one that is not among the actions of this decision."
     },
     {
       "op": "postflop_close",

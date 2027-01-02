@@ -32,6 +32,7 @@
       "[]": "string"
     },
     "path": "string",
+    "ranges_text": "null",
     "whole": {
       "best_response": {
         "ip": "number",
@@ -120,9 +121,13 @@
     "player": "string",
     "pot": "number",
     "pot_value": "number",
+    "read_as": {
+      "[]": []
+    },
     "solved": {
       "[]": "string"
     },
+    "to_do": "string",
     "verdict": "string",
     "whole": {
       "best_response": {
@@ -541,6 +546,7 @@
     },
     "path": "string",
     "ran_out": "boolean",
+    "ranges_text": "string",
     "reached": "boolean",
     "results": {
       "algorithm": "string",

@@ -4487,6 +4487,7 @@ export interface Answers {
     };
     line: Array<string>;
     path: string;
+    ranges_text: null;
     whole: {
       best_response: { ip: number; oop: number; };
       exploitability_pct: number;
@@ -4569,6 +4570,7 @@ export interface Answers {
     };
     path: string;
     ran_out: boolean;
+    ranges_text: string;
     reached: boolean;
     results: {
       algorithm: string;
@@ -4639,7 +4641,9 @@ export interface Answers {
     player: string;
     pot: number;
     pot_value: number;
+    read_as: Array<never>;
     solved: Array<string>;
+    to_do: string;
     verdict: string;
     whole: {
       best_response: { ip: number; oop: number; };

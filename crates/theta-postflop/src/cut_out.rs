@@ -210,7 +210,7 @@ impl Game {
         let from = decision(&v, path)?;
         let attachments = attached(v.node)?;
         if !more_sizes.is_empty() && from.extra.is_some() {
-            return Err("this decision is nodelocked or has a bonus on an action: other sizes have no place in it".into());
+            return Err("this decision is nodelocked or has a bonus on an action, and other sizes have no place in that: take the nodelock or the bonus off first".into());
         }
         let held = [0, 1].map(|p| held_on(&self.t.hands[p], &self.t.weights[p], &v.board));
         let [(oop, most_oop), (ip, most_ip)] = [0, 1].map(|p| {

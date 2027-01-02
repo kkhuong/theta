@@ -114,6 +114,9 @@ combos. Every answer and the dialog say so, with these numbers, and give no verd
 **A way to come closer (proposed, not built):** solve the whole hand with the size added, started from the answer there is (`theta_postflop::warm`) and stopped when the decision is exact enough. The ranges then move
 too. What it would save against a solve from nothing is not measured.
 
+A reader counted once more, as the app asks (the decision by its path): over 12 rivers the answer said "better" 11 times, and in 10 of them a hand solved with the size was worth less. So after
+the first decision nothing under 3 % of the pot is called better or worse (`too_close_to_tell`), and whether a decision is the first is asked of its path, never of how the call named it.
+
 At the first decision of a spot there is no difference, and a test holds the two together there.
 
 ## What a number promises
@@ -122,7 +125,16 @@ At the first decision of a spot there is no difference, and a test holds the two
   which stands beside it after solving on.
 - Where the betting comes less than 0.1 % of the time, the decision has the mark and the words of the rare spots before the flop: `not_solved_yet` while
   more than 1 % of the pot there can be won, then `rare_line`: solved, for ranges that hardly ever come.
-- Solving on does not make the ranges better. They are those of the hand as it was solved.
+- Solving on does not make the ranges better. They are those of the hand as it was solved. A reader measured it over 20 rivers, before and after solving on, against the exact hand:
+
+  | The whole hand exact to | EV off, % of the pot | Frequencies off, points |
+  |---|---|---|
+  | 14.9 % | 7.0 to 6.7 | 31 to 17 |
+  | 4.8 % | 6.2 to 6.5 | 13 to 10 |
+  | 2.2 % | 3.0 to 3.1 | 10 to 7 |
+  | 0.37 % | 0.59 to 0.59 | 1.9 to 1.7 |
+
+  The play gets better, the EVs do not. So above 1 % for the whole hand every answer that calls a decision solved says whose hands come there (`ranges_text`).
 
 ## In a file
 

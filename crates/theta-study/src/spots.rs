@@ -2514,12 +2514,20 @@ fn cfr_settings(path: &str) -> Result<Value, String> {
     Ok(meta)
 }
 
+fn is_multiway_file(path: &str) -> bool {
+    theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY)
+}
+
+fn multiway_file() -> theta_runtime::fault::Fault {
+    said::file_kind("a pot with three or more players", Some("3-way"))
+}
+
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
 fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
-        return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
+    if is_multiway_file(path) {
+        return Err(multiway_file().text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         let own = opening::Own::on(device);

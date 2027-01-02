@@ -23,7 +23,11 @@ use crate::rarespots::lines::Mark;
 const MOST_SIZES: usize = 8;
 
 /// Measured with `solve_on_bench sizes` and by a second count of the review (docs/design/solve_on_from_here_2027-01-01.md).
-const RANGES: &str = "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure.";
+/// How far off the EV of the player who acts was there, % of the pot, with ordinary ranges: sizes less apart than this are not told apart but at the first decision.
+const RANGES_OFF_PCT: f64 = 3.0;
+fn ranges_note() -> String {
+    format!("Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about {RANGES_OFF_PCT}% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure.")
+}
 const HELD: &str = "Decisions from here on are nodelocked or played by a player model. After a new size nobody is held to that: both play their best there.";
 
 #[derive(Deserialize)]
@@ -83,12 +87,16 @@ struct OtherSizes {
     worth: f64,
     worth_pct: f64,
     verdict: Verdict,
+    /// What would make a verdict possible, where there is none for want of a better solve.
+    to_do: Option<String>,
+    /// The sizes that were not tried as asked, and what was tried for them, in sentences.
+    read_as: Vec<String>,
     /// How exact the hand is at this decision and on the whole, as postflop_accuracy_at has them.
     here: Exactness,
     whole: Whole,
     /// How well all of it is solved, in sentences.
     solved: Vec<String>,
-    notes: Vec<&'static str>,
+    notes: Vec<String>,
 }
 
 /// What can be said of the new sizes.
@@ -97,25 +105,60 @@ struct OtherSizes {
 enum Verdict {
     Better,
     Worse,
-    /// Less apart than what the two solves are exact to.
+    /// At the first decision, where the ranges are the real ones: less apart than what the two solves are exact to.
     AboutTheSame,
+    /// After it: less apart than [`RANGES_OFF_PCT`], what ranges that do not know the sizes can be off.
+    TooCloseToTell,
     /// A solve, the hand or the play that leads here is not exact enough to tell sizes apart: `worth` means nothing.
     NotSolvedEnough,
 }
 
 impl Verdict {
-    fn of(worth_pct: f64, menus: [&Menu; 2], here: &Exactness, whole: &Whole) -> Verdict {
+    /// And what to do where the solves are not exact enough. `first`: the first decision of the spot.
+    fn of(worth_pct: f64, menus: [&Menu; 2], here: &Exactness, whole: &Whole, first: bool) -> (Verdict, Option<String>) {
         let open = menus.map(|m| m.largest_gain_pct);
-        if open.iter().any(|&x| x > SOLVED_PCT) || whole.exploitability_pct > SOLVED_PCT || here.mark == Some(Mark::NotSolvedYet) {
+        let to_do = if whole.is_loose() {
+            Some(format!("Solve the whole hand to {SOLVED_PCT}% of the pot or better, then try the sizes again."))
+        } else if here.mark == Some(Mark::NotSolvedYet) {
+            Some("Almost nobody gets here. Solve on from here, or the whole hand further, then try the sizes again.".into())
+        } else if open.iter().any(|&x| x > SOLVED_PCT) {
+            Some("The two solves need more iterations than they had.".into())
+        } else {
+            None
+        };
+        let verdict = if to_do.is_some() {
             Verdict::NotSolvedEnough
-        } else if worth_pct.abs() <= open[0] + open[1] {
+        } else if first && worth_pct.abs() <= open[0] + open[1] {
             Verdict::AboutTheSame
+        } else if !first && worth_pct.abs() <= RANGES_OFF_PCT.max(open[0] + open[1]) {
+            Verdict::TooCloseToTell
         } else if worth_pct > 0.0 {
             Verdict::Better
         } else {
             Verdict::Worse
-        }
+        };
+        (verdict, to_do)
     }
+}
+
+/// What the rules made of the asked `sizes`, where it is another bet: lifted to the smallest, cut to the largest, or all-in. `tried`: the decision with them;
+/// `apart`: how far rounding to chips can move a size, % of the pot.
+fn read_as(sizes: &[f64], tried: &Menu, apart: f64) -> Vec<String> {
+    let bets: Vec<(f64, &action::Action)> = tried.actions.iter().filter_map(|p| Some((p.action.action.pct_pot?, &p.action.action))).collect();
+    let (Some(smallest), Some(largest)) = (bets.iter().min_by(|a, b| a.0.total_cmp(&b.0)), bets.iter().max_by(|a, b| a.0.total_cmp(&b.0))) else { return vec![] };
+    let other: Vec<f64> = sizes.iter().copied().filter(|size| bets.iter().all(|(pct, _)| (pct - size).abs() > apart)).collect();
+    let (below, above): (Vec<f64>, Vec<f64>) = other.iter().partition(|&&size| size < smallest.0);
+    let said = |sizes: &[f64], (pct, bet): &(f64, &action::Action), limit: &str| {
+        let list = sizes.iter().map(|&x| format!("{}%", fmt_num(x))).collect::<Vec<_>>().join(" and ");
+        let (are, name) = (if sizes.len() > 1 { "are" } else { "is" }, if bet.action == action::Kind::Raise { "raise" } else { "bet" });
+        match bet.is_allin() {
+            true => format!("{list} of the pot {are} all-in here."),
+            false => format!("{list} of the pot {are} {limit} {name} allowed here: {}% of the pot was tried.", fmt_pct(*pct)),
+        }
+    };
+    let below = (!below.is_empty()).then(|| said(&below, smallest, "less than the smallest"));
+    let above = (!above.is_empty()).then(|| said(&above, largest, "more than the largest"));
+    below.into_iter().chain(above).collect()
 }
 
 /// How well the two menus and the hand are solved.
@@ -153,13 +196,19 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     let of = |m: &Menu| m.ev.of(at.player);
     let worth = of(&with_sizes) - of(&in_tree);
     let worth_pct = worth / pot_value * 100.0;
+    let first = path == "r:0";
+    let (verdict, to_do) = Verdict::of(worth_pct, [&in_tree, &with_sizes], &here, &whole, first);
+    let half_a_chip = spot.engine.with_game(|g| g.cfg.chip_unit)? / 2.0;
+    let after_call = pot + at.to_call();
     let done = OtherSizes {
-        verdict: Verdict::of(worth_pct, [&in_tree, &with_sizes], &here, &whole),
+        verdict,
+        to_do,
+        read_as: read_as(&a.sizes, &with_sizes, half_a_chip / after_call * 100.0 + 1e-6),
         solved: how_solved(&in_tree, &with_sizes, accuracy, &here, &whole),
         here,
         whole,
         // (At the first decision the ranges are the real ones.)
-        notes: [(!line.is_empty(), RANGES), (held, HELD)].into_iter().filter_map(|(says, note)| says.then_some(note)).collect(),
+        notes: (!first).then(ranges_note).into_iter().chain(held.then(|| HELD.into())).collect(),
         handle: a.handle, path, line, player: PLAYERS[at.player], pot, pot_value, in_tree, with_sizes, worth, worth_pct,
     };
     let text = done.text();
@@ -203,7 +252,7 @@ impl Solve<'_> {
         let (game, p) = (&part.game, self.at.player);
         let tokens = game.children_at("r:0")?;
         if !known.is_empty() && tokens.len() == known.len() {
-            return Err("sizes: none of them is another bet here: the tree has them already, or the rules allow no other".into());
+            return Err("None of these sizes is a new bet here: the tree has them already, or the rules allow no other. Try one that is not among the actions of this decision.".into());
         }
         let (_, strategy) = game.strategy_at("r:0")?;
         let range = &game.t.weights[p];
@@ -236,11 +285,12 @@ impl OtherSizes {
         let verdict = match self.verdict {
             Verdict::Better | Verdict::Worse => format!("the new sizes are worth {worth}"),
             Verdict::AboutTheSame => format!("the new sizes are worth {worth}: no more than the two solves are exact to, so about the same"),
-            Verdict::NotSolvedEnough => format!("no verdict between the sizes: for that the two solves and the hand have to be exact to {SOLVED_PCT}% of the pot, and hands have to come here"),
+            Verdict::TooCloseToTell => format!("the new sizes are worth {worth}: too little to tell, as the ranges that come here do not know them"),
+            Verdict::NotSolvedEnough => format!("no verdict between the sizes: for that the two solves and the hand have to be exact to {SOLVED_PCT}% of the pot, and hands have to come here. {}", self.to_do.as_deref().unwrap_or_default()),
         };
         format!(
-            "{} at {}, pot {}\nwith the sizes of the tree: {}with the new sizes: {}{verdict}\n{}\n{}",
-            self.player, self.path, fmt_num(self.pot), menu(&self.in_tree), menu(&self.with_sizes), self.solved.join("\n"), self.notes.join("\n")
+            "{} at {}, pot {}\nwith the sizes of the tree: {}with the new sizes: {}{verdict}\n{}",
+            self.player, self.path, fmt_num(self.pot), menu(&self.in_tree), menu(&self.with_sizes), [&self.read_as[..], &self.solved, &self.notes].concat().join("\n")
         )
     }
 }
