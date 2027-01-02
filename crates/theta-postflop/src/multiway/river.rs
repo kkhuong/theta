@@ -198,14 +198,17 @@ impl<const N: usize> street::Game<N> for Round<'_> {
             None => street::play(a, n, base, unpacked, strat, reach),
         }
     }
-    /// Every street from three players on: a street's all-ins share their sweeps. (Two players have no lanes here, nothing to share. Bunching weights scale
-    /// reaches end by end.)
+    /// Every street from three players on: a street's all-ins share their sweeps. Four players go node by node where a decision is worth several threads: in
+    /// phases its street's decisions sit on one (a turn 4 % slower on 4 threads, results/one_loop_2027-01-01). Two players have no lanes here, nothing to
+    /// share; bunching weights scale reaches end by end.
     fn in_phases(&self, node: &Node) -> bool {
         #[cfg(test)]
         if OFF.get() {
             return false;
         }
-        matches!(node, Node::Action(_)) && N >= LANE_PLAYERS && self.walk.ctx.bunching.is_none() && crate::kernel::phases()
+        let Node::Action(a) = node else { return false };
+        let threads_pay = N > LANE_PLAYERS && a.work > PAR_WORK && rayon::current_num_threads() > 1;
+        N >= LANE_PLAYERS && !threads_pay && self.walk.ctx.bunching.is_none() && crate::kernel::phases()
     }
     fn splits(&self, a: &ActionNode) -> bool {
         a.work > PAR_WORK
@@ -269,7 +272,13 @@ impl<const N: usize> Measured<N> for Round<'_> {
         let Node::Chance(c) = node else { unreachable!("neither a decision nor an end") };
         let nt = ctx.hands[trav].len();
         let wide = K * nt;
-        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| on.measure(child, reach, ask, row));
+        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| {
+            if street::all_come(&reach, trav) {
+                on.measure(child, reach, ask, row)
+            } else {
+                row.fill(0.0)
+            }
+        });
         let mut rows = street::Buf::new(c.children.len() * wide);
         each_row(&mut rows, wide, &c.children, c.work > PAR_WORK, |i, child, row| one(child, c.cards[i], reach, row));
         let own = if c.iso.is_empty() {
@@ -299,6 +308,9 @@ impl<const N: usize> Measured<N> for Round<'_> {
 
 /// The worth of `node` to `trav` under the average strategies, `K` rows of his hands.
 pub(super) fn worth<const K: usize>(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ask: [Worth; K], out: &mut [f32], board: u64) {
+    if (0..reach.len()).any(|p| p != trav && street::no_reach(&reach[p])) {
+        return out.fill(0.0);
+    }
     let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, d: None };
     match reach {
         [a, b] => round.measure(node, [&a[..], b], ask, out),
