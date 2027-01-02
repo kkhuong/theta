@@ -7,7 +7,6 @@ use crate::kernel::KernelOptions;
 use crate::method::CfrVariant;
 use crate::multiway::{self, showdown::Kind, tree::MAX_PLAYERS};
 use crate::method::RESEARCH_METHODS;
-use crate::tree::Node;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use crate::Game;
@@ -106,20 +105,11 @@ impl Ask {
     };
 
     pub fn of(game: &Game) -> Ask {
-        fn walk(n: &Node, locks: &mut bool, bonus: &mut bool) {
-            match n {
-                _ if *locks && *bonus => {}
-                Node::Action(a) => {
-                    *locks |= crate::locks::is_locked(a);
-                    *bonus |= a.incentives().is_some_and(|v| v.iter().any(|&x| x != 0.0));
-                    a.children.iter().for_each(|c| walk(c, locks, bonus));
-                }
-                Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, locks, bonus)),
-                _ => {}
-            }
-        }
         let (mut locks, mut bonus) = (false, false);
-        walk(&game.root, &mut locks, &mut bonus);
+        game.root.each_decision(&mut |a| {
+            locks |= crate::locks::is_locked(a);
+            bonus |= a.incentives().is_some_and(|v| v.iter().any(|&x| x != 0.0));
+        });
         // (By name, without `..`: a new option does not compile until the list knows it.)
         let KernelOptions { variant, prune, last_iterate } = game.kernel_options();
         let rows = match (game.is_compressed(), game.is_compact(), game.has_compact_sums()) {

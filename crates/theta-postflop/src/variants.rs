@@ -55,10 +55,7 @@ impl Game {
         }
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => PayKind::Table(t),
-            None => PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = Pay::new(kind, &self.cfg.board);
         let ctx = Ctx { step, prune, k: kernel };
         for trav in 0..2 {
@@ -285,10 +282,8 @@ impl Game {
     }
 }
 
-/// `river::walk` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
-/// split's CPU units: `solver::UnitWalker`).
-// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
-#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+/// `river::walk` from `node` on by the rule and storage of `k` at iteration `t`, without pruning or predictions (the GPU
+/// split's CPU units, `solver::UnitWalker`; a hand from one decision on, `cut_out.rs`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_unpruned(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx::unpruned(k, t);

@@ -176,7 +176,10 @@ impl Tree {
     /// The settings of two players' tree.
     pub fn of_two(c: &TreeConfig) -> Result<Tree, Error> {
         // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
-        let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _ } = c; // (the algorithm says it: `setup::set_up_tree`)
+        let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _, inside } = c; // (pio_rounding: the algorithm says it, `setup::set_up_tree`)
+        if inside.is_some() {
+            return Err("a tree that begins inside a hand is not a spot of its own: the file is the whole hand's".into());
+        }
         let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
         let rule = |r: &pt::RunoutRule| {
             let pt::RunoutRule { street, cards, line, spr, sizes } = r;
@@ -272,6 +275,7 @@ impl Tree {
             allin_commit: t.allin_commit,
             runout: pt::RunoutSizes { rules: t.runout_rules.iter().map(rule).collect::<Result<_, _>>()? },
             pio_rounding: false,
+            inside: None,
         };
         check(&config)?;
         Ok(config)
@@ -378,6 +382,7 @@ pub fn plain(board: Vec<Card>, pot: f64, eff_stack: f64, sizes: [[pt::StreetSize
         allin_commit: [0.0; 3],
         runout: pt::RunoutSizes { rules: vec![] },
         pio_rounding: false,
+        inside: None,
     }
 }
 
@@ -442,6 +447,7 @@ mod tests {
             caps: pt::StreetCaps { max_bet: Some(9.0), max_bet_total: Some(12.0), max_raises: Some(2), bet_increment: Some(0.5), min_bet: Some(1.5) },
             chip_unit: 0.25, allin_commit: [0.5, 0.6, 0.7],
             runout: pt::RunoutSizes { rules: vec![rule(Some((0.5, 1.5)), None), rule(Some((1.5, f64::INFINITY)), None), rule(None, Some(&["c", "c"]))] }, pio_rounding: false,
+            inside: None,
         };
         assert_eq!(Tree::of_two(&config).unwrap().for_two().unwrap(), config);
     }

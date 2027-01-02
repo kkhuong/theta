@@ -6,7 +6,8 @@
 //! root, so the two payoffs always sum to `pot`.
 
 mod counted;
-use theta_runtime::error::Case;
+use theta_runtime::err;
+use theta_runtime::error::{Case, Error};
 use theta_runtime::fault::Fault;
 use crate::tree_error::TreeError;
 use std::fmt;
@@ -200,6 +201,27 @@ pub struct TreeConfig {
     pub runout: RunoutSizes,
     /// Bets and `allin_threshold` as Pio's algorithms have them: products of doubles, not rounded to a millionth of a chip first ([`near_all_in`]).
     pub pio_rounding: bool,
+    /// The tree begins at a decision inside the hand (`Game::cut_out`). None: where the hand begins.
+    pub inside: Option<Inside>,
+}
+
+/// Where a tree that begins inside a hand begins. `TreeConfig::board` is then the board there; pot, stack and menus stay the hand's, and chips
+/// put in count from the hand's beginning, so an end of the hand is the same end in both trees.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inside {
+    /// The cards of `TreeConfig::board` that were there when the hand began.
+    pub first_cards: usize,
+    /// The path of the decision in the hand's tree, cards too ([`path_tokens`]).
+    pub path: Vec<String>,
+    /// Sizes offered at this decision beside its menu's (bets, or raises where there is a bet), % of the pot as in a menu.
+    pub more_sizes: Vec<f64>,
+}
+
+impl TreeConfig {
+    /// The cards on the board when the hand began.
+    pub fn first_cards(&self) -> usize {
+        self.inside.as_ref().map_or(self.board.len(), |inside| inside.first_cards)
+    }
 }
 
 /// Bet caps of live cash games, the postflop half of theta-preflop's `tree::caps::StreetCaps`
@@ -245,6 +267,7 @@ impl Default for TreeConfig {
             allin_commit: [0.0; 3],
             runout: RunoutSizes::default(),
             pio_rounding: false,
+            inside: None,
         }
     }
 }
@@ -1709,6 +1732,30 @@ pub enum Node {
 }
 
 impl Node {
+    /// Calls `f` on every decision from here on, each before those after it. A shared river deal shows the cards that are built.
+    pub fn each_decision(&self, visit: &mut impl FnMut(&ActionNode)) {
+        match self {
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter().for_each(|child| child.each_decision(visit));
+            }
+            Node::Chance(chance) => chance.built_children().iter().for_each(|child| child.each_decision(visit)),
+            _ => {}
+        }
+    }
+
+    /// [`Self::each_decision`], writable.
+    pub fn each_decision_mut(&mut self, visit: &mut impl FnMut(&mut ActionNode)) {
+        match self {
+            Node::Action(action) => {
+                visit(action);
+                action.children.iter_mut().for_each(|child| child.each_decision_mut(visit));
+            }
+            Node::Chance(chance) => chance.built_children_mut().iter_mut().for_each(|child| child.each_decision_mut(visit)),
+            _ => {}
+        }
+    }
+
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {
@@ -1743,6 +1790,8 @@ struct State {
     /// the street began (`RunoutSizes` rules match on it).
     line: u64,
     street_line: u64,
+    /// The tree begins here.
+    first: bool,
 }
 
 /// The street total that a menu size (`percent` of the pot, `None`: all-in) plays in a tree of `cfg`, by its own rules; `None`: no bet. In chips: what the
@@ -1835,7 +1884,7 @@ impl<'a> Builder<'a> {
             unit_nodes: std::cell::Cell::new(0),
             share: LEVERS.with(|x| x.get()).share,
             trim: LEVERS.with(|x| x.get()).trim,
-            runout: (!cfg.runout.is_empty()).then(|| RunoutIndex::new(&cfg.runout, cfg.board.len())),
+            runout: (!cfg.runout.is_empty()).then(|| RunoutIndex::new(&cfg.runout, cfg.first_cards())),
             blocks: [0, 1].map(|p| {
                 let mut per_card = [0u64; 52];
                 for &(a, b) in &hands[p] {
@@ -1859,11 +1908,7 @@ impl<'a> Builder<'a> {
         if self.runout.is_none() {
             return s.line;
         }
-        match a {
-            Play::Fold => s.line,
-            Play::Check | Play::Call => line_mix(s.line, "c"),
-            Play::Bet(total) => line_mix(s.line, &format!("b{}", fmt_chips(self.money.invested(self.invested(s, s.to_act) + total - s.seats[s.to_act].bet)))),
-        }
+        if a == Play::Fold { s.line } else { line_mix(s.line, &self.token(s, a)) }
     }
 
     /// The stack-to-pot ratio when `s`'s street began: chips behind over the pot (both players had put in the same
@@ -2057,7 +2102,7 @@ impl<'a> Builder<'a> {
         self.next_id = 0;
         self.menus.clear();
         self.lives.clear();
-        let root = self.action(self.root());
+        let root = self.action(self.root().expect("the tree begins at a decision of the hand"));
         debug_assert_eq!(self.nodes.as_ref().map(|n| n.used() as u64), Some(count.meta_bytes), "meta_bytes is exact");
         self.store = None;
         self.nodes = None;
@@ -2098,9 +2143,10 @@ impl<'a> Builder<'a> {
             + cards * std::mem::size_of::<Node>()) as u64
     }
 
-    fn root(&self) -> State {
-        State {
-            board: Board::new(&self.cfg.board),
+    /// Where the tree begins. An error: the hand's tree has no such decision (`TreeConfig::inside`).
+    fn root(&self) -> Result<State, Error> {
+        let hand = State {
+            board: Board::new(&self.cfg.board[..self.cfg.first_cards()]),
             seats: [Seat::new(self.money.stack); 2],
             wagers: Wagers::default(),
             to_act: OOP,
@@ -2108,6 +2154,39 @@ impl<'a> Builder<'a> {
             last_aggressor: None,
             line: LINE_ROOT,
             street_line: LINE_ROOT,
+            first: false,
+        };
+        let path = self.cfg.inside.as_ref().map_or(&[][..], |inside| &inside.path);
+        // (`plays_on`: somebody acts there; else a card comes, or the hand is over.)
+        let (mut at, mut plays_on) = (hand, true);
+        for tok in path {
+            let missing = || err!("the hand's tree has no '{tok}' in {}", path.join(":"));
+            if plays_on {
+                let play = self.menu(&at).into_iter().find(|&play| self.token(&at, play) == *tok).filter(|&play| play != Play::Fold).ok_or_else(missing)?;
+                plays_on = self.play(&mut at, play);
+            } else {
+                let card = crate::cards::parse_card(tok).filter(|card| at.board.len() < 5 && !at.board.contains(card)).ok_or_else(missing)?;
+                at = Self::deal(&at, card);
+                plays_on = !Self::all_in(&at);
+            }
+        }
+        if !plays_on || at.board[..] != self.cfg.board[..] {
+            return Err(err!("nobody acts at {}", path.join(":")));
+        }
+        Ok(State { first: true, ..at })
+    }
+
+    /// Whether the tree can be built: it begins at a decision of the hand's tree (`TreeConfig::inside`).
+    pub fn begins(&self) -> Result<(), Error> {
+        self.root().map(drop)
+    }
+
+    /// The path token of `a` at `s`, as `child_id` names it: a bet by the player's chips since the hand began.
+    fn token(&self, at: &State, play: Play) -> String {
+        match play {
+            Play::Fold => "f".into(),
+            Play::Check | Play::Call => "c".into(),
+            Play::Bet(total) => format!("b{}", fmt_chips(self.money.invested(self.invested(at, at.to_act) + total - at.seats[at.to_act].bet))),
         }
     }
 
@@ -2138,6 +2217,7 @@ impl<'a> Builder<'a> {
     fn play(&self, s: &mut State, a: Play) -> bool {
         let p = s.to_act;
         s.line = self.line_after(s, a);
+        s.first = false;
         act(&mut s.seats, p, a, &mut s.wagers);
         if let Play::Bet(_) = a {
             s.last_aggressor = Some(p);
@@ -2155,6 +2235,7 @@ impl<'a> Builder<'a> {
         (n.last_aggressor_prev, n.last_aggressor) = (s.last_aggressor, None);
         n.to_act = OOP;
         n.street_line = s.line;
+        n.first = false;
         n
     }
 
@@ -2214,7 +2295,7 @@ impl<'a> Builder<'a> {
     pub fn count(&self) -> TreeCount {
         let maxh = self.hands[0].len().max(self.hands[1].len());
         self.unit_nodes.set(crate::gpu_need::least_unit_nodes(maxh, self.iso.is_some() || self.dead != 0));
-        let mut c = self.count_action(&self.root());
+        let mut c = self.count_action(&self.root().expect("the tree begins at a decision of the hand"));
         if self.runout.is_some() {
             // `river_kept` / `river_words` counted decision by decision (`count_action`); no river deal is shared
             // (`share_on`), so the compact metadata is every river decision with its 8-bit body.
@@ -2362,7 +2443,9 @@ impl<'a> Builder<'a> {
     /// The actions offered at `s` (`crate::betting_rules`), from its menu.
     fn menu(&self, s: &State) -> Vec<Play> {
         let p = s.to_act;
-        let offer = Offer { sizes: self.street_sizes(s, p), last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
+        let more = self.cfg.inside.as_ref().filter(|_| s.first).map_or(&[][..], |inside| &inside.more_sizes);
+        let sizes = self.street_sizes(s, p).with_more(more);
+        let offer = Offer { sizes: &sizes, last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
         Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s)).plays(&self.money, &offer)
     }
 

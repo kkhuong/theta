@@ -343,7 +343,7 @@ impl Kernel {
 
     /// Bytes held beyond the game's own storage (predictions).
     pub fn extra_bytes(&self) -> usize {
-        self.remembered.as_ref().map_or(0, |kept| kept.bytes(|decision| 4 * (decision.prediction.len() + decision.misses_and_moves.len())))
+        Remembered::bytes(self.remembered.as_ref())
     }
 }
 
@@ -356,6 +356,11 @@ pub(crate) struct Remembered {
 }
 
 impl Remembered {
+    /// What the rule's memory of a whole tree takes.
+    pub fn bytes(of_tree: Option<&ByDecision<Remembered>>) -> usize {
+        of_tree.map_or(0, |kept| kept.bytes(|decision| 4 * (decision.prediction.len() + decision.misses_and_moves.len())))
+    }
+
     /// Rows for a decision of `actions` and `hands` where `step` has use for them: of zeros where there are none yet.
     pub fn fit(&mut self, step: &Step, actions: usize, hands: usize) {
         if step.predictive && self.prediction.len() != actions * hands {

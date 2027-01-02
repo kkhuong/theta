@@ -139,7 +139,8 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 | `variants.rs: update_k`, `multiway/solver.rs: learn` | gone | `street/learn.rs: update` (the last section) |
 | `br_install.rs: install`, `multiway/solver.rs: install_br` | gone | a rule of the learning walk (the last section); they write different rows, which stays |
 | `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
-| `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
+| `rnr_walk.rs: hero_walk, free_walk, values` | gone | the trusted read is a game of the loop (`TwoTypes`, the last section) |
+| `multiway/solver.rs: es` | stays | MCCFR: one drawn deal through the tree, not every hand at once |
 | `group_walk.rs` | stays for now | many groups of opponents at once, by column: a `Measured` with the groups as rows. A day; its ends are its own kernels |
 | `variants.rs: walk_si` | stays | carries a second reach and a second row of values through the walk, for two rules hardly anybody chooses |
 | `gpu_split.rs: walk_cpu_units, top_walk` | stays | ends where the GPU begins; whoever changes it needs a Mac |
@@ -321,3 +322,8 @@ The whole of it against main 7aa2eca5d: release builds, time of a round, mean an
 | dcfr | 4 players, turn | 4 | | +4.3 % +- 3.9 (median +0.7 %) |
 
 The price is the one form for plain dcfr; before it (the section above it) plain dcfr cost 0.3 % at most.
+
+Since then (a reader's point): where nobody is locked and the rule neither prunes nor predicts, all regrets of a decision are learned in one call, without the questions the other cases ask of every action. The same bits (the 448 solves);
+a round with few hands takes 1.1 % fewer instructions on the river, 1.0 % on the turn and 0.6 % on the flop. The times above are from before it.
+
+Main's hands solved on from one decision (`cut_out.rs`) learn on this loop as well: the same bits as on main in 72 cut-outs (river and turn, f32 and 16-bit, guarded or not, with another size or without, put back or only read).

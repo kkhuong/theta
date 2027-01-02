@@ -189,60 +189,19 @@ pub(crate) fn update<D: Decision>(
         }
         (None, None) => stored.regrets,
     };
-    // Hands that learn nothing here: locked or frozen ones, and those of unknown value.
-    let both: Vec<bool>;
-    let held = match (
-        stored.not_learning,
-        pruned.and_then(|pruned| pruned.unknown_hands),
-    ) {
-        (Some(fixed), Some(unknown)) => {
-            both = fixed
-                .iter()
-                .zip(unknown)
-                .map(|(&fixed, &unknown)| fixed || unknown)
-                .collect();
-            Some(&both[..])
-        }
-        (fixed, unknown) => fixed.or(unknown),
-    };
-    let unknown_entries = pruned.map_or(&[][..], |pruned| pruned.unknown_entries);
-    let kept: Vec<f32> = unknown_entries
-        .iter()
-        .map(|&entry| regrets[entry])
-        .collect();
-    // (A row's entries that a pruning iteration knows nothing about: what is remembered of them stays too.)
-    let known = |action: usize, hand: usize| {
-        pruned.is_none()
-            || !hand_values[hand].is_nan()
-                && unknown_entries
-                    .binary_search(&(action * hands + hand))
-                    .is_err()
-    };
-    let mut memory = memory;
-    for (action, (regrets, values)) in regrets
-        .chunks_exact_mut(hands)
-        .zip(action_values.chunks_exact(hands))
-        .enumerate()
-    {
-        if pruned.is_some_and(|pruned| pruned.skipped_actions.has(action)) {
-            continue;
-        }
-        let Some(memory) = &mut memory else {
-            learn_row(regrets, held, step, values, hand_values);
-            continue;
-        };
-        let before = Buf::copy_of(regrets);
-        learn_row(regrets, held, step, values, hand_values);
-        memory.keep(
-            action,
-            (&before, regrets),
-            (values, hand_values),
-            stored.frozen,
-            |hand| known(action, hand),
+    // (The plain case by itself: what the others ask of every action costs a river of few hands 1 %.)
+    if memory.is_none() && pruned.is_none() && stored.not_learning.is_none() {
+        learn_regrets(regrets, step, action_values, hand_values);
+    } else {
+        let apart = (stored.not_learning, stored.frozen);
+        learn_regrets_but(
+            regrets,
+            apart,
+            step,
+            (action_values, hand_values),
+            memory,
+            pruned,
         );
-    }
-    for (&entry, &regret) in unknown_entries.iter().zip(&kept) {
-        regrets[entry] = regret;
     }
     // A hand of unknown value does not reach the decision: it adds nothing to its sums, which are discounted as every hand's are.
     if let Some(packed) = stored.packed {
@@ -295,6 +254,69 @@ fn learn_row(
             .zip(held)
             .filter(|(_, &held)| !held)
             .for_each(|(((regret, &after), &value), _)| *regret = learned(*regret, after, value)),
+    }
+}
+
+/// [`learn_regrets`] where some hands stand still (`fixed`; those of them that are `frozen`), the rule remembers, or actions were skipped.
+fn learn_regrets_but(
+    regrets: &mut [f32],
+    (fixed, frozen): (Option<&[bool]>, Option<&[bool]>),
+    step: &Step,
+    (action_values, hand_values): (&[f32], &[f32]),
+    mut memory: Option<Memory<'_>>,
+    pruned: Option<Pruned<'_>>,
+) {
+    let hands = hand_values.len();
+    // Hands that learn nothing here: locked or frozen ones, and those of unknown value.
+    let both: Vec<bool>;
+    let held = match (fixed, pruned.and_then(|pruned| pruned.unknown_hands)) {
+        (Some(fixed), Some(unknown)) => {
+            both = fixed
+                .iter()
+                .zip(unknown)
+                .map(|(&fixed, &unknown)| fixed || unknown)
+                .collect();
+            Some(&both[..])
+        }
+        (fixed, unknown) => fixed.or(unknown),
+    };
+    let unknown_entries = pruned.map_or(&[][..], |pruned| pruned.unknown_entries);
+    let kept: Vec<f32> = unknown_entries
+        .iter()
+        .map(|&entry| regrets[entry])
+        .collect();
+    // (A row's entries that a pruning iteration knows nothing about: what is remembered of them stays too.)
+    let known = |action: usize, hand: usize| {
+        pruned.is_none()
+            || !hand_values[hand].is_nan()
+                && unknown_entries
+                    .binary_search(&(action * hands + hand))
+                    .is_err()
+    };
+    for (action, (regrets, values)) in regrets
+        .chunks_exact_mut(hands)
+        .zip(action_values.chunks_exact(hands))
+        .enumerate()
+    {
+        if pruned.is_some_and(|pruned| pruned.skipped_actions.has(action)) {
+            continue;
+        }
+        let Some(memory) = &mut memory else {
+            learn_row(regrets, held, step, values, hand_values);
+            continue;
+        };
+        let before = Buf::copy_of(regrets);
+        learn_row(regrets, held, step, values, hand_values);
+        memory.keep(
+            action,
+            (&before, regrets),
+            (values, hand_values),
+            frozen,
+            |hand| known(action, hand),
+        );
+    }
+    for (&entry, &regret) in unknown_entries.iter().zip(&kept) {
+        regrets[entry] = regret;
     }
 }
 

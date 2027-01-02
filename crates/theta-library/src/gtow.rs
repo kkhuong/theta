@@ -19,12 +19,15 @@ use theta_preflop::cards::parse_card;
 use theta_preflop::hands::combo_index;
 use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
-use theta_runtime::error::Error;
+use theta_runtime::error::{Context, Error};
+
+mod error;
+pub use error::ChartError;
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
 /// ("AsKd") or anything theta's class parser reads ("AA", "AKs", "KQo+", "22-55"), with an
 /// optional ":weight". A later item overrides an earlier one for the combos it names. HRC's notation is read too. What cannot be read is an error that names it.
-pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
+pub fn range_from_text(text: &str) -> Result<Vec<f64>, Error> {
     Ok(read_range(text)?.0)
 }
 
@@ -120,7 +123,7 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
             return Err(theta_runtime::fault::said::range_part(&part).error(format!("not a hand or range: {hand:?}")));
         }
         let classes = parse_range(hand)
-            .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
+            .ok_or_else(|| theta_runtime::fault::said::range_part(hand).error(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
                 if given[i] && out[i] != weight * w * share {
@@ -145,15 +148,12 @@ fn named_twice(item: &str) -> String {
 }
 
 /// Per-combo weights from a GTO Wizard per-combo array (its order is theta's).
-pub fn range_from_combos(values: &[f64]) -> Result<Vec<f64>, String> {
+pub fn range_from_combos(values: &[f64]) -> Result<Vec<f64>, ChartError> {
     if values.len() != NUM_COMBOS {
-        return Err(format!(
-            "a GTO Wizard combo array has {NUM_COMBOS} numbers, not {}",
-            values.len()
-        ));
+        return Err(ChartError::ComboCount(values.len()));
     }
-    if let Some(v) = values.iter().find(|v| !v.is_finite() || **v < 0.0) {
-        return Err(format!("a range weight must be a number >= 0, not {v}"));
+    if let Some(&weight) = values.iter().find(|w| !w.is_finite() || **w < 0.0) {
+        return Err(ChartError::Weight(weight));
     }
     Ok(values.to_vec())
 }
@@ -191,82 +191,84 @@ pub struct Tree {
 }
 
 impl Tree {
-    pub fn parse(text: &str) -> Result<Tree, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
-        let meta = v
+    pub fn parse(text: &str) -> Result<Tree, ChartError> {
+        let tree: Value = serde_json::from_str(text).map_err(ChartError::NotJson)?;
+        let meta = tree
             .get("meta")
             .cloned()
-            .ok_or("no \"meta\": not a kk/1 tree")?;
+            .ok_or(ChartError::NoMeta)?;
         let order: Vec<usize> = meta["order"]
             .as_array()
-            .ok_or("meta has no \"order\" (the 169 class names)")?
+            .ok_or(ChartError::NoOrder)?
             .iter()
-            .map(|n| {
-                n.as_str()
+            .map(|name| {
+                name.as_str()
                     .and_then(class_index)
-                    .ok_or(format!("bad class name {n}"))
+                    .ok_or_else(|| ChartError::NoClass(name.to_string()))
             })
             .collect::<Result<_, _>>()?;
         if order.len() != NUM_CLASSES {
-            return Err(format!(
-                "meta.order has {} names, not {NUM_CLASSES}",
-                order.len()
-            ));
+            return Err(ChartError::OrderLength(order.len()));
         }
-        let nodes = v
+        let nodes = tree
             .get("nodes")
             .and_then(Value::as_object)
-            .ok_or("no \"nodes\" object")?;
+            .ok_or(ChartError::NoNodes)?;
         let mut spots = Vec::with_capacity(nodes.len());
-        for (name, n) in nodes {
-            let acts = n["actions"]
+        for (name, node) in nodes {
+            let spot = || name.clone();
+            let listed = node["actions"]
                 .as_array()
-                .ok_or(format!("{name}: no actions"))?;
-            let f = n["f"].as_array().ok_or(format!("{name}: no \"f\""))?;
-            if f.len() != acts.len() {
-                return Err(format!(
-                    "{name}: {} actions but {} frequency rows",
-                    acts.len(),
-                    f.len()
-                ));
+                .ok_or_else(|| ChartError::NoActions { spot: spot() })?;
+            let rows = node["f"]
+                .as_array()
+                .ok_or_else(|| ChartError::NoFrequencies { spot: spot() })?;
+            if rows.len() != listed.len() {
+                return Err(ChartError::OtherRows {
+                    spot: spot(),
+                    actions: listed.len(),
+                    rows: rows.len(),
+                });
             }
-            let mut actions = Vec::with_capacity(acts.len());
-            for (a, row) in acts.iter().zip(f) {
+            let mut actions = Vec::with_capacity(listed.len());
+            for (action, row) in listed.iter().zip(rows) {
                 let row = row
                     .as_array()
-                    .ok_or(format!("{name}: a frequency row is not an array"))?;
+                    .ok_or_else(|| ChartError::NoRow { spot: spot() })?;
                 if row.len() != NUM_CLASSES {
-                    return Err(format!(
-                        "{name}: a row has {} numbers, not {NUM_CLASSES}",
-                        row.len()
-                    ));
+                    return Err(ChartError::RowLength {
+                        spot: spot(),
+                        numbers: row.len(),
+                    });
                 }
                 let mut by_class = [0f32; NUM_CLASSES];
-                for (k, x) in row.iter().enumerate() {
-                    by_class[order[k]] =
-                        x.as_f64().ok_or(format!("{name}: not a number: {x}"))? as f32;
+                for (&class, percent) in order.iter().zip(row) {
+                    by_class[class] = percent.as_f64().ok_or_else(|| ChartError::NoNumber {
+                        spot: spot(),
+                        given: percent.to_string(),
+                    })? as f32;
                 }
                 actions.push(Action {
-                    code: a["code"].as_str().unwrap_or("").to_string(),
-                    name: a["name"].as_str().unwrap_or("").to_string(),
-                    size: a["size"].as_f64().unwrap_or(0.0),
-                    allin: a["allin"].as_bool().unwrap_or(false),
-                    freq: a["freq"].as_f64().unwrap_or(0.0),
+                    code: action["code"].as_str().unwrap_or("").to_string(),
+                    name: action["name"].as_str().unwrap_or("").to_string(),
+                    size: action["size"].as_f64().unwrap_or(0.0),
+                    allin: action["allin"].as_bool().unwrap_or(false),
+                    freq: action["freq"].as_f64().unwrap_or(0.0),
                     by_class,
                 });
             }
             spots.push(Spot {
                 name: name.clone(),
-                line: n["line"].as_str().unwrap_or("").to_string(),
-                actor: n["actor"].as_str().unwrap_or("").to_string(),
+                line: node["line"].as_str().unwrap_or("").to_string(),
+                actor: node["actor"].as_str().unwrap_or("").to_string(),
                 actions,
             });
         }
         Ok(Tree { meta, spots })
     }
 
-    pub fn load(path: &str) -> Result<Tree, String> {
-        Tree::parse(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)
+    pub fn load(path: &str) -> Result<Tree, Error> {
+        Ok(Tree::parse(&std::fs::read_to_string(path).context(path)?)?)
     }
 
     /// The spot at `line` (codes joined by `-`; "" is the first decision), or by its name.
@@ -281,18 +283,11 @@ impl Tree {
     /// `actor`'s range (weight 0..1 per class) when the hand reaches `line`: every earlier
     /// decision of that actor on the line scales each class by how often it took the action
     /// played there. A decision missing from the file is an error (the range would be wrong).
-    pub fn range(&self, line: &str, actor: &str) -> Result<Range, String> {
-        let codes: Vec<&str> = if line.trim().is_empty() {
-            vec![]
-        } else {
-            line.trim().split('-').collect()
-        };
+    pub fn range(&self, line: &str, actor: &str) -> Result<Range, ChartError> {
+        let codes = codes_of(line);
         let mut out = [1f32; NUM_CLASSES];
         for k in 0..codes.len() {
-            let prefix = codes[..k].join("-");
-            let spot = self.spot_at(&prefix).ok_or(format!(
-                "the tree has no spot at {prefix:?} (line {line:?})"
-            ))?;
+            let spot = self.spot_before(&codes, k, line)?;
             if spot.actor != actor {
                 continue;
             }
@@ -300,10 +295,11 @@ impl Tree {
                 .actions
                 .iter()
                 .find(|a| a.code == codes[k])
-                .ok_or(format!(
-                    "{} has no action {:?} at {prefix:?}",
-                    spot.actor, codes[k]
-                ))?;
+                .ok_or_else(|| ChartError::NoAction {
+                    actor: spot.actor.clone(),
+                    code: codes[k].to_string(),
+                    before: spot.line.clone(),
+                })?;
             for (c, w) in out.iter_mut().enumerate() {
                 *w *= act.by_class[c] / 100.0;
             }
@@ -315,21 +311,14 @@ impl Tree {
     /// weight per class of reaching its fold and folding there (`range` up to and including the
     /// `F`), in the order they folded. For the bunching effect of a postflop spot reached by the
     /// line (e.g. `F-F-F-F-F-R2-F-C`: BTN opens, SB folds, BB calls).
-    pub fn folded_on_line(&self, line: &str) -> Result<Vec<(String, Range)>, String> {
-        let codes: Vec<&str> = if line.trim().is_empty() {
-            vec![]
-        } else {
-            line.trim().split('-').collect()
-        };
+    pub fn folded_on_line(&self, line: &str) -> Result<Vec<(String, Range)>, ChartError> {
+        let codes = codes_of(line);
         let mut out = vec![];
         for k in 0..codes.len() {
             if codes[k] != "F" {
                 continue;
             }
-            let prefix = codes[..k].join("-");
-            let spot = self.spot_at(&prefix).ok_or(format!(
-                "the tree has no spot at {prefix:?} (line {line:?})"
-            ))?;
+            let spot = self.spot_before(&codes, k, line)?;
             out.push((
                 spot.actor.clone(),
                 self.range(&codes[..=k].join("-"), &spot.actor)?,
@@ -338,13 +327,27 @@ impl Tree {
         Ok(out)
     }
 
-    fn spot_at(&self, line: &str) -> Option<&Spot> {
-        self.spots.iter().find(|s| s.line == line)
+    /// The decision at which action `at` of `line` (`codes`) is taken.
+    fn spot_before(&self, codes: &[&str], at: usize, line: &str) -> Result<&Spot, ChartError> {
+        let before = codes[..at].join("-");
+        let spot = self.spots.iter().find(|s| s.line == before);
+        spot.ok_or_else(|| ChartError::NoSpot {
+            before,
+            line: line.to_string(),
+        })
     }
 
     /// The same as [`Tree::range`], as range text ("KK+, AKs:0.500, ...").
-    pub fn range_text(&self, line: &str, actor: &str) -> Result<String, String> {
+    pub fn range_text(&self, line: &str, actor: &str) -> Result<String, ChartError> {
         Ok(format_range(&self.range(line, actor)?))
+    }
+}
+
+/// The codes of a line, joined by `-` ("": the first decision).
+fn codes_of(line: &str) -> Vec<&str> {
+    match line.trim() {
+        "" => vec![],
+        line => line.split('-').collect(),
     }
 }
 
@@ -434,7 +437,7 @@ mod tests {
             ("AA,KK,AKx,22-", "AKx"), ("AKs+, 22-", "22-"), ("AA:1.5", "AA:1.5"), ("22+, A2z+", "A2z+"), ("AA, foo", "foo"), ("AsKs,AsKx", "AsKx"), ("AsAs", "AsAs"),
             ("[50]JJ, foo[/50]", "foo"), ("[50]JJ, TT", "[50]"), ("[50]AsKs[/40]", "[/40]"), ("AsKs@x", "AsKs@x"),
         ] {
-            let why = range_from_text(text).unwrap_err();
+            let why = range_from_text(text).unwrap_err().to_string();
             assert!(why.contains(part), "{text}: {why}");
         }
         assert!(read_range("AA:0.5,KK,AA").unwrap().1.unwrap().contains("AA counts"));

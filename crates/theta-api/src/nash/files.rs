@@ -10,6 +10,7 @@ use theta_hrc::HrcSave;
 use super::AbstractionArg;
 use crate::Output;
 use theta_hrc::edit::{NOTHING_TO_CONVERT, NO_AVERAGES};
+use theta_runtime::error::Error;
 use theta_save::{Body, Save};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -153,7 +154,7 @@ fn complete(path: &str) -> Result<Save, String> {
 /// temporary of this call's own, flushed with its error checked and synced before the rename). Until 2026-12-22 it was
 /// one shared `<path>.tmp` (two writers, or a stale one, clashed), the zip's last buffer was flushed only on drop (a
 /// failed write was lost and the truncated file replaced the good one) and nothing was synced.
-fn write(save: &Save, path: &str) -> Result<(), String> {
+fn write(save: &Save, path: &str) -> Result<(), Error> {
     save.write_file(path)
 }
 

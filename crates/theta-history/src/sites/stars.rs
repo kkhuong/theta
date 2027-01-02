@@ -7,6 +7,7 @@ use super::{
 };
 use crate::jdate::StrictFormat;
 use crate::jregex::{Pattern, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{
     amount, buy_in, cards, lines, parse_double, parse_int, round, strip, utf16_prefix, Thrown,
 };
@@ -104,7 +105,7 @@ impl Stars {
                 }
             }
         }
-        let index = index.ok_or("no players")?;
+        let index = index.ok_or(HandError::No("players"))?;
         Ok(rotate(seats, index, button_slot(players)))
     }
 
@@ -139,7 +140,7 @@ impl Stars {
                 let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
-                let chips = |g: usize| Ok::<i64, String>(round(amount(m.group(g))? * 100.0));
+                let chips = |g: usize| Ok::<i64, HandError>(round(amount(m.group(g))? * 100.0));
                 if verb.starts_with("checks") {
                     hand.events
                         .push(action_at(street, player, ActionKind::Check, 0, false)?);
@@ -211,7 +212,7 @@ impl Parser for Stars {
         let mut hand = Hand::new(self.site, text);
         let mut m = self.head.matcher(text);
         if !m.find() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         let button = parse_int(m.group(9))?;
         hand.id = m.group(2).map(str::to_string);
@@ -225,7 +226,7 @@ impl Parser for Stars {
             .collect();
         let date = StrictFormat::SlashedHour1
             .parse(strip(&stamp))
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(3), Some(date));
         tournament.buy_in = cost[0];

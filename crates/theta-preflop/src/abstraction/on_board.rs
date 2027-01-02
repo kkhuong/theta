@@ -3,6 +3,7 @@
 use super::AbstractionSet;
 use crate::cards::CardSet;
 use crate::hands::combos;
+use theta_runtime::error::Error;
 
 /// The bucket of every combo on `street` of `boards` (cumulative, [`crate::cards::Board::streets`]) for a player: that of the card abstraction `set`,
 /// without one the hand class. -1: no bucket.
@@ -28,7 +29,7 @@ pub struct OpenedWhenAsked<Open> {
     set: Option<Option<AbstractionSet>>,
 }
 
-impl<Open: Fn() -> Result<Option<AbstractionSet>, String>> OpenedWhenAsked<Open> {
+impl<Open: Fn() -> Result<Option<AbstractionSet>, Error>> OpenedWhenAsked<Open> {
     /// `open`: reads the abstraction; `None` where the buckets are the hand classes.
     pub fn new(open: Open) -> Self {
         OpenedWhenAsked { open, set: None }

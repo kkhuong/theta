@@ -1,6 +1,7 @@
 //! The `nash` operation: request parsing, solving and presentation.
 
 use theta_hrc::HrcSave;
+use theta_runtime::error::Context;
 use theta_runtime::warnings::Warning;
 use crate::Output;
 use theta_preflop::betting::{format_path, AnteType, HandSetup, Straddle};
@@ -65,7 +66,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     }
     let node = selection::decision(solver, &lock.node)?;
     let action = selection::action(solver, node, &lock.action)?;
-    let range = theta_preflop::range::parse_whole(&lock.range).map_err(|e| format!("a locked range: {e}"))?;
+    let range = theta_preflop::range::parse_whole(&lock.range).context("a locked range")?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }

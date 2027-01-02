@@ -12,6 +12,10 @@
 //! `exp` and `log` (Commons Math's `FastMath` rounds one case in ten
 //! differently from fdlibm, which is what is used here).
 
+mod error;
+
+pub use error::{NumericsError, StacksError};
+
 use crate::jmath;
 
 // ---------------------------------------------------------------------------
@@ -22,7 +26,7 @@ use crate::jmath;
 const LOG_GAMMA_HALF: f64 = f64::from_bits(4603330624632627645);
 
 /// `ContinuedFraction.evaluate` for the fraction of `Gamma.regularizedGammaQ(a, x)`.
-fn gamma_fraction(a: f64, x: f64, epsilon: f64, max_iterations: usize) -> Result<f64, String> {
+fn gamma_fraction(a: f64, x: f64, epsilon: f64, max_iterations: usize) -> Result<f64, NumericsError> {
     const SMALL: f64 = 1e-50;
     let get_a = |n: usize| 2.0 * n as f64 + 1.0 - a + x;
     let get_b = |n: usize| n as f64 * (a - n as f64);
@@ -48,7 +52,7 @@ fn gamma_fraction(a: f64, x: f64, epsilon: f64, max_iterations: usize) -> Result
         let delta = c_n * d_n;
         h_n = h_prev * delta;
         if !h_n.is_finite() {
-            return Err("the continued fraction diverges".into());
+            return Err(NumericsError::FractionDiverges);
         }
         if (delta - 1.0).abs() < epsilon {
             break;
@@ -59,13 +63,13 @@ fn gamma_fraction(a: f64, x: f64, epsilon: f64, max_iterations: usize) -> Result
         n += 1;
     }
     if n >= max_iterations {
-        return Err("the continued fraction does not converge".into());
+        return Err(NumericsError::FractionDoesNotConverge);
     }
     Ok(h_n)
 }
 
 /// `Gamma.regularizedGammaP(0.5, x, 1e-15, 10000)`.
-fn gamma_p_half(x: f64) -> Result<f64, String> {
+fn gamma_p_half(x: f64) -> Result<f64, NumericsError> {
     const A: f64 = 0.5;
     const EPSILON: f64 = 1e-15;
     const MAX: usize = 10000;
@@ -90,13 +94,13 @@ fn gamma_p_half(x: f64) -> Result<f64, String> {
         sum += an;
     }
     if n >= MAX as f64 {
-        return Err("the series does not converge".into());
+        return Err(NumericsError::SeriesDoesNotConverge);
     }
     Ok(if sum.is_infinite() { 1.0 } else { factor() * sum })
 }
 
 /// `Erf.erf`.
-fn erf(x: f64) -> Result<f64, String> {
+fn erf(x: f64) -> Result<f64, NumericsError> {
     if x.abs() > 40.0 {
         return Ok(if x > 0.0 { 1.0 } else { -1.0 });
     }
@@ -111,7 +115,7 @@ struct LogNormal {
 }
 
 impl LogNormal {
-    fn cdf(&self, x: f64) -> Result<f64, String> {
+    fn cdf(&self, x: f64) -> Result<f64, NumericsError> {
         if x <= 0.0 {
             return Ok(0.0);
         }
@@ -125,9 +129,9 @@ impl LogNormal {
     /// `AbstractRealDistribution.inverseCumulativeProbability`: the bracket
     /// from Chebyshev's inequality, then `BrentSolver` with an absolute
     /// accuracy of 1e-9.
-    fn quantile(&self, p: f64) -> Result<f64, String> {
+    fn quantile(&self, p: f64) -> Result<f64, NumericsError> {
         if !(0.0..=1.0).contains(&p) {
-            return Err(format!("{p} is not a probability"));
+            return Err(NumericsError::NoProbability(p));
         }
         if p == 0.0 {
             return Ok(0.0);
@@ -154,12 +158,12 @@ impl LogNormal {
 
 /// `BrentSolver(absoluteAccuracy).solve(Integer.MAX_VALUE, f, min, max)`:
 /// relative accuracy 1e-14, function value accuracy 1e-15.
-fn brent(f: &dyn Fn(f64) -> Result<f64, String>, min: f64, max: f64, absolute: f64) -> Result<f64, String> {
+fn brent(f: &dyn Fn(f64) -> Result<f64, NumericsError>, min: f64, max: f64, absolute: f64) -> Result<f64, NumericsError> {
     const RELATIVE: f64 = 1e-14;
     const VALUE: f64 = 1e-15;
     let initial = min + 0.5 * (max - min);
     if !(min < initial && initial < max) {
-        return Err("the solver's interval is empty".into());
+        return Err(NumericsError::EmptyInterval);
     }
     let y_initial = f(initial)?;
     if y_initial.abs() <= VALUE {
@@ -179,7 +183,7 @@ fn brent(f: &dyn Fn(f64) -> Result<f64, String>, min: f64, max: f64, absolute: f
         if y_initial * y_max < 0.0 {
             (initial, max, y_initial, y_max)
         } else {
-            return Err("the solver's interval does not bracket a root".into());
+            return Err(NumericsError::NoRootBetween);
         }
     };
     let (mut a, mut fa, mut b, mut fb) = (lo, f_lo, hi, f_hi);
@@ -344,14 +348,14 @@ impl Generator {
     /// any (`structure_chips`) and else with the active table's average
     /// (`jE.setVisible`); the dialog then derives the number of players
     /// (`hS`'s constructor), and so does typing a total (`hS.a(int, Object)`).
-    pub fn new(active: &[i64], typed: &GeneratorSettings) -> Result<Self, String> {
+    pub fn new(active: &[i64], typed: &GeneratorSettings) -> Result<Self, StacksError> {
         let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize } = *typed;
         let n = active.len() as i64;
         if n == 0 {
-            return Err("the active table has no stacks".into());
+            return Err(StacksError::NoActiveStacks);
         }
         if total_chips.is_some() && average.is_some() {
-            return Err("give the total chips or the chip average, not both (HRC's dialog keeps one of them)".into());
+            return Err(StacksError::TotalAndAverage);
         }
         let sum: i64 = active.iter().sum();
         // `LongStream.average() / 100.0`.
@@ -388,24 +392,24 @@ impl Generator {
         }
         // Every player gets a stack in the answer: a total a thousand times too large must not ask for billions of them.
         if g.players > MOST_PLAYERS {
-            return Err(format!("Remaining Players: {} are too many (at most {MOST_PLAYERS}); check the total chips", g.players));
+            return Err(StacksError::TooManyPlayers(g.players));
         }
         // The dialog's checks (`hS.d()`).
         if g.players <= n {
-            return Err(format!("Remaining Players must be more than the {n} players of the active table"));
+            return Err(StacksError::TooFewPlayers { at_the_table: n });
         }
         // Fewer chips than the table holds would leave the other tables negative stacks.
         if g.total_chips.is_some_and(|total| total <= sum) {
-            return Err("Total Chips is too small".into());
+            return Err(StacksError::TotalTooSmall);
         }
         let more_than_the_table = |average: f64| 100.0 * average * g.players as f64 > sum as f64;
         if g.average.is_some_and(|average| !more_than_the_table(average)) {
-            return Err("Chip Avg. is too small".into());
+            return Err(StacksError::AverageTooSmall);
         }
         match shape {
             Some(shape) => {
                 if !(0.0..=LARGEST_SHAPE).contains(&shape) {
-                    return Err(format!("Shape must be between 0 and {LARGEST_SHAPE}"));
+                    return Err(StacksError::Shape);
                 }
                 g.shape = shape;
                 g.auto_shape = false;
@@ -420,13 +424,13 @@ impl Generator {
     /// table leaves, shaped by the distribution. With `randomize`, `gaussian`
     /// supplies standard normal numbers (HRC draws them from a generator it
     /// seeds from the clock).
-    pub fn stacks(&self, active: &[i64], gaussian: &mut dyn FnMut() -> f64) -> Result<Vec<f64>, String> {
+    pub fn stacks(&self, active: &[i64], gaussian: &mut dyn FnMut() -> f64) -> Result<Vec<f64>, StacksError> {
         let n = active.len();
         let chips: Vec<f64> = active.iter().map(|&s| s as f64 / 100.0).collect();
         let active_average = stream_average(&chips);
         let others = self.players - n as i64;
         if others <= 0 {
-            return Err("no players at other tables".into());
+            return Err(StacksError::NoOtherTables);
         }
         let average = (self.total() as f64 / 100.0 - active_average * n as f64) / others as f64;
         let others = others as usize;

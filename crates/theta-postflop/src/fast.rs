@@ -177,6 +177,13 @@ pub(super) enum PayKind<'a> {
     Table(&'a TerminalTable),
 }
 
+impl<'a> PayKind<'a> {
+    /// By the table where the game has one, else in chips.
+    pub(super) fn of(table: Option<&'a TerminalTable>, rake: Rake, rake_folds: bool) -> PayKind<'a> {
+        table.map_or(PayKind::Chips(rake, rake_folds), PayKind::Table)
+    }
+}
+
 /// A `PayKind` and the board of the node being walked (a card mask: only the bunching weights,
 /// `Tables::bunching`, read it).
 #[derive(Clone, Copy)]
@@ -504,7 +511,7 @@ fn chance_sum_into<'r>(
 /// A card relabelling from a full tree's frame to a reduced tree's frame (`expand`), and the
 /// hand permutation it induces per player (full-tree hand -> reduced-tree hand).
 pub(crate) struct Frame {
-    cards: [Card; 52],
+    pub(crate) cards: [Card; 52],
     pub(crate) perm: [Vec<u32>; 2],
 }
 

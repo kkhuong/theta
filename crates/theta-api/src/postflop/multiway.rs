@@ -476,7 +476,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "iterations": g.iterations,
             "seconds": t0.elapsed().as_secs_f64(),
             "build_seconds": build_s,
-            "memory_mb": g.memory_bytes as f64 / 1048576.0,
+            "memory_mb": g.held_bytes() as f64 / 1048576.0,
             "compressed": g.packed,
             "action_nodes": g.action_nodes,
             "terminals": g.terminals,

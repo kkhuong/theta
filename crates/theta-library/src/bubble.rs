@@ -13,6 +13,7 @@
 
 use theta_preflop::betting::{all_in_state, end_states_of, HandSetup};
 use theta_preflop::nash::{EquityModel, Valuation};
+use theta_runtime::error::Error;
 
 /// HRC's message for a chip-EV hand.
 pub const NOT_AVAILABLE: &str = "The bubble factor display is only available for hands calculated with a $EV equity model, \
@@ -21,9 +22,9 @@ chipEV calculations are not supported.";
 /// The equity model HRC values the all-ins with: the hand's own for ICM
 /// (with its bounties) and MTT ICM, and plain ICM with the same prizes and
 /// bounties for a hand under Future Game Simulation.
-pub fn model_for(model: &EquityModel) -> Result<EquityModel, String> {
+pub fn model_for(model: &EquityModel) -> Result<EquityModel, Error> {
     match model {
-        EquityModel::ChipEv { .. } => Err(NOT_AVAILABLE.into()),
+        EquityModel::ChipEv { .. } => Err(Error::new(NOT_AVAILABLE)),
         EquityModel::Fgs { payouts, bounty, .. } => Ok(EquityModel::Icm { payouts: payouts.clone(), bounty: bounty.clone() }),
         other => Ok(other.clone()),
     }
@@ -35,7 +36,7 @@ pub fn model_for(model: &EquityModel) -> Result<EquityModel, String> {
 /// A player who covers the other does not bust when he loses, and one
 /// whose win gains him nothing gives a division by zero: the numbers are
 /// HRC's, infinities and NaN included.
-pub fn bubble_factors(setup: &HandSetup, model: &EquityModel) -> Result<Vec<Vec<f64>>, String> {
+pub fn bubble_factors(setup: &HandSetup, model: &EquityModel) -> Result<Vec<Vec<f64>>, Error> {
     let valuation = Valuation::new(model_for(model)?, setup)?;
     let n = setup.players();
     let base = valuation.start(setup)?;
@@ -74,6 +75,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(bubble_factors(&setup, &EquityModel::ChipEv { rake: None }).unwrap_err(), NOT_AVAILABLE);
+        assert_eq!(bubble_factors(&setup, &EquityModel::ChipEv { rake: None }).unwrap_err().to_string(), NOT_AVAILABLE);
     }
 }

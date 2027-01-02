@@ -925,6 +925,11 @@ impl Game {
         Disc { step: self.algorithm.step(self.iterations).held(self.hold_from, self.iterations), sums: !self.last_iterate, remembered }
     }
 
+    /// Bytes the game holds: what it was built with, and what its rule remembers once it has begun.
+    pub fn held_bytes(&self) -> usize {
+        self.memory_bytes + Remembered::bytes(self.remembered.as_ref())
+    }
+
     /// What the rule remembers, lent to a round: empty places on first use. Put it back in `remembered`.
     pub(super) fn lend_memory(&mut self) -> Option<ByDecision<Remembered>> {
         let none_yet = self.remembered.is_none() && self.algorithm.predictive();
@@ -1602,6 +1607,19 @@ pub(crate) mod zero_reach_tests {
         let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
         let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), before: Default::default(), rake: None, baseline: vec![behind; 3] };
         Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
+    }
+
+    /// What a rule that predicts remembers is counted once it is there. The plain rule remembers nothing.
+    #[test]
+    fn what_a_rule_remembers_is_counted() {
+        for (algorithm, remembers) in [(CfrVariant::Dcfr, false), (CfrVariant::PcfrPlus, true)] {
+            let mut g = river();
+            g.algorithm = algorithm;
+            assert_eq!(g.held_bytes(), g.memory_bytes);
+            g.iterate();
+            let more = g.held_bytes() - g.memory_bytes;
+            assert!(if remembers { more > 4 * g.action_nodes } else { more == 0 }, "{algorithm:?}: {more} bytes");
+        }
     }
 
     /// How many (traverser, decision of the traverser) pairs the next iteration reaches with the traverser's own

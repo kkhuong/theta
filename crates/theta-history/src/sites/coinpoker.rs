@@ -8,6 +8,7 @@ use super::{
 };
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, MULTILINE};
+use crate::hand_error::HandError;
 use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
@@ -76,7 +77,7 @@ impl Parser for CoinPoker {
 
         let mut m = self.head.matcher(text);
         if !m.looking_at() {
-            return Err("Hand Start not recognized.".into());
+            return Err(HandError::NoHandStart);
         }
         // The button is given by name.
         let holder = m.group(7).unwrap_or("");
@@ -96,7 +97,7 @@ impl Parser for CoinPoker {
         let date = self
             .date
             .parse_plain(stamp)
-            .ok_or_else(|| format!("date \"{stamp}\""))?;
+            .ok_or_else(|| HandError::Date(stamp.to_string()))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(None, Some(date));
         tournament.buy_in = buy_in;
