@@ -696,7 +696,7 @@ mod tests {
             tree: { let mut t = own.tree.clone(); t.eff_stack = 200.0; Tree::of_two(&t).unwrap() }, hands: own.ranges.iter().map(hands_of).collect(),
             blinds: Inputs::parse(&list).unwrap().blinds().unwrap(), payoffs: Inputs::parse(&list).unwrap().payoffs, bunching: None,
         };
-        assert!(Inputs::of_parts(short).unwrap_err().contains("less than the effective stack 200"));
+        assert!(Inputs::of_parts(short).unwrap_err().contains("less than the 200 it has in the tree"));
     }
 
     /// Tables that a file may say and no hand can have; the most players each model takes; the amounts of FGS's raised level are counted with the others.
