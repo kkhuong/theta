@@ -6,6 +6,7 @@
 //   node scripts/one-letter.mjs --list [WORD]    each of them, with its place (of a crate, `app`, or with WORD in the path)
 //   node scripts/one-letter.mjs --self-test
 //
+// (Nor does the `f: &mut Formatter` of a `Display`: that is its name in every Rust program.)
 // A name counts once where it is made: `let`, `for`, `match` and the parameters of functions and closures; in js `const`, `let`, `var`, `catch` and
 // parameters. Two kinds are right and do not count:
 //   - the index of a short loop, LOOP_LINES from its first line to its last: `for i in 0..n`, `for (i, seat) in seats.iter().enumerate()` (i, not a letter in
@@ -77,7 +78,8 @@ function oneLetterNames(path, source) {
   const parameters = (at, end, index) => {
     while (at < end) {
       const stop = Math.min(until(at, (place) => place >= end || sign(place, ',') || (!js && sign(place, ':'))), end);
-      made(at, stop, index);
+      const isFormatter = !js && [3, 5, 7].map((words) => stop + words).some((place) => place < end && word(place, 'Formatter')) && word(at, 'f');
+      if (!isFormatter) made(at, stop, index);
       at = stop;
       while (at < end && !sign(at, ',')) at = sign(at, '<') ? behindAngles(at) : next(at);
       at++;
@@ -176,6 +178,7 @@ function selfTest() {
   rs('let, tuples, types', 'let a = 1; let (b, mut c): (u8, x::d) = (e, g); let pot = h; let Some(k) = m else { return };', 'abck');
   rs('fields are no names', 'let Point { x: across, y } = p; if let Shape::A(s) = q {}', 'ys');
   expect('parameters', 'a.rs', 'impl<F: Fn(u8) -> u8> A for B { fn f<T: Into<u8>>(&self, a: &[(u8, T)], stack: u8, (b, c): (u8, u8)) -> u8 { 1 } fn g(d: HashMap<u8, u8>, e: u8); }', 'abcde');
+  expect('the formatter', 'a.rs', 'fn fmt(&self, f: &mut fmt::Formatter<\'_>) -> fmt::Result { g(f) } fn say(f: &mut Formatter, x: u8) {} fn h(f: u8) {}', 'xf');
   rs('closures', 'v.iter().map(|x| x + 1).fold(0, |a, b| a | b); let add = move |c: u8| c; let z9 = a | b | c; each(&mut |d| d);', 'xabcd');
   rs('match arms', 'match x { Some(a) if a > b => 1, Kind::One { c, .. } | Kind::Two(c) => { match y { d => 2 } } "k" | "m" => 3, _ => 4 }', 'acd');
   rs('the index of a short loop', 'for i in 0..n { work(i); }\nfor (i, x) in v.iter().enumerate() { work(i, x); }\nfor s in seats { work(s); }', 'xs');

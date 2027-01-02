@@ -136,7 +136,7 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 | What | Goes or stays | Why, and the cost |
 |---|---|---|
 | `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | goes | the predictions must be stored by decision, as the general solver does; pruning needs an action that is not walked and a hand of unknown value. A day |
-| `variants.rs: update_k`, `multiway/solver.rs: learn` | one of both | after the one table of steps. Half a day |
+| `variants.rs: update_k`, `multiway/solver.rs: learn` | gone | `street/learn.rs: update` (the last section) |
 | `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
 | `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
 | `rnr_walk.rs: hero_walk, free_walk, values` | the walks stay for now | their updates are street.rs's. Three kinds of reach over two trees at once: a `Game` of three seats in which two share a hand. One to two days |
@@ -185,3 +185,39 @@ dcfr, nudged the same way, stays within 5 to 10 rounds before and after in both 
 
 **Two limits of the dropped regrets.** A decision that nobody comes to is left alone, so an old negative regret waits there until somebody comes; it plays as 0. And for the adaptive rules (apcfr+, apdcfr+) the drop counts as a move of the regret, which sets the
 next prediction, with two players too; the test leaves those rules out.
+
+# One update of a decision (2027-01-02)
+
+`street/learn.rs` has what a decision learns, by every rule and for two to four players: `learn` (DCFR, its value and update together) and `update` (any rule).
+
+**Two players: no number moves.** The update from before is kept as the test's reference: every rule but the scale-invariant ones, f32 and 16-bit, pruned or not, last iterate or not, with locks, frozen hands and incentives
+(`the_one_update_gives_the_bits_of_the_update_before_it`). One case differs on purpose: a NaN stands in a rule that floors regrets at 0, where it became a 0 and hid a broken payoff (`a_nan_payoff_stays_in_floored_regrets`).
+
+**Three and more: apcfr+ and apdcfr+ only.** They weigh the prediction by how well it has fitted so far. The first round was left out; it now counts against a prediction of 0, as with two players and as in the paper (arXiv 2503.12770, eq. 10: both sums start at
+round 1, with r^0 = 0). No pinned answer moved. Mean rounds to 0.03 % of the pot over 40 solves each with the ranges nudged by up to a millionth, before -> after, f32 / 16-bit:
+
+| Rule | 3 players, river | 4 players, river |
+|---|---|---|
+| apcfr+ | 365 -> 370 / 365 -> 370 | 170 -> 165 / 171 -> 168 |
+| apdcfr+ | 311 -> 322 / 328 -> 346 | 262 -> 233 / 248 -> 252 |
+
+The standard errors of apdcfr+ are 6 to 12 rounds; these runs show no clear gain or loss.
+
+**No slower.** Release builds, few hands (where an update weighs most), median time of a round against the build before; "itself": the build before, run a second time as if it were another.
+
+| Rule | Spot | Threads | Itself | After |
+|---|---|---|---|---|
+| dcfr | 2 players, river | 1 | 0.0 % | 0.0 % |
+| dcfr | 2 players, turn | 1 | +0.1 % | +0.2 % |
+| dcfr | 2 players, turn | 4 | -1.2 % | -0.1 % |
+| dcfr | 2 players, flop | 1 | -0.6 % | -0.7 % |
+| dcfr | 2 players, flop | 4 | -3.1 % | -3.6 % |
+| dcfr+ | 2 players, river | 1 | -0.2 % | +0.3 % |
+| dcfr+ | 2 players, turn, 16-bit | 1 | -0.4 % | +0.3 % |
+| pcfr+ | 2 players, turn | 1 | -0.3 % | -2.7 % |
+| dcfr | 3 players, turn | 1 | -0.3 % | -0.1 % |
+| pcfr+ | 3 players, turn | 1 | -0.2 % | -0.2 % |
+| dcfr | 4 players, turn | 4 | +0.2 % | -5.2 % |
+
+**What stays apart, as a property of the game** (`street.rs: Stored`): with two players a locked or frozen hand learns nothing; with three and more a locked hand goes on learning behind its lock, as a timed unlock (`unlock_at`) plays on from those regrets.
+Only two players prune and have frozen hands; only three and more tie suit twins after the update.

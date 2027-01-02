@@ -270,3 +270,19 @@ fn a_fit_that_is_stuck_says_why() {
     );
     call("postflop_close", json!({"handle": "ss-3"}));
 }
+
+/// Nobody bet before the first decision of a spot: the fit "exploit" works there as anywhere.
+#[test]
+fn the_first_decision_takes_a_fit_too() {
+    solve("ss-first");
+    let locked = call(
+        "postflop_lock",
+        json!({"handle": "ss-first", "line": "", "frequency": {"action": "check", "frequency": 0.5}, "fit": "exploit",
+               "accuracy": 0.1, "max_iterations": 1000}),
+    );
+    let share = &locked["node"]["set_shares"][0];
+    assert!(
+        f(&share["asked"]) == 0.5 && (f(&share["nodelocked"]) - 0.5).abs() < 0.006,
+        "{share}"
+    );
+}

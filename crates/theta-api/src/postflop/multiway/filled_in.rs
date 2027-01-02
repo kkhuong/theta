@@ -68,7 +68,7 @@ pub(super) fn equity_model(equity: EquityArgs, players: usize, grain: Grain) -> 
 pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
     match &p.range {
         Value::String(t) => {
-            let refused = |e: String| {
+            let refused = |e| {
                 let part = theta_preflop::range_warn::unread(t);
                 theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
             };

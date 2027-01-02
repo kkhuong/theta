@@ -175,6 +175,7 @@ fn reads_the_older_index() {
     assert!(Viewer::new(bytes)
         .err()
         .unwrap()
+        .to_string()
         .contains("Invalid save format"));
 }
 
@@ -195,6 +196,7 @@ fn a_compressed_index_is_named_and_a_missing_one_is_no_save() {
         theta_hrc::viewer::Viewer::new(zip.finish().unwrap())
             .err()
             .unwrap()
+            .to_string()
     };
     let (stored, packed) = (
         zip::CompressionMethod::Stored,

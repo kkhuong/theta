@@ -474,6 +474,15 @@ export function postflopPage() {
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
 
+  /** A turn or river of the open spot was solved on by itself (fromhere.js): its views are stale, its run is the one it had. */
+  function solvedFromHere(r) {
+    if (r.ending !== 'put_in') return;
+    solveTick++;
+    if (sims) sims.solveTick = solveTick; // (that screen reads itself again)
+    markTree(true);
+    solvedAgain({ run: solveInfo?.run });
+  }
+
   /** How the solve stopped: Settled (the early stop) or Target; the numbers in the tooltip (simsmodel.js stopLabel). */
   function stopBadge(r) {
     const s = stopLabel(r);
@@ -691,6 +700,8 @@ export function postflopPage() {
         handle, info, pos, model,
         edit: () => showSetup(),
         noLock: () => noLock(),
+        noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
+        onSolvedOn: (r) => solvedFromHere(r),
         save: saveTree,
         lock: async (q) => { showSetup(); await go(q); if (node?.type === 'decision' && path === q) openPanel(decoOf(node)); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
@@ -1132,7 +1143,8 @@ export function postflopPage() {
   }
 
   /** Why the open spot takes no nodelock ('' it does): one opened to study has nothing to go on from. */
-  const noLock = () => (solveInfo?.file_info?.contents === 'strategy' ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
+  const strategiesAlone = () => solveInfo?.file_info?.contents === 'strategy';
+  const noLock = () => (strategiesAlone() ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
 
   async function resolveAgain() {
     if (!handle || job) return;

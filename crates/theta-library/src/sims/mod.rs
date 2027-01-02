@@ -22,6 +22,8 @@ pub mod store;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// The game an entry is solved for, in the owner's order of the Library's tree.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -165,9 +167,9 @@ impl Ante {
         }
     }
     /// An ante somebody pays has a size.
-    pub fn checked(self) -> Result<Ante, String> {
+    pub fn checked(self) -> Result<Ante, Error> {
         match self.kind {
-            AnteKind::BigBlind | AnteKind::Each if !(self.bb > 0.0 && self.bb.is_finite()) => Err("ante: bb must be above 0".into()),
+            AnteKind::BigBlind | AnteKind::Each if !(self.bb > 0.0 && self.bb.is_finite()) => Err(err!("ante: bb must be above 0")),
             AnteKind::None => Ok(Ante { bb: 0.0, ..self }),
             _ => Ok(self),
         }
@@ -371,9 +373,9 @@ impl Grid {
         })
     }
     /// The rows of an index entry, each action with its 169 shares.
-    pub fn of(rows: Vec<GridRow>) -> Result<Grid, String> {
+    pub fn of(rows: Vec<GridRow>) -> Result<Grid, Error> {
         if let Some(r) = rows.iter().find(|r| r.shares.len() != 169) {
-            return Err(format!("grid: {} shares, not 169", r.shares.len()));
+            return Err(err!("grid: {} shares, not 169", r.shares.len()));
         }
         let (actions, shares) = rows.into_iter().map(|r| (r.action, r.shares)).unzip();
         Ok(Grid { actions, shares }.sorted())
