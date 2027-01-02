@@ -12,6 +12,9 @@
 //!
 //! Meta: `{"table": "2wh"|"3wh", "outcomes": 3|13, "records": n, "total": "<u64>", ...}`.
 
+use theta_runtime::err;
+use super::DataFileError;
+use theta_runtime::error::Error;
 use super::{best_section, Container, Section, KIND_EQUITY};
 
 /// All (deal, board) combinations: ordered hole cards for two players times the boards of 5 of
@@ -29,14 +32,23 @@ pub struct Counts {
     pub ulps: Vec<i8>,
 }
 
+/// How many players' hands a table with so many outcomes (won, lost, split between whom) compares.
+fn ways(outcomes: usize) -> usize {
+    if outcomes == 3 {
+        2
+    } else {
+        3
+    }
+}
+
 impl Counts {
     /// From HRC's file (little-endian doubles). Fails unless every entry is within a few units in
     /// the last place of a count over the total.
-    pub fn from_hrc(bytes: &[u8]) -> Result<Counts, String> {
+    pub fn from_hrc(bytes: &[u8]) -> Result<Counts, Error> {
         let (outcomes, total) = match bytes.len() {
             344_760 => (3, TOTAL_2),
             85_155_720 => (13, TOTAL_3),
-            n => return Err(format!("{n} bytes is neither 2wh.dat nor 3wh.dat")),
+            n => return Err(err!("{n} bytes is neither 2wh.dat nor 3wh.dat")),
         };
         let t = total as f64;
         let mut counts = Vec::with_capacity(bytes.len() / 8);
@@ -45,11 +57,11 @@ impl Counts {
             let d = f64::from_le_bytes(b.try_into().unwrap());
             let c = (d * t).round();
             if !(0.0..=u32::MAX as f64).contains(&c) {
-                return Err(format!("entry {i} ({d}) is not a 32-bit count"));
+                return Err(err!("entry {i} ({d}) is not a 32-bit count"));
             }
             let q = c / t;
             let delta = d.to_bits() as i64 - q.to_bits() as i64;
-            let delta = i8::try_from(delta).ok().filter(|d| d.abs() <= 1).ok_or(format!("entry {i}: {d} is not within one unit of {c} / {total}"))?;
+            let delta = i8::try_from(delta).ok().filter(|d| d.abs() <= 1).ok_or_else(|| err!("entry {i}: {d} is not within one unit of {c} / {total}"))?;
             counts.push(c as u32);
             ulps.push(delta);
         }
@@ -58,15 +70,15 @@ impl Counts {
 
     /// From counts alone (a table theta enumerated, `theta-data gen2`): theta's numbers only, and
     /// HRC's where `hrc_ulps` is given.
-    pub fn from_counts(outcomes: usize, counts: Vec<u32>, hrc_ulps: Option<Vec<i8>>) -> Result<Counts, String> {
+    pub fn from_counts(outcomes: usize, counts: Vec<u32>, hrc_ulps: Option<Vec<i8>>) -> Result<Counts, Error> {
         let total = match outcomes {
             3 => TOTAL_2,
             13 => TOTAL_3,
-            n => return Err(format!("{n} outcomes is neither the two-way nor the three-way table")),
+            n => return Err(DataFileError::OtherOutcomes(n).into()),
         };
         let ulps = hrc_ulps.unwrap_or_else(|| vec![0; counts.len()]);
         if ulps.len() != counts.len() {
-            return Err("counts and corrections differ in length".into());
+            return Err(err!("counts and corrections differ in length"));
         }
         Ok(Counts { outcomes, total, counts, ulps })
     }
@@ -119,11 +131,11 @@ impl Counts {
         file.to_bytes()
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Counts, String> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Counts, Error> {
         let (file, Words { outcomes, total, .. }) = Words::open(bytes)?;
         let columns = file.section(b"CNTS")?.values()?;
         if columns.len() % outcomes.max(1) != 0 {
-            return Err("the counts do not fill whole records".into());
+            return Err(DataFileError::PartRecords.into());
         }
         let records = columns.len() / outcomes;
         let mut counts = vec![0u32; columns.len()];
@@ -133,11 +145,11 @@ impl Counts {
             }
         }
         let mut ulps = vec![0i8; counts.len()];
-        let to_ulp = |v: u32| -> Result<i8, String> { (v <= 2).then(|| v as i8 - 1).ok_or_else(|| "a correction is out of range".to_string()) };
+        let to_ulp = |v: u32| -> Result<i8, Error> { (v <= 2).then(|| v as i8 - 1).ok_or_else(|| err!("a correction is out of range")) };
         if let Ok(dense) = file.section(b"ULPS") {
             let values = dense.values()?;
             if values.len() != counts.len() {
-                return Err("the corrections do not match the counts".into());
+                return Err(err!("the corrections do not match the counts"));
             }
             for (u, v) in ulps.iter_mut().zip(values) {
                 *u = to_ulp(v)?;
@@ -146,12 +158,12 @@ impl Counts {
             let mut at = 0usize;
             for (g, s) in gaps.values()?.into_iter().zip(signs.values()?) {
                 at += g as usize;
-                *ulps.get_mut(at).ok_or("a correction is past the end of the table")? = to_ulp(s)?;
+                *ulps.get_mut(at).ok_or_else(|| err!("a correction is past the end of the table"))? = to_ulp(s)?;
             }
         }
         let table = Counts::from_counts(outcomes, counts, Some(ulps))?;
         if total != table.total.to_string() {
-            return Err(format!("the file's total {total} is not the {}-way total {}", if outcomes == 3 { 2 } else { 3 }, table.total));
+            return Err(DataFileError::OtherTotal { stated: total, ways: ways(outcomes), total: table.total }.into());
         }
         Ok(table)
     }
@@ -169,10 +181,10 @@ struct Words {
 }
 
 impl Words {
-    fn open(bytes: &[u8]) -> Result<(Container<'_>, Words), String> {
+    fn open(bytes: &[u8]) -> Result<(Container<'_>, Words), Error> {
         let file = Container::parse(bytes)?;
         if file.kind != KIND_EQUITY {
-            return Err(format!("a theta data file of kind {}, not an equity table", file.kind));
+            return Err(DataFileError::OtherKind { kind: file.kind, wanted: "an equity table" }.into());
         }
         let words = theta_runtime::words::part(&file.meta)?;
         Ok((file, words))
@@ -184,21 +196,21 @@ impl Words {
 /// doubles (record by record). Loading the three-way
 /// table this way holds the decompressed section (43 MB) and the doubles (85 MB) at most, instead
 /// of the section, its byte planes, two copies of the counts, the corrections and the doubles.
-pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, String> {
+pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, Error> {
     use super::{CODEC_RAW, FILTER_NONE, FILTER_PLANES};
     let (file, Words { outcomes, total: stated, .. }) = Words::open(bytes)?;
     let total = match outcomes {
         3 => TOTAL_2,
         13 => TOTAL_3,
-        n => return Err(format!("{n} outcomes is neither the two-way nor the three-way table")),
+        n => return Err(DataFileError::OtherOutcomes(n).into()),
     };
     if stated != total.to_string() {
-        return Err(format!("the file's total {stated} is not the {}-way total {total}", if outcomes == 3 { 2 } else { 3 }));
+        return Err(DataFileError::OtherTotal { stated, ways: ways(outcomes), total }.into());
     }
     let section = file.section(b"CNTS")?;
-    let count = usize::try_from(section.count).map_err(|_| "section too large")?;
+    let count = usize::try_from(section.count).map_err(|_| DataFileError::LargeSection)?;
     if count % outcomes != 0 {
-        return Err("the counts do not fill whole records".into());
+        return Err(DataFileError::PartRecords.into());
     }
     let records = count / outcomes;
     let t = total as f64;
@@ -208,7 +220,7 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, String> {
     if fast {
         let raw = if section.codec == CODEC_RAW { std::borrow::Cow::Borrowed(&section.stored[..]) } else { section.raw()?.into() };
         if raw.len() != count * width {
-            return Err("a section's length does not match its count".into());
+            return Err(DataFileError::OtherCount.into());
         }
         // Element `i` of the section is outcome `i / records` of record `i % records`.
         let value = |i: usize| -> u32 {
@@ -227,7 +239,7 @@ pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, String> {
     } else {
         let values = section.values()?;
         if values.len() != count {
-            return Err("a section's length does not match its count".into());
+            return Err(DataFileError::OtherCount.into());
         }
         for (i, &v) in values.iter().enumerate() {
             out[(i % records) * outcomes + i / records] = v as f64 / t;
@@ -244,7 +256,7 @@ fn columns(counts: &[u32], outcomes: usize) -> Vec<u32> {
 }
 
 /// Sizes of the sections of a file, for reports: (tag, stored bytes, raw bytes, filter).
-pub fn section_sizes(bytes: &[u8]) -> Result<Vec<(String, usize, u64, u8)>, String> {
+pub fn section_sizes(bytes: &[u8]) -> Result<Vec<(String, usize, u64, u8)>, Error> {
     let file = Container::parse(bytes)?;
     Ok(file.sections.iter().map(|s: &Section| (String::from_utf8_lossy(&s.tag).into_owned(), s.stored.len(), s.raw_len, s.filter)).collect())
 }
@@ -297,7 +309,7 @@ mod tests {
         for k in ["outcomes", "total"] {
             let mut meta = file.meta.clone();
             meta.as_object_mut().unwrap().remove(k);
-            assert!(table_doubles(&Container { kind: KIND_EQUITY, meta, sections: vec![] }.to_bytes()).unwrap_err().contains(k));
+            assert!(table_doubles(&Container { kind: KIND_EQUITY, meta, sections: vec![] }.to_bytes()).unwrap_err().to_string().contains(k));
         }
     }
 }

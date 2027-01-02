@@ -247,6 +247,11 @@ pub fn preflop_size(text: &str) -> Fault {
     .field("tree")
 }
 
+/// A preflop tree past what an engine builds. `fewer`: "raise sizes".
+pub fn tree_too_large(fewer: &str) -> Fault {
+    say(Code::BetSize, "This hand has too many lines to solve.", format!("Give fewer {fewer}, or allow fewer players in a pot.")).field("tree")
+}
+
 pub fn rake() -> Fault {
     say(
         Code::Rake,

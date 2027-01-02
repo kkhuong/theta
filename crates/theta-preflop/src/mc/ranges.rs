@@ -6,6 +6,8 @@
 //! RNG 1.6, which `lw` draws with. The table is built exactly as there, so
 //! the same random numbers give the same hands.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::Rng;
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
@@ -127,7 +129,7 @@ pub(crate) struct RangeDealer {
 impl RangeDealer {
     /// `lw.a(double[][], long)`. HRC cannot deal when a range has no combo
     /// left on the board (it fails with an exception when the run starts).
-    pub(crate) fn new(subtree: Subtree, players: usize) -> Result<Self, String> {
+    pub(crate) fn new(subtree: Subtree, players: usize) -> Result<Self, Error> {
         let mask = subtree.dead();
         Self::with_mask(subtree, players, mask)
     }
@@ -137,19 +139,19 @@ impl RangeDealer {
     /// another board than the dealing later avoids, as HRC's line
     /// statistics do: hands on the other given board cards stay in the
     /// sampler and are drawn again when they come up).
-    pub(crate) fn with_mask(subtree: Subtree, players: usize, mask: CardSet) -> Result<Self, String> {
+    pub(crate) fn with_mask(subtree: Subtree, players: usize, mask: CardSet) -> Result<Self, Error> {
         let count = subtree.boards.len();
         if !(2..=4).contains(&count) || subtree.boards[0] != 0 {
-            return Err("a subtree needs the boards [0, flop], [0, flop, turn] or [0, flop, turn, river]".into());
+            return Err(err!("a subtree needs the boards [0, flop], [0, flop, turn] or [0, flop, turn, river]"));
         }
         for street in 1..count {
             let cards = [0, 3, 4, 5][street];
             if subtree.boards[street].count_ones() != cards || subtree.boards[street] & subtree.boards[street - 1] != subtree.boards[street - 1] {
-                return Err(format!("the board of street {street} must be the one before plus {} cards", cards - [0, 0, 3, 4][street]));
+                return Err(err!("the board of street {street} must be the one before plus {} cards", cards - [0, 0, 3, 4][street]));
             }
         }
         if subtree.ranges.len() != players {
-            return Err(format!("{} ranges for {players} players", subtree.ranges.len()));
+            return Err(err!("{} ranges for {players} players", subtree.ranges.len()));
         }
         let dead = mask;
         let mut samplers = Vec::with_capacity(players);
@@ -157,11 +159,11 @@ impl RangeDealer {
             samplers.push(match range {
                 None => None,
                 Some(range) if range.len() != NUM_COMBOS => {
-                    return Err(format!("the range of player {player} has {} weights instead of {NUM_COMBOS}", range.len()))
+                    return Err(err!("the range of player {player} has {} weights instead of {NUM_COMBOS}", range.len()))
                 }
                 Some(range) => Some(
                     GuideTable::new(&mask_range(range, dead))
-                        .ok_or_else(|| format!("the range of player {player} has no hand left on this board"))?,
+                        .ok_or_else(|| err!("the range of player {player} has no hand left on this board"))?,
                 ),
             });
         }
@@ -170,7 +172,7 @@ impl RangeDealer {
         let mut rng = Rng::new([0x9E37_79B9_7F4A_7C15, 2, 3, 4]);
         let mut hands = vec![0; players];
         if !(0..100_000).any(|_| dealer.try_hands(&mut rng, &mut hands).is_some()) {
-            return Err("the ranges cannot be dealt together: they always share a card".into());
+            return Err(theta_runtime::fault::said::no_deal(players, "their ranges always share a card").error("the ranges cannot be dealt together: they always share a card"));
         }
         Ok(dealer)
     }

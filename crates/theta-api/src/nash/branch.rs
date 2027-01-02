@@ -7,6 +7,7 @@
 //! * the `subtree_from` operation — its "Create Postflop Calculation" from a
 //!   decision of a solved hand (`PostflopSetupWizard`, `kq`, `lq`).
 
+use theta_runtime::error::Error;
 use theta_hrc::HrcSave;
 use super::*;
 use theta_preflop::betting::ActionKind;
@@ -203,7 +204,8 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
     let done = solver.replace_branch(node, kind, amount, max_active, &add.rules, &add.postflop, check);
     // A script that failed has built some other tree: its error comes first.
     super::rules_error(add.script.as_deref())?;
-    done.map(|_| ())
+    done?;
+    Ok(())
 }
 
 /// Samples up to `total` deals below `root` ([`McSolver::sample_until`]),
@@ -243,7 +245,7 @@ fn sample_until(
 pub(super) fn sample_more(
     a: &McOptions,
     solver: &mut McSolver,
-    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>,
+    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), Error>,
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;

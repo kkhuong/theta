@@ -4,6 +4,9 @@
 //! Ported from HRC classes `oo` and `on`, and from the wrapping code that
 //! `qa.a(JsonObject, pg)` contains inline.
 
+use theta_runtime::err;
+use super::BucketError;
+use theta_runtime::error::Error;
 use super::{check_ranges, dealt_card, has_prefix, lookup, PerfectNext, Ranges, StreetAbstraction};
 use crate::cards::CardSet;
 use std::sync::Arc;
@@ -26,13 +29,13 @@ fn reached_buckets(
     range: &[f64],
     player: usize,
     boards: &[Vec<CardSet>],
-) -> Result<Vec<i32>, String> {
-    let mut map = vec![-1i32; usize::try_from(inner.num_buckets()).map_err(|_| "the abstraction is not shared")?];
+) -> Result<Vec<i32>, Error> {
+    let mut map = vec![-1i32; usize::try_from(inner.num_buckets()).map_err(|_| err!("the abstraction is not shared"))?];
     for boards in boards {
-        let table = inner.combo_buckets(boards, player)?.ok_or("the abstraction has no buckets")?;
+        let table = inner.combo_buckets(boards, player)?.ok_or(BucketError::NoBuckets)?;
         for (&bucket, &weight) in table.iter().zip(range) {
             if weight > 0.0 && bucket >= 0 {
-                *map.get_mut(bucket as usize).ok_or("bucket out of range")? = 0;
+                *map.get_mut(bucket as usize).ok_or_else(|| err!("bucket out of range"))? = 0;
             }
         }
     }
@@ -48,7 +51,7 @@ fn maps_for(
     inner: &dyn StreetAbstraction,
     ranges: &Ranges,
     boards: &[Vec<CardSet>],
-) -> Result<Vec<Option<Vec<i32>>>, String> {
+) -> Result<Vec<Option<Vec<i32>>>, Error> {
     check_ranges(ranges)?;
     let map = |(player, range): (usize, &Option<Vec<f64>>)| match range {
         Some(range) => reached_buckets(inner, range, player, boards).map(Some),
@@ -64,13 +67,13 @@ fn other_cards(board: CardSet) -> impl Iterator<Item = CardSet> {
 
 impl Restricted {
     /// `inner` must have one numbering for all players.
-    pub fn new(inner: Arc<dyn StreetAbstraction>, street: usize, maps: Vec<Option<Vec<i32>>>) -> Result<Self, String> {
+    pub fn new(inner: Arc<dyn StreetAbstraction>, street: usize, maps: Vec<Option<Vec<i32>>>) -> Result<Self, Error> {
         if !inner.is_shared() {
-            return Err("only a shared abstraction can be restricted".into());
+            return Err(err!("only a shared abstraction can be restricted"));
         }
         let buckets = usize::try_from(inner.num_buckets()).unwrap_or(0);
         if maps.iter().flatten().any(|m| m.len() != buckets || m.is_empty()) {
-            return Err(format!("a bucket map must have {buckets} entries"));
+            return Err(err!("a bucket map must have {buckets} entries"));
         }
         let counts = maps.iter().map(|m| m.as_ref().map_or(0, |m| (m.iter().copied().max().unwrap_or(-1) + 1) as usize));
         Ok(Restricted { street, counts: counts.collect(), inner, maps })
@@ -80,9 +83,9 @@ impl Restricted {
     /// players' ranges, with its tables for every turn card
     /// (`oo.a(oi, long, double[][])`). HRC uses it for the "IR 16k" turn and,
     /// around a [`PerfectNext`], for the "perfect" turn of a flop subtree.
-    pub fn turn_after_flop(inner: Arc<dyn StreetAbstraction>, flop: CardSet, ranges: &Ranges) -> Result<FixedBoard, String> {
+    pub fn turn_after_flop(inner: Arc<dyn StreetAbstraction>, flop: CardSet, ranges: &Ranges) -> Result<FixedBoard, Error> {
         if inner.street() != 2 || !inner.is_shared() {
-            return Err("not a shared turn abstraction".into());
+            return Err(err!("not a shared turn abstraction"));
         }
         let boards: Vec<Vec<CardSet>> =
             other_cards(flop).filter(|c| (flop | c).count_ones() == 4).map(|c| vec![0, flop, flop | c]).collect();
@@ -92,9 +95,9 @@ impl Restricted {
 
     /// A river abstraction for any board restricted to a flop and the
     /// players' ranges (inline in `qa`, for the "IR 16k" river).
-    pub fn river_after_flop(inner: Arc<dyn StreetAbstraction>, flop: CardSet, ranges: &Ranges) -> Result<Restricted, String> {
+    pub fn river_after_flop(inner: Arc<dyn StreetAbstraction>, flop: CardSet, ranges: &Ranges) -> Result<Restricted, Error> {
         if inner.street() != 3 || !inner.is_shared() {
-            return Err("not a shared river abstraction".into());
+            return Err(err!("not a shared river abstraction"));
         }
         let mut boards = Vec::new();
         for turn in other_cards(flop) {
@@ -111,8 +114,8 @@ impl Restricted {
     /// The lossless abstraction of the street after `prefix`, restricted to
     /// the players' ranges (inline in `qa`, for the "perfect" river of a
     /// turn subtree). Like HRC it reports -1 buckets in total.
-    pub fn perfect_after(prefix: &[CardSet], ranges: &Ranges) -> Result<FixedBoard, String> {
-        let &board = prefix.last().ok_or("no board")?;
+    pub fn perfect_after(prefix: &[CardSet], ranges: &Ranges) -> Result<FixedBoard, Error> {
+        let &board = prefix.last().ok_or(BucketError::NoBoard)?;
         let inner: Arc<dyn StreetAbstraction> = Arc::new(PerfectNext::new(prefix)?);
         let boards: Vec<Vec<CardSet>> = other_cards(board).map(|c| [prefix, &[board | c]].concat()).collect();
         let maps = maps_for(inner.as_ref(), ranges, &boards)?;
@@ -148,12 +151,12 @@ impl StreetAbstraction for Restricted {
         self.inner.id()
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         if !self.inner.fill_hand_buckets(hands, boards, out)? {
-            return Err("the abstraction has no buckets".into());
+            return Err(BucketError::NoBuckets.into());
         }
         for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
-            let map = self.maps.get(player).ok_or_else(|| format!("no player {player}"))?;
+            let map = self.maps.get(player).ok_or(BucketError::NoPlayer(player))?;
             *o = match map {
                 Some(map) if hand >= 0 => lookup(map, *o)?,
                 _ => -1,
@@ -162,11 +165,11 @@ impl StreetAbstraction for Restricted {
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String> {
-        let Some(map) = self.maps.get(player).ok_or_else(|| format!("no player {player}"))? else {
+    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
+        let Some(map) = self.maps.get(player).ok_or(BucketError::NoPlayer(player))? else {
             return Ok(None);
         };
-        let mut table = self.inner.combo_buckets(boards, player)?.ok_or("the abstraction has no buckets")?;
+        let mut table = self.inner.combo_buckets(boards, player)?.ok_or(BucketError::NoBuckets)?;
         for entry in table.iter_mut().filter(|e| **e >= 0) {
             *entry = lookup(map, *entry)?;
         }
@@ -189,8 +192,8 @@ pub struct FixedBoard {
 impl FixedBoard {
     /// `prefix`: the cumulative boards up to the fixed one; the abstraction
     /// is for the street after it.
-    pub fn new(prefix: &[CardSet], inner: &Restricted, players: usize) -> Result<Self, String> {
-        let &board = prefix.last().ok_or("no board")?;
+    pub fn new(prefix: &[CardSet], inner: &Restricted, players: usize) -> Result<Self, Error> {
+        let &board = prefix.last().ok_or(BucketError::NoBoard)?;
         let mut tables = vec![vec![None; players]; 52];
         for (card, row) in tables.iter_mut().enumerate() {
             if board & (1u64 << card) == 0 {
@@ -208,9 +211,9 @@ impl FixedBoard {
         })
     }
 
-    fn table(&self, boards: &[CardSet], player: usize) -> Result<Option<&Vec<i32>>, String> {
+    fn table(&self, boards: &[CardSet], player: usize) -> Result<Option<&Vec<i32>>, Error> {
         let row = &self.tables[dealt_card(boards, self.prefix.len())?];
-        Ok(row.get(player).ok_or_else(|| format!("no player {player}"))?.as_ref())
+        Ok(row.get(player).ok_or(BucketError::NoPlayer(player))?.as_ref())
     }
 }
 
@@ -240,9 +243,9 @@ impl StreetAbstraction for FixedBoard {
         None
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
+            return Err(BucketError::OtherBoard.into());
         }
         for (player, (o, &hand)) in out.iter_mut().zip(hands).enumerate() {
             *o = match self.table(boards, player)? {
@@ -253,9 +256,9 @@ impl StreetAbstraction for FixedBoard {
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String> {
+    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
         if !has_prefix(boards, &self.prefix) {
-            return Err("the boards do not continue the fixed board".into());
+            return Err(BucketError::OtherBoard.into());
         }
         Ok(self.table(boards, player)?.cloned())
     }

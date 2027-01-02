@@ -1,6 +1,8 @@
 //! The enumerated engine's three-way updates on the GPU (class `preflop.nash`, [`crate::nash_gpu`]): the solver's
 //! device state, the bunching check, the class of a solve, the density threshold and the flush itself.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{EndKind, EquityModel, GpuFlush, NodeKind, Solver, Task, N};
 
 impl Solver {
@@ -8,11 +10,11 @@ impl Solver {
     /// `nash_gpu::decide`). `strict` (`gpu_only`): a GPU failure is then an error; otherwise the solve goes on on the
     /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
     /// refuses this solve (no device, no kernel in this build).
-    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
+    pub fn use_gpu(&mut self, strict: bool) -> Result<(), Error> {
         if let Some(why) =
             crate::nash_gpu::refusal().or_else(|| self.gpu_refusal())
         {
-            return Err(theta_runtime::fault::said::gpu().text(format!(
+            return Err(theta_runtime::fault::said::gpu().error(format!(
                 "{}gpu: {why}",
                 theta_runtime::device::DEVICE_REFUSED
             )));
@@ -90,7 +92,7 @@ impl Solver {
 
     /// The tasks of one flush on the GPU: Ok(true) when their results are in, Ok(false) when the CPU is to compute them
     /// (no GPU, or it failed under auto / gpu: recorded, the CPU from then on). A failure under `gpu_only` is an error.
-    pub(super) fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, String> {
+    pub(super) fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, Error> {
         use crate::nash_gpu::{Batch, Job, JobOut};
         let Some(g) = self.gpu.as_mut().filter(|g| g.on) else {
             return Ok(false);
@@ -152,9 +154,7 @@ impl Solver {
                             t.total = total;
                         }
                         _ => {
-                            return Err(
-                                "preflop GPU batch: results in another order than the tasks".into(),
-                            )
+                            return Err(err!("preflop GPU batch: results in another order than the tasks"))
                         }
                     }
                 }
@@ -163,7 +163,7 @@ impl Solver {
                 g.pairs += crate::nash_gpu::work(&batch);
                 Ok(true)
             }
-            Err(e) if g.strict => Err(theta_runtime::fault::said::gpu().text(format!(
+            Err(e) if g.strict => Err(theta_runtime::fault::said::gpu().error(format!(
                 "{}gpu: the GPU failed at iteration {}: {e}",
                 theta_runtime::device::DEVICE_REFUSED,
                 self.iterations + 1

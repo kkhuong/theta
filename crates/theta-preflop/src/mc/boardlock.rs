@@ -10,6 +10,9 @@
 //!
 //! This is the port's own: HRC accepts a lock on such a node but fails when it shows it.
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use super::McSolver;
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
@@ -18,14 +21,14 @@ impl McSolver {
     /// The bucket of each of the 1326 combos of the player of decision `node` on `board`
     /// (cumulative card sets per street as [`crate::cards::Board`] has them: `board[0]` empty,
     /// then the flop, with the turn, with the river); `None` for a combo the board blocks.
-    pub fn board_buckets(&self, node: usize, board: &[CardSet]) -> Result<Vec<Option<usize>>, String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
+    pub fn board_buckets(&self, node: usize, board: &[CardSet]) -> Result<Vec<Option<usize>>, Error> {
+        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
         let street = d.street;
         if street == 0 {
-            return Err("a decision before the flop has no buckets of a board".into());
+            return Err(err!("a decision before the flop has no buckets of a board"));
         }
         if board.len() <= street {
-            return Err(format!("the decision is on street {street}: give a board of {} cards", street + 2));
+            return Err(err!("the decision is on street {street}: give a board of {} cards", street + 2));
         }
         let mut boards = [0u64; 4];
         for (s, cards) in boards.iter_mut().enumerate().skip(1) {

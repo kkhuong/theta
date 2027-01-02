@@ -343,7 +343,7 @@ pub fn sample(
     solver: &McSolver,
     node: usize,
     bucket_source: &dyn Fn() -> Result<Option<AbstractionSet>, Error>,
-    unit_of: &dyn Fn(&str) -> Result<Unit, String>,
+    unit_of: &dyn Fn(&str) -> Result<Unit, Error>,
 ) -> Result<Output, String> {
     let control = theta_runtime::control::current();
     let threads = started.threads;

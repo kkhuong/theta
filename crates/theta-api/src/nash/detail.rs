@@ -402,7 +402,7 @@ fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[V
     let depth = tree.path(index).len();
     let first_is_fold = children.first().and_then(|&c| tree.path(c).get(depth)).is_some_and(|a| a.kind == theta_preflop::betting::ActionKind::Fold);
     let chip_ev = matches!(tree.valuation().model, EquityModel::ChipEv { .. });
-    let reach = |seat: usize| -> Result<Vec<f64>, String> { theta_preflop::spot::class_reach(tree, index, seat) };
+    let reach = |seat: usize| -> Result<Vec<f64>, theta_runtime::error::Error> { theta_preflop::spot::class_reach(tree, index, seat) };
     let (setup, path) = (tree.setup(), tree.path(index));
     let e = node_eq(&Decision { setup, path, actor, reach: &reach, strategy, ev_vs_first: vs_first, first_is_fold, chip_ev })?;
     let opt = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Value::Null, |v| json!(v));

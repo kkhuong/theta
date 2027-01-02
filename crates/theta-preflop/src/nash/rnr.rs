@@ -31,6 +31,9 @@
 //! Fictitious Play); `p = 0` is the unlocked solve (same to the last bit when the trust is set on
 //! a fresh solver).
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use super::*;
 
 /// A ruled seat's decision: its read, the free type's strategy and that type's learning state.
@@ -123,10 +126,10 @@ impl Solver {
     }
 
     /// The decision's acting player's own reach of it: the product of their strategies above.
-    pub fn own_reach(&self, node: usize) -> Result<Hands, String> {
+    pub fn own_reach(&self, node: usize) -> Result<Hands, Error> {
         let actor = match self.nodes.get(node).map(|n| &n.kind) {
             Some(NodeKind::Decision(d)) => d.actor,
-            _ => return Err(format!("node {node} is not a decision")),
+            _ => return Err(NodeError::NotADecision(node).into()),
         };
         Ok(self.reach_by(node, actor, |d| &d.strategy))
     }
@@ -150,10 +153,10 @@ impl Solver {
 
     /// Sets a decision's whole strategy (`rows[action][class]`) and brings the end nodes below
     /// up to date (the reach deltas, as [`Self::lock`] does). Locks are left as they are.
-    pub fn set_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), String> {
+    pub fn set_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), Error> {
         let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
             Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(format!("node {node} is not a decision")),
+            _ => return Err(NodeError::NotADecision(node).into()),
         };
         let n = children.len();
         ensure!(rows.len() == n && rows.iter().all(|r| r.len() == N), "node {node}: {n} rows of {N} classes");
@@ -191,7 +194,7 @@ impl Solver {
     }
 
     /// [`Self::set_strategy`], then every action of the decision is locked: the solver leaves it alone.
-    pub fn lock_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), String> {
+    pub fn lock_strategy(&mut self, node: usize, rows: &[Hands]) -> Result<(), Error> {
         self.set_strategy(node, rows)?;
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         d.locked = vec![true; d.children.len()];
@@ -202,13 +205,13 @@ impl Solver {
     /// (the seats are those decisions' players), `p` the trust (0 to 1). The free types start
     /// from the decisions' current strategies and learning state. Setting new reads replaces the
     /// old ones; to change only the level (a sweep, warm) use [`Self::set_trust_level`].
-    pub fn set_trust(&mut self, reads: &[(usize, Vec<Hands>)], p: f64) -> Result<(), String> {
+    pub fn set_trust(&mut self, reads: &[(usize, Vec<Hands>)], p: f64) -> Result<(), Error> {
         ensure!((0.0..=1.0).contains(&p), "trust is between 0 and 1");
         self.clear_trust();
         let mut seats: Vec<usize> = Vec::new();
         for (node, rows) in reads {
             let Some(NodeKind::Decision(d)) = self.nodes.get(*node).map(|n| &n.kind) else {
-                return Err(format!("node {node} is not a decision"));
+                return Err(NodeError::NotADecision(*node).into());
             };
             ensure!(rows.len() == d.children.len() && rows.iter().all(|r| r.len() == N), "node {node}: the read needs {} rows of {N}", d.children.len());
             if !seats.contains(&d.actor) {
@@ -236,9 +239,9 @@ impl Solver {
     }
 
     /// A new trust level for the reads already set; the free types keep what they learned.
-    pub fn set_trust_level(&mut self, p: f64) -> Result<(), String> {
+    pub fn set_trust_level(&mut self, p: f64) -> Result<(), Error> {
         ensure!((0.0..=1.0).contains(&p), "trust is between 0 and 1");
-        let Some(r) = self.rnr.as_mut() else { return Err("trust the read is not on".into()) };
+        let Some(r) = self.rnr.as_mut() else { return Err(err!("trust the read is not on")) };
         r.p = p;
         self.apply_mixture()
     }
@@ -268,7 +271,7 @@ impl Solver {
 
     /// Every ruled decision plays the mixture for the current level (in tree order, so each
     /// reach above is already current).
-    fn apply_mixture(&mut self) -> Result<(), String> {
+    fn apply_mixture(&mut self) -> Result<(), Error> {
         let Some(r) = self.rnr.clone() else { return Ok(()) };
         for i in 0..self.nodes.len() {
             let NodeKind::Decision(d) = &self.nodes[i].kind else { continue };
@@ -284,8 +287,8 @@ impl Solver {
 
     /// What `hero` earns at the current level: against the reads, the mixture and the free types
     /// (each on a copy of the tree with the ruled decisions set to that type).
-    pub fn trust_readout(&self, hero: usize) -> Result<TrustReadout, String> {
-        let Some(r) = &self.rnr else { return Err("trust the read is not on".into()) };
+    pub fn trust_readout(&self, hero: usize) -> Result<TrustReadout, Error> {
+        let Some(r) = &self.rnr else { return Err(err!("trust the read is not on")) };
         let ev_vs_mix = self.ev(hero)?;
         let mut copy = self.clone();
         copy.clear_trust();

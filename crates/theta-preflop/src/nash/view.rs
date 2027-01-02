@@ -2,6 +2,9 @@
 //! its strategy (`NashDecisionNode` as a `DecisionNode`): the weight each
 //! hand arrives with, the EV of each action per hand, and the lock flags.
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, HandEvs, Hands, NodeKind, Solver, N};
 
 impl Solver {
@@ -32,15 +35,15 @@ impl Solver {
     /// The EV of each action of a decision for the acting player, per hand
     /// class: `[action][class]` (`NashDecisionNode.m1555_e` for each action;
     /// `m1554_d` is the same table read by class).
-    pub fn action_evs(&self, node: usize) -> Result<Vec<Hands>, String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
+    pub fn action_evs(&self, node: usize) -> Result<Vec<Hands>, Error> {
+        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
         d.children.iter().map(|&child| self.hand_evs_at(child, d.actor)).collect()
     }
 
     /// EV of `player` over all hands at a node (`NashNode.m2308_a`).
-    pub fn node_ev(&self, node: usize, player: usize) -> Result<f64, String> {
+    pub fn node_ev(&self, node: usize, player: usize) -> Result<f64, Error> {
         if node >= self.nodes.len() {
-            return Err("no such node".into());
+            return Err(NodeError::NoSuchNode.into());
         }
         Ok(self.total_ev(node, player)?.ev)
     }
@@ -49,16 +52,16 @@ impl Solver {
     /// and the weight of each of those classes (`NashNode.m2310_a(player, of)`).
     /// With the same player twice this is what the solver iterates on;
     /// HRC's node plots also ask how one player's hand moves another's EV.
-    pub fn hand_evs_of(&self, node: usize, player: usize, of: usize) -> Result<(Hands, Hands), String> {
+    pub fn hand_evs_of(&self, node: usize, player: usize, of: usize) -> Result<(Hands, Hands), Error> {
         if node >= self.nodes.len() {
-            return Err("no such node".into());
+            return Err(NodeError::NoSuchNode.into());
         }
         let mut evs = self.cross_evs(node, player, of)?;
         self.arrive(node, of, &mut [&mut evs]);
         Ok((evs.ev, evs.weight))
     }
 
-    fn cross_evs(&self, index: usize, player: usize, of: usize) -> Result<HandEvs, String> {
+    fn cross_evs(&self, index: usize, player: usize, of: usize) -> Result<HandEvs, Error> {
         let node = &self.nodes[index];
         let d = match &node.kind {
             NodeKind::End(end) => return Ok(end.hand_evs_cross(player, of, node.local(of))),
@@ -78,9 +81,9 @@ impl Solver {
 
     /// The weight of a node in `player`'s EV: how likely the hand is to get
     /// there (`NashNode.m2308_a(player).b_double`).
-    pub fn node_weight(&self, node: usize, player: usize) -> Result<f64, String> {
+    pub fn node_weight(&self, node: usize, player: usize) -> Result<f64, Error> {
         if node >= self.nodes.len() {
-            return Err("no such node".into());
+            return Err(NodeError::NoSuchNode.into());
         }
         Ok(self.total_ev(node, player)?.weight * self.arrival(node))
     }
@@ -89,8 +92,8 @@ impl Solver {
     /// who acts there, if that player took with every hand the unlocked
     /// action that is best for him now (`NashDecisionNode.m2311_a(player,
     /// actor, false)`), and the weights of those classes.
-    pub fn response_evs(&self, node: usize, player: usize) -> Result<(Hands, Hands), String> {
-        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or("not a decision")?;
+    pub fn response_evs(&self, node: usize, player: usize) -> Result<(Hands, Hands), Error> {
+        let d = self.nodes.get(node).and_then(|n| n.decision()).ok_or(NodeError::NoDecision)?;
         let of = d.actor;
         let mut shown = Vec::with_capacity(d.children.len());
         for &child in &d.children {
@@ -129,13 +132,13 @@ impl Solver {
 
     /// Sets or clears the lock flag of an action without touching its
     /// strategy (`DecisionNode.m1549_a`).
-    pub fn set_locked(&mut self, node: usize, action: usize, locked: bool) -> Result<(), String> {
+    pub fn set_locked(&mut self, node: usize, action: usize, locked: bool) -> Result<(), Error> {
         match self.nodes.get_mut(node).map(|n| &mut n.kind) {
             Some(NodeKind::Decision(d)) if action < d.locked.len() => {
                 d.locked[action] = locked;
                 Ok(())
             }
-            _ => Err(format!("node {node} has no action {action}")),
+            _ => Err(NodeError::NoActionAt { node, action }.into()),
         }
     }
 
@@ -156,7 +159,7 @@ impl Solver {
     /// `strategy` has a frequency per action. The end nodes below take the
     /// change of the player's reach at once, as for a lock. HRC's node plots
     /// rebuild a range hand by hand with this.
-    pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
+    pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), Error> {
         self.put_class(node, class, strategy)?;
         self.strategies_set();
         self.refresh_tilts(node)?;
@@ -165,9 +168,9 @@ impl Solver {
 
     /// [`Self::set_class_strategy`] for every class in turn (`rows[class]`), the decisions' tilts brought up to date once, after the
     /// last: one refresh walks every decision below, which for 169 classes took nearly all of a plot's time.
-    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), String> {
+    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), Error> {
         if rows.len() != N {
-            return Err(format!("node {node}: a strategy for each of {N} classes"));
+            return Err(err!("node {node}: a strategy for each of {N} classes"));
         }
         let done = rows.iter().enumerate().try_for_each(|(class, row)| self.put_class(node, class, row.as_ref()));
         self.strategies_set();
@@ -176,13 +179,13 @@ impl Solver {
     }
 
     /// One class's strategy and the end nodes below, the tilts left as they are.
-    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
+    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), Error> {
         let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
             Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
-            _ => return Err(format!("node {node} is not a decision")),
+            _ => return Err(NodeError::NotADecision(node).into()),
         };
         if strategy.len() != children.len() || class >= N {
-            return Err(format!("node {node} has {} actions", children.len()));
+            return Err(NodeError::ActionsAt { node, actions: children.len() }.into());
         }
         let reach = self.reach_classes(node, actor)[class];
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };

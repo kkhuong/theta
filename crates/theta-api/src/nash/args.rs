@@ -1,6 +1,7 @@
 //! The `nash` operation's arguments: the request types, their defaults and their conversion
 //! into the preflop engine's settings (tree rules, postflop rules, locks, equity model, rake).
 
+use theta_runtime::error::Error;
 use super::*;
 use theta_runtime::choice::Choice;
 use theta_study::spots::min_bet::MinBet;
@@ -733,13 +734,13 @@ pub(super) fn d_sizes_5bet_oop() -> Option<String> {
     Some("120.0%, all-in".into())
 }
 
-pub(super) fn optional(text: Option<String>) -> Result<Option<Sizings>, String> {
+pub(super) fn optional(text: Option<String>) -> Result<Option<Sizings>, Error> {
     text.map(|t| Sizings::parse(&t)).transpose()
 }
 
 /// A size HRC's script passes to `sizingsPreflop` as it is: null is kept and
 /// fails the tree build if a decision needs it, as in HRC.
-pub(super) fn required(text: Option<String>) -> Result<Sizings, String> {
+pub(super) fn required(text: Option<String>) -> Result<Sizings, Error> {
     Ok(optional(text)?.unwrap_or_else(Sizings::null))
 }
 
@@ -752,7 +753,7 @@ pub(super) fn not_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d:
 /// The error a tree build left behind: the script's (a script that failed
 /// has built some other tree), or the native rules' (a null size setting
 /// that a decision needed).
-pub(super) fn rules_error(script: Option<&theta_script::ScriptRules>) -> Result<(), String> {
+pub(super) fn rules_error(script: Option<&theta_script::ScriptRules>) -> Result<(), Error> {
     script.map_or(Ok(()), |s| s.check())?;
     theta_preflop::tree::take_error().map_or(Ok(()), Err)
 }

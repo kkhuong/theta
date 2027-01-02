@@ -16,6 +16,9 @@
 //! [`export`] the document. The file's text is written by `theta-library`
 //! (`spot::to_json`).
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use crate::betting::{end_states_of, Action, ActionKind, BettingState, EndState, HandSetup};
 use crate::hands::NUM_CLASSES;
 use crate::jmath;
@@ -33,7 +36,7 @@ pub trait SpotTree {
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])>;
     /// How often each hand class takes the `action`-th action of a preflop decision.
     /// A hand that is not solved there ([`crate::mc::Decision::shown`]) takes none.
-    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String>;
+    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error>;
 }
 
 impl SpotTree for Solver {
@@ -52,7 +55,7 @@ impl SpotTree for Solver {
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])> {
         self.nodes[node].decision().map(|d| (d.actor, 0, &d.children[..]))
     }
-    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String> {
+    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
         Ok(self.nodes[node].decision().expect("a decision").strategy[action].clone())
     }
 }
@@ -73,10 +76,10 @@ impl SpotTree for McSolver {
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])> {
         self.nodes[node].decision().map(|d| (d.actor, d.street, &d.children[..]))
     }
-    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String> {
+    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
         let decision = self.nodes[node].decision().expect("a decision");
         if decision.street != 0 || !self.buckets_are_classes(0) || decision.buckets() != NUM_CLASSES {
-            return Err("the export needs preflop strategies per hand class".into());
+            return Err(err!("the export needs preflop strategies per hand class"));
         }
         Ok((0..NUM_CLASSES).map(|class| or_nothing(decision.shown(class)[action])).collect())
     }
@@ -147,18 +150,18 @@ fn parents(tree: &dyn SpotTree) -> Vec<Option<(usize, usize)>> {
 /// Where a player may check, the first action of the trees can be a fold
 /// they offer beside the check, which leaves one player; the check is
 /// followed there, so that a limped or checked pot can be exported.
-pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String> {
+pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, Error> {
     if selected >= tree.node_count() {
-        return Err(format!("there is no node {selected}"));
+        return Err(NodeError::NoNode(selected).into());
     }
     if tree.decision(0).is_some_and(|(_, street, _)| street > 0) {
-        return Err("Pio export is currently only available for preflop calculations.".into());
+        return Err(err!("Pio export is currently only available for preflop calculations."));
     }
     let parents = parents(tree);
     let street_of = |node: usize| tree.decision(node).map_or(0, |(_, street, _)| street);
     // HRC selects an action, which is the node below it; its code fails on the root.
     if parents[selected].is_none() {
-        return Err("select a node below the root: HRC exports the range of an action".into());
+        return Err(err!("select a node below the root: HRC exports the range of an action"));
     }
     let mut node = selected;
     loop {
@@ -187,13 +190,13 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
 
 /// How often `seat` reaches `node` with each hand class (the product of his own preflop strategies
 /// along the way), for callers outside this module (theta-api's `eq` detail, `crate::eqr`).
-pub fn class_reach(tree: &dyn SpotTree, node: usize, seat: usize) -> Result<Vec<f64>, String> {
+pub fn class_reach(tree: &dyn SpotTree, node: usize, seat: usize) -> Result<Vec<f64>, Error> {
     reach(tree, &parents(tree), node, seat)
 }
 
 /// How often `seat` reaches `node` with each hand class (`TreeNode.f(int)`):
 /// the product of his own strategies along the way, from the root down.
-fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, seat: usize) -> Result<Vec<f64>, String> {
+fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, seat: usize) -> Result<Vec<f64>, Error> {
     let mut steps = Vec::new();
     let mut at = node;
     while let Some((parent, action)) = parents[at] {
@@ -219,7 +222,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
 /// without asking and [`Spot::replaced_model`] says so. The final stacks of a raked hand are unraked too, so
 /// that the utilities are those of the model named, chip EV without rake,
 /// throughout, and the postflop solver takes its own rake once.
-pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
+pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, Error> {
     let setup = tree.setup();
     let n = setup.players();
     let state = BettingState::after(setup, tree.path(node));
@@ -235,7 +238,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     }
     let seats = [seats[0], seats[1]];
     let parents = parents(tree);
-    let player = |seat: usize| -> Result<SpotPlayer, String> {
+    let player = |seat: usize| -> Result<SpotPlayer, Error> {
         let range = reach(tree, &parents, node, seat)?;
         Ok(SpotPlayer {
             seat,
@@ -259,7 +262,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let rake = valuation.model.rake();
 
     if state.acted | state.folded != (1u32 << n) - 1 {
-        return Err("Not all players have acted yet.".into());
+        return Err(err!("Not all players have acted yet."));
     }
     let flop = state.next_street();
     let mut ends: Vec<EndState> = Vec::new();
@@ -280,7 +283,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let step = state.pot() / 10;
     if step == 0 {
         // HRC's loop does not end here.
-        return Err("the pot is too small to export".into());
+        return Err(err!("the pot is too small to export"));
     }
     let mut amount = 0;
     loop {

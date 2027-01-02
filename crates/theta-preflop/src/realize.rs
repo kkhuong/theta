@@ -29,6 +29,8 @@
 pub mod leafnet;
 pub mod leafnet3;
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use crate::betting::Position;
 use crate::hands::{class_name, combos, NUM_CLASSES};
 use crate::mc::realization::{EndRealization, Realization};
@@ -244,7 +246,7 @@ fn is_false(b: &bool) -> bool {
 /// The tournament around a 2-way end for the ICM leaf net: its [`leafnet::icm_features`]
 /// (out of position first), from the stacks at the end and the payouts; `None` unless the
 /// equity model is plain ICM (no bounties).
-pub fn end_icm_features(solver: &McSolver, spot: &Spot) -> Result<Option<[f64; 2]>, String> {
+pub fn end_icm_features(solver: &McSolver, spot: &Spot) -> Result<Option<[f64; 2]>, Error> {
     let crate::nash::EquityModel::Icm { payouts, bounty: None } = &solver.valuation.model else {
         return Ok(None);
     };
@@ -349,7 +351,7 @@ pub const CURVE_POINTS: usize = 33;
 /// end of the hand by [`crate::nash::Valuation::end`] (prizes, bounties and the next hands as the
 /// model has them; a stack of 0 busts its owner, knocked out by the other). `None` under chip EV,
 /// for pots of three or more, and when a player outside the pot has no chips left.
-pub fn end_curve(solver: &McSolver, spot: &Spot, points: usize) -> Result<Option<EndCurve>, String> {
+pub fn end_curve(solver: &McSolver, spot: &Spot, points: usize) -> Result<Option<EndCurve>, Error> {
     end_curve_with(&solver.setup, &solver.valuation, &solver.nodes[spot.node].path, spot, points)
 }
 
@@ -361,7 +363,7 @@ pub fn end_curve_with(
     path: &[crate::betting::Action],
     spot: &Spot,
     points: usize,
-) -> Result<Option<EndCurve>, String> {
+) -> Result<Option<EndCurve>, Error> {
     if matches!(valuation.model, crate::nash::EquityModel::ChipEv { .. }) || spot.players.len() != 2 {
         return Ok(None);
     }
@@ -372,7 +374,7 @@ pub fn end_curve_with(
     let state = &pos.state;
     let (oop, ip) = (spot.players[spot.order[0]], spot.players[spot.order[1]]);
     if setup.stacks.iter().sum::<i64>() + setup.splash != state.stacks.iter().sum::<i64>() + state.pot() {
-        return Err(format!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
+        return Err(err!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
     }
     value_curve(setup, valuation, &state.stacks, [oop, ip], state.pot(), points)
 }
@@ -388,7 +390,7 @@ pub fn value_curve(
     players: [usize; 2],
     pot: i64,
     points: usize,
-) -> Result<Option<EndCurve>, String> {
+) -> Result<Option<EndCurve>, Error> {
     let n = setup.players();
     let [oop, ip] = players;
     if stacks.len() != n || oop == ip || (0..n).any(|p| p != oop && p != ip && stacks[p] <= 0) {
@@ -468,7 +470,7 @@ fn class_share() -> Vec<f64> {
 
 /// Every end of `solver`'s tree where two or more players see the flop and none is all-in, with
 /// the ranges that reach it under the current average strategies.
-pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
+pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, Error> {
     let n = solver.setup.players();
     let share = class_share();
     let bb = solver.setup.big_blind as f64;
@@ -479,7 +481,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
         match &solver.nodes[index].kind {
             NodeKind::Decision(d) => {
                 if d.street != 0 {
-                    return Err("realization needs a tree without betting after the flop".into());
+                    return Err(err!("realization needs a tree without betting after the flop"));
                 }
                 let strategy: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| d.average(c)).collect();
                 for (a, &child) in d.children.iter().enumerate() {
@@ -604,7 +606,7 @@ pub struct FlopEvs {
 /// What solves a flop: theta-api passes theta-postflop's `realize::solve_flop_evs` (DCFR to the
 /// target, 16-bit suit-isomorphic games). Called on [`FLOPS_AT_ONCE`] threads of a rayon pool at a
 /// time; the solve may split its own work over that pool.
-pub type FlopSolver<'a> = &'a (dyn Fn(&FlopRequest) -> Result<FlopEvs, String> + Sync);
+pub type FlopSolver<'a> = &'a (dyn Fn(&FlopRequest) -> Result<FlopEvs, Error> + Sync);
 
 /// Flops solved at the same time (each solve also splits its own work over every core). With the
 /// isomorphic 16-bit build a 20bb flop at full ranges takes about 0.7 GB; three at a time peaked at
@@ -640,7 +642,7 @@ fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Vec<f32>; 2], [usize; 2])
 
 /// Solves a 2-way spot on each of `flops` with `solver` (FLOPS_AT_ONCE at a time, each on every
 /// core).
-pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Vec<FlopSolve>, String> {
+pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Vec<FlopSolve>, Error> {
     solve_flops_with(spot, flops, settings, solver, None)
 }
 
@@ -651,7 +653,7 @@ pub fn solve_flops_with(
     settings: &Settings,
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
-) -> Result<Vec<FlopSolve>, String> {
+) -> Result<Vec<FlopSolve>, Error> {
     solve_flops_raked(spot, flops, settings, solver, payoff, None)
 }
 
@@ -663,14 +665,14 @@ pub fn solve_flops_raked(
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
     rake: Option<(f64, f64)>,
-) -> Result<Vec<FlopSolve>, String> {
+) -> Result<Vec<FlopSolve>, Error> {
     if spot.players.len() != 2 {
-        return Err("solve_heads_up needs two players".into());
+        return Err(err!("solve_heads_up needs two players"));
     }
     let classes = pf_classes();
     let (ranges, seat_of) = solve_ranges(spot, settings);
     let eff = spot.behind.iter().cloned().fold(f64::INFINITY, f64::min);
-    let solve_flop = |(flop, _): &(String, f64)| -> Result<FlopSolve, String> {
+    let solve_flop = |(flop, _): &(String, f64)| -> Result<FlopSolve, Error> {
         let request = FlopRequest {
             board: flop.clone(),
             pot: spot.pot,
@@ -686,10 +688,10 @@ pub fn solve_flops_raked(
         let evs = solver(&request)?;
         // A value that is not a number never reaches the preflop solve as a flop value.
         if let Some(h) = evs.hands.iter().flatten().find(|h| !(h.1.is_finite() && h.2.is_finite())) {
-            return Err(format!("end {} flop {flop}: the flop solve gave combo {} a value that is not a number ({}, check-down {})", spot.path, h.0, h.1, h.2));
+            return Err(err!("end {} flop {flop}: the flop solve gave combo {} a value that is not a number ({}, check-down {})", spot.path, h.0, h.1, h.2));
         }
         if evs.exploitability.is_nan() {
-            return Err(format!("end {} flop {flop}: the flop solve's exploitability is not a number", spot.path));
+            return Err(err!("end {} flop {flop}: the flop solve's exploitability is not a number", spot.path));
         }
         let mut out = FlopSolve {
             flop: flop.clone(),
@@ -722,7 +724,7 @@ pub fn solve_flops_raked(
     // theta's thread setting for this part (a call's budget, THETA_THREADS_REALIZE / THETA_THREADS,
     // the tuned value, else every core).
     let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(Error::from_cause)?;
     // A GPU worker beside the CPU's where the program's planner says so (theta-api: the device decision of the class
     // `realize/2/flop/...`; GPU everywhere phase 1): the shared worker queue, FLOPS_AT_ONCE CPU workers from the front,
     // the GPU worker from the back, the solver reading its worker (`theta_runtime::workers::current`). Both on the
@@ -755,7 +757,7 @@ pub fn solve_flops_raked(
             let [cpu, gpu] = c.get();
             c.set([cpu + out.count(Worker::Cpu), gpu + out.count(Worker::Gpu)]);
         });
-        return out.into_results().map_err(String::from);
+        return out.into_results();
     }
     // The CPU, decided: the solver need not decide again per flop (`workers::current` says the CPU).
     let on_cpu = |f: &(String, f64)| theta_runtime::workers::as_worker(theta_runtime::workers::Worker::Cpu, || solve_flop(f));
@@ -775,7 +777,7 @@ pub fn solve_flops_raked(
 /// `gpu_worker`) or run on the CPU as before (None): set once by the program (theta-api: the shared device decision
 /// for the class `realize/2/flop/...`). Without it (examples, tests calling this crate alone) every flop runs on the CPU.
 /// An error (a device that cannot be had, e.g. `THETA_DEVICE=gpu_only` without a GPU) stops the round with its reason.
-pub type FlopPlanner = fn(&FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, String>;
+pub type FlopPlanner = fn(&FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, Error>;
 
 static PLANNER: std::sync::OnceLock<FlopPlanner> = std::sync::OnceLock::new();
 
@@ -859,7 +861,7 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
 }
 
 /// Solves a 2-way spot on `flops` with `solver` and returns its per-class realization.
-pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Solved, String> {
+pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Solved, Error> {
     solve_heads_up_with(spot, flops, settings, solver, None)
 }
 
@@ -870,7 +872,7 @@ pub fn solve_heads_up_with(
     settings: &Settings,
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
-) -> Result<Solved, String> {
+) -> Result<Solved, Error> {
     solve_heads_up_raked(spot, flops, settings, solver, payoff, None)
 }
 
@@ -882,7 +884,7 @@ pub fn solve_heads_up_raked(
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
     rake: Option<(f64, f64)>,
-) -> Result<Solved, String> {
+) -> Result<Solved, Error> {
     let start = Instant::now();
     let solves = solve_flops_raked(spot, flops, settings, solver, payoff, rake)?;
     let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
@@ -1184,7 +1186,7 @@ pub fn compute(
     previous: &Tables,
     flop_solver: FlopSolver,
     progress: &mut dyn FnMut(&str),
-) -> Result<(Realization, RoundReport, Tables), String> {
+) -> Result<(Realization, RoundReport, Tables), Error> {
     let mut tables = Tables::new();
     let start = Instant::now();
     let spots = spots(solver)?;
@@ -1243,13 +1245,13 @@ pub fn compute(
                     let spot = &spots[i];
                     Ok(end_curve(solver, spot, CURVE_POINTS)?.map(|c| leafnet::tournament_features(spot.pot, c.behind, |p, s| c.value_at(p, s))))
                 })
-                .collect::<Result<_, String>>()?,
+                .collect::<Result<_, Error>>()?,
             None => vec![None; wanted.len()],
         };
         // The ends are independent: valued on the realization threads (GTOpen PR #228 timed its
         // refresh steps; here the net's rows were the time, one end after another).
         let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(Error::from_cause)?;
         let t_net = Instant::now();
         let valued: Vec<(Solved, bool)> = pool.install(|| {
             wanted
@@ -1295,7 +1297,7 @@ pub fn compute(
         } else if !three.is_empty() {
             let net = leafnet3::shipped3()?;
             let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
-            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(Error::from_cause)?;
             let t_net = Instant::now();
             let valued: Vec<Solved> = pool.install(|| {
                 three
@@ -1362,17 +1364,17 @@ pub fn compute(
     for (i, s) in solved.iter().enumerate() {
         if let Some((s, _)) = s {
             if s.delta.iter().flatten().any(|x| !x.is_finite()) {
-                return Err(format!("end {}: a flop value that is not a number (from {})", spots[i].path, if net3[i] { "the three-player leaf net" } else if settings.leafnet { "the leaf net" } else { "the flop solves" }));
+                return Err(err!("end {}: a flop value that is not a number (from {})", spots[i].path, if net3[i] { "the three-player leaf net" } else if settings.leafnet { "the leaf net" } else { "the flop solves" }));
             }
         }
     }
     if let Some(RoundFile { path, .. }) = cache.filter(|_| postflop_solves > 0) {
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir).context(dir.display())?;
         }
-        let text = serde_json::to_string(&cached).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string(&cached)?;
         // Written whole, so that a stopped run leaves no half file.
-        theta_runtime::files::write_whole(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        theta_runtime::files::write_whole(path, text).context(path.display())?;
     }
     // Mean tables per kind (role, stack-to-pot class) for the ends not solved.
     let mut kinds: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
@@ -1575,7 +1577,7 @@ mod tests {
         let s = spot(&["AKs", "QJo"], &["T9s", "22"], 4.0, 10.0);
         let settings = Settings { floor: 0.0, ..Default::default() };
         let seen = std::sync::Mutex::new(Vec::new());
-        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, Error> {
             seen.lock().unwrap().push((r.board.clone(), r.pot, r.eff_stack, r.bets.clone(), r.max_iterations));
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, 2.0 + if p == 0 { 1.0 } else { -1.0 }, 2.0)).collect()
@@ -1607,14 +1609,14 @@ mod tests {
     fn a_flop_value_that_is_not_a_number_is_an_error() {
         let s = spot(&["AKs", "QJo"], &["T9s", "22"], 4.0, 10.0);
         let settings = Settings { floor: 0.0, ..Default::default() };
-        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, Error> {
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, if p == 1 { f64::NAN } else { 2.0 }, 2.0)).collect()
             };
             Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, largest_gain: None, iterations: 40 })
         };
         let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).expect_err("an error");
-        assert!(e.contains("end toy flop Kc9d5h") && e.contains("not a number"), "{e}");
+        assert!(e.to_string().contains("end toy flop Kc9d5h") && e.to_string().contains("not a number"), "{e}");
     }
 
     /// Under rake every raked end's players get, on every deal, together what the solve says the rake takes (the sum of
@@ -1631,7 +1633,7 @@ mod tests {
         let rake = Rake { fraction: 0.05, cap: 300, kind: RakeType::NoFlopNoDrop };
         let rules = TreeRules::General(Default::default());
         let solver = McSolver::new(setup, EquityModel::ChipEv { rake: Some(rake) }, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
-        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, Error> {
             assert_eq!(r.rake, Some((0.05, 3.0)));
             let hands = |p: usize| -> Vec<(usize, f64, f64)> {
                 (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, r.pot * 0.45 + (c % 7) as f64 * 0.01 - 0.1, r.pot * 0.475)).collect()
@@ -1720,7 +1722,7 @@ mod tests {
         let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
         let three = spots(&solver).unwrap().iter().filter(|s| s.players.len() == 3).count();
         assert!(three > 0, "the tree has three-way ends");
-        let stub = |_: &FlopRequest| -> Result<FlopEvs, String> { Err("no flop solves in this test".into()) };
+        let stub = |_: &FlopRequest| -> Result<FlopEvs, Error> { Err(err!("no flop solves in this test")) };
         let settings = Settings { leafnet3: true, max_spots: 0, ..Default::default() };
         let (_, report, tables) = compute(&solver, &settings, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
         let net_ends: Vec<&EndReport> = report.ends.iter().filter(|e| e.source == "leafnet3").collect();

@@ -31,6 +31,8 @@
 //! below `hand_tol` (default 1e-4 of the pool) or `hand_iters` iterations. Both are reported
 //! (`Report`).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -112,16 +114,16 @@ impl Options {
     }
 
     /// The spec of a table for `setup`'s blinds and `total` chips in play.
-    pub fn spec(&self, payouts: &[f64], total: i64, setup: &HandSetup) -> Result<Spec, String> {
+    pub fn spec(&self, payouts: &[f64], total: i64, setup: &HandSetup) -> Result<Spec, Error> {
         let (players, steps, max_active) = self.filled(setup.players());
         if !(2..=4).contains(&players) {
-            return Err("continuation: players must be 2 to 4".into());
+            return Err(err!("continuation: players must be 2 to 4"));
         }
         if !(6..=400).contains(&steps) {
-            return Err("continuation: steps must be 6 to 400".into());
+            return Err(err!("continuation: steps must be 6 to 400"));
         }
         if !(2..=3).contains(&max_active) {
-            return Err("continuation: max_active must be 2 or 3".into());
+            return Err(err!("continuation: max_active must be 2 or 3"));
         }
         let mut spec = Spec::new(payouts, total, setup, players);
         spec.steps = vec![steps * 8 / 3, steps, 24.min(steps)];
@@ -156,7 +158,7 @@ pub struct Table {
     pub grids: Vec<Grid>,
     pub report: Report,
     /// The same states with a dead small blind (`dead[k - 2]`, from three players on), solved when first asked for.
-    dead: Vec<OnceLock<Result<Arc<Grid>, String>>>,
+    dead: Vec<OnceLock<Result<Arc<Grid>, Error>>>,
 }
 
 /// Every composition of `steps` into `k` parts of at least 1, in a fixed order.
@@ -261,7 +263,7 @@ impl Table {
 
     /// [`Self::value`] when the next hand has a dead small blind (the big blind busted; three or more players left: with two
     /// there is none). Solves the states' hands on first use; `threads`: for that.
-    pub fn value_dead(&self, stacks: &[i64], threads: usize) -> Result<Option<Vec<f64>>, String> {
+    pub fn value_dead(&self, stacks: &[i64], threads: usize) -> Result<Option<Vec<f64>>, Error> {
         let k = stacks.len();
         if k < 3 || k - 2 >= self.grids.len() {
             return Ok(self.value(stacks));
@@ -273,8 +275,8 @@ impl Table {
     }
 
     /// The values of `k` players' states with a dead small blind: each state's hand solved once against the finished table.
-    fn dead_grid(&self, k: usize, threads: usize) -> Result<Arc<Grid>, String> {
-        let solve = || -> Result<Arc<Grid>, String> {
+    fn dead_grid(&self, k: usize, threads: usize) -> Result<Arc<Grid>, Error> {
+        let solve = || -> Result<Arc<Grid>, Error> {
             let g = &self.grids[k - 2];
             let all = states(k, g.steps);
             let model = EquityModel::Continuation { payouts: self.spec.payouts.clone(), options: Default::default(), table: Handle(Some(Arc::new(self.clone()))) };
@@ -288,9 +290,9 @@ impl Table {
 
     /// Solve the table (value iteration per player count, 2 first). `progress` gets each sweep's
     /// (players, sweep, largest change).
-    pub fn build(spec: Spec, threads: usize, progress: &mut dyn FnMut(usize, usize, f64)) -> Result<Table, String> {
+    pub fn build(spec: Spec, threads: usize, progress: &mut dyn FnMut(usize, usize, f64)) -> Result<Table, Error> {
         if !(2..=4).contains(&spec.players) {
-            return Err("continuation: 2 to 4 players".into());
+            return Err(err!("continuation: 2 to 4 players"));
         }
         let mut table = Table { spec: spec.clone(), grids: Vec::new(), report: Report::default(), dead: vec![OnceLock::new(); spec.players - 1] };
         for k in 2..=spec.players {
@@ -377,10 +379,10 @@ fn solve_states(
     solvers: &mut [Option<Solver>],
     threads: usize,
     iterate: bool,
-) -> Result<Vec<(Vec<f64>, f64)>, String> {
+) -> Result<Vec<(Vec<f64>, f64)>, Error> {
     let threads = threads.max(1);
     let chunk = all.len().div_ceil(threads).max(1);
-    let results: Vec<Result<Vec<(Vec<f64>, f64)>, String>> = std::thread::scope(|scope| {
+    let results: Vec<Result<Vec<(Vec<f64>, f64)>, Error>> = std::thread::scope(|scope| {
         let handles: Vec<_> = all
             .chunks(chunk)
             .zip(solvers.chunks_mut(chunk))
@@ -405,7 +407,7 @@ fn solve_states(
 
 /// Solve one state's hand (`dead`: with a dead small blind) to `hand_tol`, warm-started from `slot`; its values and largest
 /// exploitability.
-pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), String> {
+pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), Error> {
     let k = s.len();
     match slot {
         Some(solver) => {
@@ -419,8 +421,8 @@ pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityM
         }
     }
     let solver = slot.as_mut().unwrap();
-    let measure = |solver: &Solver| -> Result<f64, String> {
-        theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?).map_err(String::from)
+    let measure = |solver: &Solver| -> Result<f64, Error> {
+        theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, Error>>()?)
     };
     // Warm starts are often already within tolerance: measure first, then iterate in doubling
     // chunks (an exploitability costs about an iteration per player).
@@ -432,15 +434,15 @@ pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityM
         chunk = (chunk * 2).min(1000);
         worst = measure(solver)?;
     }
-    let v = (0..k).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
+    let v = (0..k).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, Error>>()?;
     Ok((v, worst))
 }
 
 /// The values of a solved state's hand under `model`, its strategies kept.
-fn evaluate_hand(s: &[u16], model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), String> {
-    let solver = slot.as_mut().ok_or("evaluate before solve")?;
+fn evaluate_hand(s: &[u16], model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), Error> {
+    let solver = slot.as_mut().ok_or_else(|| err!("evaluate before solve"))?;
     solver.revalue(model.clone())?;
-    let v = (0..s.len()).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
+    let v = (0..s.len()).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, Error>>()?;
     Ok((v, 0.0))
 }
 
@@ -468,7 +470,7 @@ impl PartialEq for Handle {
 }
 
 /// Tables built in this process, by spec (a build takes seconds to minutes).
-pub fn cached(spec: &Spec, threads: usize) -> Result<Arc<Table>, String> {
+pub fn cached(spec: &Spec, threads: usize) -> Result<Arc<Table>, Error> {
     static CACHE: OnceLock<Mutex<Vec<Arc<Table>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     if let Some(t) = cache.lock().unwrap().iter().find(|t| t.spec == *spec) {

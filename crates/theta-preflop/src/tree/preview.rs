@@ -2,6 +2,8 @@
 //! tab of the betting setup shows (`TreeConfigPage`, a `GameTreeSpec` under
 //! the label provider `bD`).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{CheckRules, PostflopRules, TreeRules};
 use crate::betting::{Action, HandSetup, Position};
 
@@ -37,7 +39,7 @@ pub fn preview(
     postflop: &PostflopRules,
     check: &CheckRules,
     limit: usize,
-) -> Result<(Vec<Decision>, usize), String> {
+) -> Result<(Vec<Decision>, usize), Error> {
     super::take_error();
     let mut out: Vec<Decision> = Vec::new();
     let mut ends = 0;
@@ -50,7 +52,7 @@ pub fn preview(
             continue;
         }
         if out.len() >= limit {
-            return Err(format!("the tree has more than {limit} decisions"));
+            return Err(err!("the tree has more than {limit} decisions"));
         }
         let index = out.len();
         if let Some((p, e)) = parent {

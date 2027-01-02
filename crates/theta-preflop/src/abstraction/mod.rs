@@ -26,8 +26,11 @@
 //! player's range, or no cards).
 
 mod config;
+mod error;
 mod on_board;
 /// Suit isomorphism (theta-cards).
+use theta_runtime::err;
+use theta_runtime::error::Error;
 pub use theta_cards::iso;
 mod perfect;
 mod precomputed;
@@ -35,6 +38,7 @@ mod restrict;
 mod rules;
 
 pub use config::{build, build_subtree, AbstractionConfig, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig, SubtreeSpec};
+pub use error::BucketError;
 pub use on_board::{buckets_on, OpenedWhenAsked};
 pub use perfect::{PerfectFixed, PerfectNext};
 pub use precomputed::{hrc_digest, load_precomputed, Descriptor, Precomputed, Registry};
@@ -88,12 +92,12 @@ pub trait StreetAbstraction: Send + Sync {
     ///
     /// Errors stand for HRC's exceptions: boards that do not continue the
     /// fixed board, a hand index out of range, and so on.
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String>;
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error>;
 
     /// The bucket of all 1326 combos for one player (`oi.a(long[], int)`),
     /// -1 where there is none. `None` where HRC returns null: the street is
     /// [`Off`] or the player has no range.
-    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String>;
+    fn combo_buckets(&self, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error>;
 
     /// Bytes of the tables this abstraction holds, by the capacity of its
     /// vectors; a table it shares with others counts in full.
@@ -102,7 +106,7 @@ pub trait StreetAbstraction: Send + Sync {
     }
 
     /// [`Self::fill_hand_buckets`] into a new vector.
-    fn hand_buckets(&self, hands: &[i32], boards: &[CardSet]) -> Result<Option<Vec<i32>>, String> {
+    fn hand_buckets(&self, hands: &[i32], boards: &[CardSet]) -> Result<Option<Vec<i32>>, Error> {
         let mut out = vec![0; hands.len()];
         Ok(self.fill_hand_buckets(hands, boards, &mut out)?.then_some(out))
     }
@@ -122,27 +126,27 @@ pub(crate) fn has_prefix(boards: &[CardSet], prefix: &[CardSet]) -> bool {
 
 /// A table entry for a hand; an index outside the table is HRC's
 /// `ArrayIndexOutOfBoundsException`.
-pub(crate) fn lookup(table: &[i32], hand: i32) -> Result<i32, String> {
-    usize::try_from(hand).ok().and_then(|h| table.get(h)).copied().ok_or_else(|| format!("no hand with index {hand}"))
+pub(crate) fn lookup(table: &[i32], hand: i32) -> Result<i32, BucketError> {
+    usize::try_from(hand).ok().and_then(|h| table.get(h)).copied().ok_or(BucketError::NoHand(hand))
 }
 
 /// The card dealt between two cumulative boards, as HRC finds it: the lowest
 /// card in which they differ.
-pub(crate) fn dealt_card(boards: &[CardSet], index: usize) -> Result<usize, String> {
+pub(crate) fn dealt_card(boards: &[CardSet], index: usize) -> Result<usize, BucketError> {
     if index == 0 || index >= boards.len() {
-        return Err(format!("the boards have no street {index}"));
+        return Err(BucketError::NoStreet(index));
     }
     let card = (boards[index - 1] ^ boards[index]).trailing_zeros() as usize;
     if card >= 52 {
-        return Err(format!("no card was dealt on street {index}"));
+        return Err(BucketError::NotDealt(index));
     }
     Ok(card)
 }
 
 /// Checks a range array handed to a constructor.
-pub(crate) fn check_ranges(ranges: &Ranges) -> Result<(), String> {
+pub(crate) fn check_ranges(ranges: &Ranges) -> Result<(), Error> {
     match ranges.iter().flatten().find(|r| r.len() != NUM_COMBOS) {
-        Some(r) => Err(format!("a range has {} weights instead of {NUM_COMBOS}", r.len())),
+        Some(r) => Err(err!("a range has {} weights instead of {NUM_COMBOS}", r.len())),
         None => Ok(()),
     }
 }
@@ -172,18 +176,18 @@ impl StreetAbstraction for Preflop {
         None
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], _boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], _boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         let t = combos();
         for (o, &hand) in out.iter_mut().zip(hands) {
             let class = usize::try_from(hand).ok().and_then(|h| t.class.get(h));
-            *o = *class.ok_or_else(|| format!("no hand with index {hand}"))? as i32;
+            *o = *class.ok_or(BucketError::NoHand(hand))? as i32;
         }
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, String> {
+    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, Error> {
         if boards.first() != Some(&0) {
-            return Err("the first board must be the empty preflop board".into());
+            return Err(err!("the first board must be the empty preflop board"));
         }
         Ok(Some(combos().class.iter().map(|&c| c as i32).collect()))
     }
@@ -223,11 +227,11 @@ impl StreetAbstraction for Off {
         None
     }
 
-    fn fill_hand_buckets(&self, _hands: &[i32], _boards: &[CardSet], _out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, _hands: &[i32], _boards: &[CardSet], _out: &mut [i32]) -> Result<bool, Error> {
         Ok(false)
     }
 
-    fn combo_buckets(&self, _boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, String> {
+    fn combo_buckets(&self, _boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, Error> {
         Ok(None)
     }
 }
@@ -255,8 +259,8 @@ impl AbstractionSet {
         self.streets.get(street)?.as_ref()
     }
 
-    fn required(&self, street: usize) -> Result<&Arc<dyn StreetAbstraction>, String> {
-        self.street(street).ok_or_else(|| format!("no abstraction for street {street}"))
+    fn required(&self, street: usize) -> Result<&Arc<dyn StreetAbstraction>, BucketError> {
+        self.street(street).ok_or(BucketError::NoAbstraction(street))
     }
 
     /// Buckets of a street, see [`StreetAbstraction::num_buckets`]; 0 for an
@@ -273,13 +277,13 @@ impl AbstractionSet {
 
     /// The bucket of all 1326 combos for one player on a street
     /// (`oj.a(int, long[], int)`).
-    pub fn combo_buckets(&self, street: usize, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, String> {
+    pub fn combo_buckets(&self, street: usize, boards: &[CardSet], player: usize) -> Result<Option<Vec<i32>>, Error> {
         self.required(street)?.combo_buckets(boards, player)
     }
 
     /// The bucket of each player's hand on a street (`oj.a(int, long[],
     /// int[])`). `boards` must be all four cumulative boards, as in HRC.
-    pub fn hand_buckets(&self, street: usize, boards: &[CardSet], hands: &[i32]) -> Result<Option<Vec<i32>>, String> {
+    pub fn hand_buckets(&self, street: usize, boards: &[CardSet], hands: &[i32]) -> Result<Option<Vec<i32>>, Error> {
         let mut out = vec![0; hands.len()];
         Ok(self.fill_hand_buckets(street, boards, hands, &mut out)?.then_some(out))
     }
@@ -292,12 +296,12 @@ impl AbstractionSet {
         boards: &[CardSet],
         hands: &[i32],
         out: &mut [i32],
-    ) -> Result<bool, String> {
+    ) -> Result<bool, Error> {
         if boards.len() != 4 {
-            return Err(format!("{} boards given, expected 4", boards.len()));
+            return Err(err!("{} boards given, expected 4", boards.len()));
         }
         if out.len() != hands.len() {
-            return Err(format!("{} hands but room for {} buckets", hands.len(), out.len()));
+            return Err(err!("{} hands but room for {} buckets", hands.len(), out.len()));
         }
         self.required(street)?.fill_hand_buckets(hands, boards, out)
     }

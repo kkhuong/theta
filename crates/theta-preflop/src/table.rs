@@ -1,6 +1,8 @@
 //! The table after a line of a hand, as a reader shows it: what is behind, in front and in the middle, who is all-in, what a call costs and
 //! what comes next. Everything is read off the engine's own [`Position`]; nobody outside replays blinds, antes and bets a second time.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::betting::{Action, ActionKind, HandSetup, Position};
 use serde::Serialize;
 
@@ -67,15 +69,15 @@ impl<'a> Line<'a> {
 
     /// Follows a line as a result writes it (`F, R250, C150`), dealing the streets in between. The amounts are taken as they are: the tree
     /// that has them is the caller's, HRC's too.
-    pub fn follow(mut self, line: &str) -> Result<Self, String> {
+    pub fn follow(mut self, line: &str) -> Result<Self, Error> {
         for token in line.split(',').map(str::trim).filter(|t| !t.is_empty()) {
             self = self.take(token)?;
         }
         Ok(self)
     }
 
-    fn take(mut self, token: &str) -> Result<Self, String> {
-        let wrong = |why: &str| format!("\"{token}\" {why}");
+    fn take(mut self, token: &str) -> Result<Self, Error> {
+        let wrong = |why: &str| err!("\"{token}\" {why}");
         while self.at.actor.is_none() {
             if self.then() != Then::Street {
                 return Err(wrong("comes after the end of the hand"));

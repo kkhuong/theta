@@ -21,6 +21,7 @@
 //! it reports a [`Progress`] between chunks of deals and looks at a cancel
 //! flag there. HRC's progress monitors and thread pools are not ported.
 
+use theta_runtime::error::Error;
 use super::memory::java_fixed;
 use super::{Convergence, McSolver};
 use crate::jmath;
@@ -300,7 +301,7 @@ impl McSolver {
         interval: u64,
         step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
-    ) -> Result<RunReport, String> {
+    ) -> Result<RunReport, Error> {
         // HRC takes its first snapshot when the run is set up.
         let mut convergence = target.map(|_| Convergence::new(self, root));
         let reached = |c: &Option<Convergence>| matches!((c, target), (Some(c), Some(t)) if c.reached(t));

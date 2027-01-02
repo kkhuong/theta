@@ -7,12 +7,13 @@
 //! two chunks of deals) is undone afterwards ([`look`]), so the run goes on as it would have
 //! without it.
 
+use theta_runtime::error::Error;
 use super::{McSolver, NodeKind};
 
 /// The hand as it is read back from the file it was just written to (`Save::of_solver`, then
 /// `Save::solver`), without the file: every number in single precision, locks put back in their
 /// order, and no deals counted.
-pub fn read_back(solver: &mut McSolver) -> Result<(), String> {
+pub fn read_back(solver: &mut McSolver) -> Result<(), Error> {
     solver.round_as_saved()?;
     // The flags the builder gives a decision (which a pruned decision may have kept) are not in
     // the file; nor is the room a changed tree kept for nodes and actions.

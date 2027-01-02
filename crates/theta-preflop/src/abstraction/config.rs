@@ -26,6 +26,8 @@
 //! players differ) and `"effective"` the count of each player; when such
 //! settings are loaded again the counts are checked.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use super::{
     AbstractionSet, Off, PerfectFixed, Ranges, Registry, Restricted, Rule, RuleAbstraction, StreetAbstraction,
 };
@@ -123,12 +125,12 @@ impl SubtreeConfig {
     /// Parses board and ranges as HRC does. An active player whose range is
     /// empty or not a range gets none, as in HRC; a weight that is not a
     /// number is an error (HRC throws).
-    pub fn parse(&self) -> Result<SubtreeSpec, String> {
-        let board = Board::parse(&self.board).ok_or_else(|| format!("cannot read the board {:?}", self.board))?;
+    pub fn parse(&self) -> Result<SubtreeSpec, Error> {
+        let board = Board::parse(&self.board).ok_or_else(|| err!("cannot read the board {:?}", self.board))?;
         let mut ranges = Vec::with_capacity(self.players.len());
         for (index, p) in self.players.iter().enumerate() {
             ranges.push(if p.active {
-                parse_combo_range_checked(&p.range).map_err(|e| format!("the range of player {index}: {e}"))?
+                parse_combo_range_checked(&p.range).context(format_args!("the range of player {index}"))?
             } else {
                 None
             });
@@ -138,15 +140,15 @@ impl SubtreeConfig {
 }
 
 /// The abstractions of a calculation (`qa.a(JsonObject, pg)`).
-pub fn build(config: &AbstractionConfig, registry: &Registry) -> Result<AbstractionSet, String> {
+pub fn build(config: &AbstractionConfig, registry: &Registry) -> Result<AbstractionSet, Error> {
     match &config.subtree {
         Some(subtree) if subtree.street != 0 => build_subtree(&config.streets, &subtree.parse()?, registry),
         _ => {
             if config.streets.len() < 4 {
-                return Err(format!("{} abstractions given, expected 4", config.streets.len()));
+                return Err(err!("{} abstractions given, expected 4", config.streets.len()));
             }
             let descriptor = |street: usize| {
-                let id = config.streets[street].id.as_deref().ok_or_else(|| format!("street {street} has no id"))?;
+                let id = config.streets[street].id.as_deref().ok_or_else(|| err!("street {street} has no id"))?;
                 registry.require(id)
             };
             registry.set(descriptor(1)?, descriptor(2)?, descriptor(3)?)
@@ -169,16 +171,16 @@ fn shared<A: StreetAbstraction + 'static>(a: A) -> Arc<dyn StreetAbstraction> {
 /// Differences from HRC: an id it does not know and a missing "IR 16k"
 /// abstraction are errors here; HRC leaves the street without abstraction
 /// and fails later.
-pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: &Registry) -> Result<AbstractionSet, String> {
+pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: &Registry) -> Result<AbstractionSet, Error> {
     if streets.len() < 4 {
-        return Err(format!("{} abstractions given, expected 4", streets.len()));
+        return Err(err!("{} abstractions given, expected 4", streets.len()));
     }
     let (boards, ranges): (&[CardSet], &Ranges) = (&subtree.boards, &subtree.ranges);
-    let buckets = |street: usize| streets[street].buckets.ok_or_else(|| format!("street {street} has no \"buckets\""));
-    let id = |street: usize| streets[street].id.as_deref().ok_or_else(|| format!("street {street} has no \"id\""));
-    let rule = |street: usize, boards: &[CardSet]| -> Result<Arc<dyn StreetAbstraction>, String> {
+    let buckets = |street: usize| streets[street].buckets.ok_or_else(|| err!("street {street} has no \"buckets\""));
+    let id = |street: usize| streets[street].id.as_deref().ok_or_else(|| err!("street {street} has no \"id\""));
+    let rule = |street: usize, boards: &[CardSet]| -> Result<Arc<dyn StreetAbstraction>, Error> {
         let name = id(street)?;
-        let rule = Rule::for_id(name, street).ok_or_else(|| format!("unknown abstraction {name:?} on street {street}"))?;
+        let rule = Rule::for_id(name, street).ok_or_else(|| err!("unknown abstraction {name:?} on street {street}"))?;
         if rule != Rule::RiverRelaxed {
             return Ok(shared(RuleAbstraction::new(boards, street, rule, ranges)?));
         }
@@ -197,11 +199,11 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
             }
         })
     };
-    let flop_cards = || boards.get(1).copied().ok_or("the subtree has no flop");
+    let flop_cards = || boards.get(1).copied().ok_or_else(|| err!("the subtree has no flop"));
 
     // Flop: never precomputed.
     if buckets(1)? > 0 {
-        return Err("a subtree cannot use a precomputed flop abstraction".into());
+        return Err(err!("a subtree cannot use a precomputed flop abstraction"));
     }
     let fixed = truncated(boards, 2);
     let flop = if buckets(1)? == 0 {
@@ -221,7 +223,7 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
         if buckets(2)? == 0 {
             shared(Off::new(2))
         } else if id(2)? == "perfect" && subtree.street == 1 {
-            let flop = *fixed.get(1).ok_or("the subtree has no flop")?;
+            let flop = *fixed.get(1).ok_or_else(|| err!("the subtree has no flop"))?;
             let inner = shared(super::PerfectNext::new(&[0, flop])?);
             let mut a = Restricted::turn_after_flop(inner, flop, ranges)?;
             a.total = -1;
@@ -245,7 +247,7 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
                 shared(Restricted::perfect_after(&fixed, ranges)?)
             }
             3 => shared(PerfectFixed::new(boards, ranges)?),
-            _ => return Err("a perfect river abstraction is not available from the flop (HRC: \"Not implemented yet.\")".into()),
+            _ => return Err(err!("a perfect river abstraction is not available from the flop (HRC: \"Not implemented yet.\")")),
         }
     } else if buckets(3)? == 0 {
         shared(Off::new(3))
@@ -258,13 +260,13 @@ pub fn build_subtree(streets: &[StreetConfig], subtree: &SubtreeSpec, registry: 
     for (street, config) in streets.iter().enumerate().take(4).skip(1) {
         let total = set.num_buckets(street);
         if config.buckets.is_some_and(|b| b != total) && total > 0 {
-            return Err(format!("Unexpected number of buckets on street {street}: {total}"));
+            return Err(err!("Unexpected number of buckets on street {street}: {total}"));
         }
         if let Some(effective) = &config.effective {
             for player in 0..ranges.len() {
                 let count = set.player_buckets(street, player) as i32;
                 if count > 0 && effective.get(player) != Some(&count) {
-                    return Err(format!("Unexpected number of buckets of player {player} on street {street}: {count}"));
+                    return Err(err!("Unexpected number of buckets of player {player} on street {street}: {count}"));
                 }
             }
         }

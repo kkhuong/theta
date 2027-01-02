@@ -27,7 +27,10 @@
 //! hand, so the written history shows the actions before the starting
 //! decision too.
 
-use super::branch::{deal_board, Branch, NoDeal, NEVER_FITS};
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
+use super::branch::{deal_board, Branch};
 use super::ranges::{RangeDealer, Subtree};
 use super::{combos, Action, Deal, McSolver, NodeKind, Rng, Worker};
 use crate::cards::CardSet;
@@ -68,8 +71,8 @@ pub struct SelfPlay<'a> {
 impl<'a> SelfPlay<'a> {
     /// Hands from the first decision: of a whole hand with any cards, of a
     /// postflop calculation on its board with its ranges.
-    pub fn new(solver: &'a McSolver, rng: Rng) -> Result<Self, String> {
-        Self::from_node(solver, rng, 0, None, &mut |_, _| Err("no abstraction is needed at the first decision".into()))
+    pub fn new(solver: &'a McSolver, rng: Rng) -> Result<Self, Error> {
+        Self::from_node(solver, rng, 0, None, &mut |_, _| Err(err!("no abstraction is needed at the first decision")))
     }
 
     /// Hands that start at the decision `node`.
@@ -91,10 +94,10 @@ impl<'a> SelfPlay<'a> {
         node: usize,
         boards: Option<&[CardSet]>,
         buckets: &mut super::BucketsOf,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let n = solver.setup.players();
         if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
-            return Err(format!("node {node} is not a decision"));
+            return Err(NodeError::NotADecision(node).into());
         }
         let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
@@ -105,7 +108,7 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Classes(branch)
             }
             Some(boards) => {
-                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| format!("{} never gets here on this board", solver.seats()[player]))?;
+                let ranges = solver.ranges_to_deal(node, &boards, buckets, |player| err!("{} never gets here on this board", solver.seats()[player]))?;
                 Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
             }
         };
@@ -129,15 +132,12 @@ impl<'a> SelfPlay<'a> {
     }
 
     /// Deals and plays one hand. An error when it was stopped while it looked for a deal.
-    pub fn next_hand(&mut self) -> Result<Playout, String> {
+    pub fn next_hand(&mut self) -> Result<Playout, Error> {
         let solver = self.solver;
         let boards = match &self.dealing {
             Dealing::Whole => McSolver::deal(&mut self.worker),
             Dealing::Classes(branch) => {
-                let used = McSolver::deal_branch_hands(branch, &branch.dealings[0], &mut self.worker.rng, &mut self.worker.hands).map_err(|e| match e {
-                    NoDeal::Stopped => theta_runtime::interrupt::STOPPED,
-                    NoDeal::NeverFits => NEVER_FITS,
-                })?;
+                let used = McSolver::deal_branch_hands(branch, &branch.dealings[0], &mut self.worker.rng, &mut self.worker.hands)?;
                 deal_board(&mut self.worker.rng, used)
             }
             Dealing::Ranges(dealer) => dealer.deal(&mut self.worker.rng, &mut self.worker.hands),

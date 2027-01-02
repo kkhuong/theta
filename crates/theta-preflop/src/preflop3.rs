@@ -13,6 +13,8 @@
 //! (memory-mapped and shared with every other theta process: [`crate::native::mapped`]), else
 //! decoded and written there for the next process.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use std::sync::OnceLock;
 
 pub const OUTCOMES: usize = 13;
@@ -163,7 +165,7 @@ enum Source {
     Embedded(&'static [u8]),
 }
 
-fn source() -> Result<Source, String> {
+fn source() -> Result<Source, Error> {
     let dirs = crate::native::data_dirs();
     for dir in &dirs {
         for name in ["3wh.tdat", "3wh.dat"] {
@@ -176,7 +178,7 @@ fn source() -> Result<Source, String> {
     if let Some(bytes) = crate::embedded::THREE_WAY {
         return Ok(Source::Embedded(bytes));
     }
-    Err(format!(
+    Err(err!(
         "3wh.tdat or 3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
         dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
     ))
@@ -184,10 +186,10 @@ fn source() -> Result<Source, String> {
 
 /// The cache key of the table from `src`: a file by its path, size and time, the
 /// built-in data by its CRC-32 (a few ms; the bytes are in the program).
-fn source_key(src: &Source) -> Result<u64, String> {
+fn source_key(src: &Source) -> Result<u64, Error> {
     Ok(match src {
         Source::File(path) => {
-            let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let meta = std::fs::metadata(path).context(path.display())?;
             let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
             let path = path.to_string_lossy();
             crate::native::mapped::key(&[b"3wh", b"theta", b"file", path.as_bytes(), &meta.len().to_le_bytes(), &time.to_le_bytes()])
@@ -197,36 +199,36 @@ fn source_key(src: &Source) -> Result<u64, String> {
 }
 
 /// The cache key of the table without loading it (for tables derived from it).
-pub(crate) fn key() -> Result<u64, String> {
+pub(crate) fn key() -> Result<u64, Error> {
     source_key(&source()?)
 }
 
 /// The table's doubles decoded from `src`: `count / total` (see [`crate::native::equity`]).
-fn decode(src: &Source) -> Result<Vec<f64>, String> {
+fn decode(src: &Source) -> Result<Vec<f64>, Error> {
     let expected = block(crate::hands::NUM_CLASSES);
     let checked = |results: Vec<f64>, what: &str| {
         if results.len() == expected {
             Ok(results)
         } else {
-            Err(format!("{what} has {} entries, expected {expected}", results.len()))
+            Err(err!("{what} has {} entries, expected {expected}", results.len()))
         }
     };
     let counts = |bytes: &[u8], what: &str| {
-        crate::native::equity::table_doubles(bytes).map_err(|e| format!("{what}: {e}")).and_then(|d| checked(d, what))
+        crate::native::equity::table_doubles(bytes).context(what).and_then(|d| checked(d, what))
     };
     match src {
         Source::Embedded(bytes) => counts(bytes, "the 3wh.tdat built into the program"),
         Source::File(path) => {
-            let what = path.display().to_string();
-            let bytes = std::fs::read(path).map_err(|e| format!("{what}: {e}"))?;
+            let what = &path.display().to_string();
+            let bytes = std::fs::read(path).context(what)?;
             if path.extension().is_some_and(|x| x == "tdat") {
-                return counts(&bytes, &what);
+                return counts(&bytes, what);
             }
             if bytes.len() != expected * 8 {
-                return Err(format!("{what} has {} bytes, expected {}", bytes.len(), expected * 8));
+                return Err(err!("{what} has {} bytes, expected {}", bytes.len(), expected * 8));
             }
-            let c = crate::native::equity::Counts::from_hrc(&bytes).map_err(|e| format!("{what}: {e}"))?;
-            checked(c.doubles(false), &what)
+            let c = crate::native::equity::Counts::from_hrc(&bytes).context(what)?;
+            checked(c.doubles(false), what)
         }
     }
 }
@@ -234,7 +236,7 @@ fn decode(src: &Source) -> Result<Vec<f64>, String> {
 /// The table, every entry `count / total` (see [`crate::native::equity`]). Looked for in each data directory as theta's `3wh.tdat`, then
 /// HRC's `3wh.dat`; then the theta file built into the program. Mapped from theta's table cache
 /// (`3wh-theta`), decoded and cached on a miss.
-pub(crate) fn load() -> Result<Table, String> {
+pub(crate) fn load() -> Result<Table, Error> {
     let src = source()?;
     let key = source_key(&src)?;
     let results = crate::native::mapped::cached("3wh-theta", key, block(crate::hands::NUM_CLASSES), || decode(&src))?;
@@ -243,16 +245,16 @@ pub(crate) fn load() -> Result<Table, String> {
 
 /// [`load`] without the cache: the decoded doubles in the heap (tests compare the two).
 #[cfg(test)]
-pub(crate) fn load_uncached() -> Result<Table, String> {
+pub(crate) fn load_uncached() -> Result<Table, Error> {
     Ok(Table { results: crate::native::mapped::Doubles::heap(decode(&source()?)?) })
 }
 
 /// The three-way table, loaded on first use.
-pub fn table() -> Result<&'static Table, String> {
+pub fn table() -> Result<&'static Table, Error> {
     TABLE.get_or_init(load).as_ref().map_err(Clone::clone)
 }
 
-static TABLE: OnceLock<Result<Table, String>> = OnceLock::new();
+static TABLE: OnceLock<Result<Table, Error>> = OnceLock::new();
 
 /// Bytes of the three-way table, 0 while it is not loaded (in the heap or mapped).
 pub fn loaded_bytes() -> usize {

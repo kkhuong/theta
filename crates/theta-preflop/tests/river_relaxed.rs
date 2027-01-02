@@ -155,5 +155,5 @@ fn choice_of_rule_in_a_calculation() {
     recorded[3].effective = Some(vec![hrc.player_buckets(3, 0) as i32, hrc.player_buckets(3, 1) as i32]);
     assert!(build_subtree(&recorded, &spec("AhAd7c", RiverSuits::AsDealt), registry).is_ok());
     let error = build_subtree(&recorded, &spec("AhAd7c", RiverSuits::Canonical), registry).err().unwrap();
-    assert!(error.contains("Unexpected number of buckets"), "{error}");
+    assert!(error.to_string().contains("Unexpected number of buckets"), "{error}");
 }

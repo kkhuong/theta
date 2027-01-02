@@ -12,6 +12,8 @@
 //! is to act (HRC asks `hasNextStreetBetting` in that state): the ones that
 //! index by the acting player fail there, the others answer.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::fmt;
 use std::rc::Rc;
 
@@ -89,8 +91,8 @@ pub fn sizing_geometric_hint(pos: &Position, hint: f64) -> Option<i64> {
 }
 
 /// `sizingsPreflop`: the sizes a text in preflop notation stands for here.
-pub fn sizings_preflop(pos: &Position, text: &str) -> Result<Vec<i64>, String> {
-    let sizings = Sizings::parse(text).map_err(|_| format!("Sizing format issue for: {text}"))?;
+pub fn sizings_preflop(pos: &Position, text: &str) -> Result<Vec<i64>, Error> {
+    let sizings = Sizings::parse(text).map_err(|_| err!("Sizing format issue for: {text}"))?;
     let needs_actor = sizings.list.iter().any(|s| s.0.iter().any(|t| matches!(t, Term::Pot(_))));
     if pos.actor.is_none() && needs_actor {
         return Err(NO_ACTOR.into());
@@ -99,8 +101,8 @@ pub fn sizings_preflop(pos: &Position, text: &str) -> Result<Vec<i64>, String> {
 }
 
 /// `sizingsPostflop`: the sizes a text in postflop notation stands for here.
-pub fn sizings_postflop(pos: &Position, text: &str) -> Result<Vec<i64>, String> {
-    let sizings = PostflopSizings::parse(text).map_err(|_| format!("Sizing format issue for: {text}"))?;
+pub fn sizings_postflop(pos: &Position, text: &str) -> Result<Vec<i64>, Error> {
+    let sizings = PostflopSizings::parse(text).map_err(|_| err!("Sizing format issue for: {text}"))?;
     let needs_actor = sizings.list.iter().any(|t| match t {
         PostflopTerm::GeometricHint(_) | PostflopTerm::Pot(_) => true,
         PostflopTerm::Geometric(bets) => *bets > 1,
@@ -158,7 +160,7 @@ pub fn decisions(
     rules: &TreeRules,
     postflop: &PostflopRules,
     limit: usize,
-) -> Result<(Vec<DecisionLine>, usize), String> {
+) -> Result<(Vec<DecisionLine>, usize), Error> {
     decisions_with(setup, max_active, rules, postflop, limit, &mut |_| ())
 }
 
@@ -170,7 +172,7 @@ pub fn decisions_with(
     postflop: &PostflopRules,
     limit: usize,
     visit: &mut dyn FnMut(&Position),
-) -> Result<(Vec<DecisionLine>, usize), String> {
+) -> Result<(Vec<DecisionLine>, usize), Error> {
     super::take_error();
     let result = walk(setup, max_active, rules, postflop, limit, visit);
     // A null size setting that a decision needed: HRC's script throws at that decision.
@@ -187,7 +189,7 @@ fn walk(
     postflop: &PostflopRules,
     limit: usize,
     visit: &mut dyn FnMut(&Position),
-) -> Result<(Vec<DecisionLine>, usize), String> {
+) -> Result<(Vec<DecisionLine>, usize), Error> {
     let mut out = Vec::new();
     let mut ends = 0;
     let root = crate::nash::settle(Position::new(setup), postflop);
@@ -202,7 +204,7 @@ fn walk(
             continue;
         }
         if out.len() >= limit {
-            return Err(format!("the tree has more than {limit} decisions"));
+            return Err(err!("the tree has more than {limit} decisions"));
         }
         let edges: Vec<String> = kids.iter().map(|(kid, _)| format_path(&kid.actions[pos.actions.len()..])).collect();
         out.push(format!("{}|{}|{}", format_path(&pos.actions), pos.actor.expect("a decision has an actor"), edges.join(";")));

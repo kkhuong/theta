@@ -20,6 +20,8 @@
 //!
 //! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_runtime::scoped::{for_now, ForNow};
 use crate::betting::{all_in_state, end_states_of, BettingState, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
@@ -258,7 +260,7 @@ impl TripleTable {
 
     /// The table made from the three-way table: mapped from theta's table cache, built
     /// (and cached) on a miss.
-    fn load() -> Result<Self, String> {
+    fn load() -> Result<Self, Error> {
         let source = preflop3::key()?;
         let key = crate::native::mapped::key(&[
             b"fgs3",
@@ -270,7 +272,7 @@ impl TripleTable {
             let results = preflop3::table()?;
             match TripleTable::build(results).data.into_heap() {
                 Some(v) => Ok(v),
-                None => Err("the range table was not built in the heap".into()),
+                None => Err(err!("the range table was not built in the heap")),
             }
         })?;
         Ok(TripleTable { data })
@@ -298,7 +300,7 @@ struct Tables {
 }
 
 /// The tables, made on first use from the two- and three-way tables.
-fn tables() -> Result<&'static Tables, String> {
+fn tables() -> Result<&'static Tables, Error> {
     if let Some(t) = TABLES.get() {
         return Ok(t);
     }
@@ -316,7 +318,7 @@ static TABLES_INIT: Mutex<()> = Mutex::new(());
 
 /// Bytes of the tables of results between top ranges that Future Game
 /// Simulation works with, made for it as creating a [`Calculator`] does.
-pub fn tables_bytes() -> Result<usize, String> {
+pub fn tables_bytes() -> Result<usize, Error> {
     let t = tables()?;
     let double = std::mem::size_of::<f64>();
     Ok((t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes())
@@ -1388,7 +1390,7 @@ impl Calculator {
         depth: usize,
         depth_3way: usize,
         next_level: Option<NextLevel>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         tables()?;
         let made = Calculator {
             payouts,
@@ -1422,7 +1424,7 @@ impl Calculator {
     }
 
     /// Equity of each player once a hand at `depth` has ended in `end` (`kX.a(kG, lE, ld)`).
-    pub fn end(&self, setup: &HandSetup, depth: usize, end: &EndState, bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
+    pub fn end(&self, setup: &HandSetup, depth: usize, end: &EndState, bounty: Option<&Bounty>) -> Result<Vec<f64>, Error> {
         // Split pots and, beyond `depth_3way`, three-way pots are not followed up.
         let simulate = depth < self.depth && !end.split && (depth < self.depth_3way || end.contestants < 3);
         settle_hand(&self.payouts, setup, end, bounty, true, &mut |next, bounty| {
@@ -1437,7 +1439,7 @@ impl Calculator {
     /// [`Self::end_equities`] in the default mode on one thread: the end states valued by ICM are
     /// valued together ([`crate::equity::icm_many`]), the others from the next hands (valued
     /// before, breadth first). The same numbers to the last bit.
-    fn end_equities_batched(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>) -> Result<EndEquities, String> {
+    fn end_equities_batched(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>) -> Result<EndEquities, Error> {
         let n = setup.players();
         let sets = all_in_sets(n);
         // Per set: (prizes and bounties won, next seating, value of the next hand or the
@@ -1490,9 +1492,9 @@ impl Calculator {
 
     /// Equities of every end state of a hand at `depth` in which one, two or three players are
     /// all-in (`qT`, and `DirectEndEquitySource` when nothing is simulated).
-    fn end_equities(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>, parallel: bool) -> Result<EndEquities, String> {
+    fn end_equities(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>, parallel: bool) -> Result<EndEquities, Error> {
         let n = setup.players();
-        let equities = |players: &[usize]| -> Result<Vec<Vec<f64>>, String> {
+        let equities = |players: &[usize]| -> Result<Vec<Vec<f64>>, Error> {
             let states = end_states_of(&all_in_state(setup, players), None, &[]);
             let mut by_player = vec![vec![0.0; states.len()]; n];
             for (outcome, state) in states.iter().enumerate() {
@@ -1508,12 +1510,12 @@ impl Calculator {
         // outcome does not depend on the number of threads.
         let parallel = parallel && !NESTED.with(|n| n.get());
         let threads = if parallel { crate::resources::threads_for(crate::tuning::Workload::Fgs).min(sets.len()) } else { 1 };
-        let mut results: Vec<Option<Result<Vec<Vec<f64>>, String>>> = Vec::new();
+        let mut results: Vec<Option<Result<Vec<Vec<f64>>, Error>>> = Vec::new();
         if threads <= 1 {
             results.extend(sets.iter().map(|set| Some(equities(set))));
         } else {
             let next = std::sync::atomic::AtomicUsize::new(0);
-            let slots: Vec<Mutex<Option<Result<Vec<Vec<f64>>, String>>>> = sets.iter().map(|_| Mutex::new(None)).collect();
+            let slots: Vec<Mutex<Option<Result<Vec<Vec<f64>>, Error>>>> = sets.iter().map(|_| Mutex::new(None)).collect();
             std::thread::scope(|scope| {
                 for _ in 0..threads {
                     scope.spawn(|| {
@@ -1550,12 +1552,21 @@ impl Calculator {
         (stacks.to_vec(), skip_sb, bounty_key)
     }
 
+    /// What a stopped calculation fails with: that of the calculation's own flag, or of the thread's watch.
+    fn stop_error(&self) -> Error {
+        if self.stopped == STOPPED {
+            err!("{STOPPED}")
+        } else {
+            crate::interrupt::stop_error()
+        }
+    }
+
     fn stopped(&self) -> bool {
         self.stop.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Equity of each player before a hand at `depth` (`kX.a(kG, ld)`).
-    pub fn value(&self, stacks: &[i64], skip_sb: bool, depth: usize, bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
+    pub fn value(&self, stacks: &[i64], skip_sb: bool, depth: usize, bounty: Option<&Bounty>) -> Result<Vec<f64>, Error> {
         let n = stacks.len();
         if n <= 1 || depth > self.depth {
             return Ok(icm_value(&self.payouts, stacks, bounty));
@@ -1584,13 +1595,13 @@ impl Calculator {
         bounty: Option<&Bounty>,
         parallel: bool,
         key: CacheKey,
-    ) -> Result<Vec<f64>, String> {
+    ) -> Result<Vec<f64>, Error> {
         let n = stacks.len();
         if self.stopped() {
             // Looked at on every thread: the hands after the first are valued in parallel, on
             // threads the watch of the calculation's own thread does not reach. Deep depths
             // (up to 20) can take long.
-            return Err(self.stopped.to_string());
+            return Err(self.stop_error());
         }
         if let Some(why) = self.gpu.as_ref().and_then(|g| g.strict_failure()) {
             return Err(why);
@@ -1632,14 +1643,14 @@ impl Calculator {
     }
 
     /// A solved hand's values: rounding below 0 becomes 0, anything else that is no equity is an error.
-    fn checked(mut values: Vec<f64>) -> Result<Vec<f64>, String> {
+    fn checked(mut values: Vec<f64>) -> Result<Vec<f64>, Error> {
         let scale: f64 = values.iter().map(|v| v.abs()).sum();
         for (p, v) in values.iter_mut().enumerate() {
             if *v < 0.0 && *v >= -(scale * 1e-7).max(1e-10) {
                 *v = 0.0;
             }
             if *v < 0.0 || v.is_nan() {
-                return Err(format!("FGS produced an invalid equity for player {p}: {v}"));
+                return Err(err!("FGS produced an invalid equity for player {p}: {v}"));
             }
         }
         Ok(values)
@@ -1982,7 +1993,7 @@ mod tests {
         flag.store(true, std::sync::atomic::Ordering::Relaxed);
         // What is cached is still answered; anything new is refused.
         assert!(calculator.value(&setup.stacks, false, 1, None).is_ok());
-        assert_eq!(calculator.value(&[140000, 160000, 150000], false, 1, None).unwrap_err(), STOPPED);
+        assert_eq!(calculator.value(&[140000, 160000, 150000], false, 1, None).unwrap_err().to_string(), STOPPED);
         // A calculator made without a flag is not affected.
         let free = Calculator::new(&setup, vec![50.0, 30.0, 20.0], 1, 1, None).unwrap();
         assert!(free.value(&[140000, 160000, 150000], false, 1, None).is_ok());

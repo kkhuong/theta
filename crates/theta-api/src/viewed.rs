@@ -188,10 +188,10 @@ impl SpotTree for ViewerTree<'_> {
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])> {
         self.shape(node)
     }
-    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String> {
-        let d = self.decisions[node].as_ref().ok_or("the file has no strategies for this decision")?;
+    fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, Error> {
+        let d = self.decisions[node].as_ref().ok_or_else(|| err!("the file has no strategies for this decision"))?;
         if d.street != 0 || d.buckets() != NUM_CLASSES {
-            return Err("the export needs preflop strategies per hand class".into());
+            return Err(err!("the export needs preflop strategies per hand class"));
         }
         Ok((0..NUM_CLASSES).map(|class| theta_preflop::mc::or_nothing(d.shown(class)[action])).collect())
     }

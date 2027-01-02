@@ -1,6 +1,9 @@
 //! HRC's two commands that cut a tree back (`PruneactionHandler` with its
 //! job `PruneActionJob`, `PrunechildrenHandler` with `PruneChildrenJob`).
 
+use theta_runtime::err;
+use crate::node_error::NodeError;
+use theta_runtime::error::Error;
 use super::{link, McSolver, Node, NodeKind, Store};
 
 /// Copies the tree below old node `index` to `out` in pre-order, leaving
@@ -38,18 +41,18 @@ impl McSolver {
     /// the answer when the node behind that action is replaced.
     ///
     /// The indices of other nodes change.
-    pub fn prune_action(&mut self, node: usize, action: usize, sampled: bool) -> Result<(), String> {
-        let d = self.nodes.get(node).and_then(Node::decision).ok_or_else(|| format!("node {node} is not a decision"))?;
+    pub fn prune_action(&mut self, node: usize, action: usize, sampled: bool) -> Result<(), Error> {
+        let d = self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))?;
         let n = d.children.len();
         if action >= n {
-            return Err(format!("the decision has {n} actions"));
+            return Err(NodeError::DecisionActions(n).into());
         }
         let parents = self.parents();
         if n == 2 {
             let sibling = d.children[1 - action];
             if parents[node].is_none() && self.nodes[sibling].decision().is_none() {
                 // HRC cancels without a word: an end of the hand cannot be the root.
-                return Err("the other action of the first decision ends the hand: nothing would be left of the tree".into());
+                return Err(err!("the other action of the first decision ends the hand: nothing would be left of the tree"));
             }
             // The sibling is reached by the decision's actions and then its own.
             let mut edge = self.nodes[node].edge.clone();
@@ -104,13 +107,13 @@ impl McSolver {
     /// before the flop only.
     ///
     /// `sampled` as for [`Self::prune_action`]. Returns whether the tree changed.
-    pub fn prune_children(&mut self, node: usize, action: usize, sampled: bool) -> Result<bool, String> {
-        let d = self.nodes.get(node).and_then(Node::decision).ok_or_else(|| format!("node {node} is not a decision"))?;
+    pub fn prune_children(&mut self, node: usize, action: usize, sampled: bool) -> Result<bool, Error> {
+        let d = self.nodes.get(node).and_then(Node::decision).ok_or(NodeError::NotADecision(node))?;
         if action >= d.children.len() {
-            return Err(format!("the decision has {} actions", d.children.len()));
+            return Err(NodeError::DecisionActions(d.children.len()).into());
         }
         if d.street > 0 {
-            return Err("The prune children option is currently not available for postflop actions.".into());
+            return Err(err!("The prune children option is currently not available for postflop actions."));
         }
         let child = d.children[action];
         let mut end = child;

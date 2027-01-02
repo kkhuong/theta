@@ -26,6 +26,8 @@
     allow(dead_code)
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 use theta_runtime::gpu_fault::DeviceError;
 use theta_runtime::device::{Class, Context, Decision, Refusals, RunDevice};
@@ -347,7 +349,7 @@ fn self_check(device: &mut dyn Backend) -> Result<Option<String>, DeviceError> {
         let mut setup = HandSetup::new(stacks, BB, BB / 2, BB);
         setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
         let calc = Calculator::new(&setup, vec![0.5, 0.3, 0.2], 1, 1, None)?;
-        let solver = || -> Result<ThresholdSolver<'static>, String> {
+        let solver = || -> Result<ThresholdSolver<'static>, Error> {
             let end = calc.end_equities_batched(&setup, 1, None)?;
             Ok(ThresholdSolver::new(&setup, end, table))
         };
@@ -417,7 +419,7 @@ fn self_check(device: &mut dyn Backend) -> Result<Option<String>, DeviceError> {
 }
 
 /// The most bytes the process's device takes in one buffer.
-fn largest() -> Result<usize, String> {
+fn largest() -> Result<usize, Error> {
     static LARGEST: OnceLock<usize> = OnceLock::new();
     if let Some(&bytes) = LARGEST.get() {
         return Ok(bytes);
@@ -437,10 +439,7 @@ fn new_backend() -> Result<Box<dyn Backend>, DeviceError> {
     }
     #[cfg(feature = "gpu-cubecl")]
     return Ok(Box::new(cubecl_backend::CubeclBackend::best()?));
-    Err(
-        "this build has no FGS kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)"
-            .into(),
-    )
+    Err(err!("this build has no FGS kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)").into())
 }
 
 /// Why this build or order of work cannot run FGS on the GPU at all.
@@ -460,7 +459,7 @@ fn built() -> bool {
 }
 
 /// Whether this build and machine have a device for the kernel.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Error> {
     drop(backend()?);
     Ok(())
 }
@@ -480,7 +479,7 @@ pub fn decide(
     requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
-) -> Result<Decision, String> {
+) -> Result<Decision, Error> {
     let warnings =
         theta_runtime::device::warnings_on();
     decide_on(
@@ -501,8 +500,8 @@ fn decide_on(
     depth: usize,
     never: Option<String>,
     warnings: bool,
-    ready: impl Fn() -> Result<(), String>,
-) -> Result<Decision, String> {
+    ready: impl Fn() -> Result<(), Error>,
+) -> Result<Decision, Error> {
     let class = class(players, depth);
     let found = std::cell::OnceCell::new();
     let ready = || found.get_or_init(&ready).clone();
@@ -511,7 +510,7 @@ fn decide_on(
     let tuned = || theta_runtime::tuning::tuned(&class).is_some_and(|(c, _)| c.uses_gpu());
     let why = never.or_else(|| {
         if asked && (requested != theta_runtime::device::Wanted::Auto || tuned()) {
-            ready().err()
+            ready().err().map(|why| why.to_string())
         } else {
             None
         }
@@ -531,7 +530,7 @@ fn decide_on(
             split: Some(split.into()),
         },
         &cx,
-    ).map_err(String::from)
+    )
 }
 
 /// What the device did.
@@ -611,7 +610,7 @@ impl Run {
     }
 
     /// The most bytes its device takes in one buffer.
-    fn largest_buffer(&self) -> Result<usize, String> {
+    fn largest_buffer(&self) -> Result<usize, Error> {
         #[cfg(test)]
         if let Some(d) = self.test_device.0.lock().unwrap().as_ref() {
             return Ok(d.largest());
@@ -620,9 +619,9 @@ impl Run {
     }
 
     /// The error of a calculation that may not leave its device.
-    pub(super) fn strict_failure(&self) -> Option<String> {
+    pub(super) fn strict_failure(&self) -> Option<Error> {
         let why = self.strict.then(|| self.lock().failed.clone()).flatten()?;
-        Some(theta_runtime::fault::said::gpu().text(format!(
+        Some(theta_runtime::fault::said::gpu().error(format!(
             "{}gpu_only: FGS on the GPU failed: {why}",
             theta_runtime::device::DEVICE_REFUSED
         )))
@@ -695,14 +694,14 @@ pub fn threshold_probe(
     n: usize,
     hands: usize,
     precision: Precision,
-) -> Result<(f64, f64, f64, f64), String> {
+) -> Result<(f64, f64, f64, f64), Error> {
     let mut device = cubecl_backend::CubeclBackend::new(precision)?;
     let bb = 200_000i64;
     let payouts: Vec<f64> = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0][..n].to_vec();
     let table = tables()?;
     let distinct = hands.min(256);
     let shape = Shape::new(n);
-    let make = |h: usize| -> Result<ThresholdSolver<'static>, String> {
+    let make = |h: usize| -> Result<ThresholdSolver<'static>, Error> {
         let stacks = (0..n)
             .map(|i| bb * (6 + ((h * 7 + i * 5) % 20) as i64) + (h * 131 + i) as i64)
             .collect();
@@ -769,7 +768,7 @@ const PRIZES: std::ops::RangeInclusive<f64> = 1e-25..=1e30;
 
 impl Calculator {
     /// An error for prizes outside [`PRIZES`] (none at all is fine: every value is 0).
-    fn prizes_fit(&self, items: &[Item]) -> Result<(), String> {
+    fn prizes_fit(&self, items: &[Item]) -> Result<(), Error> {
         let bounties = |item: &Item| match &item.bounty {
             None => 0.0,
             Some(Bounty::Knockout(amount)) => amount * item.stacks.len() as f64,
@@ -780,7 +779,7 @@ impl Calculator {
         if pool == 0.0 || PRIZES.contains(&pool) {
             return Ok(());
         }
-        Err(format!(
+        Err(err!(
             "the prizes add up to {pool:.1e}: the GPU takes {:.0e} to {:.0e} (give them in another unit)",
             PRIZES.start(),
             PRIZES.end()
@@ -816,8 +815,8 @@ impl Calculator {
             .into_iter()
             .map(|(n, v)| (Shape::new(n), v))
             .collect();
-        let fail = |why: String| {
-            run.lock().failed.get_or_insert(why);
+        let fail = |why: Error| {
+            run.lock().failed.get_or_insert(why.to_string());
         };
         if let Err(e) = self.prizes_fit(items) {
             return fail(e);
@@ -884,9 +883,9 @@ impl Calculator {
                 #[cfg(test)]
                 let device = device.or(stand.as_mut());
                 let device = device.expect("made above");
-                let store = |out: Vec<f64>, n: usize, items: &[&Item]| -> Result<(), String> {
+                let store = |out: Vec<f64>, n: usize, items: &[&Item]| -> Result<(), Error> {
                     if out.len() != items.len() * n {
-                        return Err(format!(
+                        return Err(err!(
                             "the FGS kernel gave {} values for {} hands",
                             out.len(),
                             items.len()
@@ -957,7 +956,7 @@ impl Calculator {
                         let mut g = Group::new(shape);
                         for item in *pack {
                             if self.stopped() {
-                                return Err(self.stopped.to_string());
+                                return Err(self.stop_error());
                             }
                             let setup = self.setup_at(depth, &item.stacks, item.skip_sb);
                             let end =
@@ -968,7 +967,7 @@ impl Calculator {
                     });
                     // A stop, or an end state that cannot be valued: the CPU's path meets it again and reports it. A
                     // closed channel: the device failed, which is noted.
-                    let Ok(groups) = groups.into_iter().collect::<Result<Vec<_>, String>>() else {
+                    let Ok(groups) = groups.into_iter().collect::<Result<Vec<_>, Error>>() else {
                         return;
                     };
                     if send.send((shape, batch, groups)).is_err() {

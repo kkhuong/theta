@@ -539,7 +539,7 @@ fn dispatch<'js>(
             let Some(text) = string_arg(ctx, "sizingsPreflop", &arg(0)?)? else {
                 return Err(throw("Sizing format issue for: null"));
             };
-            let sizes = custom::sizings_preflop(pos, &text).map_err(|e| throw(&e))?;
+            let sizes = custom::sizings_preflop(pos, &text).map_err(|e| throw(&e.to_string()))?;
             sizes.into_iter().map(|s| hundredths(s, grain)).collect::<Vec<f64>>().into_js(ctx)
         }
         26 => {
@@ -547,7 +547,7 @@ fn dispatch<'js>(
             let Some(text) = string_arg(ctx, "sizingsPostflop", &arg(0)?)? else {
                 return Ok(Value::new_null(ctx.clone()));
             };
-            let sizes = custom::sizings_postflop(pos, &text).map_err(|e| throw(&e))?;
+            let sizes = custom::sizings_postflop(pos, &text).map_err(|e| throw(&e.to_string()))?;
             sizes.into_iter().map(|s| hundredths(s, grain)).collect::<Vec<f64>>().into_js(ctx)
         }
         30 => {

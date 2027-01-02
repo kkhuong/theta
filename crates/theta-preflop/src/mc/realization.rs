@@ -21,6 +21,8 @@
 //! check-down value exactly. `pot` is the swing of the end's own values (what a player gets
 //! for winning the whole pot minus losing it), so the adjustment is in the model's units.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{McSolver, NodeKind};
 use crate::hands::NUM_CLASSES;
 
@@ -56,18 +58,18 @@ struct Table {
 impl Realization {
     /// Adjustments for the ends of `solver`'s tree. Every `(node, table)` must name an end with
     /// the same players in the same order.
-    pub fn new(solver: &McSolver, ends: &[(usize, EndRealization)]) -> Result<Self, String> {
+    pub fn new(solver: &McSolver, ends: &[(usize, EndRealization)]) -> Result<Self, Error> {
         let mut slot = vec![u32::MAX; solver.nodes.len()];
         let mut tables = Vec::with_capacity(ends.len());
         for (index, r) in ends {
             let Some(NodeKind::End(end)) = solver.nodes.get(*index).map(|n| &n.kind) else {
-                return Err(format!("node {index} is not an end"));
+                return Err(err!("node {index} is not an end"));
             };
             if end.players != r.players || r.delta.len() != r.players.len() || r.mean.len() != r.players.len() {
-                return Err(format!("the realization of node {index} has other players than the end"));
+                return Err(err!("the realization of node {index} has other players than the end"));
             }
             if r.delta.iter().any(|d| d.len() != NUM_CLASSES) {
-                return Err(format!("the realization of node {index} needs {NUM_CLASSES} classes per player"));
+                return Err(err!("the realization of node {index} needs {NUM_CLASSES} classes per player"));
             }
             let pot = swing(end);
             let base: Vec<f64> = r.mean.iter().map(|m| pot * m).collect();

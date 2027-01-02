@@ -18,6 +18,8 @@
 //! vector at its exact length, so the prediction equals the measurement.
 //! Neither contains the lookup tables a run loads besides: [`tables`].
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{Buckets, McSolver, NodeKind, StoreKind};
 use crate::betting::{Action, ActionKind, HandSetup, Position};
 use crate::hands::NUM_CLASSES;
@@ -170,7 +172,7 @@ pub struct Table {
 /// The abstraction is the one the run was or would be built with, so its
 /// tables are loaded; Future Game Simulation's tables are loaded here if
 /// they are not yet as building the tree would.
-pub fn tables(model: &EquityModel, abstraction: &dyn Buckets) -> Result<Vec<Table>, String> {
+pub fn tables(model: &EquityModel, abstraction: &dyn Buckets) -> Result<Vec<Table>, Error> {
     let mut tables = vec![
         Table { name: "hand evaluator", bytes: crate::eval::table_bytes() as u64 },
         Table { name: "hand combinations", bytes: crate::hands::combos_bytes() as u64 },
@@ -321,13 +323,13 @@ fn walk(
     mut fold_when_checking: bool,
     with: &mut Walk,
     size: &mut TreeSize,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     with.seen += 1;
     if with.limit > 0 && with.seen > with.limit {
-        return Err(format!("the tree has more than {} nodes; use fewer bet sizes", with.limit));
+        return Err(crate::faults::tree_too_large(&format!("{} nodes", with.limit), "bet sizes"));
     }
     if with.seen % 4096 == 0 && with.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err("cancelled".into());
+        return Err(err!("cancelled"));
     }
     let mut kids = children(&pos, with.max_active, fold_when_checking, with.rules, with.postflop, &with.check);
     while kids.len() == 1 {
@@ -343,12 +345,12 @@ fn walk(
         with.own.end_bytes += own_end_bytes(edge, path, seats, unfolded);
         return Ok(());
     }
-    let actor = pos.actor.ok_or("a node with continuations has nobody to act")?;
+    let actor = pos.actor.ok_or_else(|| err!("a node with continuations has nobody to act"))?;
     let street = pos.state.street as usize;
     let buckets = if street == 0 { NUM_CLASSES } else { with.abstraction.count_for(street, actor) };
     if buckets == 0 {
         // The tree could not be built either (`decision_node`).
-        return Err(format!("the abstraction has no buckets for player {actor} on street {street}"));
+        return Err(err!("the abstraction has no buckets for player {actor} on street {street}"));
     }
     let kind = with.stores[street];
     size.add_decision(street, kids.len(), acted, buckets, kind);
@@ -386,7 +388,7 @@ impl McSolver {
         stores: [StoreKind; 4],
         limit: u64,
         cancel: Option<&AtomicBool>,
-    ) -> Result<TreeSize, String> {
+    ) -> Result<TreeSize, Error> {
         Self::tree_sizes(setup, max_active, rules, postflop, check, abstraction, start, stores, limit, cancel, None).map(|s| s.0)
     }
 
@@ -408,17 +410,15 @@ impl McSolver {
         limit: u64,
         cancel: Option<&AtomicBool>,
         locks: Option<LockPlan>,
-    ) -> Result<(TreeSize, OwnSize), String> {
+    ) -> Result<(TreeSize, OwnSize), Error> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
+            return Err(crate::faults::players());
         }
         if max_active < 2 {
-            return Err("max_active must be at least 2".into());
+            return Err(crate::faults::setting("max_active", "the number of players in a pot", "must be at least 2", "max_active must be at least 2"));
         }
-        if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err(crate::faults::stacks_or_blinds(setup).text("stacks and blinds must be positive"));
-        }
+        crate::faults::check_stacks_and_blinds(setup)?;
         let mut root = Position::new(setup);
         for &action in start {
             root = root.replay(action)?;
@@ -462,7 +462,7 @@ impl McSolver {
     }
 
     /// The lookup tables this calculation works with ([`tables`]).
-    pub fn tables(&self) -> Result<Vec<Table>, String> {
+    pub fn tables(&self) -> Result<Vec<Table>, Error> {
         tables(&self.valuation.model, &*self.abstraction)
     }
 
@@ -540,7 +540,7 @@ mod tests {
         }
     }
 
-    fn walk_of(abstraction: &dyn Buckets, postflop: &PostflopRules, limit: u64, cancel: Option<&AtomicBool>) -> Result<TreeSize, String> {
+    fn walk_of(abstraction: &dyn Buckets, postflop: &PostflopRules, limit: u64, cancel: Option<&AtomicBool>) -> Result<TreeSize, Error> {
         let setup = HandSetup::new(vec![2000, 2000], 100, 50, 0);
         let rules = TreeRules::Simple(crate::tree::SimpleRules { flats: vec![1, 1, 0, 0, 0], sb_complete: true, ..Default::default() });
         let stores = McSolver::whole_hand_stores();
@@ -557,7 +557,7 @@ mod tests {
         let model = crate::nash::EquityModel::ChipEv { rake: None };
         let built = McSolver::with_postflop(setup, model, 2, &rules, &postflop, CheckRules::default(), Box::new(NoTurn), Sampling::default(), Rng::new([1, 2, 3, 4]));
         let refused = built.err().expect("no tree without buckets");
-        assert!(refused.starts_with("the abstraction has no buckets for player ") && refused.ends_with(" on street 2"), "{refused}");
+        assert!(refused.to_string().starts_with("the abstraction has no buckets for player ") && refused.to_string().ends_with(" on street 2"), "{refused}");
         assert_eq!(walk_of(&NoTurn, &postflop, 0, None).unwrap_err(), refused);
         // Without betting after the flop nobody decides on the turn.
         assert!(walk_of(&NoTurn, &PostflopRules::Off, 0, None).is_ok());
@@ -567,7 +567,7 @@ mod tests {
         let nodes = whole.total_decisions() + whole.ends;
         assert!(nodes > 100);
         assert_eq!(walk_of(&ClassBuckets, &postflop, nodes, None).unwrap(), whole);
-        let over = walk_of(&ClassBuckets, &postflop, nodes - 1, None).unwrap_err();
+        let over = walk_of(&ClassBuckets, &postflop, nodes - 1, None).unwrap_err().to_string();
         assert_eq!(over, format!("the tree has more than {} nodes; use fewer bet sizes", nodes - 1));
         // Without a limit the walk still ends when it is cancelled (the flag is looked at every 4096 nodes).
         let deep = |cancel: Option<&AtomicBool>| {
@@ -576,7 +576,7 @@ mod tests {
         };
         let whole = deep(None).unwrap();
         assert!(whole.total_decisions() + whole.ends > 4096, "{} nodes", whole.total_decisions() + whole.ends);
-        assert_eq!(deep(Some(&AtomicBool::new(true))).unwrap_err(), "cancelled");
+        assert_eq!(deep(Some(&AtomicBool::new(true))).unwrap_err().to_string(), "cancelled");
     }
 
     #[test]

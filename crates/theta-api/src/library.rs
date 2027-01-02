@@ -1,6 +1,7 @@
 //! The operations around the solvers (`theta-library`): tournament structures,
 //! the saved ranges library, and the export of a range of a solved hand.
 
+use theta_runtime::err;
 use crate::Output;
 use crate::nash::Selector;
 use theta_preflop::betting::{format_path, Action, HandSetup};
@@ -441,7 +442,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
 }
 
 /// The unit HRC shows a Monte Carlo hand's results in (`bH.c`, the same choice as for the other engine).
-pub(crate) fn mc_unit_of(solver: &theta_preflop::mc::McSolver, display: &str) -> Result<Unit, String> {
+pub(crate) fn mc_unit_of(solver: &theta_preflop::mc::McSolver, display: &str) -> Result<Unit, Error> {
     export_unit(&solver.valuation.model, solver.setup.big_blind, display, || solver.start_equity())
 }
 
@@ -451,8 +452,8 @@ pub(crate) fn export_unit(
     model: &EquityModel,
     big_blind: i64,
     display: &str,
-    start: impl FnOnce() -> Result<Vec<f64>, String>,
-) -> Result<Unit, String> {
+    start: impl FnOnce() -> Result<Vec<f64>, Error>,
+) -> Result<Unit, Error> {
     let payouts = match model {
         EquityModel::ChipEv { rake } => return Ok(Unit::for_chip_ev(big_blind, rake.is_some())),
         EquityModel::Icm { payouts, .. }
@@ -464,7 +465,7 @@ pub(crate) fn export_unit(
     match display {
         "table_equity" => Ok(Unit::for_table_equity(&start()?)),
         "regular_prizes" => Ok(Unit::for_regular_prizes(&payouts)),
-        _ => Err("export.display must be table_equity or regular_prizes".into()),
+        _ => Err(err!("export.display must be table_equity or regular_prizes")),
     }
 }
 
