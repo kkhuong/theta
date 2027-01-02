@@ -85,9 +85,9 @@ Stays by name, because it is about that one operation: `cache.rs`'s key of a pre
 
 Of the recent branches 17 change theta-api or this golden (the slow flop too); 11 change `lib.rs` itself and 13 `ops_json.txt`.
 
-1. **The golden, alone, and into main first.** `ops_json.txt` (one line, 520,000 characters) becomes `tests/golden/ops/<name>.json`, one file an operation, indented, and `ops_json` checks that the
+1. **Done (63a127b81). The golden, alone, and into main first.** `ops_json.txt` (one line, 520,000 characters) becomes `tests/golden/ops/<name>.json`, one file an operation, indented, and `ops_json` checks that the
    command prints what the files say. No Rust in `src` changes. A branch that changed the old file gets one conflict, for the last time: delete it, `GOLDEN_UPDATE=1`.
-2. The table built once, with today's fields. Every caller that only asks for a name uses `operation(name)`. 10 ms less a request.
+2. **Done.** The table built once, with today's fields. Every caller that only asks for a name uses `operation(name)`. Measured in the shipped build: the smallest request 6.9 ms before, 1.0 ms after. The two forgotten entries of `MORE` are mended before it.
 3. `run` into the descriptor, file by file; `call_op` asks the descriptors first and its match last. A branch that still adds to the match works.
 4. `x-file`, the door's and the server's lists. The one commit for two readers: it decides what a confined server opens.
 5. `solving`, `holds`, `cached`, `takes_mode`, `models`: a commit each, the equal-lists test in each.
@@ -96,7 +96,7 @@ Of the recent branches 17 change theta-api or this golden (the slow flop too); 1
 2 to 5 leave `lib.rs`'s long list where it is, so they merge with the open branches.
 
 **What may move:** no number and no answer. In `ops/`, `docs/operations.md` and the app's types only the `x-file` marks. The cache's keys stay (they take in defaults, not marks): step 5 has a test on recorded keys.
-**Speed:** a request 10 ms shorter, a solve the same.
+**Speed:** a request 6 ms shorter, a solve the same.
 
 ## Decided (the coordinator, 2 January)
 
