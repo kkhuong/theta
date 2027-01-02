@@ -400,6 +400,8 @@ mod tests {
             baseline: vec![0.0; n],
         };
         let mut g = Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 32, Some(sixteen)).unwrap();
+        // (Ends counted by the weights of pairs have other last digits: `Ctx::pairs`.)
+        g.ctx.pairs = false;
         g.algorithm = rule;
         if last {
             g.set_last_iterate();

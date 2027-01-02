@@ -1,6 +1,7 @@
 //! Two to four players in the one loop (`street.rs`): what an end is worth, how a card is dealt, and a street's ends valued several at a time (`lanes.rs`,
 //! three players; grouped by kernel). The measuring walk (`worth`, `street/measure.rs`) has the same
-//! phases. The bits are the node-by-node walk's (`river_phases_give_the_recursive_bits`, `walk_before_tests.rs`).
+//! phases. The bits are the node-by-node walk's (`river_phases_give_the_recursive_bits`, `walk_before_tests.rs`), but for the ends that a
+//! round of the solve counts by the weights of pairs (`Walk::goes_by_pairs`): their last digits are others.
 //!
 //! Before the river the deals wait until the way down is done. A deal with decisions is a walk of its own for each card; the all-ins of the street's lines are
 //! valued together, board by board (`runouts.rs` has the boards), so that they share sweeps: alone, each has a table to itself. `price_all_in` does the same
@@ -13,7 +14,7 @@ use rayon::prelude::*;
 use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
-use super::showdown::Route;
+use super::showdown::{is_one_number, Route, Terminal};
 use super::solver::{chance_factor, chance_sum, learn, terminal_refs, Ctx, Disc, PAR_WORK};
 use super::tree::{ActionNode, Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
@@ -66,11 +67,6 @@ thread_local! {
     static ROUNDS: RefCell<Vec<Box<street::Scratch<Vec<Job>>>>> = const { RefCell::new(Vec::new()) };
     static WIDE4: Slot<4> = const { Cell::new(None) };
     static WIDE8: Slot<8> = const { Cell::new(None) };
-}
-
-/// Whether a two-way payoff is one number whatever the live opponent holds (`Terminal::two_way`'s test).
-fn flat(om: &[f64; 3]) -> bool {
-    om[0] == om[2] && om[1] == om[2]
 }
 
 /// A deal put off to the end of the way down, or (`C` a payoff) an all-in among them.
@@ -198,14 +194,17 @@ impl<const N: usize> street::Game<N> for Round<'_> {
             None => street::play(a, n, base, unpacked, strat, reach),
         }
     }
-    /// Every street from three players on: a street's all-ins share their sweeps. (Two players have no lanes here, nothing to share. Bunching weights scale
-    /// reaches end by end.)
+    /// Every street from three players on: a street's all-ins share their sweeps. Four players go node by node where a decision is worth several threads: in
+    /// phases its street's decisions sit on one (a turn 4 % slower on 4 threads, results/one_loop_2027-01-01). Two players have no lanes here, nothing to
+    /// share; bunching weights scale reaches end by end.
     fn in_phases(&self, node: &Node) -> bool {
         #[cfg(test)]
         if OFF.get() {
             return false;
         }
-        matches!(node, Node::Action(_)) && N >= LANE_PLAYERS && self.walk.ctx.bunching.is_none() && crate::kernel::phases()
+        let Node::Action(a) = node else { return false };
+        let threads_pay = N > LANE_PLAYERS && a.work > PAR_WORK && rayon::current_num_threads() > 1;
+        N >= LANE_PLAYERS && !threads_pay && self.walk.ctx.bunching.is_none() && crate::kernel::phases()
     }
     fn splits(&self, a: &ActionNode) -> bool {
         a.work > PAR_WORK
@@ -269,7 +268,13 @@ impl<const N: usize> Measured<N> for Round<'_> {
         let Node::Chance(c) = node else { unreachable!("neither a decision nor an end") };
         let nt = ctx.hands[trav].len();
         let wide = K * nt;
-        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| on.measure(child, reach, ask, row));
+        let one = |child: &Node, card: u8, reach: street::Reaches<'_, N>, row: &mut [f32]| self.behind(card, reach, row, |on, reach, row| {
+            if street::all_come(&reach, trav) {
+                on.measure(child, reach, ask, row)
+            } else {
+                row.fill(0.0)
+            }
+        });
         let mut rows = street::Buf::new(c.children.len() * wide);
         each_row(&mut rows, wide, &c.children, c.work > PAR_WORK, |i, child, row| one(child, c.cards[i], reach, row));
         let own = if c.iso.is_empty() {
@@ -299,6 +304,9 @@ impl<const N: usize> Measured<N> for Round<'_> {
 
 /// The worth of `node` to `trav` under the average strategies, `K` rows of his hands.
 pub(super) fn worth<const K: usize>(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ask: [Worth; K], out: &mut [f32], board: u64) {
+    if (0..reach.len()).any(|p| p != trav && street::no_reach(&reach[p])) {
+        return out.fill(0.0);
+    }
     let round = Round { walk: Walk { ctx, trav, board, purpose: Purpose::Measure }, d: None };
     match reach {
         [a, b] => round.measure(node, [&a[..], b], ask, out),
@@ -442,7 +450,7 @@ impl Walk<'_> {
         let bunching = self.ctx.bunching.is_some();
         let key = |j: &Job| match j.route {
             _ if bunching => (0, 0, 0, j.river),
-            Route::TwoWay { l, d, om } => (1 + flat(&om) as u8, l, d, j.river),
+            Route::TwoWay { l, d, om } => (1 + is_one_number(&om) as u8, l, d, j.river),
             Route::Sweep { j: a, k: b, .. } => (3, a, b, j.river),
             Route::Semi { j: a, k: b, .. } => (4, a, b, j.river),
             Route::Folded { j: a, k: b, .. } => (5, a, b, j.river),
@@ -455,7 +463,8 @@ impl Walk<'_> {
                 1..=3 => v::widest(),
                 _ => 4,
             };
-            v::batches(g, most)
+            // (One by one where that is quicker than a sweep they do not fill.)
+            v::batches(g, most).flat_map(|ends| ends.chunks(if self.goes_by_pairs(ends) { 1 } else { ends.len() }))
         });
         let nt = self.hands(self.trav);
         let mut put = |batch: &[Job], v: &[f32]| {
@@ -477,6 +486,13 @@ impl Walk<'_> {
         } else {
             batches.for_each(|b| self.batch(b, reach, |v| put(b, v)));
         }
+    }
+
+    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs (`showdown/three_way.rs`). Never with bunching: only
+    /// `bunching::eval_routed` knows the cards of the players who folded.
+    fn goes_by_pairs(&self, ends: &[Job]) -> bool {
+        let opponents_hands = (0..self.ctx.n).filter(|&p| p != self.trav).map(|p| self.hands(p)).sum();
+        self.purpose == Purpose::Learn && self.ctx.pairs && self.ctx.bunching.is_none() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
     }
 
     /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
@@ -518,9 +534,15 @@ impl Walk<'_> {
                 river: j.river,
                 active: 0,
             };
+            let reach = &self.refs(reach, j.reach)[..ctx.n];
             // (One end can take seconds: `showdown/hardly_dealt.rs`.)
             if !ctx.given_up() {
-                terminal_refs(ctx, &t, self.trav, &self.refs(reach, j.reach)[..ctx.n], &mut one, self.board);
+                if self.goes_by_pairs(batch) {
+                    let end = ctx.terminal(&t, self.trav, reach, self.board);
+                    end.eval_by_pairs(&j.route, &mut one);
+                } else {
+                    terminal_refs(ctx, &t, self.trav, reach, &mut one, self.board);
+                }
             }
             out.iter_mut().zip(one.iter()).for_each(|(o, &v)| o[0] = v);
         } else {
@@ -563,7 +585,7 @@ impl Walk<'_> {
                         (l as usize, x),
                         (d as usize, y),
                         oms,
-                        flat(&om),
+                        is_one_number(&om),
                         out,
                     );
                 }
@@ -665,6 +687,7 @@ mod tests {
             }
             let make = || {
                 let mut g: Game = if street == "turn" { turn() } else { river() };
+                g.ctx.pairs = false;
                 set_work(&mut g.root, work);
                 if locked {
                     // Player 0 never bets.
@@ -852,12 +875,8 @@ mod tests {
                 },
                 "sweep_u",
             );
-            let ws: [SemiWeights; K] = std::array::from_fn(|q| SemiWeights {
-                ub: us[q],
-                lg: oms[q][0],
-                le: oms[q][1],
-                ag: oms[q][2],
-                ae: us[q][2][0],
+            let ws: [SemiWeights; K] = std::array::from_fn(|q| {
+                SemiWeights { by_class: us[q], below: [oms[q][0], oms[q][1]], above: [oms[q][2], us[q][2][0]] }
             });
             lanes::semi(&b, sc, (j, &wide(j)), (k, &wide(k)), ws, &mut out);
             compare(
