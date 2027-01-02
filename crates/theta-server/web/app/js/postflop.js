@@ -18,8 +18,8 @@ import { APP, SOLVER } from './defaults.js';
 import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { CHANGED, staleWatch } from './stale.js';
 import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
-import { createSolve, isAtWork } from './solvestate.js';
-import { SILENT, sleep } from './follower.js';
+import { createSolve, drawControls, hasReport, isAtWork } from './solvestate.js';
+import { sleep } from './follower.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
@@ -614,17 +614,13 @@ export function postflopPage() {
   function drawSolve(now) {
     const is_busy = isAtWork(now);
     if (solveBtn.disabled !== is_busy) desktop.refreshMenu();
-    solveBtn.disabled = is_busy;
-    stopBtn.hidden = !is_busy;
-    pb.el.hidden = !is_busy;
+    drawControls({ solve_button: solveBtn, stop_button: stopBtn, bar: pb }, now);
     if (!is_busy || !now.report) first_gain_pct = null;
     if (!is_busy) setStatus();
-    else if (now.report || now.state === 'silent') drawProgress(now);
-    else pb.set(null, now.about.doing);
+    else if (hasReport(now)) drawProgress(now);
   }
-  function drawProgress({ state, about: { started, is_exact }, report }) {
+  function drawProgress({ about: { started, is_exact }, report }) {
     const elapsed_s = (Date.now() - started) / 1000;
-    if (state === 'silent') { pb.set(null, `${SILENT}, ${fmt.time(elapsed_s)}`); return; }
     const estimate = report.estimate;
     let standing = report.status || '';
     if (report.exploitability_pct != null) standing = `${fmt.share(report.exploitability_pct)} exploitable on average${weakerBeside(report)}, ${fmt.num(report.iterations, 0)} it`;
@@ -1395,12 +1391,12 @@ export function postflopPage() {
     let goingOn;
     try { goingOn = again(); } catch (e) { toast(e, 'error'); return; }
     const solveNow = lockOpts.solve !== false;
-    const beforeLock = await locks.capture(path).catch(() => null);
     extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
     const lockedPath = path;
     await solve.during({ doing: extra.unlock ? 'Unlocking and solving again…' : 'Locking and solving again…' }, async (ask) => {
+      const beforeLock = await locks.capture(lockedPath).catch(() => null);
       const before = await responses(lockedPath).catch(() => []);
-      const r = await ask('postflop_lock', byTheForm(() => ({ handle, line: path, ...goingOn, ...extra })));
+      const r = await ask('postflop_lock', byTheForm(() => ({ handle, line: lockedPath, ...goingOn, ...extra })));
       heedWarnings(r, lockedPath);
       const after = await responses(lockedPath).catch(() => []);
       if (solveNow) await solvedAgain(r);
@@ -1424,7 +1420,8 @@ export function postflopPage() {
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
       runLock: async (args) => {
         const goingOn = again(); // (Read before the locks are: as in doLock.)
-        return locks.around(() => solve.during({ doing: 'Nodelocking and solving again…' }, async (ask) => {
+        // (What is read of the spot before and after belongs to the work too: it waits for a solve, and would begin after it.)
+        return solve.during({ doing: 'Nodelocking and solving again…' }, (ask) => locks.around(async () => {
           const r = await ask('postflop_lock', byTheForm(() => ({ ...goingOn, ...args })));
           heedWarnings(r, lockedPath);
           if (args.max_iterations !== 0) await solvedAgain(r);

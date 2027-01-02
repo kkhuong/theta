@@ -20,8 +20,7 @@ import { Problem, asProblem } from './problem.js';
 import { numbersIn } from './typed.js';
 import { CHANGED } from './stale.js';
 import { letSolveGo, WAIT, wasAsked } from './formandsolve.js';
-import { createSolve, isAtWork } from './solvestate.js';
-import { SILENT } from './follower.js';
+import { createSolve, drawControls, hasReport, isAtWork } from './solvestate.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { betSizeFields, SIZES_HELP } from './betsizeform.js';
@@ -244,14 +243,9 @@ export function multiwayPage() {
   }
   /** Solve, Stop, the progress bar, the top bar and "has changed", from what the server does (solvestate.js). */
   function drawSolve(now) {
-    const is_busy = isAtWork(now);
-    solveBtn.disabled = is_busy;
-    stopBtn.hidden = !is_busy;
-    pb.el.hidden = !is_busy;
-    if (!is_busy) setStatus();
-    else if (now.state === 'silent') pb.set(null, `${SILENT}, ${fmt.time((Date.now() - now.about.started) / 1000)}`);
-    else if (now.report) drawProgress(now);
-    else pb.set(null, now.about.doing);
+    drawControls({ solve_button: solveBtn, stop_button: stopBtn, bar: pb }, now);
+    if (!isAtWork(now)) setStatus();
+    else if (hasReport(now)) drawProgress(now);
     stale();
   }
   function drawProgress({ about: { started }, report }) {

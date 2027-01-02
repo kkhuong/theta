@@ -6,7 +6,7 @@ export function before() {
   localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', board: 'Kh7d2c9s', pot: 10, stack: 60, oop: RANGE, ip: RANGE, oopPos: 'BB', ipPos: 'BTN', bets: { flop: ['33', 'a'], turn: ['75', 'a'], river: ['75', 'a'] }, cap: 3, bunching: 'none' }));
 }
 export default async function (t) {
-  const { $, $$, text, go, until, check, click, dialog, sleep, w, SERVER } = t;
+  const { $, $$, text, go, until, check, click, dialog, key, sleep, toasts, toastAfter, w, SERVER } = t;
   const answers = globalThis.fetch;
   const back = () => { globalThis.fetch = answers; };
   const ask = (path, body) => answers(new URL(path, SERVER), body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((answer) => answer.json());
@@ -74,6 +74,38 @@ export default async function (t) {
   await go('#/postflop');
   await until(() => $('.solve-bar'), 8000);
   await everyState('Postflop', '#/postflop', { accuracy: 0.0001, max_iterations: 1000000, settle: false, cache: false });
+
+  // ---------- opened while the server is away ----------
+  asking({ accuracy: 0.0001, max_iterations: 1000000, settle: false, cache: false });
+  await pressSolve();
+  await agree('at work, to be left', '#/postflop', true);
+  globalThis.fetch = () => Promise.reject(new TypeError('no server'));
+  await go('#/tools');
+  await go('#/postflop');
+  check('a page opened while the server is away waits for its solve', await until(() => /not answering/.test(text('.solve-bar')), 8000) && says('#/postflop').solve && says('#/postflop').stop, text('.solve-bar'));
+  back();
+  await agree('and follows it when it answers', '#/postflop', true);
+  check('no second solve was begun', (await ask('api/jobs')).jobs.filter((work) => work.state === 'running' && !work.caller_waits).length === 1);
+  button(/^Stop/).click();
+  await agree('and stops it', '#/postflop', false);
+
+  // ---------- one work at a time ----------
+  await until(() => $$('.act-btn').length, 20000);
+  globalThis.fetch = (url, init) => (init?.method === 'POST' && /\/api\/jobs\/postflop_lock/.test(String(url))
+    ? answers(url, { ...init, body: JSON.stringify({ ...JSON.parse(init.body), accuracy: 0.0001, max_iterations: 1000000 }) }) : answers(url, init));
+  const locksAtWork = async () => (await ask('api/jobs')).jobs.filter((work) => work.operation === 'postflop_lock' && work.state === 'running').length;
+  key('l', {}, w.document.body);
+  await until(() => says('#/postflop').stop, 8000);
+  await sleep(1200);
+  const said = toasts.length;
+  key('l', {}, w.document.body);
+  await toastAfter(said, /Wait for the solve to finish/, 5000);
+  check('a nodelock while one solves is refused, and it is said', toasts.slice(said).some((words) => /Wait for the solve to finish/.test(words)) && await locksAtWork() === 1, `${toasts.slice(said).join()} ${await locksAtWork()}`);
+  button(/^Stop/).click();
+  await agree('Stop ends all there is', '#/postflop', false);
+  await sleep(1500);
+  check('and nothing begins after it', await locksAtWork() === 0 && !says('#/postflop').stop);
+  back();
 
   // ---------- left while the spot before is being closed ----------
   // (A spot has to be open: a short one.)

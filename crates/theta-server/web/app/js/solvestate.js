@@ -5,16 +5,16 @@
 //   solve.begin(question, { doing, carried, before, sent, shown })   the page's solve: it belongs to the server, and a page that is opened later follows it
 //   solve.follow({ fill, shown })                                    that page: resolves to whether there is one (or one that is broken and was said to be)
 //   solve.during(about, async (ask) => ...)                          any other work, on the spot that is open: `ask` runs an operation; the page is at work until the
-//                                                                    whole of it is over, showing the answer too. Throws what went wrong
+//                                                                    whole of it is over, showing the answer too. Throws what went wrong, and while something else
+//                                                                    is at work: one at a time, or Stop would end one and leave the other
 //   solve.stop(), solve.leave()                                      leave: another page is shown. The server works on, and nothing is drawn any more
-import { runJob, store, watchJob } from './ui.js';
+import { fmt, runJob, store, watchJob } from './ui.js';
 import { jobs } from './api.js';
-import { asking, notSolved } from './formandsolve.js';
-import { SILENT } from './follower.js';
-import { asProblem, isOffline } from './problem.js';
+import { asking, notSolved, WAIT } from './formandsolve.js';
+import { SILENT, untilOver } from './follower.js';
+import { asProblem, isOffline, Problem } from './problem.js';
 
 /** @import { Operation, Progress } from '#types/server' */
-/** @import { Problem } from './problem.js' */
 
 /** `doing`: what is said until the server reports. `question`: of the page's own solve. `is_exact`: to the Default accuracy, whatever the study mode is.
  *  @typedef {{ doing: string, started: number, question?: unknown, is_exact?: boolean }} About */
@@ -30,6 +30,18 @@ import { asProblem, isOffline } from './problem.js';
 
 /** @type {(now: Solve) => now is AtWork} */
 export const isAtWork = (now) => 'about' in now;
+/** Whether there is a report to draw: none came yet, or nobody answers, and `drawControls` has said so. @type {(now: Solve) => now is AtWork & { report: Progress }} */
+export const hasReport = (now) => isAtWork(now) && now.report != null && now.state !== 'silent';
+
+/** Solve, Stop and the progress bar of a page, as far as they are the same on every page.
+ *  @param {{ solve_button: HTMLButtonElement, stop_button: HTMLElement, bar: { el: HTMLElement, set: (share: number | null, text: string) => void } }} controls @param {Solve} now */
+export function drawControls({ solve_button, stop_button, bar }, now) {
+  const is_busy = isAtWork(now);
+  solve_button.disabled = is_busy;
+  stop_button.hidden = !is_busy;
+  bar.el.hidden = !is_busy;
+  if (is_busy && !hasReport(now)) bar.set(null, now.state === 'silent' ? `${SILENT}, ${fmt.time((Date.now() - now.about.started) / 1000)}` : now.about.doing);
+}
 
 /** The solves that were begun and have no number yet, by where it will be kept: a page that is left at once and opened again waits for it. @type {Map<string, Promise<void>>} */
 const beginning = new Map();
@@ -71,6 +83,7 @@ export function createSolve({ operation, key, form, draw, fail }) {
 
   /** @template Outcome @param {Omit<About, 'started'> & { started?: number }} about @param {(ask: Ask, say: (doing: string) => void) => Promise<Outcome>} act @returns {Promise<Outcome>} */
   async function during(about, act) {
+    if (isAtWork(now)) throw new Problem(WAIT);
     is_stopped = false;
     change({ state: 'asked', about: { started: Date.now(), ...about }, report: null });
     /** @type {Ask} */
@@ -115,6 +128,7 @@ export function createSolve({ operation, key, form, draw, fail }) {
    *   the answer
    */
   async function begin(question, { doing, carried = {}, before = null, sent = () => question, shown }) {
+    if (isAtWork(now)) { fail(new Problem(WAIT)); return; }
     const taken = asking(form);
     let hasNumber = () => {};
     beginning.set(key, new Promise((resolve) => { hasNumber = () => { beginning.delete(key); resolve(); }; }));
@@ -138,21 +152,38 @@ export function createSolve({ operation, key, form, draw, fail }) {
     const kept = store.get(key, /** @type {Kept | null} */ (null));
     if (kept?.id == null) return false;
     const { id } = kept;
+    if (isAtWork(now)) return true;
     try {
-      const { operation: its_operation, arguments: question } = await jobs.asked(id);
+      // (A server that is away when the page is opened: the page waits at work, as one does that stays.)
+      const silence = { doing: 'Solving…', started: Date.now() };
+      const { operation: its_operation, arguments: question } = await untilOver({
+        ask: () => jobs.asked(id), isOver: () => true, isLeft: () => is_left, onSilence: () => change({ state: isAtWork(now) && is_stopped ? 'stopping' : 'silent', about: silence, report: null }),
+      });
       if (its_operation !== operation) throw new Error('This is another calculation.');
-      const { started } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
-      if (is_left || isAtWork(now)) return true;
+      const { started } = (await jobs.list().catch(() => [])).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
+      if (is_left) return true;
+      // (Stop, pressed while nobody answered, is told now.)
+      const was_stopped = isAtWork(now) && is_stopped;
+      now = { state: 'none' };
       const { asked, carried = {} } = fill(question, kept);
       store.set(key, { id, own: true, asked, ...carried });
       ownSolve({ doing: 'Solving…', question: asked, started: started ?? Date.now() }, async () => watchJob(operation, id, heard), (answer, ask, say) => shown(answer, ask, say, { question, asked }));
+      if (was_stopped) stop();
       return true;
     } catch (why) {
       if (is_left) return true;
       if (!isOffline(why)) store.set(key, null);
+      if (isAtWork(now)) change({ state: 'failed', problem: asProblem(why) });
       fail(why);
       return false;
     }
+  }
+
+  function stop() {
+    if (!isAtWork(now)) return;
+    is_stopped = true;
+    change({ ...now, state: 'stopping' });
+    job?.cancel();
   }
 
   return {
@@ -162,12 +193,7 @@ export function createSolve({ operation, key, form, draw, fail }) {
     begin,
     follow,
     during,
-    stop() {
-      if (!isAtWork(now)) return;
-      is_stopped = true;
-      change({ ...now, state: 'stopping' });
-      job?.cancel();
-    },
+    stop,
     leave() {
       is_left = true;
       own?.leave();
