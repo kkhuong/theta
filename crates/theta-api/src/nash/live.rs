@@ -179,11 +179,13 @@ struct Shared {
     started: SystemTime,
     /// What it was made with.
     asked: OnceLock<Question>,
+    /// The study mode it was made with, and where Default would stop its call, for a result's `accuracy`.
+    mode: OnceLock<(theta_study::mode::Mode, theta_study::mode::DefaultStops)>,
 }
 
 impl Shared {
     fn new(mc: Option<mc::McStatus>, rounded: Vec<Warning>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new() })
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new(), mode: OnceLock::new() })
     }
 
     /// The hand as it is shown, with the warnings about rounded amounts.
@@ -462,25 +464,16 @@ fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
         let (source, thread_shared) = (Source::Nash(args.clone()), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
-    if let Some(m) = mode {
-        modes().lock().unwrap().insert(id.clone(), (m, stops?));
+    if let (Some(m), Ok((shared, _))) = (mode, find(&id)) {
+        let _ = shared.mode.set((m, stops?));
     }
     Ok(id)
 }
 
-/// The study mode a session was created with, and where Default would stop its call (for the result's `accuracy`).
-type Asked = (theta_study::mode::Mode, theta_study::mode::DefaultStops);
-
-fn modes() -> &'static Mutex<HashMap<String, Asked>> {
-    static MODES: OnceLock<Mutex<HashMap<String, Asked>>> = OnceLock::new();
-    MODES.get_or_init(Default::default)
-}
-
 /// Adds `mode` and `accuracy` to the hand a session shows, as `nash` has them, when it was created with a mode.
-fn describe_mode(id: &str, mut shown: Shown) -> Result<Shown, Error> {
-    let mode = modes().lock().unwrap().get(id).cloned();
-    if let Some((mode, stops)) = mode.filter(|_| shown.of_the_hand) {
-        theta_study::mode::describe("nash", mode, theta_study::mode::Source::Asked, &stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
+fn describe_mode(shared: &Shared, mut shown: Shown) -> Result<Shown, Error> {
+    if let Some((mode, stops)) = shared.mode.get().filter(|_| shown.of_the_hand) {
+        theta_study::mode::describe("nash", *mode, theta_study::mode::Source::Asked, stops, &mut shown.result, &mut shown.text).map_err(Error::Failed)?;
     }
     Ok(shown)
 }
@@ -582,7 +575,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown));
+        return mc::view(&shared, &commands, view).and_then(|shown| describe_mode(&shared, shown)).map(|shown| shared.said(shown));
     }
     let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -591,7 +584,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(id, shown)).map(|shown| shared.said(shown))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|shown| describe_mode(&shared, shown)).map(|shown| shared.said(shown))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -611,7 +604,6 @@ pub fn cancel(id: &str) -> bool {
 /// Forgets a session and frees its memory (a run in progress is stopped; a Monte Carlo hand is
 /// not written to its working file). False for an unknown session.
 pub fn close(id: &str) -> bool {
-    modes().lock().unwrap().remove(id);
     match registry().lock().unwrap().sessions.remove(id) {
         Some(session) => {
             session.shared.discard.store(true, Ordering::Relaxed);
