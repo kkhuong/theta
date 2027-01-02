@@ -328,8 +328,11 @@ pub(super) fn settling(p: &theta_preflop::mc::Progress, learnt_before: u64, setu
     said.join(". ")
 }
 
-/// A small number with the two digits that count.
+/// A small number with the two digits that count; next to nothing is 0.
 fn two_digits(x: f64) -> String {
+    if x.abs() < 1e-5 {
+        return "0".into();
+    }
     let places = (1.0 - x.abs().max(1e-9).log10().floor()).max(0.0) as usize;
     format!("{x:.places$}")
 }
@@ -532,6 +535,30 @@ pub(super) fn of_enumerated(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_number_shows_the_digits_that_count() {
+        assert_eq!([0.0, 0.00212, 0.057, 3.41].map(two_digits), ["0", "0.0021", "0.057", "3.4"]);
+    }
+
+    /// The decision that lets a hand settle, or keeps it from it, is named with what its move is worth.
+    #[test]
+    fn the_answer_says_which_part_of_the_rule_it_stands_still_by() {
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+        let look = |points: f64, worth_bb: f64| Look {
+            deals: MIN_DEALS,
+            gain: theta_preflop::mc::settled::AllSeats { at_least: 0.0, error: 0.0, at_most: 0.0 },
+            plays_on: false,
+            farthest: Some(Farthest { line: "[]".into(), points, worth_bb: Some(worth_bb) }),
+        };
+        let by = |look: &Look| still(look, &setup).map(|s| (s.by, s.text));
+        let (by_points, text) = by(&look(1.0, 1.0)).unwrap();
+        assert!(by_points == StillBy::Frequencies && text.ends_with("moved 1.0 points"), "{text}");
+        let (by_worth, text) = by(&look(5.3, 0.006)).unwrap();
+        assert!(by_worth == StillBy::Worth && text.ends_with("moved 5.3 points, worth only 0.0060bb there"), "{text}");
+        let moves = look(5.3, 0.06);
+        assert!(by(&moves).is_none() && missing(&moves, &setup)[0].ends_with("moved 5.3 points, worth 0.060bb there"));
+    }
 
     fn told(plays_on: bool, at_least: f64, error: f64, at_most: f64) -> Known {
         let worst = Won {

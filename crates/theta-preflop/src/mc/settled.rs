@@ -66,7 +66,10 @@ impl Farthest {
 
     /// It moved too far, but for next to nothing.
     pub fn only_its_worth_is_small(&self) -> bool {
-        !self.moved_little() && self.worth_bb.is_some_and(|worth| worth < SETTLED_MOVE_WORTH_BB)
+        !self.moved_little()
+            && self
+                .worth_bb
+                .is_some_and(|worth| worth < SETTLED_MOVE_WORTH_BB)
     }
 
     pub fn stands_still(&self) -> bool {
@@ -186,13 +189,12 @@ impl Look {
     /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement and its worth about as their
     /// square root.
     pub fn expected_deals(&self) -> u64 {
-        let too_far = self
-            .farthest
-            .as_ref()
-            .map_or(1.0, |f| {
-                let worth = f.worth_bb.map_or(f64::INFINITY, |worth| worth / SETTLED_MOVE_WORTH_BB);
-                (f.points / SETTLED_MOVE_POINTS).min(worth)
-            });
+        let too_far = self.farthest.as_ref().map_or(1.0, |f| {
+            let worth = f
+                .worth_bb
+                .map_or(f64::INFINITY, |worth| worth / SETTLED_MOVE_WORTH_BB);
+            (f.points / SETTLED_MOVE_POINTS).min(worth)
+        });
         let times = (too_far * too_far)
             .max(self.gain.at_least / gain_limit_bb(self.plays_on))
             .max(1.0);
@@ -344,10 +346,16 @@ mod tests {
         assert!(passes.settled());
         assert!(passes.farthest.unwrap().only_its_worth_is_small());
         assert!(!look(&[(far, much)]).settled(), "it costs something");
-        assert!(!look(&[(far, None)]).settled(), "nobody knows what it costs");
+        assert!(
+            !look(&[(far, None)]).settled(),
+            "nobody knows what it costs"
+        );
         let blocked = look(&[(far, little), (1.1 * SETTLED_MOVE_POINTS, much)]);
         assert!(!blocked.settled());
-        assert_eq!(blocked.farthest.unwrap().line, format!("[{}]", 1.1 * SETTLED_MOVE_POINTS));
+        assert_eq!(
+            blocked.farthest.unwrap().line,
+            format!("[{}]", 1.1 * SETTLED_MOVE_POINTS)
+        );
     }
 
     #[test]
