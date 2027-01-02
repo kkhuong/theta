@@ -54,10 +54,7 @@ fn told_to_stop(step: &Step, when: Told) -> Answer {
 
 /// A step is called more than once here: its file is there by then.
 fn may_overwrite(step: &mut Step) {
-    let mut operations = theta_api::operations().into_iter();
-    let schema = operations
-        .find(|o| o.name == step.op)
-        .map(|o| o.input_schema);
+    let schema = theta_api::operation(step.op).map(|known| &known.input_schema);
     if step.is_plain_call && schema.is_some_and(|s| s["properties"].get("overwrite").is_some()) {
         step.args["overwrite"] = json!(true);
     }

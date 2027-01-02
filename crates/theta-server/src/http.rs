@@ -785,7 +785,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
         };
     }
     if let Some(name) = path.strip_prefix("/api/") {
-        if !theta_api::operations().iter().any(|op| op.name == name) {
+        if theta_api::operation(name).is_none() {
             return Reply::error(404, err!("unknown operation \"{name}\"; GET /api/operations lists them"));
         }
         if request.method != "POST" {
@@ -908,7 +908,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
             _ => Reply::error(404, err!("nothing at {}", request.path())),
         };
     }
-    if action.is_some() || !theta_api::operations().iter().any(|op| op.name == first) {
+    if action.is_some() || theta_api::operation(first).is_none() {
         return Reply::error(404, err!("unknown operation \"{first}\"; GET /api/operations lists them"));
     }
     if request.method != "POST" {
@@ -935,7 +935,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
 
 fn operations_json() -> Value {
     let operations: Vec<Value> = theta_api::operations()
-        .into_iter()
+        .iter()
         .map(|op| json!({"name": op.name, "description": op.description, "input_schema": op.input_schema}))
         .collect();
     json!({"operations": operations})

@@ -89,7 +89,19 @@ pub struct Operation {
     pub input_schema: Value,
 }
 
-pub fn operations() -> Vec<Operation> {
+/// Every operation, in the order they are listed in. Made once: the schemas are half a megabyte, and a question is only held to one of them.
+pub fn operations() -> &'static [Operation] {
+    static OPERATIONS: std::sync::OnceLock<Vec<Operation>> = std::sync::OnceLock::new();
+    OPERATIONS.get_or_init(every_operation)
+}
+
+/// The operation called `name`.
+pub fn operation(name: &str) -> Option<&'static Operation> {
+    static BY_NAME: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static Operation>> = std::sync::OnceLock::new();
+    BY_NAME.get_or_init(|| operations().iter().map(|operation| (operation.name, operation)).collect()).get(name).copied()
+}
+
+fn every_operation() -> Vec<Operation> {
     let object = |properties: Value, required: &[&str]| {
         json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
     };
@@ -643,6 +655,7 @@ mod tests {
     fn every_operation_is_callable_and_described() {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
+            assert!(operation(op.name).is_some_and(|known| std::ptr::eq(known, op)), "{}: a name stands for one operation", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
             // packs: list; Play's tournament presets; the Sims Library's list of everything; badugi's first decision and a new game of it).
             if ["model_list", "model_from_vault", "fast_pack", "play_structures", "library_spots", "badugi_study", "badugi_tables", "badugi_play_new"].contains(&op.name) {

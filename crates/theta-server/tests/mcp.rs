@@ -110,7 +110,7 @@ fn initialize_list_and_call() {
     let tools = tools["tools"].as_array().unwrap();
     let operations = theta_api::operations();
     assert_eq!(tools.len(), operations.len());
-    for (tool, operation) in tools.iter().zip(&operations) {
+    for (tool, operation) in tools.iter().zip(operations) {
         assert_eq!(tool["name"], operation.name);
         assert_eq!(tool["description"], operation.description);
         assert_eq!(tool["inputSchema"], operation.input_schema);
