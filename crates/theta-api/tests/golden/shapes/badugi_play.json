@@ -23,6 +23,9 @@
         "[]": []
       }
     },
+    "folded": {
+      "[]": "boolean"
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -43,7 +46,13 @@
     },
     "phase": "string",
     "pot": "number",
+    "seats": {
+      "[]": "string"
+    },
     "session": "number",
+    "shown": {
+      "[]": "null"
+    },
     "stacks": {
       "[]": "number"
     },
@@ -74,6 +83,9 @@
         "[]": []
       }
     },
+    "folded": {
+      "[]": "boolean"
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -94,7 +106,13 @@
     },
     "phase": "string",
     "pot": "number",
+    "seats": {
+      "[]": "string"
+    },
     "session": "number",
+    "shown": {
+      "[]": "null"
+    },
     "stacks": {
       "[]": "number"
     },
@@ -125,6 +143,9 @@
         "[]": []
       }
     },
+    "folded": {
+      "[]": "boolean"
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -145,7 +166,13 @@
     },
     "phase": "string",
     "pot": "number",
+    "seats": {
+      "[]": "string"
+    },
     "session": "number",
+    "shown": {
+      "[]": "null"
+    },
     "stacks": {
       "[]": "number"
     },
@@ -200,6 +227,9 @@
         "[]": []
       }
     },
+    "folded": {
+      "[]": "boolean"
+    },
     "hand_no": "number",
     "hero": {
       "cards": "string",
@@ -220,7 +250,13 @@
     },
     "phase": "string",
     "pot": "number",
+    "seats": {
+      "[]": "string"
+    },
     "session": "number",
+    "shown": {
+      "[]": "null"
+    },
     "stacks": {
       "[]": "number"
     },

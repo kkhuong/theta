@@ -372,6 +372,22 @@ impl Hand {
     pub fn set_hole(&mut self, seat: usize, cards: [Card; 4]) {
         self.hole[seat] = cards;
     }
+    /// The same hand so far with other cards: `holes` for the seats that have one there, and a fresh stub of all that nobody
+    /// holds and nobody `thrown`. Who has drawn this round holds the new cards already.
+    pub fn redealt(&self, holes: &[Option<[Card; 4]>], thrown: u64, seed: u64) -> Hand {
+        let mut hand = self.clone();
+        let mut held = 0u64;
+        for (seat, cards) in holes.iter().enumerate() {
+            let Some(cards) = cards else { continue };
+            hand.hole[seat] = *cards;
+            held |= cards.iter().fold(0, |m, &c| m | 1 << c);
+            if let Some(mask) = &mut hand.pending[seat] {
+                *mask = 0;
+            }
+        }
+        hand.deck = Deck::without(held, thrown, seed);
+        hand
+    }
     pub fn stacks(&self) -> &[u32] {
         &self.stacks
     }

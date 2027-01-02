@@ -84,7 +84,7 @@ impl Seat {
         }
     }
 
-    fn of(h: &Hand, seat: usize) -> Seat {
+    pub fn of(h: &Hand, seat: usize) -> Seat {
         Seat::at((seat + h.n() - h.button()) % h.n(), h.n())
     }
 
@@ -451,6 +451,16 @@ impl TableStrategy {
     }
 
     pub(super) fn walk(&self, line: &[Choice]) -> Result<Walk, SolveError> {
+        self.walk_with(line, None)
+    }
+
+    /// The same where seat `free` may have done what the strategy never does: nobody asks for its range, which then stays as
+    /// it was.
+    pub(super) fn walk_with(
+        &self,
+        line: &[Choice],
+        free: Option<usize>,
+    ) -> Result<Walk, SolveError> {
         let buckets = buckets_with(&self.labels);
         let hand = Hand::start(self.spec.setup.clone())?;
         let deal = Place {
@@ -458,11 +468,20 @@ impl TableStrategy {
             hand,
             buckets,
         };
-        self.walk_from(deal, line)
+        self.walk_on(deal, line, free)
     }
 
     /// The decisions of `line`, which starts at `from`.
     pub(super) fn walk_from(&self, from: Place, line: &[Choice]) -> Result<Walk, SolveError> {
+        self.walk_on(from, line, None)
+    }
+
+    fn walk_on(
+        &self,
+        from: Place,
+        line: &[Choice],
+        free: Option<usize>,
+    ) -> Result<Walk, SolveError> {
         let Place {
             hand: mut h,
             ranges: mut range,
@@ -473,7 +492,13 @@ impl TableStrategy {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
             let mut after = h.clone();
             apply(&mut after, choice)?;
-            let (choices, at) = self.here(&h, &buckets)?;
+            let (choices, at) = match self.here(&h, &buckets) {
+                Err(SolveError::NeverPlayed) if free == Some(seat) => {
+                    h = after;
+                    continue;
+                }
+                here => here?,
+            };
             let left = h.street().draws_left();
             let mut took = at.chances;
             mul_each(&mut took, &range[seat]);
@@ -487,12 +512,13 @@ impl TableStrategy {
                 next = buckets.replaced(&next, left, n);
             }
             let total = sum(&next);
-            if total <= 0.0 {
+            if total > 0.0 {
+                next.iter_mut()
+                    .for_each(|x| *x = (*x as f64 / total) as f32);
+                range[seat] = next;
+            } else if free != Some(seat) {
                 return Err(SolveError::NeverPlayed);
             }
-            next.iter_mut()
-                .for_each(|x| *x = (*x as f64 / total) as f32);
-            range[seat] = next;
             steps.push(step);
             h = after;
         }

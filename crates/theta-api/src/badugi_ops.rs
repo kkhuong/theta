@@ -123,8 +123,9 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_play_new",
-            description: "Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. \
-                          Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
+            description: "Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. \
+                          At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. \
+                          Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
                           both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier \
                           rounds are approximate: they end in expected showdown value. Draws maximise that value, so \
                           the bot never snows. With bot \"blueprint\" earlier bets and draws come from a sampled \
@@ -132,14 +133,16 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "seed": {"type": "integer", "description": "Deal seed."},
-                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "bot": {"type": "string", "enum": ["quick", "blueprint", "table"], "description": "table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players at the table, you among them. More than two need a trained file, as badugi_study does."},
+                    "stack_bb": {"type": "integer", "minimum": 1, "description": "Stack of each player in big blinds, as in badugi_study. Left out: 20 heads-up, the table's usual one elsewhere."},
                 }),
                 &["seed"],
             ),
         },
         Operation {
             name: "badugi_play_act",
-            description: "Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
+            description: "Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.",
             input_schema: object(
                 json!({
                     "session": session_schema(),
@@ -150,7 +153,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_play_draw",
-            description: "Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
+            description: "Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.",
             input_schema: object(
                 json!({
                     "session": session_schema(),
@@ -161,20 +164,20 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_play_next",
-            description: "Heads-up Badugi Play: deal the next hand once this one is over. The button moves.",
+            description: "Badugi Play: deal the next hand once this one is over. The button moves.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_review",
-            description: "Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's \
+            description: "Badugi Play: review your decisions in the hand just finished. Each has the solver's \
                           strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. \
-                          source says what judged it: exact (last round), blueprint (sampled, with its error), \
+                          source says what judged it: exact (last round), blueprint and table (played out many times, with the error), \
                           check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
         Operation {
             name: "badugi_play_state",
-            description: "Heads-up Badugi Play: the current table, without acting.",
+            description: "Badugi Play: the current table, without acting.",
             input_schema: object(json!({"session": session_schema()}), &["session"]),
         },
     ]
@@ -331,6 +334,7 @@ fn session_schema() -> Value {
 }
 
 fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
+    let hand = |x: &theta_play::badugi::HandView| json!({"cards": x.cards, "name": x.name, "size": x.size, "live": x.live});
     json!({
         "session": session,
         "hand_no": v.hand_no,
@@ -341,8 +345,11 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
         "button": v.button,
         "human": v.human,
         "actor": v.actor,
-        "hero": {"cards": v.hero.cards, "name": v.hero.name, "size": v.hero.size, "live": v.hero.live},
-        "bot": v.bot.as_ref().map(|b| json!({"cards": b.cards, "name": b.name, "size": b.size, "live": b.live})),
+        "hero": hand(&v.hero),
+        "bot": v.shown.iter().flatten().next().filter(|_| v.seats.len() == 2).map(hand),
+        "seats": v.seats.iter().map(|s| s.word()).collect::<Vec<_>>(),
+        "folded": v.folded,
+        "shown": v.shown.iter().map(|x| x.as_ref().map(hand)).collect::<Vec<_>>(),
         "legal": v.legal.iter().map(|a| a.word()).collect::<Vec<_>>(),
         "drawing": v.drawing,
         "draw_hint": v.draw_hint,
@@ -356,7 +363,7 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
         "drew": v.drew(),
         "last_off": v.last_exploitability.filter(|_| v.last_pot > 0.0).map(|x| x / v.last_pot),
         "bot_training": v.bot_training,
-        "bunching": NO_BUNCHING,
+        "bunching": if v.seats.len() == 2 { NO_BUNCHING } else { FOLDED_APART },
         "cap": v.cap,
         "bot_kind": v.bot_kind.word(),
         "bot_status": v.bot_status,
@@ -492,13 +499,12 @@ fn shorts(x: &[f64]) -> Vec<f64> {
     x.iter().copied().map(short).collect()
 }
 
-fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
-    let line: Vec<Choice> = a
-        .line
-        .iter()
-        .map(|s| parse_choice(s))
-        .collect::<Result<_, _>>()?;
-    let usual = library::Table::usual(a.players);
+/// The table meant by `players` and `stack_bb`, and what this computer has: for how many players, and which stacks for so many.
+fn table_asked(
+    players: usize,
+    stack_bb: Option<u32>,
+) -> Result<(library::Table, Vec<usize>, Vec<u32>), Error> {
+    let usual = library::Table::usual(players);
     let mut known = library::tables();
     // Of two players there is always one: this computer trains a quick one if it has to.
     let quick = library::Table::usual(two());
@@ -510,33 +516,44 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     tables.dedup();
     let stacks: Vec<u32> = known
         .iter()
-        .filter(|t| t.players == a.players)
+        .filter(|t| t.players == players)
         .map(|t| t.big_blinds)
         .collect();
     // Without a word about it the usual stack, or whatever there is.
-    let asked = match (a.stack_bb, &stacks[..]) {
+    let asked = match (stack_bb, &stacks[..]) {
         (Some(x), _) => x,
         (None, all) if all.contains(&usual.big_blinds) => usual.big_blinds,
         (None, all) => all.first().copied().unwrap_or(usual.big_blinds),
     };
     let asked = library::Table {
-        players: a.players,
+        players: players,
         big_blinds: asked,
     };
     let Some(table) = library::played_like(asked, &known) else {
         return Err(if stacks.is_empty() {
             err!(
                 "players: this computer has no strategy for {}; it has {tables:?}",
-                a.players
+                players
             )
         } else {
             err!(
                 "stack_bb: this computer has no strategy for {} big blinds at {}-max; it has {stacks:?}",
                 asked.big_blinds,
-                a.players
+                players
             )
         });
     };
+    Ok((table, tables, stacks))
+}
+
+fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
+    let line: Vec<Choice> = a
+        .line
+        .iter()
+        .map(|s| parse_choice(s))
+        .collect::<Result<_, _>>()?;
+    let (table, tables, stacks) = table_asked(a.players, a.stack_bb)?;
+    let quick = library::Table::usual(two());
     let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
     if !TARGETS.contains(&target) {
         return Err(err!(
@@ -741,6 +758,9 @@ struct BadugiPlayNewArgs {
     seed: u64,
     #[serde(default)]
     bot: Option<Bot>,
+    #[serde(default = "two")]
+    players: usize,
+    stack_bb: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -748,12 +768,37 @@ struct BadugiPlayNewArgs {
 enum Bot {
     Quick,
     Blueprint,
+    Table,
 }
 
 fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, Error> {
-    let game = match a.bot.unwrap_or(Bot::Quick) {
-        Bot::Quick => theta_play::badugi::HuPlay::new(a.seed),
-        Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed),
+    use theta_play::badugi::{Game, HuPlay, TablePlay};
+    let usual = if a.players == two() && a.stack_bb.is_none() {
+        Bot::Quick
+    } else {
+        Bot::Table
+    };
+    let game = match a.bot.unwrap_or(usual) {
+        Bot::Table => {
+            let (table, ..) = table_asked(a.players, a.stack_bb)?;
+            let strategy = library::strategy(table).map_err(|e| err!("{e}"))?;
+            let strategy = strategy.ok_or_else(|| {
+                err!(
+                    "this computer has no trained strategy for {} players with {} big blinds each ({}); badugi_study says which there are",
+                    table.players,
+                    table.big_blinds,
+                    table.file()
+                )
+            })?;
+            TablePlay::new(a.seed, strategy).map(Game::Table)
+        }
+        _ if a.players != two() || a.stack_bb.is_some() => {
+            return Err(err!(
+                "bot: quick and blueprint play heads-up with 20 big blinds; any other table has bot \"table\""
+            ))
+        }
+        Bot::Quick => HuPlay::new(a.seed).map(Game::HeadsUp),
+        Bot::Blueprint => HuPlay::with_blueprint(a.seed).map(Game::HeadsUp),
     }
     .map_err(Error::from_cause)?;
     let view = game.view();
@@ -774,7 +819,7 @@ fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, Error> {
 
 fn with_play<T>(
     session: u64,
-    f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, theta_play::badugi::PlayError>,
+    f: impl FnOnce(&mut theta_play::badugi::Game) -> Result<T, theta_play::badugi::PlayError>,
 ) -> Result<T, Error> {
     theta_play::badugi::sessions::with(session, f).map_err(Error::from_cause)
 }

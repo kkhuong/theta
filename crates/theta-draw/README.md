@@ -363,6 +363,14 @@ One round alone, the rest played as trained (120 lines each):
 3. **Checked:** random lines at 5, 8, 12, 20 and 60 big blinds, 2,420 decisions, 388 with someone all in, 43 solved on from where they stood: no error, every mix adds up.
 4. **Not yet:** stacks that differ below that limit. Rules, side pots, views and trainer take a stack for each seat; `Table`, the file names and `train_table` take one for all.
 
+## Think-through, Play at a table (2027-01-02)
+
+1. **Who else uses this?** `theta-play/src/badugi/table.rs` is a sitting of its own beside the heads-up one, and `sessions::Game` is either; the operations and the page ask both the same. `PlayView` has lists by seat in place of pairs. `play` here now starts from any point of a hand, not the deal alone.
+2. **Same logic twice?** The bots, the responders' matches and the played-out review take their turns by one pair, `choice_of` and `passive`. A decision is judged in one place (`review::judge`).
+3. **Silent mistakes:** hands dealt to the others that the line rules out (they come from the ranges the walk leaves), or that hold a card of ours, of each other's or one we threw (`Hand::redealt`); cards drawn twice by who has drawn this round already; a human who did what the strategy never does (nobody asks for that seat's range: `walk_with`); luck taken for skill, so each choice is played out with the same cards and the error is of the gap. `played_out_and_counted_to_the_end_agree` holds it to the exact count.
+4. **Seats:** the button keeps its chair and the human moves on, as the strategy is read by seat.
+5. **Limits:** the others are dealt one after the other, so with many of them their cards weigh a little less on each other than they should. Where the strategy has nothing to say, a decision is not judged.
+
 ## Think-through, what every choice wins (2027-01-02)
 
 1. **Who else uses this?** `Row::values` is empty unless asked for, so every reader of a line sees what it saw. `rest.rs` counts them with the walk that grades a strategy (`loss`), `last_round.rs` with the one Play's review asks (`action_values`, now a column of `values_at`).

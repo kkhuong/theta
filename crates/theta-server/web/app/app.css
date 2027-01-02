@@ -363,6 +363,8 @@ dialog > .toasts { position: absolute; }
 .bd-tool { display: flex; flex-direction: column; gap: var(--s4); max-width: 640px; }
 .bd-hand { display: flex; flex-direction: column; gap: 6px; }
 .bd-cards { display: flex; gap: 8px; }
+.bd-others { display: flex; flex-direction: column; gap: 8px; }
+.bd-seat.out { opacity: 0.5; }
 .bd-card { padding: 0; border: 2px solid transparent; border-radius: 5px; background: none; cursor: pointer; }
 .bd-card .card { width: 40px; height: 54px; font-size: 18px; }
 .bd-card.live { border-color: var(--accent, #1a4a8a); }
@@ -1082,6 +1084,7 @@ input[data-unread]:focus, textarea[data-unread]:focus { outline-color: var(--dan
 .heat-tbl td.heat-self { background: var(--surface-2); }
 .heat-legend { display: flex; align-items: center; gap: 6px; }
 .heat-bar { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--heat-lo), var(--heat-hi)); border: 1px solid var(--line); }
+.heat-bar.up { background: linear-gradient(90deg, var(--heat-lo), color-mix(in srgb, var(--heat-pos) 71%, var(--heat-lo)), var(--heat-pos)); }
 .heat-bar.div { background: linear-gradient(90deg, var(--heat-neg), var(--heat-lo), var(--heat-pos)); }
 .hg { border-collapse: separate; border-spacing: 1px; table-layout: fixed; width: 100%; max-width: 560px; background: var(--rv-gap); font-variant-numeric: tabular-nums; }
 .hg-c { height: 34px; padding: 2px 3px; vertical-align: top; background: var(--rv-empty); font-size: 10px; line-height: 1.15; overflow: hidden; }
@@ -2718,6 +2721,8 @@ dd.im-v-mistake { color: var(--danger); }
 .bs-grid > span { display: grid; place-items: center; font-weight: 600; opacity: .7; }
 .bs-cell { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: #f0f2f6; color: #10182c; font: inherit; cursor: pointer; }
 .bs-cell.none { opacity: .45; } .bs-cell.sel { outline: 3px solid #10182c; outline-offset: -1px; z-index: 1; } .bs-cell b { position: relative; font-weight: 600; }
+.bs-cell small { position: relative; display: block; font-size: 10px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bs-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 34px; margin-bottom: 12px; }
 .bs-cell .bs-bar { position: absolute; inset: 0; height: 100%; border-radius: 0; }
 .bs-bar { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: #f0f2f6; } .bs-bar i { height: 100%; }
 .bs-tool h3 { margin: 22px 0 8px; } .bs-tool .bd-cards { margin: 10px 0; }

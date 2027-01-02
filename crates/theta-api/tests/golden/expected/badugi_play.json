@@ -49,7 +49,19 @@
       "op": "badugi_play_state",
       "only": {
         "/your_turn": true,
-        "/actor": 0
+        "/actor": 0,
+        "/seats": [
+          "BTN",
+          "BB"
+        ],
+        "/folded": [
+          false,
+          false
+        ],
+        "/shown": [
+          null,
+          null
+        ]
       }
     },
     {
@@ -66,7 +78,11 @@
     },
     {
       "op": "badugi_play_new",
-      "error": "bot must be quick or blueprint, not the text \"other\""
+      "error": "bot must be quick, blueprint or table, not the text \"other\""
+    },
+    {
+      "op": "badugi_play_new",
+      "error": "bot: quick and blueprint play heads-up with 20 big blinds; any other table has bot \"table\""
     },
     {
       "op": "badugi_play_act",

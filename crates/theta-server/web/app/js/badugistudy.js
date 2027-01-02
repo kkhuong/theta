@@ -6,6 +6,7 @@ import { run } from './api.js';
 import { h, clear, field, text, button, segmented, showProblem, clearProblem, toast, runJob } from './ui.js';
 import { bb, groupFolds } from './simsmodel.js';
 import { keepInView, stripCard } from './strip.js';
+import { divergingFill, heatFill, heatLegend } from './heat.js';
 import { cardEl } from './spotparts.js';
 import { COLORS, RANKS, boxOf, ending, label, ordered, priced, stripOf, sum, walk, worth } from './badugimodel.js';
 
@@ -25,6 +26,10 @@ const WAIT_MS = 5000;
 // How exact the rest of the hand is solved, in percent of the pot: fine enough to study, or finer and slower.
 const TARGETS = ['0.5', '0.2', '0.1', '0.05'];
 const TARGET_KEY = 'theta.badugi.draw3';
+// What the squares show: how often, what a hand wins as it is played, or what one action loses against its best.
+/** @typedef {'strategy' | 'ev' | 'loss'} Look */
+const LOOK_KEY = 'theta.badugi.look';
+const lookKept = () => { const x = localStorage.getItem(LOOK_KEY); return /** @type {Look} */ (x === 'ev' || x === 'loss' ? x : 'strategy'); };
 const remembered = () => { const x = localStorage.getItem(TARGET_KEY); return x && TARGETS.includes(x) ? x : '0.2'; };
 
 /** @param {string} c */
@@ -35,6 +40,7 @@ export function badugiStudy() {
   const status = h('p', { class: 'small muted' });
   const stripEl = h('nav', { class: 'sm-strip', 'aria-label': 'Hand' });
   const mixEl = h('div', { class: 'bs-mix' });
+  const lookEl = h('div', { class: 'bs-look' });
   const mainEl = h('div', { class: 'bs-grid', style: { '--n': 12 } });
   const lowEl = h('div', { class: 'bs-grid bs-low', style: { '--n': 13 } });
   const boxTitle = h('h3');
@@ -63,6 +69,9 @@ export function badugiStudy() {
   /** @type {{ table: string, before: string[] } | null} */
   let solved = null;
   let target = remembered();
+  let look = lookKept();
+  /** The action whose loss is shown; null: the one taken most. @type {string | null} */
+  let losing = null;
   /** The solve under way, which nobody waits for once another decision is asked for. @type {{ cancel: () => Promise<void> } | null} */
   let solving = null;
 
@@ -117,7 +126,8 @@ export function badugiStudy() {
   /** What each choice wins some hands, best first. @param {Row[]} hands */
   const wins = (hands) => {
     const all = worth(here(), hands).sort((a, b) => a.less - b.less);
-    return all.length ? h('p', { class: 'small muted bs-ev' }, `EV: ${all.map((x) => `${label(x.choice)} ${signed(x.wins)}${x.less >= 0.005 * here().big_blind ? ` (${signed(-x.less)})` : ''}`).join(', ')}`) : null;
+    const line = all.map((x) => `${label(x.choice)} ${signed(x.wins)}${x.less >= 0.005 * here().big_blind ? `, ${bb(x.less / here().big_blind, 'bb')} less than the best` : ''}`);
+    return all.length ? h('p', { class: 'small muted bs-ev' }, `EV: ${line.join('; ')}`) : null;
   };
   const signed = (/** @type {number} */ x) => { const s = (x / here().big_blind).toFixed(2); return `${Number(s) > 0 ? '+' : ''}${Number(s) === 0 ? '0.00' : s.replace('-', '−')}bb`; };
 
@@ -200,14 +210,52 @@ export function badugiStudy() {
     requestAnimationFrame(() => keepInView(stripEl));
   }
 
+  /** The chips each hand of a square wins as it is played. @param {Row[]} hands */
+  const won = (hands) => {
+    let [weight, total] = [0, 0];
+    for (const x of hands) x.chances.forEach((c, i) => { const v = x.values?.[i]; if (v != null) { weight += x.weight * c; total += x.weight * c * v; } });
+    return weight > 0 ? total / weight : null;
+  };
+  const counted = () => here().hands.some((x) => x.values?.some((v) => v != null));
+  const mostTaken = () => { const { choices, mix } = here(); return choices[mix.indexOf(Math.max(...mix))]; };
+  const lossOf = () => (losing && here().choices.includes(losing) ? losing : mostTaken());
+  /** What the look makes of a square, in chips; null where nothing was counted. @param {Row[]} hands */
+  const heat = (hands) => (look === 'ev' ? won(hands) : worth(here(), hands).find((x) => x.choice === lossOf())?.less ?? null);
+  /** The chips at the dark end. A loss of half the pot or more is as dark as it gets. */
+  let full = 1;
+
+  function paintLook() {
+    const possible = priced(here()) && !here().exact_by_net, ready = possible && counted();
+    const on = ready ? look : 'strategy';
+    if (ready && look !== 'strategy') {
+      const all = [...boxes.values()].map((x) => heat(x) ?? 0);
+      const most = Math.max(...all, 0);
+      full = Math.max(look === 'loss' ? Math.min(most, here().pot / 2) : most, 1e-9);
+      if (most <= 0) full = 1;
+    }
+    const big = here().big_blind, end = (/** @type {boolean} */ more) => `${bb(full / big, 'bb')}${more ? ' or more' : ''}`;
+    clear(lookEl, [
+      segmented([['strategy', 'Strategy', 'How often each hand takes each action'], ['ev', 'EV', 'What each hand wins from here on, folding being 0'], ['loss', 'EV loss', 'What an action gives up against the best one']], on,
+        (x) => { look = /** @type {Look} */ (x); localStorage.setItem(LOOK_KEY, x); paintLook(); paintBoxes(); }, { label: 'What the chart shows' }),
+      on === 'loss' ? segmented(order().map((i) => [here().choices[i], label(here().choices[i])]), lossOf(), (x) => { losing = x; paintLook(); paintBoxes(); }, { label: 'Action', small: true }) : null,
+      on === 'ev' ? heatLegend('0', end(false)) : on === 'loss' ? heatLegend('0', end(full < Math.max(...[...boxes.values()].map((x) => heat(x) ?? 0))), { up: true }) : null,
+      ready ? null : h('span', { class: 'small muted' }, possible ? 'EV is being counted…' : here().exact_by_net ? 'No EV where a net solved draw 1 alone.' : 'EV between two players, after the first draw.'),
+    ].filter(Boolean));
+    if (!ready) for (const b of lookEl.querySelectorAll('button')) if (b.dataset.value !== 'strategy') b.disabled = true;
+    return on;
+  }
+
   /** @param {string} key @param {string} name */
   function cell(key, name) {
     const hands = boxes.get(key);
     const possible = key.startsWith('low') ? Number(key.split(',')[1]) >= Number(key.split(',')[2]) : true;
     if (!possible) return h('span');
     const { weight, mix } = hands ? sum(here(), hands) : { weight: 0, mix: [] };
-    return h('button', { type: 'button', class: `bs-cell${weight ? '' : ' none'}${key === box ? ' sel' : ''}`, 'aria-label': `${name}: ${weight ? words(mix) : 'not in this range'}`, onclick: () => { box = key; paintBoxes(); } },
-      weight ? bars(mix) : null, h('b', null, name));
+    const shown = hands && look !== 'strategy' && counted() ? heat(hands) : undefined;
+    const fill = shown == null ? null : look === 'ev' ? heatFill(shown / full) : divergingFill(shown / full);
+    const said = shown == null ? '' : `, ${look === 'ev' ? 'wins' : `${label(lossOf())} loses`} ${bb(shown / here().big_blind, 'bb')}`;
+    return h('button', { type: 'button', class: `bs-cell${weight ? '' : ' none'}${key === box ? ' sel' : ''}`, 'aria-label': `${name}: ${weight ? words(mix) : 'not in this range'}${said}`, title: weight ? `${name}: ${words(mix)}${said}` : null, style: fill, onclick: () => { box = key; paintBoxes(); } },
+      weight && shown === undefined ? bars(mix) : null, h('b', null, name), shown != null ? h('small', null, (shown / here().big_blind).toFixed(2)) : null);
   }
 
   function paintBoxes() {
@@ -259,6 +307,7 @@ export function badugiStudy() {
   function paint() {
     const spot = here();
     clear(mixEl, [bars(spot.mix), h('p', { class: 'small' }, `The whole range: ${words(spot.mix)}.`)]);
+    paintLook();
     paintBoxes();
     clear(holdsEl, [4, 3, 2, 1].map((n) => {
       const all = sum(spot, spot.hands.filter((x) => x.live.length === n));
@@ -277,7 +326,7 @@ export function badugiStudy() {
   const targetEl = h('div', { class: 'row bs-target', hidden: true }, h('span', { class: 'small muted' }, 'Accuracy, % of the pot'),
     segmented(TARGETS.map((x) => [x, x]), target, (x) => { target = x; localStorage.setItem(TARGET_KEY, x); load(walked ? upTo(walked.cur) : []); }, { label: 'Accuracy' }));
   const colsEl = h('div', { class: 'bs-cols' },
-    h('div', null,
+    h('div', null, lookEl,
       h('div', { class: 'bs-halves' }, h('span', null, 'Three-card hands'), h('span', null, 'Badugis')), mainEl,
       h('div', { class: 'bs-halves' }, h('span', null, 'Two-card hands, one-card on the diagonal')), lowEl),
     h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl));

@@ -3,7 +3,8 @@
 use super::bot::BotKind;
 use theta_cards::badugi::{evaluate, hand_text};
 use theta_cards::cards::Card;
-use theta_draw::rules::{BetAction, Phase, Street};
+use theta_draw::rules::{BetAction, Hand, Phase, Street};
+use theta_draw::solve::spot::Seat;
 
 #[derive(Clone, Debug)]
 pub struct HandView {
@@ -23,30 +24,46 @@ pub(super) fn cards_view(cards: [Card; 4]) -> HandView {
     }
 }
 
+pub(super) fn draw_counts(h: &Hand) -> Vec<[u8; 3]> {
+    let of = |s| [0, 1, 2].map(|draw| h.draw_count(s, draw));
+    (0..h.n()).map(of).collect()
+}
+
+/// How many draws each of two players has behind it.
+pub(super) fn draws_done(h: &Hand) -> Vec<usize> {
+    let before = 3 - h.street().draws_left();
+    let now = |s| h.phase() == Phase::Drawing && h.has_acted(s);
+    (0..h.n()).map(|s| before + usize::from(now(s))).collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct PlayView {
     pub hand_no: u32,
     pub street: Street,
     pub phase: Phase,
     pub pot: u32,
-    pub stacks: [u32; 2],
+    /// By seat, as everything below that is a list.
+    pub stacks: Vec<u32>,
+    pub seats: Vec<Seat>,
+    pub folded: Vec<bool>,
+    /// The hands the others show at the end.
+    pub shown: Vec<Option<HandView>>,
     pub button: usize,
     pub human: usize,
     pub actor: Option<usize>,
     pub hero: HandView,
-    pub bot: Option<HandView>,
     pub legal: Vec<BetAction>,
     pub drawing: bool,
     pub draw_hint: Option<String>,
     pub your_turn: bool,
-    pub draw_counts: [[u8; 3]; 2],
+    pub draw_counts: Vec<[u8; 3]>,
     pub log: Vec<String>,
     pub last_iterations: usize,
     pub last_exploitability: Option<f64>,
     /// Pot at the start of that solve.
     pub last_pot: f64,
     /// How many of `draw_counts` have happened.
-    pub draws_done: [usize; 2],
+    pub draws_done: Vec<usize>,
     pub cap: bool,
     /// The bot playing this hand.
     pub bot_kind: BotKind,
@@ -57,7 +74,8 @@ pub struct PlayView {
 
 impl PlayView {
     /// How many cards each seat has drawn, draw by draw.
-    pub fn drew(&self) -> [&[u8]; 2] {
-        [0, 1].map(|s| &self.draw_counts[s][..self.draws_done[s]])
+    pub fn drew(&self) -> Vec<&[u8]> {
+        let of = self.draw_counts.iter().zip(&self.draws_done);
+        of.map(|(counts, &done)| &counts[..done]).collect()
     }
 }

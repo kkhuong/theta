@@ -9,7 +9,7 @@ use super::spec::{bets, TableSpec};
 use super::view::View;
 use crate::hands::combo_index;
 use crate::hands::draw_value::Rng;
-use crate::rules::{BetAction, Hand, Phase};
+use crate::rules::{BetAction, Hand, Phase, RuleError};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -213,42 +213,48 @@ impl Player for Blueprint {
     }
 }
 
-/// Net chips of each seat after one dealt hand, and how many decisions nobody had an answer to. Those are played
+/// What `player` does as the one to act in `h`. None where it has no answer.
+pub fn choice_of(player: &dyn Player, h: &Hand, rng: &mut Rng) -> Option<Act> {
+    let u = rng.unit();
+    let chances = player.chances(h, h.hole(h.actor()?))?;
+    let mut acc = 0.0;
+    let one = chances.iter().find(|x| {
+        acc += x.1;
+        u < acc
+    });
+    one.or(chances.last()).map(|x| x.0)
+}
+
+/// What is done where nobody has an answer: nothing thrown, no chip more than must be.
+pub fn passive(h: &Hand) -> Act {
+    if h.phase() == Phase::Drawing {
+        Act::Draw(0)
+    } else if h.legal_bets().contains(&BetAction::Check) {
+        Act::Bet(BetAction::Check)
+    } else {
+        Act::Bet(BetAction::Call)
+    }
+}
+
+/// `h` after `act`, whose draw is a mask over the cards of the player to act.
+pub fn act_on(h: &mut Hand, act: Act) -> Result<(), RuleError> {
+    match act {
+        Act::Bet(b) => h.bet(b),
+        Act::Draw(m) => h.draw(m),
+    }
+}
+
+/// Net chips of each seat once `h` is played to its end, and how many decisions nobody had an answer to. Those are played
 /// passively, without a draw.
-pub fn play(start: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
-    let mut h = start.clone();
+pub fn play(h: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
+    let mut h = h.clone();
     let mut lost = 0;
     while let Some(s) = h.actor() {
-        let hole = h.hole(s);
-        let u = rng.unit();
-        let act = match players[s].chances(&h, hole) {
-            Some(c) => {
-                let mut acc = 0.0;
-                c.iter()
-                    .find(|x| {
-                        acc += x.1;
-                        u < acc
-                    })
-                    .or(c.last())
-                    .expect("a choice")
-                    .0
-            }
-            None => {
-                lost += 1;
-                if h.phase() == Phase::Drawing {
-                    Act::Draw(0)
-                } else if h.legal_bets().contains(&BetAction::Check) {
-                    Act::Bet(BetAction::Check)
-                } else {
-                    Act::Bet(BetAction::Call)
-                }
-            }
-        };
-        match act {
-            Act::Bet(b) => h.bet(b),
-            Act::Draw(m) => h.draw(m),
-        }
-        .expect("an action the rules offer");
+        let act = choice_of(players[s], &h, rng).unwrap_or_else(|| {
+            lost += 1;
+            passive(&h)
+        });
+        act_on(&mut h, act).expect("an action the rules offer");
     }
     (
         (0..h.n())

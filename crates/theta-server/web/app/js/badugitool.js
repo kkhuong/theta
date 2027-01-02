@@ -1,4 +1,4 @@
-// theta app: heads-up Badugi. Play vs a bot, draw 3 solve, and ranking.
+// theta app: Badugi. Play against bots, heads-up or at a table, draw 3 solve, and ranking.
 // Play: badugi_play_new / act / draw / next / review / state. Draw 3: badugi_solve_last_round.
 // Ranking tryout stays below: badugi_deal, badugi_draw, badugi_showdown.
 
@@ -8,7 +8,7 @@ import { cardEl } from './spotparts.js';
 
 /**
  * The table as every play operation answers it; what a golden's hand had none of is typed here.
- * @typedef {Omit<import('../../../types/operations').Answers['badugi_play_state'], 'bot' | 'draw_hint' | 'drew' | 'last_off'> & { bot: { cards: string, live: number, name: string } | null, draw_hint: string | null, drew: number[][], last_off: number | null }} View
+ * @typedef {Omit<import('../../../types/operations').Answers['badugi_play_state'], 'bot' | 'shown' | 'draw_hint' | 'drew' | 'last_off'> & { shown: ({ cards: string, live: number, name: string } | null)[], draw_hint: string | null, drew: number[][], last_off: number | null }} View
  */
 /** @typedef {{ cards: string, name: string, live: string, discard: Set<string> }} Side */
 
@@ -38,7 +38,7 @@ function paintCards(el, cards, liveMask, thrown, onPick) {
   }));
 }
 
-const drawsText = (/** @type {View} */ v, /** @type {number} */ seat) => (v.drew[seat].length ? ` · drew ${v.drew[seat].join(', ')}` : '');
+const drawsText = (/** @type {View} */ v, /** @type {number} */ seat) => (v.drew[seat].length ? [`drew ${v.drew[seat].join(', ')}`] : []);
 /** What a review adds up, and how many decisions that leaves out. @param {import('../../../types/operations').Answers['badugi_play_review']} r */
 const reviewed = (r) => {
   if (!r.decisions.length) return 'you had no decisions in this hand';
@@ -48,7 +48,7 @@ const reviewed = (r) => {
 
 const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
 /** @type {Record<string, string>} */
-const SOURCE = { exact: 'exact solve', blueprint: 'blueprint, sampled', 'check-down': 'approximate, assumes a check-down', none: 'no solve for this spot' };
+const SOURCE = { exact: 'exact solve', blueprint: 'blueprint, sampled', table: 'the trained table, played out many times', 'check-down': 'approximate, assumes a check-down', none: 'no solve for this spot' };
 const signed = (/** @type {number} */ x) => (x > -0.05 ? '+' : '−') + Math.abs(x).toFixed(1);
 
 export function badugiTool() {
@@ -57,9 +57,8 @@ export function badugiTool() {
   const table = h('div', { class: 'bd-table', hidden: true });
   const logEl = h('pre', { class: 'bd-log', hidden: true });
   const heroCards = h('div', { class: 'bd-cards' });
-  const botCards = h('div', { class: 'bd-cards' });
+  const othersEl = h('div', { class: 'bd-others' });
   const heroLabel = h('div', { class: 'fld-l' });
-  const botLabel = h('div', { class: 'fld-l' });
   const acts = h('div', { class: 'row' });
   /** @type {Set<string>} */
   const thrown = new Set();
@@ -68,9 +67,34 @@ export function badugiTool() {
   let busy = false;
 
   const startBtn = button('Start playing', start, { kind: 'primary' });
-  /** @type {'quick' | 'blueprint'} */
+  /** @type {'quick' | 'blueprint' | 'table'} */
   let botKind = 'blueprint';
-  const botPick = segmented([['blueprint', 'Blueprint bot'], ['quick', 'Quick bot']], botKind, (v) => { botKind = v; }, { label: 'Bot' });
+  let players = 2;
+  /** Big blinds each; null: the table's usual stack. @type {number | null} */
+  let stack = null;
+  const pickEl = h('div', { class: 'bs-tables' });
+  /** The tables there is a strategy for, and how deep each is. The bot can be chosen only where there is more than one. @param {number} n */
+  async function offer(n) {
+    try {
+      const r = /** @type {import('./badugimodel.js').Study} */ (await run('badugi_study', { players: n }));
+      players = n;
+      const stacks = r.ready ? r.stacks_bb : [], deepAbove = r.ready ? r.deep_above_bb : Infinity;
+      stack = r.ready ? r.stack_bb : null;
+      clear(pickEl, [
+        r.tables.length > 1 && segmented(r.tables.map((x) => [String(x), `${x}-max`]), String(n), (x) => offer(Number(x)), { label: 'Table' }),
+        stacks.length > 1 && segmented(stacks.map((x) => [String(x), x > deepAbove ? `Over ${deepAbove}bb` : `${x}bb`]), String(stack), (x) => { stack = Number(x); bots(); }, { label: 'Stacks' }),
+      ].filter(Boolean));
+      bots();
+    } catch (e) { showProblem(errEl, e); }
+  }
+  /** Heads-up with 20 big blinds there are bots who solve as they go. */
+  const solvers = () => players === 2 && (stack == null || stack === 20);
+  const botEl = h('div');
+  function bots() {
+    if (!solvers()) botKind = 'table';
+    else if (botKind === 'table') botKind = 'blueprint';
+    clear(botEl, solvers() ? [segmented([['blueprint', 'Blueprint bot'], ['quick', 'Quick bot']], botKind, (v) => { botKind = v; }, { label: 'Bot' })] : []);
+  }
   const botStatus = h('p', { class: 'small muted' });
   const reviewEl = h('div', { class: 'bd-review', hidden: true });
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -160,14 +184,22 @@ export function badugiTool() {
     logEl.hidden = false;
     const name = startBtn.querySelector('span');
     if (name) name.textContent = 'New session';
-    const me = v.human, bot = 1 - me;
-    const seat = (/** @type {string} */ who, /** @type {number} */ s) => `${who} · ${v.stacks[s]} chips${v.button === s ? ' · button' : ''}${drawsText(v, s)}`;
-    heroLabel.textContent = `${seat('You', me)} · ${v.hero.name}`;
-    botLabel.textContent = `${seat('Bot', bot)}${v.bot ? ` · ${v.bot.name}` : ''}`;
+    const two = v.seats.length === 2;
+    const seat = (/** @type {number} */ s) => {
+      const who = s === v.human ? `You${two ? '' : ` (${v.seats[s]})`}` : two ? 'Bot' : v.seats[s];
+      return [who, `${v.stacks[s]} chips`, ...(two && v.button === s ? ['button'] : []), ...(v.folded[s] ? ['folded'] : []), ...drawsText(v, s)].join(', ');
+    };
+    heroLabel.textContent = `${seat(v.human)}: ${v.hero.name}`;
+    // Around the table from the human's left.
+    const others = v.seats.slice(1).map((_, i) => (v.human + 1 + i) % v.seats.length);
+    clear(othersEl, others.map((s) => {
+      const shown = v.shown[s], cards = h('div', { class: 'bd-cards' });
+      if (shown) paintCards(cards, shown.cards, shown.live, null, null);
+      const acts = v.actor === s ? ' act' : '';
+      return h('div', { class: `bd-hand bd-seat${v.folded[s] ? ' out' : ''}${acts}` }, h('div', { class: 'fld-l' }, `${seat(s)}${shown ? `: ${shown.name}` : ''}`), shown ? cards : null);
+    }));
     paintHero();
     paintActs();
-    if (v.bot) paintCards(botCards, v.bot.cards, v.bot.live, null, null);
-    else clear(botCards, [h('span', { class: 'muted' }, 'Cards hidden')]);
     const over = v.phase === 'showdown' || v.phase === 'over';
     const where = v.phase === 'drawing' ? DRAWS[v.street] : STREETS[v.street];
     status.textContent = (over ? `Hand ${v.hand_no} · ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no} · ${where} · pot ${v.pot}`)
@@ -197,7 +229,7 @@ export function badugiTool() {
 
   function start() {
     const seed = Math.floor(Math.random() * 2 ** 31);
-    return send('Preparing the bot. The first start takes a few seconds…', () => run('badugi_play_new', { seed, bot: botKind }));
+    return send('Preparing the bot. The first start takes a few seconds…', () => run('badugi_play_new', { seed, bot: botKind, ...(solvers() ? {} : { players, stack_bb: stack ?? undefined }) }));
   }
 
   const solveCards = text('As2h3d4c', { mono: true, label: 'Draw 3 hand' });
@@ -280,14 +312,15 @@ export function badugiTool() {
   const rankErr = h('div', { hidden: true });
 
   table.append(
-    h('div', { class: 'bd-hand' }, botLabel, botCards),
+    othersEl,
     h('div', { class: 'bd-hand' }, heroLabel, heroCards),
     acts,
   );
 
   const el = h('div', { class: 'tl-one bd-tool' },
-    h('p', { class: 'small muted' }, 'Heads-up Badugi against a bot, under WSOP rules. Stacks 200, blinds 5/10, limits 10/20, no raise cap. Both bots solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a solve of the whole hand, which plays hands with the same live cards alike and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
-    h('div', { class: 'row tl-head' }, botPick, startBtn),
+    h('p', { class: 'small muted' }, 'Badugi against bots, under WSOP rules: blinds 5/10, limits 10/20. At a table the bots play the trained strategy that Badugi study shows, and after each hand you can see what every decision of yours won or lost. Heads-up with 20 big blinds there are two bots that solve as they go, with no raise cap. Both solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a solve of the whole hand, which plays hands with the same live cards alike and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
+    pickEl,
+    h('div', { class: 'row tl-head' }, botEl, startBtn),
     errEl, botStatus, status, table, reviewEl, logEl,
     h('h3', null, 'Draw 3 solver'),
     h('p', { class: 'small muted' }, 'Betting after the third draw: pot 8, bet 2, stacks 20. Both ranges are what three draws from a random deal produce, with no earlier betting. Shows the first action, out of position.'),
@@ -296,5 +329,7 @@ export function badugiTool() {
     h('h3', null, 'Ranking'),
     h('div', { class: 'row' }, field('Seed', seedBox), button('Deal', guarded(dealRank)), button('Draw selected', guarded(drawRank)), button('Compare', guarded(compareRank))),
     rankErr, rankHeroEl, rankVillEl, rankResult);
+  bots();
+  offer(2);
   return { el, run: solveLast };
 }

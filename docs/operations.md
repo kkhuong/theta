@@ -95,12 +95,12 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
 | [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
 | [`badugi_study`](#badugi_study) | One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
-| [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
-| [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
-| [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
-| [`badugi_play_next`](#badugi_play_next) | Heads-up Badugi Play: deal the next hand once this one is over. |
-| [`badugi_play_review`](#badugi_play_review) | Heads-up Badugi Play: review your decisions in the hand just finished. |
-| [`badugi_play_state`](#badugi_play_state) | Heads-up Badugi Play: the current table, without acting. |
+| [`badugi_play_new`](#badugi_play_new) | Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. |
+| [`badugi_play_act`](#badugi_play_act) | Badugi Play: fold, check, call, bet or raise. |
+| [`badugi_play_draw`](#badugi_play_draw) | Badugi Play: draw. discard lists the cards to throw, in any order. |
+| [`badugi_play_next`](#badugi_play_next) | Badugi Play: deal the next hand once this one is over. |
+| [`badugi_play_review`](#badugi_play_review) | Badugi Play: review your decisions in the hand just finished. |
+| [`badugi_play_state`](#badugi_play_state) | Badugi Play: the current table, without acting. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -2827,19 +2827,21 @@ One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four b
 
 ## badugi_play_new
 
-Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
+Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has. At a table you begin on the button and move one seat on every hand; stacks, folded, seats, shown and drew have one entry a seat. Heads-up with the quick or blueprint bot you keep seat 0 and have the button on the first hand. Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from both ranges, which follow the bets and draw counts. The last round is exact CFR. Earlier rounds are approximate: they end in expected showdown value. Draws maximise that value, so the bot never snows. With bot "blueprint" earlier bets and draws come from a sampled full-hand solve instead. bunching: none.
 
 `theta --json call badugi_play_new '{..}'` · `POST /api/badugi_play_new` · MCP tool `badugi_play_new`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `seed` | integer | yes |  | Deal seed. |
-| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+| `bot` | "quick" \| "blueprint" \| "table" |  |  | table: every bot plays the trained strategy of this table throughout, the same badugi_study shows; the one for more than two players or another stack, and left out there. Left out otherwise: quick, one solve per betting round. blueprint: a solve of the whole hand at 200 chips with two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+| `players` | integer |  | `2` | Players at the table, you among them. More than two need a trained file, as badugi_study does. |
+| `stack_bb` | integer |  |  | Stack of each player in big blinds, as in badugi_study. Left out: 20 heads-up, the table's usual one elsewhere. |
 
 
 ## badugi_play_act
 
-Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
+Badugi Play: fold, check, call, bet or raise. The bot then acts until it is your turn.
 
 `theta --json call badugi_play_act '{..}'` · `POST /api/badugi_play_act` · MCP tool `badugi_play_act`
 
@@ -2851,7 +2853,7 @@ Heads-up Badugi Play: fold, check, call, bet or raise. The bot then acts until i
 
 ## badugi_play_draw
 
-Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
+Badugi Play: draw. discard lists the cards to throw, in any order. Empty stands pat.
 
 `theta --json call badugi_play_draw '{..}'` · `POST /api/badugi_play_draw` · MCP tool `badugi_play_draw`
 
@@ -2863,7 +2865,7 @@ Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. Empt
 
 ## badugi_play_next
 
-Heads-up Badugi Play: deal the next hand once this one is over. The button moves.
+Badugi Play: deal the next hand once this one is over. The button moves.
 
 `theta --json call badugi_play_next '{..}'` · `POST /api/badugi_play_next` · MCP tool `badugi_play_next`
 
@@ -2874,7 +2876,7 @@ Heads-up Badugi Play: deal the next hand once this one is over. The button moves
 
 ## badugi_play_review
 
-Heads-up Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint (sampled, with its error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
+Badugi Play: review your decisions in the hand just finished. Each has the solver's strategy, the value of every option in chips, the loss against the best option (0 for a good decision) and a verdict. source says what judged it: exact (last round), blueprint and table (played out many times, with the error), check-down (approximate) or none. total_loss adds up the judged decisions; not_judged says how many it leaves out.
 
 `theta --json call badugi_play_review '{..}'` · `POST /api/badugi_play_review` · MCP tool `badugi_play_review`
 
@@ -2885,7 +2887,7 @@ Heads-up Badugi Play: review your decisions in the hand just finished. Each has 
 
 ## badugi_play_state
 
-Heads-up Badugi Play: the current table, without acting.
+Badugi Play: the current table, without acting.
 
 `theta --json call badugi_play_state '{..}'` · `POST /api/badugi_play_state` · MCP tool `badugi_play_state`
 

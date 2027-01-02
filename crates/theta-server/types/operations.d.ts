@@ -1383,7 +1383,7 @@ export interface Arguments {
   badugi_showdown: { hero: string; villain: string; };
   badugi_solve_last_round: { cap?: boolean; cards: string; iterations?: number; };
   badugi_study: { exact?: boolean; exact_target_pct?: number; line?: Array<string>; players?: number; stack_bb?: number; values?: boolean; };
-  badugi_play_new: { bot?: "quick" | "blueprint"; seed: number; };
+  badugi_play_new: { bot?: "quick" | "blueprint" | "table"; players?: number; seed: number; stack_bb?: number; };
   badugi_play_act: { action: string; session: number; };
   badugi_play_draw: { discard: string; session: number; };
   badugi_play_next: { session: number; };
@@ -4508,6 +4508,7 @@ export interface Answers {
     drawing: boolean;
     draws_done: Array<number>;
     drew: Array<Array<never>>;
+    folded: Array<boolean>;
     hand_no: number;
     hero: { cards: string; live: number; name: string; size: number; };
     human: number;
@@ -4519,7 +4520,9 @@ export interface Answers {
     log: Array<string>;
     phase: string;
     pot: number;
+    seats: Array<string>;
     session: number;
+    shown: Array<null>;
     stacks: Array<number>;
     street: string;
     your_turn: boolean;
@@ -4538,6 +4541,7 @@ export interface Answers {
     drawing: boolean;
     draws_done: Array<number>;
     drew: Array<Array<never>>;
+    folded: Array<boolean>;
     hand_no: number;
     hero: { cards: string; live: number; name: string; size: number; };
     human: number;
@@ -4549,7 +4553,9 @@ export interface Answers {
     log: Array<string>;
     phase: string;
     pot: number;
+    seats: Array<string>;
     session: number;
+    shown: Array<null>;
     stacks: Array<number>;
     street: string;
     your_turn: boolean;
@@ -4569,6 +4575,7 @@ export interface Answers {
     drawing: boolean;
     draws_done: Array<number>;
     drew: Array<Array<never>>;
+    folded: Array<boolean>;
     hand_no: number;
     hero: { cards: string; live: number; name: string; size: number; };
     human: number;
@@ -4580,7 +4587,9 @@ export interface Answers {
     log: Array<string>;
     phase: string;
     pot: number;
+    seats: Array<string>;
     session: number;
+    shown: Array<null>;
     stacks: Array<number>;
     street: string;
     your_turn: boolean;
@@ -4615,6 +4624,7 @@ export interface Answers {
     drawing: boolean;
     draws_done: Array<number>;
     drew: Array<Array<never>>;
+    folded: Array<boolean>;
     hand_no: number;
     hero: { cards: string; live: number; name: string; size: number; };
     human: number;
@@ -4626,7 +4636,9 @@ export interface Answers {
     log: Array<string>;
     phase: string;
     pot: number;
+    seats: Array<string>;
     session: number;
+    shown: Array<null>;
     stacks: Array<number>;
     street: string;
     your_turn: boolean;
