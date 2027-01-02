@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsError {
@@ -98,8 +97,4 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-impl Case for SettingsError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for SettingsError {}

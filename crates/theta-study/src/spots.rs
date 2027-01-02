@@ -1269,7 +1269,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if let Some(n) = &narrow {
         used.doubt = n.doubt();
     }
-    let stopped = || Err(theta_runtime::interrupt::STOPPED.to_string());
+    let stopped = || Err(theta_runtime::interrupt::stop_error().into());
     if theta_runtime::control::cancelled() {
         return stopped();
     }

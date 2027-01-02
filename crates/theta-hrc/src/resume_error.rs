@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResumeError {
@@ -45,8 +44,4 @@ impl fmt::Display for ResumeError {
 
 impl std::error::Error for ResumeError {}
 
-impl Case for ResumeError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for ResumeError {}

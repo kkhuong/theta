@@ -36,6 +36,8 @@
 //! **A launch is a result only after it proved that it ran** ([`check_out`]); otherwise the CPU deals the rest (an error
 //! under gpu_only).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use theta_runtime::device::{Class, Context, Decision, Refusals};
 use theta_runtime::gpu_fault;
 
@@ -195,8 +197,8 @@ impl Plan {
     }
 
     /// Every index the kernel will read, checked (before any launch): sizes, children, offsets, end tables.
-    pub fn check(&self) -> Result<(), String> {
-        let bad = |what: String| Err(format!("preflop mc gpu plan: {what}"));
+    pub fn check(&self) -> Result<(), Error> {
+        let bad = |what: String| Err(err!("preflop mc gpu plan: {what}"));
         let n = self.node_count();
         if !(2..=MAX_SEATS).contains(&self.seats) {
             return bad(format!("{} seats", self.seats));
@@ -349,9 +351,9 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn check(&self, plan: &Plan) -> Result<(), String> {
+    pub fn check(&self, plan: &Plan) -> Result<(), Error> {
         if self.regrets.len() != plan.reg_len || self.pexp.len() != plan.node_count() {
-            return Err(format!(
+            return Err(err!(
                 "preflop mc gpu snapshot: {} regrets of {}, {} probabilities of {}",
                 self.regrets.len(),
                 plan.reg_len,
@@ -362,9 +364,7 @@ impl Snapshot {
         if self.regrets.iter().any(|r| r.is_nan())
             || self.pexp.iter().any(|p| !(0.0..=1.0).contains(p))
         {
-            return Err(
-                "preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]".into(),
-            );
+            return Err(err!("preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]"));
         }
         for w in plan.nodes.chunks(NODE_STRIDE) {
             if w[0] & 0xFF != DECISION || w[0] & FLAG_GIVEN == 0 {
@@ -379,7 +379,7 @@ impl Snapshot {
                     && row[..n].iter().sum::<f32>() > 0.0
             };
             if !rows.chunks(n + 1).all(is_strategy) {
-                return Err("preflop mc gpu snapshot: a nodelock's row is no strategy".into());
+                return Err(err!("preflop mc gpu snapshot: a nodelock's row is no strategy"));
             }
         }
         Ok(())
@@ -418,9 +418,9 @@ pub trait Backend {
     /// What it runs on ("safe reference twin", "CubeCL cuda: NVIDIA ...", "Metal: Apple M3 Pro").
     fn name(&self) -> String;
     /// Uploads the plan (once per solver).
-    fn prepare(&mut self, plan: &Plan) -> Result<(), String>;
+    fn prepare(&mut self, plan: &Plan) -> Result<(), Error>;
     /// One batch against a snapshot.
-    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String>;
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, Error>;
     /// After a sampling: device memory that no buffer is in goes back, but for the little that may stay (`failed`: the device is dropped next).
     fn give_back(&mut self, _failed: bool) {}
 }
@@ -456,10 +456,10 @@ pub fn check_out(
     snap: &Snapshot,
     deals: u32,
     out: &BatchOut,
-) -> Result<Vec<usize>, String> {
+) -> Result<Vec<usize>, Error> {
     use rayon::prelude::*;
     let bad = |what: String| {
-        Err(format!(
+        Err(err!(
             "the preflop Monte Carlo kernel's result is broken: {what}"
         ))
     };
@@ -558,7 +558,7 @@ fn gpu_built() -> bool {
 }
 
 /// Makes a backend for [`inject_backend`].
-pub type MakeBackend = std::rc::Rc<dyn Fn() -> Result<Box<dyn Backend>, String>>;
+pub type MakeBackend = std::rc::Rc<dyn Fn() -> Result<Box<dyn Backend>, Error>>;
 
 /// Tests: on this thread `make` stands in for the build's own device from now on (an error: a machine without one), so the
 /// whole path from the device decision to the answer can be run, and made to fail, on any machine (the safe twin is a
@@ -571,7 +571,7 @@ pub fn inject_backend(make: Option<MakeBackend>) {
 
 /// The device to run on: native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else
 /// CubeCL (CUDA, Vulkan). Errors: no device.
-pub fn backend() -> Result<Box<dyn Backend>, String> {
+pub fn backend() -> Result<Box<dyn Backend>, Error> {
     if let Some(make) = INJECTED.with(|i| i.borrow().clone()) {
         return make();
     }
@@ -586,7 +586,7 @@ pub fn backend() -> Result<Box<dyn Backend>, String> {
         return Ok(Box::new(cubecl_backend::CubeclBackend::new()?));
     }
     #[allow(unreachable_code)]
-    Err("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
+    Err(err!("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)"))
 }
 
 thread_local! {
@@ -599,7 +599,7 @@ thread_local! {
 
 /// `f` on the calling thread's device ([`backend`], made on first use). The memory goes back here and not when the device is dropped: that is at
 /// the thread's end, where waiting for CubeCL's own thread can hang (Windows) or find it gone, and a thread may live long after its last deal.
-pub fn with_backend<R>(f: impl FnOnce(&mut dyn Backend) -> Result<R, String>) -> Result<R, String> {
+pub fn with_backend<R>(f: impl FnOnce(&mut dyn Backend) -> Result<R, Error>) -> Result<R, Error> {
     BACKEND.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {
@@ -616,7 +616,7 @@ pub fn with_backend<R>(f: impl FnOnce(&mut dyn Backend) -> Result<R, String>) ->
 }
 
 /// Whether this build and machine have a device for the kernel.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Error> {
     backend().map(|_| ())
 }
 
@@ -650,7 +650,7 @@ pub fn decide(
     requested: theta_runtime::device::Wanted,
     class: &Class,
     why_not: Option<String>,
-) -> Result<Decision, String> {
+) -> Result<Decision, Error> {
     let why = refusal().or(why_not);
     let cx = Context {
         gpu_worth_telling: theta_runtime::device::warnings_on() && ready().is_ok(),
@@ -659,5 +659,5 @@ pub fn decide(
         ..Context::default()
     };
     let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on the Monte Carlo engine (device gpu runs the deals on the GPU)".into()) };
-    theta_runtime::device::decide(requested, class, &refusals, &cx).map_err(String::from)
+    theta_runtime::device::decide(requested, class, &refusals, &cx)
 }

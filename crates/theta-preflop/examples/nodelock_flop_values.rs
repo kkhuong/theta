@@ -17,6 +17,8 @@
 //! `ev`: the final deals only (seat EVs in big blinds, stack included). `nodes`: action frequencies of
 //! every decision reached in 1 % of the deals or more. Env ROUND_DEALS (5,000,000), FINAL_DEALS (20,000,000).
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_preflop::betting::{format_path, ActionKind, AnteType, HandSetup};
 use theta_preflop::hands::{combos, NUM_CLASSES};
@@ -106,8 +108,8 @@ fn forget(s: &mut McSolver, regrets: bool) {
     }
 }
 
-fn no_flop_solver(_: &FlopRequest) -> Result<FlopEvs, String> {
-    Err("the leaf net solves no flop".into())
+fn no_flop_solver(_: &FlopRequest) -> Result<FlopEvs, Error> {
+    Err(err!("the leaf net solves no flop"))
 }
 
 fn main() {

@@ -563,7 +563,7 @@ fn text_of(s: &Option<Sizings>) -> Size {
 }
 
 fn sizing(s: &Size) -> Result<Option<Sizings>, Error> {
-    Ok(s.as_ref().map(|t| Sizings::parse(t)).transpose()?)
+    s.as_ref().map(|t| Sizings::parse(t)).transpose()
 }
 
 fn needed(s: &Size) -> Result<Sizings, Error> {

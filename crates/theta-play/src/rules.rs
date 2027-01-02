@@ -7,7 +7,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 use serde::{Deserialize, Serialize};
 use theta_postflop::cards::Card;
 
@@ -44,11 +43,7 @@ impl fmt::Display for NotAllowed {
 
 impl std::error::Error for NotAllowed {}
 
-impl Case for NotAllowed {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for NotAllowed {}
 
 /// Who posts an ante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]

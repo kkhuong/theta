@@ -23,6 +23,10 @@
 //! to load. Where both exist for one id, the theta file is read. The program has the theta files
 //! built in (feature `embedded-data`).
 
+use theta_runtime::err;
+use crate::native::DataFileError;
+use super::BucketError;
+use theta_runtime::error::{Context, Error};
 use super::iso;
 use theta_runtime::sha256::Sha256;
 use super::{AbstractionSet, StreetAbstraction};
@@ -46,13 +50,13 @@ impl Precomputed {
     /// From a table with 1326 entries per canonical board of `street`
     /// (`ol(int, short[], String)`). The number of buckets is the largest
     /// entry plus one.
-    pub fn new(street: usize, table: Vec<i16>, id: Option<String>) -> Result<Self, String> {
+    pub fn new(street: usize, table: Vec<i16>, id: Option<String>) -> Result<Self, Error> {
         if !(1..=3).contains(&street) {
-            return Err(format!("no precomputed abstractions for street {street}"));
+            return Err(BucketError::NoPrecomputed(street).into());
         }
         let expected = iso::canonical_boards(street).len() * NUM_COMBOS;
         if table.len() != expected {
-            return Err(format!("the table has {} entries, expected {expected}", table.len()));
+            return Err(err!("the table has {} entries, expected {expected}", table.len()));
         }
         let buckets = table.iter().copied().max().unwrap_or(-1).max(0) as i32 + 1;
         Ok(Precomputed { street, buckets, table, id })
@@ -64,11 +68,11 @@ impl Precomputed {
     }
 
     /// The table row of a board and the suit permutation leading to it.
-    fn locate(&self, boards: &[CardSet]) -> Result<(&[i16], [usize; 4]), String> {
-        let board = *boards.get(self.street).ok_or_else(|| format!("the boards have no street {}", self.street))?;
+    fn locate(&self, boards: &[CardSet]) -> Result<(&[i16], [usize; 4]), Error> {
+        let board = *boards.get(self.street).ok_or(BucketError::NoStreet(self.street))?;
         let perm = iso::sorting_permutation(board);
         let index = iso::canonical_board_index(self.street, iso::permute(board, &perm))
-            .ok_or_else(|| format!("not a board of street {}: {} cards", self.street, board.count_ones()))?;
+            .ok_or_else(|| err!("not a board of street {}: {} cards", self.street, board.count_ones()))?;
         Ok((&self.table[index * NUM_COMBOS..(index + 1) * NUM_COMBOS], perm))
     }
 }
@@ -98,17 +102,17 @@ impl StreetAbstraction for Precomputed {
         self.table.capacity() * std::mem::size_of::<i16>()
     }
 
-    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, String> {
+    fn fill_hand_buckets(&self, hands: &[i32], boards: &[CardSet], out: &mut [i32]) -> Result<bool, Error> {
         let (row, perm) = self.locate(boards)?;
-        for (o, &hand) in out.iter_mut().zip(hands) {
-            let combo = usize::try_from(hand).ok().filter(|&h| h < NUM_COMBOS);
-            let combo = combo.ok_or_else(|| format!("no hand with index {hand}"))?;
-            *o = row[iso::permute_combo(combo, &perm)] as i32;
+        for (bucket, &hand) in out.iter_mut().zip(hands) {
+            let combo = usize::try_from(hand).ok().filter(|&index| index < NUM_COMBOS);
+            let combo = combo.ok_or(BucketError::NoHand(hand))?;
+            *bucket = row[iso::permute_combo(combo, &perm)] as i32;
         }
         Ok(true)
     }
 
-    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, String> {
+    fn combo_buckets(&self, boards: &[CardSet], _player: usize) -> Result<Option<Vec<i32>>, Error> {
         let (row, perm) = self.locate(boards)?;
         Ok(Some((0..NUM_COMBOS).map(|combo| row[iso::permute_combo(combo, &perm)] as i32).collect()))
     }
@@ -117,9 +121,9 @@ impl StreetAbstraction for Precomputed {
 /// Reads an uncompressed abstraction of `street` (`oh.a`): 16-bit buckets
 /// for the unblocked combos of every canonical board. Fails if the length is
 /// wrong or, with `expected_id` given, if the SHA-256 of the data differs.
-pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<&str>) -> Result<Precomputed, String> {
+pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<&str>) -> Result<Precomputed, Error> {
     if !(1..=3).contains(&street) {
-        return Err(format!("no precomputed abstractions for street {street}"));
+        return Err(BucketError::NoPrecomputed(street).into());
     }
     let boards = iso::canonical_boards(street);
     let per_board = [0, 1176, 1128, 1081][street];
@@ -128,9 +132,9 @@ pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<
     let mut chunk = vec![0u8; per_board * 2];
     let mut digest = Sha256::new();
     for (&board, row) in boards.iter().zip(table.chunks_exact_mut(NUM_COMBOS)) {
-        data.read_exact(&mut chunk).map_err(|e| format!("unexpected end of the abstraction data: {e}"))?;
+        data.read_exact(&mut chunk).context("unexpected end of the abstraction data")?;
         digest.update(&chunk);
-        let mut values = chunk.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+        let mut values = chunk.as_chunks::<2>().0.iter().map(|bytes| i16::from_le_bytes(*bytes));
         for (combo, entry) in row.iter_mut().enumerate() {
             if combo_cards[combo] & board == 0 {
                 *entry = values.next().unwrap_or(-1);
@@ -139,12 +143,12 @@ pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<
     }
     match data.read(&mut chunk) {
         Ok(0) => {}
-        Ok(_) => return Err("the abstraction data is longer than expected".into()),
-        Err(e) => return Err(format!("reading the abstraction data: {e}")),
+        Ok(_) => return Err(DataFileError::BucketsTooLong.into()),
+        Err(why) => return Err(err!("reading the abstraction data: {why}")),
     }
     let id = digest.finish_hex();
     if expected_id.is_some_and(|expected| expected != id) {
-        return Err(format!("the abstraction data has SHA-256 {id}, expected {}", expected_id.unwrap_or_default()));
+        return Err(err!("the abstraction data has SHA-256 {id}, expected {}", expected_id.unwrap_or_default()));
     }
     Precomputed::new(street, table, Some(id))
 }
@@ -156,9 +160,9 @@ pub fn hrc_digest(street: usize, table: &[i16]) -> String {
     let mut chunk = Vec::with_capacity(2 * NUM_COMBOS);
     for (&board, row) in iso::canonical_boards(street).iter().zip(table.chunks_exact(NUM_COMBOS)) {
         chunk.clear();
-        for (combo, &b) in row.iter().enumerate() {
+        for (combo, &bucket) in row.iter().enumerate() {
             if combo_cards[combo] & board == 0 {
-                chunk.extend(b.to_le_bytes());
+                chunk.extend(bucket.to_le_bytes());
             }
         }
         digest.update(&chunk);
@@ -172,18 +176,18 @@ fn is_theta(path: &Path) -> bool {
 }
 
 /// A theta abstraction file ([`crate::native::buckets`]); its id must be the descriptor's.
-fn load_theta(bytes: &[u8], descriptor: &Descriptor) -> Result<Precomputed, String> {
+fn load_theta(bytes: &[u8], descriptor: &Descriptor) -> Result<Precomputed, Error> {
     let (info, table) = crate::native::buckets::table(bytes)?;
     if info.id != descriptor.id || info.street != descriptor.street {
-        return Err(format!("the file holds abstraction {} of street {}, its name says {}", info.id, info.street, descriptor.id));
+        return Err(err!("the file holds abstraction {} of street {}, its name says {}", info.id, info.street, descriptor.id));
     }
     // The name is a promise of the numbers: a hand is solved and read by it. Asked once in a process for each file (the largest takes a moment).
     static CHECKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-    let checked = || CHECKED.lock().unwrap_or_else(|e| e.into_inner());
+    let checked = || CHECKED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if !checked().contains(&descriptor.path) {
         let here = hrc_digest(info.street, &table);
         if here != info.id {
-            return Err(format!("the abstraction data has SHA-256 {here}, expected {}", info.id));
+            return Err(err!("the abstraction data has SHA-256 {here}, expected {}", info.id));
         }
         checked().push(descriptor.path.clone());
     }
@@ -264,25 +268,25 @@ impl Registry {
 
     fn scan(&mut self, dir: &Path, depth: usize) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
         paths.sort();
         for path in paths {
             if path.is_dir() {
                 if depth < 4 {
                     self.scan(&path, depth + 1);
                 }
-            } else if let Some(d) = Descriptor::from_path(&path) {
-                self.insert_found(d);
+            } else if let Some(descriptor) = Descriptor::from_path(&path) {
+                self.insert_found(descriptor);
             }
         }
     }
 
     /// The first file found for an id counts, except that a theta file replaces an HRC one.
-    fn insert_found(&mut self, d: Descriptor) {
-        match self.by_id.get(&d.id) {
-            Some(old) if is_theta(&old.path) || !is_theta(&d.path) => {}
+    fn insert_found(&mut self, descriptor: Descriptor) {
+        match self.by_id.get(&descriptor.id) {
+            Some(old) if is_theta(&old.path) || !is_theta(&descriptor.path) => {}
             _ => {
-                self.by_id.insert(d.id.clone(), d);
+                self.by_id.insert(descriptor.id.clone(), descriptor);
             }
         }
     }
@@ -293,15 +297,15 @@ impl Registry {
         static R: OnceLock<Registry> = OnceLock::new();
         R.get_or_init(|| {
             let mut dirs = Vec::new();
-            dirs.extend(theta_runtime::environment::DATA_DIR.get().map(|d| d.join("abstractions")));
+            dirs.extend(theta_runtime::environment::DATA_DIR.get().map(|dir| dir.join("abstractions")));
             dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/abstractions")));
             let mut registry = Registry::from_dirs(&dirs);
             // The files built into the program, where no file on disk has the same id.
             for (name, _) in crate::embedded::ABSTRACTIONS {
                 let path = PathBuf::from(format!("{EMBEDDED_PREFIX}{name}"));
-                if let Some(d) = Descriptor::from_path(&path) {
-                    if registry.by_id.get(&d.id).is_none_or(|old| !is_theta(&old.path) && is_theta(&d.path)) {
-                        registry.by_id.insert(d.id.clone(), d);
+                if let Some(descriptor) = Descriptor::from_path(&path) {
+                    if registry.by_id.get(&descriptor.id).is_none_or(|old| !is_theta(&old.path) && is_theta(&descriptor.path)) {
+                        registry.by_id.insert(descriptor.id.clone(), descriptor);
                     }
                 }
             }
@@ -326,8 +330,8 @@ impl Registry {
     /// The abstractions of a street, by number of buckets, then name
     /// (`oe.a(int)`).
     pub fn for_street(&self, street: usize) -> Vec<&Descriptor> {
-        let mut list: Vec<&Descriptor> = self.by_id.values().filter(|d| d.street == street).collect();
-        list.sort_by(|a, b| a.buckets.cmp(&b.buckets).then_with(|| a.name.cmp(&b.name)).then_with(|| a.id.cmp(&b.id)));
+        let mut list: Vec<&Descriptor> = self.by_id.values().filter(|descriptor| descriptor.street == street).collect();
+        list.sort_by(|one, other| one.buckets.cmp(&other.buckets).then_with(|| one.name.cmp(&other.name)).then_with(|| one.id.cmp(&other.id)));
         list
     }
 
@@ -336,9 +340,9 @@ impl Registry {
     pub fn default_for(&self, street: usize) -> Option<&Descriptor> {
         let target = if street == 1 { 1024 } else { 256 };
         let mut best: Option<&Descriptor> = None;
-        for d in self.for_street(street) {
-            if best.is_none_or(|b| (d.buckets - target).abs() < (b.buckets - target).abs()) {
-                best = Some(d);
+        for descriptor in self.for_street(street) {
+            if best.is_none_or(|nearest| (descriptor.buckets - target).abs() < (nearest.buckets - target).abs()) {
+                best = Some(descriptor);
             }
         }
         best
@@ -347,15 +351,15 @@ impl Registry {
     /// Bytes of the abstractions that are loaded now, whoever holds them.
     pub fn loaded_bytes(&self) -> usize {
         let Ok(loaded) = self.loaded.lock() else { return 0 };
-        loaded.values().filter_map(Weak::upgrade).map(|a| a.heap_bytes()).sum()
+        loaded.values().filter_map(Weak::upgrade).map(|groups| groups.heap_bytes()).sum()
     }
 
-    fn missing(&self, what: &str) -> String {
+    fn missing(&self, what: &str) -> Error {
         if self.searched.is_empty() {
-            return format!("{what}: the registry has no abstraction files");
+            return err!("{what}: the registry has no abstraction files");
         }
-        let dirs: Vec<String> = self.searched.iter().map(|d| d.display().to_string()).collect();
-        format!(
+        let dirs: Vec<String> = self.searched.iter().map(|dir| dir.display().to_string()).collect();
+        err!(
             "{what} (looked for <name>.<buckets>.<street>.<sha256>.tdat or .dat.br in {}); \
              set THETA_DATA_DIR to the directory that holds abstractions/",
             dirs.join(", ")
@@ -364,46 +368,46 @@ impl Registry {
 
     /// The descriptor with this id, or an error saying where files are
     /// looked for.
-    pub fn require(&self, id: &str) -> Result<&Descriptor, String> {
+    pub fn require(&self, id: &str) -> Result<&Descriptor, Error> {
         self.get(id).ok_or_else(|| self.missing(&format!("no precomputed abstraction with id {id:?}")))
     }
 
     /// The first abstraction of a street with more than `buckets` buckets;
     /// HRC picks its "IR 16k" abstractions this way (more than 16000).
-    pub fn larger_than(&self, street: usize, buckets: i32) -> Result<&Descriptor, String> {
-        self.for_street(street).into_iter().find(|d| d.buckets > buckets).ok_or_else(|| {
+    pub fn larger_than(&self, street: usize, buckets: i32) -> Result<&Descriptor, Error> {
+        self.for_street(street).into_iter().find(|descriptor| descriptor.buckets > buckets).ok_or_else(|| {
             self.missing(&format!("no precomputed abstraction of street {street} with more than {buckets} buckets"))
         })
     }
 
     /// Loads an abstraction, or returns it if it is loaded (`oe.a(of)`):
     /// decompresses the file and checks its SHA-256 against the id.
-    pub fn load(&self, descriptor: &Descriptor) -> Result<Arc<Precomputed>, String> {
+    pub fn load(&self, descriptor: &Descriptor) -> Result<Arc<Precomputed>, Error> {
         let poisoned = || "the abstraction cache is poisoned".to_string();
-        if let Some(a) = self.loaded.lock().map_err(|_| poisoned())?.get(&descriptor.id).and_then(Weak::upgrade) {
-            return Ok(a);
+        if let Some(groups) = self.loaded.lock().map_err(|_| poisoned())?.get(&descriptor.id).and_then(Weak::upgrade) {
+            return Ok(groups);
         }
         // Read without holding the cache, so the streets of a set load side by side.
         let path = &descriptor.path;
-        let embedded = path.to_str().and_then(|p| p.strip_prefix(EMBEDDED_PREFIX)).and_then(|name| {
-            crate::embedded::ABSTRACTIONS.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
+        let embedded = path.to_str().and_then(|text| text.strip_prefix(EMBEDDED_PREFIX)).and_then(|name| {
+            crate::embedded::ABSTRACTIONS.iter().find(|(held, _)| *held == name).map(|(_, bytes)| *bytes)
         });
         let a = match (embedded, is_theta(path)) {
             (Some(bytes), true) => load_theta(bytes, descriptor),
             (Some(bytes), false) => {
                 load_precomputed(brotli_decompressor::Decompressor::new(bytes, 1 << 16), descriptor.street, Some(&descriptor.id))
             }
-            (None, true) => load_theta(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?, descriptor),
+            (None, true) => load_theta(&std::fs::read(path).context(path.display())?, descriptor),
             (None, false) => {
-                let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let file = std::fs::File::open(path).context(path.display())?;
                 load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), descriptor.street, Some(&descriptor.id))
             }
         }
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+        .context(path.display())?;
         let mut loaded = self.loaded.lock().map_err(|_| poisoned())?;
         // Loaded meanwhile by another thread: the same file, checked against the same digest.
-        if let Some(a) = loaded.get(&descriptor.id).and_then(Weak::upgrade) {
-            return Ok(a);
+        if let Some(groups) = loaded.get(&descriptor.id).and_then(Weak::upgrade) {
+            return Ok(groups);
         }
         let a = Arc::new(a);
         loaded.insert(descriptor.id.clone(), Arc::downgrade(&a));
@@ -412,8 +416,8 @@ impl Registry {
 
     /// The set of three precomputed abstractions (`oe.a(of, of, of)`), the three files read
     /// at the same time.
-    pub fn set(&self, flop: &Descriptor, turn: &Descriptor, river: &Descriptor) -> Result<AbstractionSet, String> {
-        let load = |d| self.load(d).map(|a| Some(a as Arc<dyn StreetAbstraction>));
+    pub fn set(&self, flop: &Descriptor, turn: &Descriptor, river: &Descriptor) -> Result<AbstractionSet, Error> {
+        let load = |descriptor| self.load(descriptor).map(|groups| Some(groups as Arc<dyn StreetAbstraction>));
         let (flop, turn, river) = std::thread::scope(|scope| {
             let turn = scope.spawn(|| load(turn));
             let river = scope.spawn(|| load(river));

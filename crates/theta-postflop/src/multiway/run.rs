@@ -137,7 +137,7 @@ impl Solve for Cpu<'_> {
     fn measure(&mut self) -> Result<f64, Error> {
         // Stopped before anything was solved: to measure a wide flop takes as long as an iteration, and for nothing.
         if self.g.iterations == 0 && self.cancelled() {
-            return Err(theta_runtime::interrupt::STOPPED.into());
+            return Err(theta_runtime::interrupt::stop_error());
         }
         // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
         // this one test covers the root values too.

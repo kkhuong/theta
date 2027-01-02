@@ -4,7 +4,6 @@ use crate::rules::RuleError;
 use std::fmt;
 use std::sync::Arc;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SolveError {
@@ -123,11 +122,7 @@ impl std::error::Error for SolveError {
     }
 }
 
-impl Case for SolveError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for SolveError {}
 
 impl From<RuleError> for SolveError {
     fn from(e: RuleError) -> Self {

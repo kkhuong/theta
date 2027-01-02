@@ -17,6 +17,7 @@
 //! Range values average the classes with weights reach x matchups (how many ways the class is dealt
 //! against the opponents' ranges), as the postflop ones do.
 
+use theta_runtime::error::Error;
 use theta_preflop::betting::{BettingState, HandSetup};
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::preflop;
@@ -99,7 +100,7 @@ pub struct Decision<'a> {
     pub path: &'a [theta_preflop::betting::Action],
     pub actor: usize,
     /// A seat's reach per class.
-    pub reach: &'a dyn Fn(usize) -> Result<Vec<f64>, String>,
+    pub reach: &'a dyn Fn(usize) -> Result<Vec<f64>, Error>,
     /// `[action][class]`.
     pub strategy: &'a [Vec<f64>],
     /// Each action's EV minus the first action's, in chips, `[action][class]`; `None` when the solver has none.
@@ -117,7 +118,7 @@ enum NoEquity {
     /// It is not worked out for such a decision: said beside the rest of the answer.
     NotHere(String),
     /// A player's reach cannot be read: no answer at all.
-    NoReach(String),
+    NoReach(Error),
 }
 
 impl Decision<'_> {
@@ -167,7 +168,7 @@ fn mean(weight: &[f64], value: impl Fn(usize) -> Option<f64>) -> Option<f64> {
 }
 
 /// EQ and EQR at a decision.
-pub fn node_eq(at: &Decision) -> Result<NodeEq, String> {
+pub fn node_eq(at: &Decision) -> Result<NodeEq, Error> {
     let setup = at.setup;
     let state = BettingState::after(setup, at.path);
     let n = setup.players();

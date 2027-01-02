@@ -20,7 +20,7 @@ use super::*;
 
 /// A saved spot's file, to be read from its start.
 pub(super) fn save_file(path: &str) -> Result<std::io::BufReader<std::fs::File>, theta_runtime::error::Error> {
-    let file = std::fs::File::open(path).map_err(|e| said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?;
+    let file = std::fs::File::open(path).map_err(|why| said::unopened(path, why))?;
     Ok(std::io::BufReader::new(file))
 }
 

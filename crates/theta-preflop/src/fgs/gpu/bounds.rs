@@ -30,6 +30,8 @@
 //! Threads past the last element (the grid is rounded up) test their position before any other buffer read; CubeCL's `&&` does not evaluate its right side when
 //! the left one is false.
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::*;
 
 /// The largest threshold: a table row past it is outside.
@@ -52,8 +54,8 @@ const _: () = {
 /// The most groups of 64 threads side by side (CubeCL's grid).
 const GRID: usize = 65_535;
 
-fn bad<T>(what: String) -> Result<T, String> {
-    Err(format!("the FGS kernel's bounds: {what}"))
+fn bad<T>(what: String) -> Result<T, Error> {
+    Err(err!("the FGS kernel's bounds: {what}"))
 }
 
 /// Words of each buffer of a batch's launches.
@@ -72,7 +74,7 @@ pub(super) struct Buffers {
 
 /// The index table of a [`Shape`], for the reads the searches make: its fields are public, and one that was not made by
 /// [`Shape::new`] is judged by what it holds.
-fn shape(s: &Shape) -> Result<(), String> {
+fn shape(s: &Shape) -> Result<(), Error> {
     let n = s.n;
     if !(2..=15).contains(&n) {
         return bad(format!("{n} players"));
@@ -140,7 +142,7 @@ fn shape(s: &Shape) -> Result<(), String> {
 
 /// The averages of the rounds round to a threshold: `settle`'s clamp to [`TOP`] then never changes one. The largest average there can be,
 /// followed round by round with every operation rounded up twice: it has to stay under 168.5.
-fn rounds_settle(rounds: &[Round]) -> Result<(), String> {
+fn rounds_settle(rounds: &[Round]) -> Result<(), Error> {
     let up = |x: f32| x.next_up().next_up();
     let mut most = TOP as f32;
     for (k, r) in rounds.iter().enumerate() {
@@ -160,7 +162,7 @@ fn rounds_settle(rounds: &[Round]) -> Result<(), String> {
 }
 
 /// Everything about a batch but the buffers: `tables`, `batch` and `rounds` are what the backend uploads.
-pub(super) fn admit(tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Admitted, String> {
+pub(super) fn admit(tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Admitted, Error> {
     let s = batch.shape;
     shape(s)?;
     rounds_settle(rounds)?;
@@ -248,7 +250,7 @@ pub(super) struct Admitted {
 
 impl Admitted {
     /// The last step, on the lengths of the buffers as they were made.
-    pub fn fits(self, have: &Buffers) -> Result<Fits, String> {
+    pub fn fits(self, have: &Buffers) -> Result<Fits, Error> {
         let n = &self.need;
         for (what, need, have) in [
             ("ix", n.ix, have.ix),

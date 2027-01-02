@@ -9,6 +9,9 @@
 //! that name an abstraction by HRC's id find the theta file too. zstd's checksum guards the data
 //! instead of recomputing that digest on every load.
 
+use theta_runtime::err;
+use super::DataFileError;
+use theta_runtime::error::{Context, Error};
 use super::{Container, Section, CODEC_RAW, CODEC_ZSTD, FILTER_BITS, FILTER_NONE, KIND_BUCKETS};
 use crate::abstraction::iso;
 use crate::hands::{combos, NUM_COMBOS};
@@ -29,21 +32,21 @@ fn per_board(street: usize) -> usize {
 }
 
 /// The file for a table of `street` (`[canonical board * 1326 + combo]`, -1 where blocked).
-pub fn to_bytes(info: &BucketsInfo, table: &[i16], level: i32) -> Result<Vec<u8>, String> {
+pub fn to_bytes(info: &BucketsInfo, table: &[i16], level: i32) -> Result<Vec<u8>, Error> {
     let boards = iso::canonical_boards(info.street);
     if table.len() != boards.len() * NUM_COMBOS {
-        return Err("the table does not have 1326 entries per canonical board".into());
+        return Err(err!("the table does not have 1326 entries per canonical board"));
     }
     let cards = &combos().cards;
     let mut raw = Vec::with_capacity(2 * boards.len() * per_board(info.street));
     let mut count = 0u64;
     for (&board, row) in boards.iter().zip(table.chunks_exact(NUM_COMBOS)) {
-        for (combo, &b) in row.iter().enumerate() {
+        for (combo, &bucket) in row.iter().enumerate() {
             if cards[combo] & board == 0 {
-                if b < 0 {
-                    return Err("an unblocked combo has no bucket".into());
+                if bucket < 0 {
+                    return Err(err!("an unblocked combo has no bucket"));
                 }
-                raw.extend(b.to_le_bytes());
+                raw.extend(bucket.to_le_bytes());
                 count += 1;
             }
         }
@@ -63,16 +66,16 @@ pub fn to_bytes(info: &BucketsInfo, table: &[i16], level: i32) -> Result<Vec<u8>
 }
 
 /// The meta of a file without decoding its data.
-pub fn info(bytes: &[u8]) -> Result<BucketsInfo, String> {
+pub fn info(bytes: &[u8]) -> Result<BucketsInfo, Error> {
     info_of(&Container::parse(bytes)?)
 }
 
-fn info_of(file: &Container) -> Result<BucketsInfo, String> {
+fn info_of(file: &Container) -> Result<BucketsInfo, Error> {
     if file.kind != super::KIND_BUCKETS {
-        return Err(format!("a theta data file of kind {}, not an abstraction", file.kind));
+        return Err(DataFileError::OtherKind { kind: file.kind, wanted: "an abstraction" }.into());
     }
     let Words { info, .. } = theta_runtime::words::part(&file.meta)?;
-    if (1..=3).contains(&info.street) { Ok(info) } else { Err("the file has no street 1 to 3".into()) }
+    if (1..=3).contains(&info.street) { Ok(info) } else { Err(err!("the file has no street 1 to 3")) }
 }
 
 /// What the file of an abstraction says of it.
@@ -96,66 +99,66 @@ struct Values<R> {
 }
 
 impl<R: Read> Values<R> {
-    fn byte(&mut self) -> Result<u8, String> {
+    fn byte(&mut self) -> Result<u8, Error> {
         if self.at == self.end {
-            self.end = self.reader.read(&mut self.buffer).map_err(|e| format!("reading the abstraction: {e}"))?;
+            self.end = self.reader.read(&mut self.buffer).context("reading the abstraction")?;
             self.at = 0;
             if self.end == 0 {
-                return Err("the abstraction data ends early".into());
+                return Err(DataFileError::BucketsEndEarly.into());
             }
         }
         self.at += 1;
         Ok(self.buffer[self.at - 1])
     }
 
-    fn bits(&mut self, bits: u32) -> Result<u32, String> {
+    fn bits(&mut self, bits: u32) -> Result<u32, Error> {
         while self.have < bits {
             self.acc |= u64::from(self.byte()?) << self.have;
             self.have += 8;
         }
-        let v = (self.acc & ((1u64 << bits) - 1)) as u32;
+        let value = (self.acc & ((1u64 << bits) - 1)) as u32;
         self.acc >>= bits;
         self.have -= bits;
-        Ok(v)
+        Ok(value)
     }
 }
 
 /// Decodes a file into the table [`crate::abstraction::precomputed::Precomputed`] keeps, streaming:
 /// no copy of the whole decompressed data is made.
-pub fn table(bytes: &[u8]) -> Result<(BucketsInfo, Vec<i16>), String> {
+pub fn table(bytes: &[u8]) -> Result<(BucketsInfo, Vec<i16>), Error> {
     let file = Container::parse(bytes)?;
     let info = info_of(&file)?;
-    let s = file.section(b"BKTS")?;
+    let section = file.section(b"BKTS")?;
     let boards = iso::canonical_boards(info.street);
-    let k = per_board(info.street);
-    if s.count != (boards.len() * k) as u64 {
-        return Err(format!("the file has {} buckets, expected {}", s.count, boards.len() * k));
+    let hands = per_board(info.street);
+    if section.count != (boards.len() * hands) as u64 {
+        return Err(err!("the file has {} buckets, expected {}", section.count, boards.len() * hands));
     }
-    let bits = match s.filter {
-        FILTER_BITS => u32::from(s.width),
-        FILTER_NONE if s.width <= 2 => 8 * u32::from(s.width),
-        f => return Err(format!("abstraction data with filter {f} and width {}", s.width)),
+    let bits = match section.filter {
+        FILTER_BITS => u32::from(section.width),
+        FILTER_NONE if section.width <= 2 => 8 * u32::from(section.width),
+        filter => return Err(err!("abstraction data with filter {filter} and width {}", section.width)),
     };
     if !(1..=16).contains(&bits) {
-        return Err(format!("{bits}-bit buckets"));
+        return Err(err!("{bits}-bit buckets"));
     }
-    let reader: Box<dyn Read + '_> = match s.codec {
-        CODEC_RAW => Box::new(&s.stored[..]),
-        CODEC_ZSTD => Box::new(zstd::stream::read::Decoder::with_buffer(&s.stored[..]).map_err(|e| format!("zstd: {e}"))?),
-        c => return Err(format!("unknown codec {c}")),
+    let reader: Box<dyn Read + '_> = match section.codec {
+        CODEC_RAW => Box::new(&section.stored[..]),
+        CODEC_ZSTD => Box::new(zstd::stream::read::Decoder::with_buffer(&section.stored[..]).context("zstd")?),
+        codec => return Err(DataFileError::UnknownCodec(codec).into()),
     };
     let cards = &combos().cards;
     let mut table = vec![-1i16; boards.len() * NUM_COMBOS];
-    if s.filter == FILTER_NONE && bits == 16 {
+    if section.filter == FILTER_NONE && bits == 16 {
         // 16-bit as HRC lays them out: a board's numbers in one read.
         let mut reader = reader;
-        let mut chunk = vec![0u8; 2 * k];
+        let mut chunk = vec![0u8; 2 * hands];
         for (index, (&board, row)) in boards.iter().zip(table.chunks_exact_mut(NUM_COMBOS)).enumerate() {
             if index % 4096 == 0 {
                 crate::interrupt::check()?;
             }
-            reader.read_exact(&mut chunk).map_err(|e| format!("the abstraction data ends early: {e}"))?;
-            let mut values = chunk.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+            reader.read_exact(&mut chunk).context("the abstraction data ends early")?;
+            let mut values = chunk.as_chunks::<2>().0.iter().map(|bytes| i16::from_le_bytes(*bytes));
             for (combo, entry) in row.iter_mut().enumerate() {
                 if cards[combo] & board == 0 {
                     *entry = values.next().unwrap_or(-1);
@@ -163,9 +166,9 @@ pub fn table(bytes: &[u8]) -> Result<(BucketsInfo, Vec<i16>), String> {
             }
         }
         let mut rest = Vec::new();
-        reader.read_to_end(&mut rest).map_err(|e| format!("the abstraction data is damaged: {e}"))?;
+        reader.read_to_end(&mut rest).context("the abstraction data is damaged")?;
         if !rest.is_empty() {
-            return Err("the abstraction data is longer than expected".into());
+            return Err(DataFileError::BucketsTooLong.into());
         }
         return Ok((info, table));
     }
@@ -182,9 +185,9 @@ pub fn table(bytes: &[u8]) -> Result<(BucketsInfo, Vec<i16>), String> {
     }
     // The rest of the zstd frame: its checksum is verified when the stream reaches the end.
     let mut rest = Vec::new();
-    values.reader.read_to_end(&mut rest).map_err(|e| format!("the abstraction data is damaged: {e}"))?;
+    values.reader.read_to_end(&mut rest).context("the abstraction data is damaged")?;
     if (values.end - values.at) + rest.len() > 1 {
-        return Err("the abstraction data is longer than expected".into());
+        return Err(DataFileError::BucketsTooLong.into());
     }
     Ok((info, table))
 }

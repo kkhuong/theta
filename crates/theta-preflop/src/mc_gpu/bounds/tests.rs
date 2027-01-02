@@ -23,6 +23,7 @@ fn refusal(plan: &Plan, snap: &Snapshot, launch: &Launch) -> Option<String> {
     Proven::of(plan)
         .and_then(|p| p.admit(plan, snap, launch))
         .err()
+        .map(|why| why.to_string())
 }
 
 /// Changes a word of the first end with a showdown.
@@ -112,7 +113,7 @@ fn broken_launches_are_refused() {
     let (snap, proven) = (snapshot(&plan), Proven::of(&plan).unwrap());
     let refused = |plan: &Plan, snap: &Snapshot, launch: Launch, what: &str| {
         let why = proven.admit(plan, snap, &launch).unwrap_err();
-        assert!(why.contains(what), "{what}: {why}");
+        assert!(why.to_string().contains(what), "{what}: {why}");
     };
     let with = |deals: u32, capacity: u32| Launch {
         deals,
@@ -129,7 +130,7 @@ fn broken_launches_are_refused() {
         ..proven.clone()
     };
     let why = heavy.admit(&plan, &snap, &with(64, 64)).unwrap_err();
-    assert!(why.contains("could wrap"), "{why}");
+    assert!(why.to_string().contains("could wrap"), "{why}");
     let mut short = snap.clone();
     short.regrets.pop();
     refused(&plan, &short, LAUNCH, "snapshot");
@@ -153,7 +154,7 @@ fn broken_launches_are_refused() {
     let mut wrong = rows.clone();
     wrong.regrets[..n].fill(0.0);
     let why = proof.admit(&locked, &wrong, &LAUNCH).unwrap_err();
-    assert!(why.contains("no strategy"), "{why}");
+    assert!(why.to_string().contains("no strategy"), "{why}");
     // The tables on the device are the old plan's: a plan changed since is refused whether or not it would pass by itself.
     let edits: [fn(&mut Plan); 9] = [
         |p| p.serial += 1,
@@ -170,7 +171,7 @@ fn broken_launches_are_refused() {
         let mut p = plan.clone();
         edit(&mut p);
         let why = proven.admit(&p, &snap, &LAUNCH).unwrap_err();
-        assert!(why.contains("not the one"), "edit {i}: {why}");
+        assert!(why.to_string().contains("not the one"), "edit {i}: {why}");
     }
 }
 
@@ -208,7 +209,7 @@ fn a_short_buffer_is_refused() {
         let mut b = need;
         edit(&mut b);
         let why = admit().fits(&b).unwrap_err();
-        assert!(why.contains(&format!("`{what}`")), "{why}");
+        assert!(why.to_string().contains(&format!("`{what}`")), "{why}");
     }
 }
 
@@ -225,7 +226,7 @@ fn a_plan_changed_after_its_upload_is_not_launched() {
     b.run(&plan, &snap, &LAUNCH).unwrap();
     plan.seats = 10;
     let why = b.run(&plan, &snap, &LAUNCH).unwrap_err();
-    assert!(why.contains("not the one"), "{why}");
+    assert!(why.to_string().contains("not the one"), "{why}");
 }
 
 /// The kernel under the sanitizer on whole plans, with the regrets of a run: 3 players to a full table of [`MAX_SEATS`], 1 and

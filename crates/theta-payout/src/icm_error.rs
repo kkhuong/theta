@@ -3,7 +3,6 @@
 use crate::mtt_de::MAX_TABLE;
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// The two ways to a tournament's equities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,8 +53,4 @@ impl fmt::Display for IcmError {
 
 impl std::error::Error for IcmError {}
 
-impl Case for IcmError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for IcmError {}

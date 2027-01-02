@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineError {
@@ -33,8 +32,4 @@ impl fmt::Display for LineError {
 
 impl std::error::Error for LineError {}
 
-impl Case for LineError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for LineError {}

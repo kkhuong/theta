@@ -247,6 +247,11 @@ pub fn preflop_size(text: &str) -> Fault {
     .field("tree")
 }
 
+/// A preflop tree past what an engine builds. `fewer`: "raise sizes".
+pub fn tree_too_large(fewer: &str) -> Fault {
+    say(Code::BetSize, "This hand has too many lines to solve.", format!("Give fewer {fewer}, or allow fewer players in a pot.")).field("tree")
+}
+
 pub fn rake() -> Fault {
     say(
         Code::Rake,
@@ -493,6 +498,13 @@ fn name_of(path: &str) -> &str {
         .next()
         .filter(|n| !n.is_empty())
         .unwrap_or(path)
+}
+
+/// The error of a file a person named that could not be opened.
+#[track_caller]
+pub fn unopened(path: impl std::fmt::Display, why: std::io::Error) -> Error {
+    let path = path.to_string();
+    file(&path, &why).error(format!("{path}: {why}")).caused_by(why)
 }
 
 /// A file that could not be opened.

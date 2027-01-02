@@ -425,7 +425,7 @@ told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 14 repeats: text lookups, text choices, copied lists and names of one letter may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ self_test 5 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+{ self_test 6 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
 told; N_REPEATS=$N
 
 # ---------------------------------------------------------------------------------------------

@@ -21,6 +21,7 @@
 //! it reports a [`Progress`] between chunks of deals and looks at a cancel
 //! flag there. HRC's progress monitors and thread pools are not ported.
 
+use theta_runtime::error::Error;
 use super::memory::java_fixed;
 use super::{Convergence, McSolver};
 use crate::jmath;
@@ -263,7 +264,7 @@ impl RunControl<'_> {
     }
 
     fn cancelled(&self) -> bool {
-        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+        self.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
 }
 
@@ -277,7 +278,7 @@ pub struct RunReport {
 }
 
 fn clock_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_millis() as i64).max(1)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |since| since.as_millis() as i64).max(1)
 }
 
 impl McSolver {
@@ -300,12 +301,12 @@ impl McSolver {
         interval: u64,
         step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
-    ) -> Result<RunReport, String> {
+    ) -> Result<RunReport, Error> {
         // HRC takes its first snapshot when the run is set up.
         let mut convergence = target.map(|_| Convergence::new(self, root));
         let reached = |c: &Option<Convergence>| matches!((c, target), (Some(c), Some(t)) if c.reached(t));
         let chunk = match (interval, control.chunk) {
-            (i, _) if i > 0 && target.is_some() => i,
+            (interval, _) if interval > 0 && target.is_some() => interval,
             (_, 0) => 25_000,
             (_, c) => c,
         };
@@ -338,14 +339,14 @@ impl McSolver {
                 report(control, &time_left, target, done, total, started, start_ms, false, false);
             }
         }
-        if let Some(c) = &mut convergence {
-            if c.ci.is_nan() {
-                c.update(self);
-                time_left.ci = c.ci;
+        if let Some(indicator) = &mut convergence {
+            if indicator.ci.is_nan() {
+                indicator.update(self);
+                time_left.ci = indicator.ci;
             }
         }
         report(control, &time_left, target, done, total, started, start_ms, true, cancelled);
-        Ok(RunReport { deals: done, ci: convergence.map_or(f64::NAN, |c| c.ci), cancelled })
+        Ok(RunReport { deals: done, ci: convergence.map_or(f64::NAN, |indicator| indicator.ci), cancelled })
     }
 }
 

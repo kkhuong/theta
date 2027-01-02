@@ -4,7 +4,6 @@ use super::Bunching;
 use crate::positions::{names, Position, UnknownSeat};
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 /// `player`: a folded player's place in the list, from 0.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,11 +62,7 @@ impl fmt::Display for BunchingError {
 
 impl std::error::Error for BunchingError {}
 
-impl Case for BunchingError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for BunchingError {}
 
 /// Why the default table of folding ranges has no answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,8 +82,6 @@ pub enum FoldTableError {
         depth_bb: f64,
         row: String,
     },
-    /// The table that is built in cannot be read: where.
-    Damaged(String),
 }
 
 impl fmt::Display for FoldTableError {
@@ -109,18 +102,13 @@ impl fmt::Display for FoldTableError {
                 opener.name()
             ),
             NoRow { depth_bb, row } => write!(f, "the {depth_bb}bb table has no '{row}'"),
-            Damaged(place) => f.write_str(place),
         }
     }
 }
 
 impl std::error::Error for FoldTableError {}
 
-impl Case for FoldTableError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for FoldTableError {}
 
 impl From<UnknownSeat> for FoldTableError {
     fn from(unknown: UnknownSeat) -> FoldTableError {

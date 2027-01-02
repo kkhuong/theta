@@ -813,9 +813,9 @@ impl Worker {
                 self.note();
                 return Ok((done - 1, true));
             }
-            self.solver.iterate(1).map_err(Broken)?;
+            self.solver.iterate(1).map_err(|why| Broken(why.into()))?;
             if done == count || exploit.is_none() || measured.elapsed().as_millis() >= 300 {
-                exploit = Some(max_exploit(&self.solver, self.factor).map_err(Broken)?);
+                exploit = Some(max_exploit(&self.solver, self.factor).map_err(|why| Broken(why.into()))?);
                 measured = Instant::now();
             }
             {

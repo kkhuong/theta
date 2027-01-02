@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JsonError {
@@ -35,8 +34,4 @@ impl fmt::Display for JsonError {
 
 impl std::error::Error for JsonError {}
 
-impl Case for JsonError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for JsonError {}

@@ -61,7 +61,7 @@ pub(super) fn mc_classes(
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
     } else {
-        mc_gpu::refusal().or_else(|| mc_gpu::ready().err())
+        mc_gpu::refusal().or_else(|| mc_gpu::ready().err().map(String::from))
     };
     if let Some(why) = skip {
         detail.insert(
@@ -103,7 +103,7 @@ pub(super) fn mc_classes(
             m.sample_deals(DEALS, Some(threads), seed)?;
             Ok((t.elapsed().as_secs_f64(), m))
         };
-        if let Err(e) = base.use_gpu(true).and_then(|()| s.clean(|| run(true, 1)).map(|_| ())) {
+        if let Err(e) = base.use_gpu(true).map_err(String::from).and_then(|()| s.clean(|| run(true, 1)).map(|_| ())) {
             if super::ends(&e) {
                 return Err(e);
             }

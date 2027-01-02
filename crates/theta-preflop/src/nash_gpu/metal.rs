@@ -14,6 +14,8 @@
     clippy::multiple_unsafe_ops_per_block
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -36,22 +38,22 @@ type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
 const SHADER: &str = include_str!("nash3.metal");
 
 /// Whether this machine has a Metal device.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Error> {
     MTLCreateSystemDefaultDevice()
         .map(|_| ())
-        .ok_or_else(|| "no Metal device on this machine".to_string())
+        .ok_or_else(|| err!("no Metal device on this machine"))
 }
 
 /// A new shared buffer of `bytes` (at least 16), zeroed by Metal.
-fn new_buffer(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, String> {
+fn new_buffer(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, Error> {
     if bytes > dev.maxBufferLength() {
-        return Err(format!(
+        return Err(err!(
             "Metal: a buffer of {bytes} bytes is past this GPU's largest ({})",
             dev.maxBufferLength()
         ));
     }
     dev.newBufferWithLength_options(bytes.max(16), MTLResourceOptions::StorageModeShared)
-        .ok_or_else(|| "Metal: buffer allocation failed".to_string())
+        .ok_or_else(|| err!("Metal: buffer allocation failed"))
 }
 
 /// The first `len` `T`s of a shared buffer, writable.
@@ -82,7 +84,7 @@ impl Growing {
         &mut self,
         dev: &ProtocolObject<dyn MTLDevice>,
         bytes: usize,
-    ) -> Result<&mut Buffer, String> {
+    ) -> Result<&mut Buffer, Error> {
         if self.buf.as_ref().is_none_or(|b| b.length() < bytes) {
             self.buf = Some(new_buffer(dev, bytes + bytes / 2)?);
         }
@@ -121,11 +123,11 @@ static LIVE: AtomicUsize = AtomicUsize::new(0);
 struct Slot;
 
 impl Slot {
-    fn claim() -> Result<Slot, String> {
+    fn claim() -> Result<Slot, Error> {
         let mut n = LIVE.load(Ordering::Acquire);
         loop {
             if n >= MAX_CONTEXTS {
-                return Err(format!(
+                return Err(err!(
                     "Metal: {n} preflop GPU contexts already in use (92 MB each, at most {MAX_CONTEXTS})"
                 ));
             }
@@ -150,23 +152,23 @@ pub fn live_contexts() -> usize {
 }
 
 impl Context {
-    fn new() -> Result<Context, String> {
+    fn new() -> Result<Context, Error> {
         let slot = Slot::claim()?;
-        let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device on this machine")?;
-        let queue = dev.newCommandQueue().ok_or("Metal: no command queue")?;
+        let dev = MTLCreateSystemDefaultDevice().ok_or_else(|| err!("no Metal device on this machine"))?;
+        let queue = dev.newCommandQueue().ok_or_else(|| err!("Metal: no command queue"))?;
         let opts = MTLCompileOptions::new();
         // The two-sums need IEEE rounding, no reassociation.
         #[allow(deprecated)]
         opts.setFastMathEnabled(false);
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(SHADER), Some(&opts))
-            .map_err(|e| format!("Metal shader nash3: {}", e.localizedDescription()))?;
+            .map_err(|e| err!("Metal shader nash3: {}", e.localizedDescription()))?;
         let f = lib
             .newFunctionWithName(&NSString::from_str("nash3"))
-            .ok_or("Metal: no kernel nash3")?;
+            .ok_or_else(|| err!("Metal: no kernel nash3"))?;
         let pipe = dev
             .newComputePipelineStateWithFunction_error(&f)
-            .map_err(|e| format!("Metal pipeline nash3: {}", e.localizedDescription()))?;
+            .map_err(|e| err!("Metal pipeline nash3: {}", e.localizedDescription()))?;
         let table = crate::preflop3::table()?;
         let mut results = new_buffer(&dev, ROWS * OUT * size_of::<Df>())?;
         let mut freq = new_buffer(&dev, ROWS * size_of::<Df>())?;
@@ -192,14 +194,14 @@ impl Context {
         })
     }
 
-    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String> {
+    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, Error> {
         batch.check()?;
         let tasks = batch.heads.len();
         if tasks == 0 {
             return Ok(Vec::new());
         }
         let dev = self.dev.clone();
-        let fill = |g: &mut Growing, bytes: &[u8]| -> Result<(), String> {
+        let fill = |g: &mut Growing, bytes: &[u8]| -> Result<(), Error> {
             let b = g.at_least(&dev, bytes.len())?;
             // SAFETY: our own buffer, no command running (the previous batch was waited for); length checked.
             unsafe { view::<u8>(b, bytes.len()) }.copy_from_slice(bytes);
@@ -217,7 +219,7 @@ impl Context {
         let cb = command_buffer(&self.queue)?;
         let enc = cb
             .computeCommandEncoder()
-            .ok_or("Metal: no command encoder")?;
+            .ok_or_else(|| err!("Metal: no command encoder"))?;
         enc.setComputePipelineState(&self.pipe);
         let bufs: [&Buffer; 6] = [
             self.heads.buf.as_ref().expect("filled"),
@@ -274,14 +276,14 @@ const _: () = assert!(size_of::<Head>() == 8 * 4);
 pub(crate) struct MetalBackend;
 
 impl MetalBackend {
-    pub(crate) fn new() -> Result<MetalBackend, String> {
+    pub(crate) fn new() -> Result<MetalBackend, Error> {
         ready()?;
         Ok(MetalBackend)
     }
 }
 
 impl Backend for MetalBackend {
-    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String> {
+    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, Error> {
         CONTEXT.with(|c| {
             let mut c = c.borrow_mut();
             if c.is_none() {

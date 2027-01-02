@@ -19,9 +19,8 @@ use crate::library_file::{json, list, number, object, text, LibraryFileError};
 use crate::organize::OrganizeError;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::Path;
 use theta_history::jtext;
-use theta_runtime::error::{Context, Error};
+use theta_runtime::error::Error;
 
 mod error;
 pub use error::StructureError;
@@ -792,15 +791,6 @@ pub fn last_used(text: Option<&str>) -> TournamentStructure {
     text.and_then(|t| parse_structures(t).ok())
         .and_then(|f| f.structures.into_iter().next())
         .unwrap_or_else(|| StructureEditor::default().structure_data("Unnamed"))
-}
-
-/// Reads a library file; a missing file is an empty folder `Custom`, as in HRC.
-pub fn read_library(path: &Path) -> Result<StructureFolder, Error> {
-    if !path.exists() {
-        return Ok(StructureFolder::new("Custom"));
-    }
-    let text = std::fs::read_to_string(path).context(path.display())?;
-    parse_structures(&text).context(path.display())
 }
 
 /// Name of the file with HRC's built-in structures, in the data directory.

@@ -17,6 +17,8 @@
     unused_assignments
 )]
 
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use super::{bounds, Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{device, device_error, no_panic, CubeBuf, DeviceInfo};
@@ -870,10 +872,10 @@ pub(super) fn refusal(info: &DeviceInfo, precision: Precision) -> Option<String>
 }
 
 impl CubeclBackend {
-    pub fn new(precision: Precision) -> Result<Self, String> {
+    pub fn new(precision: Precision) -> Result<Self, Error> {
         let (client, info) = device()?;
         if let Some(why) = refusal(&info, precision) {
-            return Err(why);
+            return Err(Error::new(why));
         }
         Ok(CubeclBackend {
             home: CubeBuf::empty(&client, 1),
@@ -897,7 +899,7 @@ impl CubeclBackend {
     }
 
     /// f64 where the device has it, else double-float (`THETA_FGS_PRECISION=f64|df` for measurements).
-    pub fn best() -> Result<Self, String> {
+    pub fn best() -> Result<Self, Error> {
         match theta_runtime::environment::FGS_PRECISION.get() {
             Some(theta_runtime::environment::FgsPrecision::F64) => Self::new(Precision::F64),
             Some(theta_runtime::environment::FgsPrecision::Df) => Self::new(Precision::DoubleFloat),
@@ -936,7 +938,7 @@ impl super::Backend for CubeclBackend {
     }
 
     fn finish(&mut self) -> Result<Vec<f64>, DeviceError> {
-        let s = self.started.pop_front().ok_or("no FGS batch was started")?;
+        let s = self.started.pop_front().ok_or_else(|| err!("no FGS batch was started"))?;
         let words = self.home.on_its_stream(|| no_panic(|| {
             let mut buffers = vec![("out", &s.out, s.numbers * 2)];
             buffers.extend(s.written.iter().map(|(what, b)| (*what, b, 0)));
@@ -1213,7 +1215,7 @@ impl CubeclBackend {
         n: usize,
         states: &[f64],
         payouts: &[f64],
-    ) -> Result<(Vec<f64>, f64, f64), String> {
+    ) -> Result<(Vec<f64>, f64, f64), Error> {
         // Its indices: positions below `count` of `n` stacks each (doubled), subsets of `n` players, places below `n`.
         let count = states.len() / n.max(1);
         let words = states.len() as u64 * 2;
@@ -1223,7 +1225,7 @@ impl CubeclBackend {
             || !(1..=65_535 * 64).contains(&count)
             || words > u64::from(u32::MAX)
         {
-            return Err(format!(
+            return Err(err!(
                 "{} stacks of {n} players, {} prizes: outside the ICM kernel",
                 states.len(),
                 payouts.len()
@@ -1291,7 +1293,7 @@ impl CubeclBackend {
                 all,
             ))
         })
-        .map_err(String::from)
+        .map_err(Error::from)
     }
 
     /// The kernels' arithmetic: 0 f64, 1 double-float with a fused multiply-add, 2 double-float without.

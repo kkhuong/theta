@@ -2,7 +2,6 @@
 
 use std::fmt;
 use theta_runtime::error::Case;
-use theta_runtime::fault::Fault;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackError {
@@ -37,8 +36,4 @@ impl fmt::Display for PackError {
 
 impl std::error::Error for PackError {}
 
-impl Case for PackError {
-    fn fault(&self) -> Option<Fault> {
-        None
-    }
-}
+impl Case for PackError {}

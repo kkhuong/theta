@@ -21,7 +21,7 @@
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
 theta-api lookup 190
 theta-api word 321
-theta-api string-error 506
+theta-api string-error 476
 theta-cards string-error 0
 theta-cards word 3
 theta-check lookup 5
@@ -47,7 +47,7 @@ theta-postflop lookup 6
 theta-postflop string-error 0
 theta-postflop word 33
 theta-preflop lookup 11
-theta-preflop string-error 400
+theta-preflop string-error 0
 theta-preflop word 12
 theta-runtime lookup 36
 theta-runtime word 33
@@ -61,7 +61,7 @@ theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
 theta-study word 189
-theta-study string-error 506
+theta-study string-error 501
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -70,7 +70,7 @@ theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
 app copied 699
-theta-api copied 1101
+theta-api copied 1093
 theta-cards copied 76
 theta-check copied 201
 theta-cli copied 90
@@ -84,7 +84,7 @@ theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
 theta-postflop copied 3765
-theta-preflop copied 1396
+theta-preflop copied 1321
 theta-runtime copied 79
 theta-save copied 77
 theta-script copied 19
@@ -92,8 +92,8 @@ theta-server copied 80
 theta-study copied 489
 theta-update copied 38
 app one-letter 5685
-theta-api one-letter 3484
-theta-cards one-letter 552
+theta-api one-letter 3483
+theta-cards one-letter 551
 theta-check one-letter 123
 theta-cli one-letter 118
 theta-data one-letter 111
@@ -101,17 +101,17 @@ theta-desktop one-letter 32
 theta-draw one-letter 1576
 theta-grade one-letter 1
 theta-history one-letter 560
-theta-hrc one-letter 148
+theta-hrc one-letter 147
 theta-library one-letter 551
 theta-payout one-letter 295
 theta-pio one-letter 1527
 theta-play one-letter 900
-theta-postflop one-letter 6903
-theta-preflop one-letter 2802
+theta-postflop one-letter 6901
+theta-preflop one-letter 2510
 theta-runtime one-letter 1169
-theta-save one-letter 316
+theta-save one-letter 315
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4712
+theta-study one-letter 4708
 theta-tracker one-letter 11
 theta-update one-letter 52

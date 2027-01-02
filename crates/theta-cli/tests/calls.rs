@@ -45,3 +45,16 @@ fn a_file_that_is_there_is_replaced_by_this_programs_flag() {
     assert!(said.contains("exists already; give --replace") && !said.contains("overwrite"), "{said}");
     assert!(theta(&[&["--replace", "nash"], &hand[..]].concat()).status.success());
 }
+
+/// A library file that is not there was an empty library: nothing was printed, and the exit code was 0.
+#[test]
+fn a_library_that_is_not_there_is_an_error() {
+    let dir = theta_runtime::tempdir::TempDir::new("cli-no-library");
+    let file = dir.file("none.json");
+    for asked in ["ranges", "structures"] {
+        let out = theta(&[asked, &file]);
+        assert_eq!(out.status.code(), Some(1), "{asked}");
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(message.contains("none.json"), "{asked}: {message}");
+    }
+}
