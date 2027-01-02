@@ -42,6 +42,25 @@ Prizes (50 / 30 / 20 / 10), and bounties of 15 with them; medians of 3, the flop
 **In the one loop** (`street.rs`, which took the place of the walk these rows were measured in) eleven of these spots were timed again beside the walk before it: turns level or up to 20 % quicker, rivers between 17 % quicker and 19 % slower, as
 much as two runs of one build differ.
 
+**Against main with the one loop**, both built the same way and run in turn, on another machine (Intel Xeon at 2.6 GHz, 4 cores). Milliseconds for a round, 4 threads, the quickest of 7 runs (AVX2) and of 5 (portable):
+
+| Spot | Hands each | AVX2: main | AVX2: this branch | Time | Portable: main | Portable: this branch | Time |
+|---|---|---|---|---|---|---|---|
+| Turn, chips | 127 to 176 | 22.0 | 19.3 | 88 % | 28.1 | 24.3 | 87 % |
+| Turn, chips | 319 to 448 | 73.0 | 49.2 | 67 % | 96.6 | 62.1 | 64 % |
+| Turn, prizes | 127 to 176 | 36.7 | 26.4 | 72 % | 51.8 | 36.0 | 70 % |
+| Turn, prizes | 319 to 448 | 122.6 | 64.7 | 53 % | 178.5 | 83.1 | 47 % |
+| Turn, bounties | 127 to 176 | 37.4 | 27.0 | 72 % | 54.8 | 36.4 | 66 % |
+| River, chips | 309 to 434 | 1.32 | 0.80 | 61 % | 2.12 | 1.26 | 60 % |
+| River, chips | 124 to 172 | 0.60 | 0.43 | 72 % | 0.80 | 0.66 | 82 % |
+| River, prizes | 309 to 434 | 2.17 | 0.87 | 40 % | 4.28 | 1.42 | 33 % |
+| River, prizes | 124 to 172 | 0.81 | 0.44 | 55 % | 1.50 | 0.77 | 51 % |
+| Turn, chips | 31 to 44 | 4.07 | 3.91 | 96 % | 5.03 | 5.11 | 102 % |
+| Turn, chips | 6 to 9 | 1.44 | 1.43 | 99 % | 1.69 | 1.68 | 100 % |
+| Turn, prizes | 31 to 44 | 5.79 | 5.73 | 99 % | 9.40 | 9.46 | 101 % |
+
+With few hands nothing goes by pairs, and the times are level; so is a turn with four players.
+
 ## Where the time of a round goes
 
 The wide flop and the widest turn, 16 rounds on one thread. An end is one player's value for all his hands at one end of the hand.
