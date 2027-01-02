@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // An error type with a code (`impl Case` with a `fault()` of its own) that is written into a text loses the code without a word: the sentence
 // is right, and the app no longer marks the field (theta 749788b6e: `parse_whole(r).map_err(|e| format!("a locked range: {e}"))`). `.context(..)`
-// or `?` keep it. This lists every call of a function that gives such a type whose `map_err` makes a text of it.
+// or `?` keep it. This lists every call of a function that gives such a type whose `map_err` makes a text, or a new error, of it. Work that
+// was stopped has one error, with its code: who writes `interrupt::STOPPED` into an error himself is listed too.
 //
 //   node scripts/lost-codes.mjs              the places; ends with 1 if there is one
 //   node scripts/lost-codes.mjs --self-test
@@ -71,9 +72,12 @@ function leadsTo(path, { name, owner, how, module, file: home }, file, text) {
   if (path === '.') return false;
   const last = path.replace(/::$/, '').split('::').pop();
   if (owner) return last === owner || (last === 'Self' && file === home);
-  if (last) return last === module || last.startsWith('theta_');
+  if (last) return last === module || last.startsWith('theta_') || new RegExp(`\\b${module}(?:::\\{self)? as ${last}\\b`).test(text);
   return file === home || new RegExp(`\\buse [^;]*\\b${name}\\b`).test(text);
 }
+
+/** Whether what `map_err` does loses the code: it makes a text or a new error, and does not keep the old one in it. */
+const loses = (does) => /\b(?:format|err)!\(|\bto_string\b|\bError::new\b/.test(does) && !/\.caused_by\(|\.context\(/.test(does);
 
 /** The lines of `text` where the error of one of `functions` becomes a text. */
 function lostIn(file, text, functions) {
@@ -87,7 +91,7 @@ function lostIn(file, text, functions) {
       for (let next; (next = /^\s*\.(\w+)\(/.exec(text.slice(at, at + 200))); ) {
         const open = at + next[0].length - 1;
         const end = closing(text, open);
-        if (next[1] === 'map_err' && /\bformat!\(|\.to_string\(\)|\bto_string\b/.test(text.slice(open, end))) {
+        if (next[1] === 'map_err' && loses(text.slice(open, end))) {
           lines.push({ line: text.slice(0, call.index).split('\n').length, name, type });
         }
         if (next[1] !== 'map' && next[1] !== 'and_then') break;
@@ -101,7 +105,10 @@ function lostIn(file, text, functions) {
 function lost(files) {
   const texts = files.map(([name, text]) => [name, withoutComments(text)]);
   const functions = functionsGiving(typesWithCode(texts.map((t) => t[1])), texts);
-  return texts.flatMap(([name, text]) => lostIn(name, text, functions).map((place) => ({ file: name, ...place })));
+  return texts.flatMap(([file, text]) => [
+    ...lostIn(file, text, functions).map((place) => ({ file, ...place })),
+    ...[...text.matchAll(/\bErr\((?:\w+::)*interrupt::STOPPED\b/g)].map((m) => ({ file, line: text.slice(0, m.index).split('\n').length, name: 'write interrupt::stop_error()', type: 'a stop' })),
+  ]);
 }
 
 function selfTest() {
@@ -119,6 +126,13 @@ function selfTest() {
     ['Board::of(t).map_err(|e| format!("{e}"))?;', 1],
     ['Other::of(t).map_err(|e| format!("{e}"))?;', 0],
     ['board.add(3).map_err(|e| format!("{e}"))?;', 1],
+    ['hands::read_hands(t).map_err(|e| err!("x: {e}"))?;', 1],
+    ['hands::read_hands(t).map_err(Error::new)?;', 1],
+    ['hands::read_hands(t).map_err(|e| Error::new(format_args!("x: {e}")))?;', 1],
+    ['use theta_cards::hands as read;\n    read::read_hands(t).map_err(|e| e.to_string())?;', 1],
+    ['hands::read_hands(t).map_err(|e| Error::from(e).context(r.to_string()))?;', 0],
+    ['hands::read_hands(t).map_err(|e| said::range().error(format!("x: {e}")).caused_by(e))?;', 0],
+    ['return Err(theta_runtime::interrupt::STOPPED.into());', 1],
     ['// read_hands(t).map_err(|e| format!("{e}"))?;', 0],
   ];
   for (const [use, expected] of cases) {

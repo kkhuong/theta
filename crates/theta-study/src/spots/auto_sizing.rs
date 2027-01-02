@@ -903,7 +903,7 @@ struct Solved {
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
 fn check_cancel() -> Result<(), String> {
     if control::cancelled() {
-        return Err(theta_runtime::interrupt::STOPPED.into());
+        return Err(theta_runtime::interrupt::stop_error().into());
     }
     Ok(())
 }

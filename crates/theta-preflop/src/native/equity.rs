@@ -61,7 +61,7 @@ impl Counts {
             }
             let quotient = count / out_of;
             let delta = equity.to_bits() as i64 - quotient.to_bits() as i64;
-            let delta = i8::try_from(delta).ok().filter(|equity| equity.abs() <= 1).ok_or_else(|| err!("entry {entry}: {equity} is not within one unit of {count} / {total}"))?;
+            let delta = i8::try_from(delta).ok().filter(|delta| delta.abs() <= 1).ok_or_else(|| err!("entry {entry}: {equity} is not within one unit of {count} / {total}"))?;
             counts.push(count as u32);
             ulps.push(delta);
         }

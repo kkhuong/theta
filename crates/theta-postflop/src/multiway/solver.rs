@@ -898,7 +898,7 @@ impl Game {
         self.iterate();
         let given_up = self.ctx.given_up();
         self.ctx.give_up = None;
-        if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
+        if given_up { Err(theta_runtime::interrupt::stop_error()) } else { Ok(()) }
     }
 
     /// What the rule says for this round (`iterations`, from 1).

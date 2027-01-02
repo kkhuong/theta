@@ -36,7 +36,10 @@ pub fn no_decision() -> Error {
 /// The stacks, the blinds or the ante of a Monte Carlo hand are not above 0, if one is not.
 #[track_caller]
 pub fn check_stacks_and_blinds(setup: &HandSetup) -> Result<(), Error> {
-    let usable = setup.stacks.iter().all(|&stack| stack > 0) && setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0;
+    let usable = setup.stacks.iter().all(|&stack| stack > 0)
+        && setup.big_blind > 0
+        && setup.small_blind >= 0
+        && setup.ante >= 0;
     if usable {
         Ok(())
     } else {

@@ -391,7 +391,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         notes.extend(saving::note(&mut g, call.compress, loaded.as_ref(), &routed, ran));
         let run::Outcome { cancelled, ev, gain, guard, root_values } = routed.outcome;
         if cancelled && g.iterations == 0 {
-            return Err(theta_runtime::interrupt::STOPPED.into());
+            return Err(theta_runtime::interrupt::stop_error().into());
         }
         let most = gain.iter().copied().fold(0.0, f64::max);
         let last = run::Check { iteration: g.iterations, max_gain: most, max_gain_pct_pot: 100.0 * most / pot };
