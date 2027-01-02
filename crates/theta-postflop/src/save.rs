@@ -329,7 +329,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let averages = game.iteration > 0 && storage.has_sums() && caller.pio().is_none() && game.kernel_options().variant.averaging().is_some();
     let mut words = Words {
         format: file_words::Format::Save, kind: file_words::Kind::Postflop, players: 2, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
-        isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, writer: WRITER.into(),
+        isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, checks: game.checks.clone(), writer: WRITER.into(),
         storage, written_as: written_as(options.precision, storage).into(), dead_rivers: game.has_dead_rivers(),
         averaging: averages.then(|| game.averaging()), averages_restart: game.averages_restart(),
         trusted_read: game.trust().map_or(Trusted::No(file_words::Nobody::None), |(hero, trust)| Trusted::By { hero, trust }),
@@ -795,6 +795,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     }
     let words = &index.words;
     game.iteration = words.iteration;
+    game.checks = words.checks.clone();
     // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
     game.set_averaging(Some(words.averaging.unwrap_or(crate::solver::averaging::DEFAULT)));
     game.set_averages_restart(words.averages_restart);

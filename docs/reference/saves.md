@@ -152,6 +152,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | algorithm, averaging weight, pruning, storage, last iterate | settings, `game`, `averaging`, `storage` | settings, `averaging`; always f32 on the CPU |
 | target (the last solve's: what a solve that goes on and `resolve` go to), iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`: for the spot solved again from its file; a solve that goes on takes its caller's) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
+| the checks made on the way, by which the spike guard of a solve that goes on judges | `checks` | **no**: its checks start anew |
 | averages that start again at the next iteration | `averages_restart` | they always do |
 | nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | the hands by decision in `.cfr.theta.json` (`nodelocked_hands`, since 2026-12-25), Pio's own locks among them; they come back as Theta's nodelocks, their rows are the file's strategies |
 | hands that do not learn (from a `.cfr` with some hands locked) | records | yes |

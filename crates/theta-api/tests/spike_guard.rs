@@ -198,3 +198,34 @@ fn a_three_way_last_iterate_above_its_target_says_so() {
     };
     assert_eq!([said(true, 1e-9), said(true, 1000.0), said(false, 1e-9)], [true, false, false]);
 }
+
+/// Three players without sums: saved after some iterations and gone on with, a solve ends where one long solve does, as the file has its checks.
+#[test]
+fn three_players_gone_on_with_from_a_file_end_where_a_long_solve_does() {
+    let dir = theta_runtime::tempdir::TempDir::new("guard-from-a-file");
+    let file = dir.join("half.theta");
+    let (mut extended, mut compared) = (0, 0);
+    for (board, ranges) in [
+        ("Kh7d2c5s9h", ["KK,AK,QJs,A5s", "77,KQ,JTs,98s", "55,A9s,KJs,T8s"]),
+        ("QsJs4d3c", ["QQ,AQ,KTs,76s", "JJ,QT,T9s,A4s", "44,AJs,98s,KQ"]),
+        ("9c8c2h2d", ["99,A9s,JTs,KQs", "88,T9s,76s,A8s", "TT,A2s,QJs,65s"]),
+    ] {
+        let players: Value = ["SB", "BB", "BTN"].iter().zip(ranges).map(|(name, range)| json!({"name": name, "stack": 40, "range": range})).collect();
+        let args = |iterations: u32| json!({"board": board, "pot": 12, "ante": 0, "bunching": "none", "players": players, "bets": {"bet": [66, "a"], "raise": ["a"]}, "cap": 2, "low_memory": true,
+            "iterations": iterations, "check_every": 5, "target_exploitability": 0, "device": "cpu", "threads": 1, "cache": false});
+        let solve = |op: &str, args: &Value| theta_api::call(op, args).unwrap_or_else(|e| panic!("{args}: {e}")).json;
+        for half in (10..=40).step_by(5) {
+            let whole = solve("postflop_solve_multiway", &args(2 * half));
+            let mut first = args(half);
+            (first["save"], first["overwrite"]) = (json!(file), json!(true));
+            if solve("postflop_solve_multiway", &first)["iterations"] != half {
+                continue;
+            }
+            let rest = solve("postflop_load_multiway", &json!({"file": file, "iterations": half, "device": "cpu", "threads": 1}));
+            assert_eq!((&rest["iterations"], &rest["players"]), (&whole["iterations"], &whole["players"]), "{board}, {half} and {half}");
+            extended += usize::from(whole["iterations"] != 2 * half);
+            compared += 1;
+        }
+    }
+    assert!(compared > 9 && extended > 0, "{extended} of {compared} met a spike at their limit");
+}

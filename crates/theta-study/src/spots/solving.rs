@@ -6,7 +6,7 @@ use super::run::Units;
 use crate::settle::{Unsettled, Verdict};
 use crate::spike_guard::{Extended, Spiking};
 use crate::worst_gain::Sides;
-use theta_postflop::convergence::{Check, Ending, Extension, Limit, State};
+use theta_postflop::convergence::{Check, Checks, Ending, Extension, Limit, State};
 use theta_postflop::run::{Grid, Limits, Now, Solve, Why};
 use theta_postflop::settle::Settle;
 
@@ -159,6 +159,11 @@ impl Solve for Running<'_> {
     }
 }
 
+/// Checks by another count of iterations, in which the one at `from` is at `to`; those before its start are left out.
+fn moved(checks: &[Check], from: u64, to: u64) -> Vec<Check> {
+    checks.iter().filter_map(|c| Some(Check { iteration: (c.iteration + to).checked_sub(from).filter(|&at| at > 0)?, ..*c })).collect()
+}
+
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
 pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Estimate>, gpu_failed: Option<String>) -> Result<Run, Stopped> {
     let RunLimits { accuracy, max, check_every, ref check_timing, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
@@ -196,12 +201,15 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // One that goes on where it stopped and has arrived does nothing.
     let arrived = start_at > 0 && results.held(rule) <= target && settle.may_stop_at_target();
     let grid = |done: u64| pace.check_every.after(done);
-    let when = Limits { clock: time_limit, since: started, timing, guard, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
+    // (The game keeps them by its own iterations; this run counts from `start_at`.)
+    let (before, held) = spot.engine.with_game(|g| (u64::from(g.iteration), std::mem::take(&mut g.checks)))?;
+    let earlier = moved(held.by(rule), before, start_at);
+    let when = Limits { clock: time_limit, since: started, timing, guard, earlier: &earlier, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
     let mut s = Running {
         spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at,
         gpu, both, brought_back: true, results, fresh: true, both_gains: vec![], timeline: vec![], iterate_ms: 0.0, tracked, target_at: None,
     };
-    let theta_postflop::run::Ended { iterations: done, why, guard: gr, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
+    let theta_postflop::run::Ended { iterations: done, why, guard: gr, made, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
     if let Some(g) = s.gpu.take() {
         s.spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
     }
@@ -214,6 +222,7 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     s.report(gr.extension.map_or(max, |e| e.max_iterations), &gr.checks, gr.last_state, gr.extension, Some(&settle), Some(why), warning.as_ref());
     let Running { spot, results, memory, both_gains, timeline, iterate_ms, tracked, target_at, .. } = s;
     spot.results = results;
+    spot.engine.with_game(|g| g.checks = Checks { accuracy_of: rule, made: moved(&made, done, g.iteration.into()) })?;
     spot.kept.iterations = spot.engine.iteration().unwrap_or(spot.kept.iterations + done - start_at);
     let mut run = Run {
         iterations: done, total_iterations: spot.kept.iterations, elapsed_ms: started.elapsed().as_millis() as u64, target_exploitability_pct: accuracy, accuracy_of: rule,

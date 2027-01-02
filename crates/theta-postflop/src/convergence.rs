@@ -56,12 +56,40 @@ use theta_runtime::err;
 use theta_runtime::jmath::{exp, ln};
 
 /// One exploitability check of a solve.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Check {
     /// Iterations done when it was measured (the game's count).
     pub iteration: u64,
     /// Exploitability, % of the pot (or of what the pot is worth under a tournament model).
     pub pct: f64,
+}
+
+/// The checks a game's solve has made, which its file carries: a solve that goes on judges by them as if it had never stopped ([`Guard::after`]). Of the
+/// game as it is: a change of it (a nodelock) empties them.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Checks {
+    /// Which number was measured.
+    pub accuracy_of: theta_runtime::gains::Rule,
+    pub made: Vec<Check>,
+}
+
+impl Checks {
+    /// Those a solve by `rule` goes on from.
+    pub fn by(&self, rule: theta_runtime::gains::Rule) -> &[Check] {
+        if self.accuracy_of == rule { &self.made } else { &[] }
+    }
+
+    /// Of a file whose solve is `iteration` iterations in.
+    pub fn possible(&self, iteration: u32) -> Result<(), Error> {
+        let in_order = self.made.windows(2).all(|two| two[0].iteration < two[1].iteration);
+        let fits = self.made.last().is_none_or(|last| last.iteration <= u64::from(iteration));
+        if in_order && fits && self.made.iter().all(|c| c.iteration > 0 && c.pct.is_finite() && c.pct >= 0.0) {
+            return Ok(());
+        }
+        Err(err!("checks: each has an iteration later than the one before, the last at most {iteration}, and a share of the pot of 0 or more"))
+    }
 }
 
 /// What the latest check says about the solve.
@@ -468,12 +496,22 @@ pub struct GuardReport {
 pub struct Guard {
     pub config: GuardConfig,
     monitor: Monitor,
+    /// How many of its checks an earlier run made.
+    earlier: usize,
     ext: Option<Extension>,
 }
 
 impl Guard {
     pub fn new(config: GuardConfig, target_pct: f64) -> Self {
-        Guard { config, monitor: Monitor::new(config.detector, target_pct.max(0.0)), ext: None }
+        Guard { config, monitor: Monitor::new(config.detector, target_pct.max(0.0)), earlier: 0, ext: None }
+    }
+
+    /// Of a solve that goes on after the checks `earlier`.
+    pub fn after(config: GuardConfig, target_pct: f64, earlier: &[Check]) -> Self {
+        let mut guard = Guard::new(config, target_pct);
+        earlier.iter().for_each(|c| _ = guard.record(c.iteration, c.pct));
+        guard.earlier = earlier.len();
+        guard
     }
 
     /// Records the check after `iteration` iterations (every loop records its checks, guard on or off).
@@ -488,7 +526,13 @@ impl Guard {
         }
     }
 
+    /// This run's checks.
     pub fn checks(&self) -> &[Check] {
+        &self.monitor.checks()[self.earlier..]
+    }
+
+    /// Those of the runs before it too.
+    pub fn all_checks(&self) -> &[Check] {
         self.monitor.checks()
     }
 
@@ -585,7 +629,7 @@ impl Guard {
         let mut r = GuardReport {
             on: self.config.on,
             grace: self.config.grace,
-            checks: self.monitor.checks().to_vec(),
+            checks: self.checks().to_vec(),
             last_state,
             extension: self.ext,
             grace_iterations: 0,

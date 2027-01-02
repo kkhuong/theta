@@ -67,6 +67,8 @@ pub struct Game {
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
+    /// What its solve has measured on the way, at which of its iterations (the caller's of `crate::run` to keep).
+    pub checks: crate::convergence::Checks,
     /// `set_rake` multiplier. With `rake_cap`, a terminal pays
     /// `min((2 * min(invested) + pot) * fraction, cap)` out of the pot the winner takes.
     pub rake_fraction: f64,
@@ -339,6 +341,7 @@ impl Game {
             compact_sums: false,
             notes: Default::default(),
             strategies_of: None,
+            checks: Default::default(),
             trust: None,
             restart_pending: false,
             restarts: 0,

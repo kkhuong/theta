@@ -115,6 +115,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `players` | how many are in the pot |
 | `isomorphic`, `suit_twins`, `dead_rivers`, `compressed` | suit twins left out; "equal": twins were kept alike while it solved; rivers no hand can tell apart merged; 16-bit rows |
 | `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. `random_state` ("mccfr", three and more; else null): where its generator stands, 16 hex digits: xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve |
+| `checks` | what the solve measured at its regular checks since the game last changed, so that one that goes on judges a spike as if it had never stopped: `accuracy_of` (as in `settings.target`), `made`: a list of `iteration` and `pct` (% of the pot), in order |
 | `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |

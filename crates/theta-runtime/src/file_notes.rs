@@ -23,14 +23,15 @@ const MACHINE: [&str; 21] = [
     "commit", "unit", "algorithm", "iterations_from", "iterations_to", "seconds", "stretches",
 ];
 /// The names at the top of a file's words, of every kind of file. A name that is not here is a newer Theta's: said ([`Notes::unknown`]), not refused.
-const TOP: [&str; 36] = [
+const TOP: [&str; 37] = [
     "id", "from_preflop", "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
     "dead_rivers", "averaging", "averages_restart", "trusted_read", "incentives", "game", "contents", "solved_with", "changes", "tournament", "may_be_passed_over", "needs", "layout",
-    "fingerprint", "method", "players", "suit_twins", "next_hands", "enumerated",
+    "fingerprint", "method", "players", "suit_twins", "checks", "next_hands", "enumerated",
 ];
 /// The names inside the parts of a postflop file that decide or measure something. (`inputs` and the call's settings are refused with a name that is not
 /// theirs; the words about the solve are looked at by nobody.)
-const PARTS: [(&str, &[&str]); 6] = [
+const PARTS: [(&str, &[&str]); 7] = [
+    ("/checks", &["accuracy_of", "made"]),
     ("/settings", &["spot", "locks", "iterations", "results", "locked", "locked_by_commands", "played_as_model", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
     ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "reached_pct", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
     ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),

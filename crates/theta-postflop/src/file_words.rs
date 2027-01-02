@@ -35,6 +35,8 @@ pub struct Words {
     pub isomorphic: bool,
     pub compressed: bool,
     pub iteration: u32,
+    /// What the solve measured on the way: one that goes on judges a spike by it.
+    pub checks: crate::convergence::Checks,
     pub writer: String,
     /// The storage it was solved in.
     pub storage: KeptIn,
@@ -156,6 +158,7 @@ impl Words {
                 return Err(err!("players: {}, with the hands of {}", t.players, t.layout.hands.len()));
             }
             t.drawn()?;
+            t.checks.possible(t.iteration)?;
             if t.players == 2 { t.of_two() } else { t.of_many() }
         })
     }
@@ -175,6 +178,9 @@ impl Words {
     fn of_many(&self) -> Result<(), Error> {
         support::named(Solver::ManyCpu, self.variant()?)?;
         let sums = self.method.answer == Answer::Average;
+        if self.checks.accuracy_of != theta_runtime::gains::Rule::Worst {
+            return Err("checks.accuracy_of: three and more players are solved to the largest gain".into());
+        }
         if self.storage != KeptIn::Sixteen && self.storage.has_sums() != sums {
             return Err(err!("storage: {}, and another method.answer", self.storage.name()));
         }

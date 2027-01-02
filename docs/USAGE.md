@@ -1546,7 +1546,8 @@ spike_pct, best_pct, best_iteration, grace_iterations, grace_seconds, ending `re
 `grace_exhausted` / `cancelled`; with a clock `run.stopped_by: "recovered"`). If the grace runs out still spiking it
 stops anyway and flags the answer: `accuracy_warning` (top level and `run`) `{kind: "spike", exploitability_pct,
 best_exploitability_pct, best_iteration, limit, grace_iterations, grace_seconds}`, `accuracy.unstable: true`, a
-warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. Every solve
+warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. A solve
+that goes on from a file judges by the checks the file has too, so it ends where one long solve would. Every solve
 returns its checks (`run.checks`: `[{iteration, exploitability_pct, largest_gain_pct}]`: the average and the larger gain, this run's iterations) and their times
 (`run.check_times`: `[iterations, ms since the start, ms spent iterating]` per check, `run.iterate_ms` the total
 without the checks' exploitability walks: time to an accuracy and ms per iteration from one run); the job progress has

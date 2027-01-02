@@ -64,7 +64,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     let sums = game.iterations > 0 && !game.last_iterate;
     let words = Words {
         format: file_words::Format::Save, kind: file_words::Kind::Postflop, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
-        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&s| s), compressed: game.packed, iteration: game.iterations,
+        players: game.ctx.n, isomorphic: game.ctx.cfg.iso_swaps.iter().any(|&s| s), compressed: game.packed, iteration: game.iterations, checks: game.checks.clone(),
         writer: crate::save::WRITER.into(), storage, written_as: crate::save::written_as(options.precision, storage).into(), dead_rivers: false,
         averaging: game.algorithm.averaging().filter(|_| sums), averages_restart: false, trusted_read: Trusted::No(Nobody::None), incentives: vec![],
         method: Method {
@@ -195,6 +195,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     })?;
     game.iterations = index.iteration();
     game.drawn = index.words.drawn()?;
+    game.checks = index.words.checks.clone();
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
     Ok(index)
