@@ -25,7 +25,10 @@ struct Running<'a> {
     target: f64,
     max: u64,
     from: u64,
+    /// Iterations of this run.
     done: u64,
+    /// Those of the runs it goes on from: the loop counts them too, so that it looks and judges where one long solve would.
+    before: u64,
     gpu: Option<engine::Gpu>,
     both: Option<engine::Both>,
     /// The game holds what a GPU iterated.
@@ -84,7 +87,7 @@ impl Solve for Running<'_> {
     type Fault = Stopped;
 
     fn iterations(&self) -> u64 {
-        self.done
+        self.before + self.done
     }
 
     fn iterate(&mut self, n: u64, then_check: bool) -> Result<(), Stopped> {
@@ -155,13 +158,11 @@ impl Solve for Running<'_> {
                 self.target_at = Some(self.done);
             }
         }
-        self.report(now.cap, now.guard.checks(), now.guard.state(), now.guard.extension(), Some(now.settle), None, None);
+        let checks: Vec<Check> = now.guard.checks().iter().map(|check| Check { iteration: check.iteration - self.before, ..*check }).collect();
+        let mut extension = now.guard.extension();
+        extension.iter_mut().for_each(|extension| extension.of_the_run(self.before));
+        self.report(now.cap - self.before, &checks, now.guard.state(), extension, Some(now.settle), None, None);
     }
-}
-
-/// Checks by another count of iterations, in which the one at `from` is at `to`; those before its start are left out.
-fn moved(checks: &[Check], from: u64, to: u64) -> Vec<Check> {
-    checks.iter().filter_map(|c| Some(Check { iteration: (c.iteration + to).checked_sub(from).filter(|&at| at > 0)?, ..*c })).collect()
 }
 
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
@@ -201,15 +202,18 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     // One that goes on where it stopped and has arrived does nothing.
     let arrived = start_at > 0 && results.held(rule) <= target && settle.may_stop_at_target();
     let grid = |done: u64| pace.check_every.after(done);
-    // (The game keeps them by its own iterations; this run counts from `start_at`.)
-    let (before, held) = spot.engine.with_game(|g| (u64::from(g.iteration), std::mem::take(&mut g.checks)))?;
-    let earlier = moved(held.by(rule), before, start_at);
-    let when = Limits { clock: time_limit, since: started, timing, guard, earlier: &earlier, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
+    let (iteration, held) = spot.engine.with_game(|g| (g.iteration, g.checks_that_hold().by(rule)))?;
+    // (A run that begins at `start_at` counts those itself.)
+    let (before, earlier) = (held.done(iteration).saturating_sub(start_at), held.counted());
+    settle = settle.after(before);
+    let cap = if arrived { start_at } else { max };
+    let when = Limits { clock: time_limit, since: started, timing, guard, earlier: &earlier, ..Limits::new(before.saturating_add(cap), Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
     let mut s = Running {
-        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at,
+        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at, before,
         gpu, both, brought_back: true, results, fresh: true, both_gains: vec![], timeline: vec![], iterate_ms: 0.0, tracked, target_at: None,
     };
-    let theta_postflop::run::Ended { iterations: done, why, guard: gr, made, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
+    let theta_postflop::run::Ended { iterations: counted, why, guard: gr, made, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;
+    let (done, gr) = (counted - before, gr.of_the_run(before));
     if let Some(g) = s.gpu.take() {
         s.spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
     }
@@ -222,7 +226,11 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     s.report(gr.extension.map_or(max, |e| e.max_iterations), &gr.checks, gr.last_state, gr.extension, Some(&settle), Some(why), warning.as_ref());
     let Running { spot, results, memory, both_gains, timeline, iterate_ms, tracked, target_at, .. } = s;
     spot.results = results;
-    spot.engine.with_game(|g| g.checks = Checks { accuracy_of: rule, made: moved(&made, done, g.iteration.into()) })?;
+    spot.engine.with_game(|g| {
+        let from = u64::from(g.iteration).saturating_sub(counted);
+        let made = made.into_iter().map(|check| Check { iteration: check.iteration + from, ..check }).collect();
+        g.checks = Checks { accuracy_of: rule, counted_from: Some(from as u32), made };
+    })?;
     spot.kept.iterations = spot.engine.iteration().unwrap_or(spot.kept.iterations + done - start_at);
     let mut run = Run {
         iterations: done, total_iterations: spot.kept.iterations, elapsed_ms: started.elapsed().as_millis() as u64, target_exploitability_pct: accuracy, accuracy_of: rule,

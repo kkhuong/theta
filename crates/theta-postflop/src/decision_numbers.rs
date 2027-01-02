@@ -8,16 +8,7 @@
 //!   `code x scale / 32767`, a sum's `code x scale / 65535`;
 //! * 3 ([`Numbers::Strategy`]): the average strategy as 16-bit fractions of 65535, two per word: for viewing;
 //!
-//! then what its flags say, in this order:
-//!
-//! | bit | what | where |
-//! |---|---|---|
-//! | 1 | the whole node is locked | the flag itself |
-//! | 2 | a nodelock | `actions x hands` floats, a bit per hand |
-//! | 4 | the predictive variants' predictions | `actions x hands` floats |
-//! | 8 | the adaptive step's sums | `2 x hands` floats |
-//! | 16 | the free player of a trusted read | his regrets and sums, `actions x hands` floats each (kind 3: his average strategy as the record's own) |
-//! | 32 | hands that do not learn | a bit per hand |
+//! then what its flags say, in the order of [`FLAGS`].
 //!
 //! Without the predictions a loaded solve went on as if its last iteration had predicted nothing.
 
@@ -42,7 +33,30 @@ const PREDICTIONS: u32 = 4;
 const STEPS: u32 = 8;
 const FREE_PLAYER: u32 = 16;
 const HELD_HANDS: u32 = 32;
-const KNOWN: u32 = NODE_LOCKED | LOCK | PREDICTIONS | STEPS | FREE_PLAYER | HELD_HANDS;
+
+/// A flag, what follows the numbers where it is set, and how many players can have it.
+pub(crate) struct Flag {
+    bit: u32,
+    pub follows: &'static str,
+    players: &'static str,
+}
+
+/// Every flag, in the order of what they add: a record's words in the file (`save::layout`) and the page of the format (a test) are made of this.
+#[rustfmt::skip]
+pub(crate) const FLAGS: [Flag; 6] = [
+    Flag { bit: NODE_LOCKED, follows: "the whole node is locked (nothing follows)", players: "two" },
+    Flag { bit: LOCK, follows: "a nodelock: its strategy (f32), a bit per hand", players: "any" },
+    Flag { bit: PREDICTIONS, follows: "the predictive variants' predictions (f32)", players: "any" },
+    Flag { bit: STEPS, follows: "the adaptive step's sums (f32, 2 x hands)", players: "any" },
+    Flag { bit: FREE_PLAYER, follows: "the free player of a trusted read: his regrets and sums (f32; in kind 3 his strategy, u16)", players: "two" },
+    Flag { bit: HELD_HANDS, follows: "hands that do not learn, a bit per hand", players: "two" },
+];
+
+impl Flag {
+    pub(crate) fn in_words(&self) -> String {
+        format!("{}: {} ({} players)", self.bit, self.follows, self.players)
+    }
+}
 
 /// What was learned at a decision, `actions x hands` of each, action by action.
 #[derive(Debug, Clone, PartialEq)]
@@ -169,6 +183,17 @@ impl Numbers<'_> {
         }
     }
 
+    /// Of a file: numbers a solve can have.
+    fn possible(&self) -> Result<(), Error> {
+        let is_sum = |x: &f32| x.is_finite() && *x >= 0.0;
+        let good = match self {
+            Numbers::F32 { regrets, sums } => regrets.iter().all(|x| x.is_finite()) && sums.iter().all(is_sum),
+            Numbers::Sixteen { regret_scale, sum_scale, .. } => is_sum(regret_scale) && is_sum(sum_scale),
+            Numbers::Strategy(_) => true,
+        };
+        if good { Ok(()) } else { Err("a decision in the file has a regret that is no number, or a sum below 0".into()) }
+    }
+
     /// Whether the sums are averages with the regrets they came from, which a last iterate's storage does not hold.
     pub(crate) fn averages(&self) -> bool {
         match self {
@@ -266,7 +291,8 @@ impl Decision<'_> {
         let (kind, player) = (words.u32()?, words.u32()? as usize);
         let (actions, hands, flags) = (words.u32()? as usize, words.u32()? as usize, words.u32()?);
         // A part this program does not know is a newer one's, and is not left out without a word.
-        if flags & !KNOWN != 0 {
+        let known = FLAGS.iter().fold(0, |known, flag| known | flag.bit);
+        if flags & !known != 0 {
             return Err(FileError::UnknownNumbers.into());
         }
         let has = |bit: u32| flags & bit != 0;
@@ -290,6 +316,7 @@ impl Decision<'_> {
             KIND_STRATEGY => Numbers::Strategy(words.frequencies(entries)?.into()),
             kind => return Err(err!("a decision record of unknown kind {kind}")),
         };
+        numbers.possible()?;
         let lock = if has(LOCK) {
             let (strategy, mask) = (words.f32s(entries)?, words.bits(hands)?);
             if strategy.iter().any(|x| !x.is_finite() || *x < 0.0) {
@@ -665,5 +692,33 @@ impl<'a> Decision<'a> {
         // Rows re-encoded in 16 bits are dithered hand by hand.
         node.tie();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page of the format has every flag, in the words of [`FLAGS`], and no other.
+    #[test]
+    fn the_page_of_the_format_has_the_flags() {
+        let page = include_str!("../../../docs/reference/theta-format.md");
+        let table = page.split("| Flag | What | Players |").nth(1).unwrap();
+        let rows: Vec<&str> = table.lines().skip(2).take_while(|line| line.starts_with('|')).collect();
+        assert_eq!(rows, FLAGS.map(|flag| format!("| {} | {} | {} |", flag.bit, flag.follows, flag.players)));
+    }
+
+    #[test]
+    fn numbers_no_solve_has_are_refused() {
+        let record = |regrets: &[f32], sums: &[f32]| {
+            let mut bytes = vec![];
+            let numbers = Numbers::F32 { regrets: regrets.into(), sums: sums.into() };
+            Decision::of(0, [2, 1], numbers, None).write(&mut bytes);
+            Decision::read(&bytes).map(drop)
+        };
+        record(&[-3.0, 1.0], &[0.0, 2.0]).unwrap();
+        for (regrets, sums) in [([f32::NAN, 1.0], [0.0, 2.0]), ([1.0, 1.0], [-5.0, 2.0]), ([1.0, 1.0], [0.0, f32::INFINITY])] {
+            assert!(record(&regrets, &sums).unwrap_err().to_string().contains("a regret that is no number, or a sum below 0"));
+        }
     }
 }

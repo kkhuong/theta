@@ -115,7 +115,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `players` | how many are in the pot |
 | `isomorphic`, `suit_twins`, `dead_rivers`, `compressed` | suit twins left out; "equal": twins were kept alike while it solved; rivers no hand can tell apart merged; 16-bit rows |
 | `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. `random_state` ("mccfr", three and more; else null): where its generator stands, 16 hex digits: xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve |
-| `checks` | what the solve measured at its regular checks since the game last changed, so that one that goes on judges a spike as if it had never stopped: `accuracy_of` (as in `settings.target`), `made`: a list of `iteration` and `pct` (% of the pot), in order |
+| `checks` | what the solve measured at its regular checks since the game last changed, so that one that goes on judges a spike as if it had never stopped: `accuracy_of` (as in `settings.target`); `counted_from`: the iteration from which such a solve counts, for where its looks are and how the error falls: 0, or for two players where the clock stood when the game last changed (a nodelock sets it back to 10); null: nothing solved since; `made`: a list of `iteration` (the game's) and `pct` (% of the pot), in order |
 | `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |
@@ -137,7 +137,14 @@ and opening it says that this Theta does not solve so many, not that it is damag
 
 One record for any number of players (`theta-postflop/src/decision_numbers.rs`), in 32-bit little-endian words: kind, player, actions, hands, flags; then by kind
 1: regrets and sums (f32); 2: the scale of the regrets and of the sums (f32), then the regrets (i16) and the sums (u16), two a word, a regret's value `code x scale / 32767`, a sum's `code x scale / 65535`;
-3: the average strategy alone (u16, parts of 65535). Each is `actions x hands`, action by action. Of a last iterate, which keeps no sums, kind 1 has the regrets floored at 0 in their place.
+3: the average strategy alone (u16, parts of 65535). Each is `actions x hands`, action by action.
+
+**In the sums' place of a last iterate**, which keeps none (`method.answer`), stands what gives its answer: in kind 1 the regrets with those below 0 as 0, and so in a file of the compact storage without averages and of two players'
+16-bit rows without sums, which are both written as kind 1; in kind 2 (three and more) the strategy itself, `code / 65535`, with the scale 1.
+
+**Packing.** 16-bit numbers lie two to a word, the first in the lower half; of an odd count the last word's upper half is 0, and the next list begins with a new word. A bit per hand: 32 to a word, the first hand in
+the lowest bit, the last word filled up with 0.
+
 Then what the flags say, in this order:
 
 | Flag | What | Players |
@@ -149,7 +156,23 @@ Then what the flags say, in this order:
 | 16 | the free player of a trusted read: his regrets and sums (f32; in kind 3 his strategy, u16) | two |
 | 32 | hands that do not learn, a bit per hand | two |
 
-A flag that is not here is a newer Theta's, and the file is refused.
+A flag that is not here is a newer Theta's, and the file is refused. So is a regret that is no number, and a sum below 0.
+
+## Where the numbers are
+
+**The directory** is one zstd frame, at the place the header names. Unpacked, little-endian, one after the other without gaps:
+
+| Bytes | What |
+|---|---|
+| 4 | length of the words (u32) |
+| that many | the words: the JSON object this page describes |
+| 16 for each of `chunks` | where the chunk begins in the file (u64), its length there (u32), its length unpacked (u32) |
+| 14 and the line, for each of `decisions` | its chunk, where its record begins in the unpacked chunk, the record's length (u32 each), the length of its line (u16), the line (UTF-8, empty at the root) |
+
+(A hand before the flop has its tree between the words and the tables.) Decisions are in the order of a walk that goes down the first action first, a deal's cards in their order; a record never spans two chunks.
+
+**A chunk** is one zstd frame of records laid as byte planes: of n words, first the lowest byte of every word, then the second byte of every word, the third, the highest. Word i is made of the bytes i, n + i, 2n + i and 3n + i.
+Both frames carry zstd's checksum.
 
 ## A hand before the flop: `settings.inputs`
 

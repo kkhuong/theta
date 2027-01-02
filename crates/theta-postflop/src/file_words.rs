@@ -142,7 +142,7 @@ impl Words {
     pub fn read(meta: &Value) -> Result<Words, Error> {
         // (Until 2027-01-02, of two players. One of the three missing: a damaged file, named as that.)
         if meta["averages_restart"].is_boolean() && !["/players", "/suit_twins", "/method/random_state"].iter().any(|place| meta.pointer(place).is_some()) {
-            return Err(said::earlier_theta("one list of words for every number of players", "solve the spot again"));
+            return Err(theta_runtime::stored::FileError::BeforeTheFirstRelease.into());
         }
         read(meta, |t: &Words| {
             if !t.planes {

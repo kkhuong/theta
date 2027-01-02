@@ -476,6 +476,11 @@ impl Game {
         self.settle_averaging(self.kernel.opts.variant);
     }
 
+    /// What a solve that goes on goes by; none where the game has changed since.
+    pub fn checks_that_hold(&self) -> crate::convergence::Checks {
+        if self.restart_pending { Default::default() } else { self.checks.clone() }
+    }
+
     /// Forget everything solved and start again at iteration 0: every regret and strategy sum 0, whatever the rows held
     /// (a GPU step that failed halfway may have left anything in them, `gpu_fault`). The tree, ranges, payoffs, kernel
     /// options and strategy locks stay, so the next solve is a fresh one of the same game. Refused where a decision's
@@ -530,6 +535,7 @@ impl Game {
         self.kernel.aux = None;
         self.strategies_of = None;
         self.iteration = 0;
+        self.checks = Default::default();
         self.notes.from_the_start();
         self.restart_pending = false;
         Ok(())
@@ -1332,6 +1338,7 @@ impl Game {
             self.park_last_iterate();
         }
         self.iteration = self.iteration.min(restart_at);
+        self.checks = Default::default();
         // (The clock may come to the file's iteration again.)
         self.strategies_of = None;
         self.restarts += 1;
@@ -1418,6 +1425,7 @@ impl Game {
             walk(&mut self.root, keep);
         }
         self.iteration = self.iteration.min(clock);
+        self.checks = Default::default();
         self.strategies_of = None;
         self.restart_pending = false;
         self.clear_trust_sums();

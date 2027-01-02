@@ -8,6 +8,7 @@ mod exploit;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
 pub(crate) use theta_study::spots::as_model;
 
+use theta_runtime::error::Context;
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -97,7 +98,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 /// numbers, optionally solve on, and report as `postflop_solve_multiway`.
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
-    let index = theta_postflop::save::Index::read_file(&a.file).and_then(|index| Ok(index.of_many()?))?;
+    let index = theta_postflop::save::Index::read_file(&a.file).and_then(|index| Ok(index.of_many().context(&a.file)?))?;
     let (said, passed_over) = multiway::Contents::read(&index, &a.file)?;
     let mut call = said.typed();
     let read = &said.inputs;

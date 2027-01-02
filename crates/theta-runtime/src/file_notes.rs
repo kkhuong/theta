@@ -31,7 +31,7 @@ const TOP: [&str; 37] = [
 /// The names inside the parts of a postflop file that decide or measure something. (`inputs` and the call's settings are refused with a name that is not
 /// theirs; the words about the solve are looked at by nobody.)
 const PARTS: [(&str, &[&str]); 7] = [
-    ("/checks", &["accuracy_of", "made"]),
+    ("/checks", &["accuracy_of", "counted_from", "made"]),
     ("/settings", &["spot", "locks", "iterations", "results", "locked", "locked_by_commands", "played_as_model", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
     ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "reached_pct", "check_every", "check_timing", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
     ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),

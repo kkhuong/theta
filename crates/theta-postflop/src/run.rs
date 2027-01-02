@@ -158,7 +158,11 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
     let mut made: Vec<Check> = limits.earlier.iter().filter(|c| c.iteration <= start).copied().collect();
     let mut guard = Guard::after(limits.guard, aim, &made);
     let mut plan = CheckPlan::new(limits.timing, aim);
-    let mut next = done.saturating_add(limits.grid.step(done, &guard));
+    // (From the last of the regular checks on, so that they are where they would be had it never stopped.)
+    let mut next = made.last().map_or(done, |check| check.iteration);
+    while next <= done {
+        next = next.saturating_add(limits.grid.step(next, &guard).max(1));
+    }
     if !made.is_empty() {
         plan.measured(guard.all_checks(), next - done);
     }
@@ -184,7 +188,7 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
             guard = Guard::new(limits.guard, aim);
             made.clear();
             plan.dense();
-            *settle = Settle::new(settle.config);
+            *settle = settle.anew();
         }
         let change = s.next_change(done + 1).unwrap_or(u64::MAX);
         let stretch = if s.watched() { pace.stretch().min(limits.stretch) } else { limits.stretch };

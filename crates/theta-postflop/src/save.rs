@@ -329,7 +329,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut writer: W, options
     let averages = game.iteration > 0 && storage.has_sums() && caller.pio().is_none() && game.kernel_options().variant.averaging().is_some();
     let mut words = Words {
         format: file_words::Format::Save, kind: file_words::Kind::Postflop, players: 2, precision: options.precision, decisions: list.len(), chunks: groups.len(), planes: true,
-        isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, checks: game.checks.clone(), writer: WRITER.into(),
+        isomorphic: game.is_isomorphic(), compressed: game.is_compressed(), iteration: game.iteration, checks: game.checks_that_hold(), writer: WRITER.into(),
         storage, written_as: written_as(options.precision, storage).into(), dead_rivers: game.has_dead_rivers(),
         averaging: averages.then(|| game.averaging()), averages_restart: game.averages_restart(),
         trusted_read: game.trust().map_or(Trusted::No(file_words::Nobody::None), |(hero, trust)| Trusted::By { hero, trust }),
@@ -371,9 +371,9 @@ pub(crate) fn layout(hands: Vec<String>, sixteen: bool, precision: Precision) ->
     Layout {
         chunks: json!("zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth"),
         directory: json!("zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path"),
-        record: json!(["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow, 16 a trusted read's free player follows, 32 hands that do not learn follow"]),
+        record: json!(["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: the sum of the numbers in after_the_numbers that hold"]),
         numbers,
-        after_the_numbers: json!(["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)", "16: his regrets and sums (f32; strategies alone: his strategy, u16)", "32: a bit per hand"]),
+        after_the_numbers: json!(crate::decision_numbers::FLAGS.map(|flag| flag.in_words())),
         order: json!("by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large"),
         answer: json!("the average strategy: a hand's sums divided by their total"),
         paths: json!("a line of play, empty at the root: x check, c call, f fold, bN a bet or raise to N chips on this street (an all-in too), joined by -; /7h a card, which begins the next street"),
