@@ -588,12 +588,15 @@ fn update_before(
     let step = ctx.step;
     let n_act = a.actions.len();
     let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-    let (skip, held) = (pruned.map(|p| p.skip), pruned.map_or(&[][..], |p| p.held));
+    let (skip, held) = (
+        pruned.map(|p| p.skipped_actions),
+        pruned.map_or(&[][..], |p| p.unknown_entries),
+    );
     // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
     let both: Vec<bool>;
     let mask = match (
         crate::tree::learn_mask(&a.extra),
-        pruned.and_then(|p| p.unknown),
+        pruned.and_then(|p| p.unknown_hands),
     ) {
         (Some(x), Some(y)) => {
             both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
@@ -1092,9 +1095,9 @@ mod tests {
                             .for_each(|h| out[h] = f32::NAN);
                     }
                     let pruned = made.prunes.then_some(Pruned {
-                        skip: &skip,
-                        unknown: Some(&unknown),
-                        held: &held,
+                        skipped_actions: &skip,
+                        unknown_hands: Some(&unknown),
+                        unknown_entries: &held,
                     });
                     let step = made.ctx.step;
                     let mut aux = crate::kernel::Aux::default();
@@ -1112,7 +1115,8 @@ mod tests {
                     if !a.locked && new {
                         let memory = step.predictive.then(|| Memory {
                             prediction: &mut aux.pred,
-                            moved: Some(&mut aux.acc[..]).filter(|moved| !moved.is_empty()),
+                            misses_and_moves: Some(&mut aux.acc[..])
+                                .filter(|sums| !sums.is_empty()),
                         });
                         update(
                             &mut **a,

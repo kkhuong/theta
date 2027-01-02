@@ -258,16 +258,24 @@ impl street::Game<2> for Ctx<'_> {
     fn value(&self, jobs: &mut Jobs, rows: &[f32], vals: &mut [f32], _split: bool) {
         terminals(self.g, self.trav, jobs, rows, vals);
     }
-    fn update(&self, a: &mut ActionNode, reach: Reaches<'_, 2>, down: DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
+    fn update(
+        &self,
+        decision: &mut ActionNode,
+        reach: Reaches<'_, 2>,
+        down: DownRows<'_>,
+        action_values: &mut [f32],
+        hand_values: &mut [f32],
+    ) {
         let &Ctx { g, trav, rule, pay } = self;
-        add_incentives(g, a, trav, reach[1 - trav], pay.board, cfv);
+        add_incentives(g, decision, trav, reach[1 - trav], pay.board, action_values);
         match rule {
-            Rule::Dcfr(d) => learn(a, d, down, cfv, out),
-            Rule::Step(k) => {
-                let (strat, unpacked, reach) = down;
-                played_value(cfv, strat, out);
-                if !a.locked {
-                    update(a, (&k.step, k.keeps_sums()), (unpacked, reach), cfv, out, None, None);
+            Rule::Dcfr(discount) => learn(decision, discount, down, action_values, hand_values),
+            Rule::Step(kernel) => {
+                let (strategy, unpacked, reach) = down;
+                played_value(action_values, strategy, hand_values);
+                if !decision.locked {
+                    let rule = (&kernel.step, kernel.keeps_sums());
+                    update(decision, rule, (unpacked, reach), action_values, hand_values, None, None);
                 }
             }
             Rule::None(_) => unreachable!("a measuring walk learns nothing"),

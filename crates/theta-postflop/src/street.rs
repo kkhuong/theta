@@ -33,8 +33,8 @@ pub(crate) struct Stored<'a, P> {
     pub regrets: &'a mut [f32],
     pub sums: &'a mut [f32],
     pub packed: Option<&'a mut P>,
-    pub held: Option<&'a [bool]>,
-    pub still: Option<&'a [bool]>,
+    pub not_learning: Option<&'a [bool]>,
+    pub frozen: Option<&'a [bool]>,
 }
 
 /// A decision of a tree.
@@ -653,14 +653,19 @@ pub(crate) fn come_after(base: &[f32], strat: &[f32], reach: &mut [f32]) {
 }
 
 /// The value of a decision of the walker: the strategy-weighted sum of the action rows.
-pub(crate) fn played_value(cfv: &[f32], strat: &[f32], out: &mut [f32]) {
-    let n = out.len();
-    for ((o, &c), &s) in out.iter_mut().zip(&cfv[..n]).zip(&strat[..n]) {
-        *o = c * s;
+pub(crate) fn played_value(action_values: &[f32], strategy: &[f32], hand_values: &mut [f32]) {
+    let hands = hand_values.len();
+    let (first, others) = action_values.split_at(hands);
+    let (first_played, others_played) = strategy.split_at(hands);
+    for ((value, &after), &played) in hand_values.iter_mut().zip(first).zip(first_played) {
+        *value = after * played;
     }
-    for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
-        for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-            *o += c * s;
+    for (values, strategy) in others
+        .chunks_exact(hands)
+        .zip(others_played.chunks_exact(hands))
+    {
+        for ((value, &after), &played) in hand_values.iter_mut().zip(values).zip(strategy) {
+            *value += after * played;
         }
     }
 }

@@ -634,8 +634,8 @@ pub(super) fn walk_k_nodes(
             if a.locked {
                 return;
             }
-            let memory = aux.filter(|_| step.predictive).map(|x| Memory { prediction: &mut x.pred, moved: Some(&mut x.acc[..]).filter(|moved| !moved.is_empty()) });
-            let pruned = ctx.prune.is_some().then_some(Pruned { skip: &skip, unknown: unknown.as_deref(), held: &held });
+            let memory = aux.filter(|_| step.predictive).map(|x| Memory { prediction: &mut x.pred, misses_and_moves: Some(&mut x.acc[..]).filter(|sums| !sums.is_empty()) });
+            let pruned = ctx.prune.is_some().then_some(Pruned { skipped_actions: &skip, unknown_hands: unknown.as_deref(), unknown_entries: &held });
             update(a, (&step, ctx.keeps_sums()), (unpacked.as_deref_mut(), &reach), &cfv, out, memory, pruned);
         }
     }
