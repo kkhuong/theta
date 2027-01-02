@@ -6,7 +6,7 @@ use super::*;
 use super::action::{Kind, Node, Taken};
 use super::aim::Again;
 use super::run::StoppedBy;
-use super::by_frequency::{folds_go_by_the_call, give_out, Hand};
+use super::by_frequency::{fitted, folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::Fit;
 use super::painted_lock::{Canvas, Painted};
@@ -691,13 +691,10 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
 /// tried and is never exactly 0, and in what proportions they tried it says nothing of the hand.
 const HARDLY: f64 = 1e-3;
 
-/// Typed shares may add up to this much more or less than 1 (rounded percentages); they are made to fit.
-const SUM_MAY_BE_OFF: f64 = 0.01;
-
 /// Hand `i` takes each action that is `set` as often as it says, and the others the rest: as they shared it in the solve; a hand that hardly took any
 /// of them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
 /// equal shares: true then, for the answer to say.
-pub(super) fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Option<f64>]) -> bool {
+pub(crate) fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Option<f64>]) -> bool {
     let rest = (1.0 - set.iter().flatten().sum::<f64>()).max(0.0);
     let open: Vec<usize> = (0..strat.len()).filter(|&j| set[j].is_none()).collect();
     let others: f64 = open.iter().map(|&j| strat[j][i].max(0.0)).sum();
@@ -746,12 +743,7 @@ impl LockArgs {
             return Ok((0..actions.len()).map(|k| (k == at).then_some(asked.frequency)).collect());
         }
         let Some(asked) = &self.frequencies else { return Ok(vec![None; actions.len()]) };
-        let (sum, all_set) = (asked.iter().flatten().sum::<f64>(), asked.iter().all(Option::is_some));
-        if asked.len() != actions.len() || asked.iter().flatten().any(|share| !(0.0..=1.0).contains(share)) || sum > 1.0 + SUM_MAY_BE_OFF || (all_set && sum < 1.0 - SUM_MAY_BE_OFF) {
-            return Err(refused(format!("frequencies: one for each of the {} actions, between 0 and 1, adding up to 1; null for one left to the others", actions.len())));
-        }
-        let scale = if all_set || sum > 1.0 { sum } else { 1.0 };
-        Ok(asked.iter().map(|share| share.map(|share| share / scale)).collect())
+        fitted(asked, actions.len()).ok_or_else(|| refused(format!("frequencies: one for each of the {} actions, between 0 and 1, adding up to 1; null for one left to the others", actions.len())))
     }
 }
 

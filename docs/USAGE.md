@@ -2230,8 +2230,8 @@ is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
 - where a call closes the preflop betting 2-way with chips behind (cash and full trees), a "Flop after Call …"
   button opens Postflop with the pot, the effective stack and both players' ranges of that line (OOP and IP set by
   position, the rake carried over);
-- on the right: node locking (Set a frequency: the hands with the largest EV gain take the action first, the last
-  in part; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
+- on the right: node locking (Frequency lock: how often each action is taken; on a push/fold solve the server chooses the hands that lose least, as
+  after the flop; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
   players who have acted (Edit opens one in the range editor), each player's equity before the hand and EV, and
   after a lock the change. Locks work on push/fold and full (Monte Carlo) trees alike.
 

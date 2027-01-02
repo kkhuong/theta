@@ -57,7 +57,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
     if lock.targets.iter().chain(&lock.edge).any(|x| !x.is_finite()) || lock.targets.iter().any(|&t| t > 1.0) {
         return Err("frequency targets are numbers up to 1, or negative for none".into());
     }
-    let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
+    let wanted = lock.wanted();
     let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.iter().map(|&e| edge_scale.inner(e)).collect() };
     decision.set_targets(&wanted, &edge)
 }

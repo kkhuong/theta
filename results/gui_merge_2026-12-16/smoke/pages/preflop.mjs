@@ -36,7 +36,7 @@ export default async function (t) {
   acts[acts.length - 1].click();
   await sleep(1500);
   check('fold walks on', $$('.line .ln-step').length >= 2, text('.line'));
-  click('Set a frequency');
+  click('Frequency lock…');
   await sleep(300);
   const dlg = dialog();
   check('lock dialog', dlg);

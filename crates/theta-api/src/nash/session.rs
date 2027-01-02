@@ -11,7 +11,7 @@
 //! * `set_strategy` — the same for every action of a decision at once;
 //! * `best_response` — `BestResponseCommand`: the hands whose EV is not
 //!   below the first action's;
-//! * `frequency_lock`, `reset` — Monte Carlo (`FrequencylockrangeHandler`, the two resets);
+//! * `frequency_lock` (enumerated: theta's own, `theta_study::preflop_lock`), `reset` (Monte Carlo) — (`FrequencylockrangeHandler`, the two resets);
 //! * `prune`, `prune_children` — Monte Carlo (`PruneactionHandler`, `PrunechildrenHandler`).
 
 use super::*;
@@ -165,7 +165,7 @@ pub(crate) fn steps_schema() -> Value {
                                               of a decision of the enumerated engine, which has no EVs in HRC.")),
             step("frequency_lock", json!({
                 "type": "object", "additionalProperties": false, "required": ["node", "targets"],
-                "description": "Monte Carlo: as an entry of frequency_locks.",
+                "description": "As an entry of frequency_locks. Enumerated engine: the EVs are those of the solve as it stands; -1 everywhere takes the decision's nodelocks away.",
                 "properties": {"node": node.clone(), "targets": {"type": "array", "items": {"type": "number"}},
                                "edge": {"type": "array", "items": {"type": "number"}}}
             })),
@@ -300,8 +300,13 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 }
                 nash_lock(solver, node, action, &range)?;
             }
-            Step::FrequencyLock(_) | Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
-                return Err("frequency_lock, reset, prune and prune_children are steps for the monte_carlo engine".into());
+            Step::FrequencyLock(lock) => {
+                // The steps before may have set strategies, and the hands are chosen by EV: as at the end of `run_nash`.
+                solver.iterate(0)?;
+                super::lock_to_shares(solver, lock)?;
+            }
+            Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
+                return Err("reset, prune and prune_children are steps for the monte_carlo engine".into());
             }
         }
     }

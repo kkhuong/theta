@@ -16,7 +16,7 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
-mod by_frequency;
+pub(crate) mod by_frequency;
 mod call_value;
 mod rarely_played;
 pub mod as_model;
@@ -65,6 +65,7 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
+pub(crate) use lock::share_rest;
 mod painted_lock;
 mod why_classes;
 mod notes;

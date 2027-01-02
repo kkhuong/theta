@@ -555,6 +555,10 @@ the other way round) and identical to HRC on preflop nodes and in postflop calcu
 including turn and river nodes on a precomputed abstraction (store type 27, which becomes 63
 like the others; `subtree_hu_flop_ir_frequency_lock.json`).
 
+On the enumerated engine (push/fold; theta's own, HRC has none there) the same argument and step nodelock the actions with a target to those shares of
+the hands that get there. The hands are chosen by the rule of `postflop_lock`'s frequencies (`theta-study/src/preflop_lock.rs`): the range gives up as
+little EV as it can. The actions without a target stay free, -1 everywhere takes the nodelocks away, and there is no edge.
+
 **Postflop calculation from a solved hand.** HRC's "Create Postflop Calculation": pick a decision
 after the flop of a solved hand and a board, and the wizard sets up the calculation by itself.
 `theta subtree-from` (operation `subtree_from`) does that for a saved hand:
@@ -1326,7 +1330,8 @@ seeded Monte Carlo run on one thread repeat exactly.
 | `{"unlock": {"node", "action"}}` | Lock/Unlock Range | |
 | `{"set_strategy": {"node", "ranges", "lock"}}` | | one range per action (null: leave), each set and locked in turn; `lock: false` releases them again |
 | `{"best_response": {"node", "action"}}` | Best Response (Alt+B) | the hands whose EV is not below the first action's (`RangeWithEv.m2241_a(0)`), locked |
-| `{"frequency_lock": {..}}`, `{"reset": "sums"\|"all"}` | Frequency Lock, the two resets | Monte Carlo |
+| `{"frequency_lock": {..}}` | Frequency Lock | on the enumerated engine theta's own: shares of the hands that get there, nodelocked |
+| `{"reset": "sums"\|"all"}` | the two resets | Monte Carlo |
 | `{"prune": {"node", "action"}}` | Prune Action | Monte Carlo: the action and everything below it go. A decision left with one action disappears (the other action's node takes its place, at the root it becomes the root); otherwise the decision goes on with nothing learned, as in HRC |
 | `{"prune_children": {"node", "action"}}` | Prune Children | Monte Carlo, preflop: what follows the action is replaced by the end of the hand that the first action of every decision below leads to, and the action is locked as it is played |
 

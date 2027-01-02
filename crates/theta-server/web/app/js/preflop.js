@@ -790,7 +790,7 @@ export function preflopPage() {
         lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
         h('div', { class: 'rin-btns' },
-          button(mc() ? 'Frequency lock…' : 'Set a frequency…', () => (mc() ? COMMANDS.frequencyLock(page, path) : lockFrequency(path)).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'e.g. open 40%: hands are chosen by EV' }),
+          button('Frequency lock…', () => COMMANDS.frequencyLock(page, path).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'How often each action is taken, e.g. open 40%: the server chooses the hands, by EV' }),
           button('Edit a range…', () => lockRange(), { kind: 'sm', title: 'Paint the hands that take an action' }),
           button('Node menu…', (e) => openNodeMenu(path, defaultAction(d), e.currentTarget), { kind: 'sm', title: 'Every node command: copy / paste, lock, set strategy, best response, prune (Shift+F10, right-click)' }),
           locks.length || lockedHere ? button('Unlock all', () => unlockAll(), { kind: 'sm danger' }) : null),
@@ -965,7 +965,6 @@ export function preflopPage() {
     mc,
     board: () => (boardData && boardData.path === path ? boardData.board : ''),
     apply,
-    lockFrequency: (p) => lockFrequency(p),
   };
 
   async function openNodeMenu(p, ai, at) {
@@ -1002,46 +1001,6 @@ export function preflopPage() {
     const pick = await chooseAction(d.deco, 'Which action\'s hands do you want to set?');
     if (pick == null) return;
     await COMMANDS.editRange(page, path, pick).catch((e) => toast(e, 'error'));
-  }
-
-  /** Push/fold: a frequency filled by EV (the hands that gain most take the action first), locked, solved again. */
-  async function lockFrequency(p = path) {
-    const { acts, deco, node } = decisionOf(p);
-    const pickSel = select(deco.map((a) => [a.index, `${a.label} (now ${fmt.pct1(a.frequency)})`]), deco[0].index, null, { label: 'Action' });
-    const freq = num(Math.round((deco[0].frequency ?? 0) * 100), { min: 0, max: 100, step: 1, width: '90px' });
-    pickSel.addEventListener('change', () => { const a = deco.find((x) => String(x.index) === pickSel.value); freq.value = Math.round((a.frequency ?? 0) * 100); });
-    const ok = await dialog({
-      title: 'Lock a frequency',
-      body: [field('Action', pickSel), field('Frequency (% of the hands that get here)', freq),
-        h('p', { class: 'small muted' }, 'Hands are chosen by EV: those that gain most from this action over their best alternative take it first, the last one in part (as GTO Wizard fills a frequency). The action\'s range is then locked and the spot solved again.')],
-      buttons: [['Cancel', null], ['Lock and solve', true, 'primary']],
-    });
-    if (!ok) return;
-    const ai = Number(pickSel.value);
-    const target = Math.max(0, Math.min(100, Number(freq.value))) / 100;
-    const reach = node.reach || new Array(169).fill(1);
-    const a = acts[ai];
-    // Rank by (EV of this action - best other EV); without EVs, by the current frequency.
-    const gain = (k) => {
-      const mine = a.ev?.[k];
-      if (mine == null) return a.strategy?.[k] ?? 0;
-      let best = -Infinity;
-      acts.forEach((b, j) => { if (j !== ai && b.ev?.[k] != null) best = Math.max(best, b.ev[k]); });
-      return mine - (best === -Infinity ? 0 : best);
-    };
-    const order = [...Array(169).keys()].filter((k) => reach[k] > 0).sort((x, y) => gain(y) - gain(x));
-    let total = 0;
-    for (const k of order) total += reach[k] * combosIn(k);
-    let need = target * total;
-    const strat = new Float64Array(169);
-    for (const k of order) {
-      const c = reach[k] * combosIn(k);
-      if (need <= 0) break;
-      strat[k] = Math.min(1, need / c);
-      need -= c * strat[k];
-    }
-    const range = rangeText(strat, 'pio') || 'AA:0';
-    await apply([{ lock: { node: p.slice(1, -1), action: ai, range } }], `Locked ${deco.find((x) => x.index === ai).label} at ${fmt.pct(target)}`, { path: p });
   }
 
   /** Every locked action of the decisions locked in this session (and this one): unlocked, solved on. */
