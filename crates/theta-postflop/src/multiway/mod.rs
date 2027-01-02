@@ -39,5 +39,7 @@ pub mod showdown;
 pub mod solver;
 pub mod tree;
 pub mod twins;
+#[cfg(test)]
+mod walk_before_tests;
 
 pub use solver::Game;

@@ -1239,7 +1239,7 @@ fn visit(
         let mut live = true;
         if !leaf && !travdec && kind < FOLD {
             // Worth 0 without opponent reach, but walked on while the traverser reaches it: its decisions below learn
-            // (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23). `live` is the same in every thread.
+            // (the CPU's `street::nodes`, results/b200_stall_2026-12-23). `live` is the same in every thread.
             live = any_reach(ro, rt, c, wg, s);
         }
         if !live {

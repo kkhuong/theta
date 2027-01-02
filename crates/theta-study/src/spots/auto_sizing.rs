@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 use theta_postflop::tree::{Action, ActionNode, Node};
 use theta_postflop::settle::range_frequencies;
+use theta_postflop::solver::positive_shares;
 use theta_postflop::Game;
 use theta_runtime::control;
 
@@ -452,22 +453,6 @@ fn classify(
         .then_some((slot, sizes, allin_pct))
 }
 
-fn average(a: &ActionNode, n: usize) -> Vec<f32> {
-    let k = a.actions.len();
-    let mut out = vec![0f32; k * n];
-    for h in 0..n {
-        let sum: f32 = (0..k).map(|i| a.strat_sum[i * n + h].max(0.0)).sum();
-        for i in 0..k {
-            out[i * n + h] = if sum > 0.0 {
-                a.strat_sum[i * n + h].max(0.0) / sum
-            } else {
-                1.0 / k as f32
-            };
-        }
-    }
-    out
-}
-
 /// Every decision of the slots in `menus` (depth first, built cards only: a mirrored card is read through its twin),
 /// with the reach mass of both players and the chance of the cards. Nothing below the last focus street is walked.
 fn collect(g: &Game, menus: &BTreeMap<Slot, Vec<Size>>) -> Vec<Seen> {
@@ -507,7 +492,7 @@ fn walk_seen(
             }
             let p = a.player;
             let nh = g.t.hands[p].len();
-            let avg = average(a, nh);
+            let avg = positive_shares(&a.strat_sum, a.actions.len(), nh);
             if let Some((slot, sizes, allin_pct)) = classify(a, &st, &g.cfg, menus) {
                 let w = chance
                     * reach[0].iter().map(|&x| x as f64).sum::<f64>()

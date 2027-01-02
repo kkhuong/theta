@@ -509,13 +509,7 @@ impl ActionNode {
     /// The nodelocked hands' rows of an action-major strategy: their nodelock. For storages whose rows do not hold it
     /// (8-bit and 16-bit rows, and regrets without sums).
     pub(crate) fn play_locked(&self, strategy: &mut [f32]) {
-        if let Some(NodeLock { strategy: st, mask }) = self.strategy_lock() {
-            for (row, lrow) in strategy.chunks_exact_mut(mask.len()).zip(st.chunks_exact(mask.len())) {
-                for ((x, &l), _) in row.iter_mut().zip(lrow).zip(mask).filter(|(_, m)| **m) {
-                    *x = l;
-                }
-            }
-        }
+        crate::street::play_locked(self, strategy);
     }
 
     /// The per-combo strategy lock (`Game::lock_strategy`).
@@ -1156,6 +1150,83 @@ impl Packed {
         let dec = self.strat_scale / u16::MAX as f32;
         for (d, &x) in dst.iter_mut().zip(&self.strat) {
             *d = x as f32 * dec;
+        }
+    }
+}
+
+impl crate::street::PackedRows for Packed {
+    fn load_regrets(&self, to: &mut [f32]) {
+        self.load_regrets(to)
+    }
+    fn store_regrets(&mut self, from: &[f32], hands: usize) {
+        self.store_regrets(from, hands)
+    }
+    fn load_sums(&self, to: &mut [f32]) {
+        self.load_strat(to)
+    }
+    fn store_sums(&mut self, from: &[f32]) {
+        self.store_strat(from)
+    }
+}
+
+impl crate::street::Decision for ActionNode {
+    type Node = Node;
+    type Packed = Packed;
+    fn player(&self) -> usize {
+        self.player
+    }
+    fn children(&mut self) -> &mut [Node] {
+        &mut self.children
+    }
+    fn regrets(&self) -> &[f32] {
+        &self.regrets
+    }
+    fn packed(&self) -> Option<&Packed> {
+        self.packed.as_deref()
+    }
+    fn lock(&self) -> Option<(&[bool], &[f32])> {
+        self.strategy_lock().map(|l| (&l.mask[..], &l.strategy[..]))
+    }
+    fn learns(&self) -> bool {
+        !self.locked
+    }
+    fn average(&self, hands: usize, to: &mut [f32]) {
+        crate::solver::fast::average_of(self, hands, to)
+    }
+    fn has_fixed(&self) -> bool {
+        self.plays_its_rows().is_some() || self.strategy_lock().is_some()
+    }
+    fn fixed(&self, hand: usize) -> bool {
+        self.plays_its_rows().is_some_and(|held| held(hand)) || self.strategy_lock().is_some_and(|l| l.mask[hand])
+    }
+    fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
+        crate::street::Stored {
+            regrets: &mut self.regrets,
+            sums: &mut self.strat_sum,
+            packed: self.packed.as_deref_mut(),
+            held: learn_mask(&self.extra),
+        }
+    }
+}
+
+impl crate::street::Node for Node {
+    type Decision = ActionNode;
+    fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn seen(&self) -> Option<&ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn actions(&self) -> Option<&[Node]> {
+        match self {
+            Node::Action(a) => Some(&a.children),
+            _ => None,
         }
     }
 }

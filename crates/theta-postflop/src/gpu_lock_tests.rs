@@ -1,5 +1,5 @@
 //! Node locks on the GPU kernels against the CPU's locked solve (2026-12-21, branch theta-gpu-parity): the Metal
-//! breadth-first and subtree kernels and the CubeCL kernel. The CPU's rules (`fast::action_down` / `action_up`,
+//! breadth-first and subtree kernels and the CubeCL kernel. The CPU's rules (`street::play`, `street::learn`,
 //! `variants::walk_k`): a locked hand plays its locked row and keeps its regrets and strategy sums (its average is the
 //! lock); the frozen hands (theta-pio's `combo_lock_node`) play their regret match and do not learn; a locked node
 //! (`ActionNode::locked`) updates nothing. The GPU reads them from `subtree_plan::lock_entry`.
