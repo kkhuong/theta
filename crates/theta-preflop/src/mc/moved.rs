@@ -23,6 +23,8 @@ const HALVINGS: u32 = 12;
 const SHORTEST: f64 = 0.8;
 /// A decision the hand comes to at least this often is a common one.
 pub const COMMON: f64 = 0.01;
+/// A frequency that changed by less did not move: what was remembered is rounded ([`Was`]).
+const ROUNDING: f64 = 1e-6;
 /// The noise of a decision holds for this share of its hands. (Beyond it the better action was the worse one in truth for 0.3 % of the hands of a good
 /// solve, without it for 4.5 %.)
 const NOISE_OF: f64 = 0.95;
@@ -90,6 +92,9 @@ impl Halves {
 pub struct Moved {
     /// The largest change of how often the range takes an action, points.
     pub points: f64,
+    /// What the earlier play loses against the newer one by the newer EVs: the mean over the hands that come here, a hand whose earlier play was the better one
+    /// counting as 0; in the unit of the hand's EVs. None: the EV of a play that moved is not known.
+    pub worth: Option<f64>,
     /// The gap between the EVs of a hand's two best actions is off by less than this, for the hands with the fewest deals of their own too (a suited one);
     /// in the unit of the hand's EVs. None: no hand has two.
     pub ev_noise: Option<f64>,
@@ -244,6 +249,21 @@ impl Decision {
         } else {
             0.0
         };
+        let lost = |b: usize| -> Option<f64> {
+            let change = |a: usize| now[b][a] - f64::from(was.plays[b * actions + a]);
+            let moved: Vec<usize> = (0..actions).filter(|&a| change(a).abs() > ROUNDING).collect();
+            if moved.is_empty() {
+                return Some(0.0);
+            }
+            let values = self.action_values(b)?;
+            let won = moved.iter().map(|&a| change(a) * values[a]).sum::<f64>();
+            won.is_finite().then(|| won.max(0.0))
+        };
+        let worth = (0..self.buckets())
+            .filter(|&b| range[b] > 0.0)
+            .map(|b| Some(range[b] * lost(b)?))
+            .sum::<Option<f64>>()
+            .map(|lost| if all > 0.0 { lost / all } else { 0.0 });
         let mut gaps: Vec<(f64, f64)> = (0..self.buckets())
             .filter(|&b| range[b] > 0.0)
             .filter_map(|b| {
@@ -277,6 +297,7 @@ impl Decision {
         });
         Moved {
             points: points / doublings,
+            worth: worth.map(|worth| worth / doublings),
             ev_noise,
         }
     }

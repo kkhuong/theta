@@ -34,6 +34,9 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 | Stop during or after a look | the caller waits for a long measure | the looks see the flag; a stopped run is measured briefly (`Care::Quick`) |
 | forms kept by the browser | the old 10 million stays for everybody who had opened the page | the field has a new name |
 
+| a decision passes by its worth (2027-01-02) | an EV nobody knows counts as nothing lost, or hands that win hide those that lose | `settled::tests::a_move_worth_next_to_nothing_does_not_count`, `accuracy::tests::a_move_is_worth_what_the_earlier_play_loses` |
+| | the gain is not measured well once the decisions pass | `measure_until_decided` asks `Look::stands_still`, the rule itself |
+
 GPU kernels: not touched. They deal in batches, so a copy may be taken some thousand hands after a doubling; how far it moved is scaled by the true ratio.
 
 ## Two limits for the gain
@@ -41,3 +44,9 @@ GPU kernels: not touched. They deal in batches, so a copy may be taken some thou
 The owner decided (2027-01-01, after the first measurements): a hand that is checked down after its first street and one that is played on have limits of their own. Eight players with
 20bb and one bet size after the flop could gain 0.21 to 0.29bb after 30 million hands and 0.12 to 0.19bb after 120 million: it halves for four times the hands, so the limit of the
 other hands would be tens of billions of hands away.
+
+## A move that is worth next to nothing
+
+Decided by the owner, 2027-01-02. Two games of 8 players with 20bb had not stopped by 560 and 1,120 million hands. What still moved by 1.5 points and more was nearly always the BB against an
+open and a call, met in about 1 % of hands: weak offsuit hands between fold and call, 2 to 5 points for 0.002 to 0.007bb. So a decision also passes when its earlier play loses less than
+`SETTLED_MOVE_WORTH_BB` there. The EVs are the running averages of the solve, from the same deals that moved the play, not from new ones.

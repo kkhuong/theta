@@ -341,7 +341,7 @@ export function preflopPage() {
       if (deals != null) parts.push(`${fmt.num(deals / 1e6, deals < 1e6 ? 2 : 1)} million samples`);
       if (ci != null && Number.isFinite(ci)) parts.push(`CI ${fmt.num(ci, 2)}`);
       const settled = r.quality?.settled;
-      if (settled) parts.push(settled.settled ? 'settled' : `not settled yet (${settled.missing.join('; ')})`);
+      if (settled) parts.push(settled.settled ? `settled${settled.still?.by === 'worth' ? ` (${settled.still.text})` : ''}` : `not settled yet (${settled.missing.join('; ')})`);
       if (run.cancelled) parts.push('stopped early');
       if (run.file && !run.session) parts.push('shown from its file');
       return parts.join(', ');

@@ -5,12 +5,12 @@
 
 use super::*;
 use theta_preflop::betting::{ActionKind, Position};
-use theta_preflop::mc::settled::{value_of_chips, Look, MIN_DEALS};
+use theta_preflop::mc::settled::{value_of_chips, Farthest, Look, MIN_DEALS, SETTLED_MOVE_POINTS};
 use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
-    self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, StopRule,
+    self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, Still, StillBy, StopRule,
     ToDo, Verdict,
 };
 
@@ -195,7 +195,7 @@ impl Sampled<'_> {
     /// By the rule a solve stops by itself with.
     fn stop_rule(&self) -> Option<StopRule> {
         let look = Look::of(self.accuracy?, self.pot.big_blind? / self.factor);
-        Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.surely_at_most(), missing: missing(&look, self.setup) })
+        Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.surely_at_most(), still: still(&look, self.setup), missing: missing(&look, self.setup) })
     }
 
     /// Of the whole hand.
@@ -277,6 +277,24 @@ impl Sampled<'_> {
     }
 }
 
+/// How far the decision moved that is farthest from standing still, and for how much, in words.
+fn moved(f: &Farthest, setup: &HandSetup) -> String {
+    let worth = match f.worth_bb {
+        _ if f.points < SETTLED_MOVE_POINTS => String::new(),
+        Some(worth) if f.only_its_worth_is_small() => format!(", worth only {}bb there", two_digits(worth)),
+        Some(worth) => format!(", worth {}bb there", two_digits(worth)),
+        None => String::new(),
+    };
+    format!("{} moved {:.1} points{worth}", spot_in_words(&f.line, setup), f.points)
+}
+
+/// By which part of the rule the play stands still.
+fn still(look: &Look, setup: &HandSetup) -> Option<Still> {
+    let farthest = look.farthest.as_ref().filter(|f| f.stands_still())?;
+    let by = if farthest.only_its_worth_is_small() { StillBy::Worth } else { StillBy::Frequencies };
+    Some(Still { by, text: moved(farthest, setup) })
+}
+
 /// What keeps a hand from being settled, in words.
 fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
     let too_few = || format!("fewer than {} hands", rounded(MIN_DEALS));
@@ -284,11 +302,11 @@ fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
         let (least, most) = (two_digits(look.gain.at_least.max(0.0)), two_digits(look.gain.surely_at_most()));
         format!("all seats together can still gain {least} to {most}bb{}", if look.plays_on { " before the flop" } else { "" })
     };
-    let moved = || match &look.farthest {
-        Some(f) => format!("{} moved {:.1} points", spot_in_words(&f.line, setup), f.points),
+    let moves = || match &look.farthest {
+        Some(f) => moved(f, setup),
         None => "nobody knows yet how far the play still moves".into(),
     };
-    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moved)].into_iter().flatten().collect()
+    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moves)].into_iter().flatten().collect()
 }
 
 /// Where a solve that goes on until its hand has settled stands: how many hands, what its last look missed, and about how long it will take.

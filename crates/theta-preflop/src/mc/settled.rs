@@ -1,10 +1,11 @@
 //! When a sampled solve before the flop stops by itself: once its hand has settled.
 //!
-//! The rule is the owner's (2027-01-01). Its numbers are the four constants below, and nowhere else: to change the rule, change them. All three must hold:
+//! The rule is the owner's (2027-01-01). Its numbers are the five constants below, and nowhere else: to change the rule, change them. All three must hold:
 //!
 //! 1. at least [`MIN_DEALS`] hands are dealt;
 //! 2. all seats together can gain less than [`gain_limit_bb`] by playing otherwise;
-//! 3. no common decision's frequencies moved by [`SETTLED_MOVE_POINTS`] or more the last time the number of hands doubled.
+//! 3. no common decision's frequencies moved by [`SETTLED_MOVE_POINTS`] or more the last time the number of hands doubled, unless the move is worth less than
+//!    [`SETTLED_MOVE_WORTH_BB`] there ([`Farthest::stands_still`]).
 //!
 //! The solve looks at [`MIN_DEALS`] hands and at every doubling of it. A look measures nothing of its own: the gain is [`McSolver::measure`]'s, how far
 //! the decisions moved is [`McSolver::learnt`]'s. The loop that asks is [`McSolver::sample_until`].
@@ -27,6 +28,9 @@ pub const SETTLED_GAIN_BB: f64 = 0.01;
 pub const SETTLED_GAIN_PLAYED_ON_BB: f64 = 0.1;
 /// No common decision's frequencies moved this far over the last doubling of the hands, points.
 pub const SETTLED_MOVE_POINTS: f64 = 1.5;
+/// A decision that moved further still passes when the move is worth less than this there, big blinds: what its earlier play loses against the newer, by the
+/// newer EVs, a hand on average. Only hands that lose count: with gains set off against losses, a game passed whose chart was still improving.
+pub const SETTLED_MOVE_WORTH_BB: f64 = 0.01;
 
 /// The upper bound of the gain counts with this many of its standard errors more: one measure can lie below the truth, and a solve that looks at every
 /// doubling stops at the first that does. With three that is one measure in 700.
@@ -45,12 +49,48 @@ pub fn gain_limit_bb(plays_on: bool) -> f64 {
 const LEAST_MORE: u64 = 4;
 const MOST_MORE: u64 = 64;
 
-/// The common decision whose frequencies moved the most.
+/// The common decision that is farthest from standing still: of those that do not, else of all, the one whose frequencies moved the most.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Farthest {
     /// Its path.
     pub line: String,
     pub points: f64,
+    /// What the move is worth there ([`SETTLED_MOVE_WORTH_BB`]). None: nobody knows.
+    pub worth_bb: Option<f64>,
+}
+
+impl Farthest {
+    fn moved_little(&self) -> bool {
+        self.points < SETTLED_MOVE_POINTS
+    }
+
+    /// It moved too far, but for next to nothing.
+    pub fn only_its_worth_is_small(&self) -> bool {
+        !self.moved_little() && self.worth_bb.is_some_and(|worth| worth < SETTLED_MOVE_WORTH_BB)
+    }
+
+    pub fn stands_still(&self) -> bool {
+        self.moved_little() || self.only_its_worth_is_small()
+    }
+
+    /// None: of some common decision nobody knows how far it moved.
+    fn of(accuracy: &Accuracy, big_blind: f64) -> Option<Farthest> {
+        let common: Vec<Farthest> = accuracy
+            .common()
+            .map(|d| {
+                let moved = d.moved?;
+                Some(Farthest {
+                    line: d.line.clone(),
+                    points: moved.points,
+                    worth_bb: moved.worth.map(|worth| worth / big_blind),
+                })
+            })
+            .collect::<Option<_>>()?;
+        common.into_iter().max_by(|a, b| {
+            let still = (!a.stands_still()).cmp(&!b.stands_still());
+            still.then(a.points.total_cmp(&b.points))
+        })
+    }
 }
 
 /// What all seats together can still gain, big blinds.
@@ -122,10 +162,7 @@ impl Look {
             deals: accuracy.learnt_from,
             gain: AllSeats::of(&accuracy.gains, big_blind),
             plays_on: accuracy.plays_on,
-            farthest: accuracy.farthest().map(|(d, points)| Farthest {
-                line: d.line.clone(),
-                points,
-            }),
+            farthest: Farthest::of(accuracy, big_blind),
         }
     }
 
@@ -138,9 +175,7 @@ impl Look {
     }
 
     pub fn stands_still(&self) -> bool {
-        self.farthest
-            .as_ref()
-            .is_some_and(|f| f.points < SETTLED_MOVE_POINTS)
+        self.farthest.as_ref().is_some_and(Farthest::stands_still)
     }
 
     /// All three parts of the rule hold.
@@ -148,12 +183,16 @@ impl Look {
         self.enough_deals() && self.gain_is_small() && self.stands_still()
     }
 
-    /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement about as their square root.
+    /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement and its worth about as their
+    /// square root.
     pub fn expected_deals(&self) -> u64 {
         let too_far = self
             .farthest
             .as_ref()
-            .map_or(1.0, |f| f.points / SETTLED_MOVE_POINTS);
+            .map_or(1.0, |f| {
+                let worth = f.worth_bb.map_or(f64::INFINITY, |worth| worth / SETTLED_MOVE_WORTH_BB);
+                (f.points / SETTLED_MOVE_POINTS).min(worth)
+            });
         let times = (too_far * too_far)
             .max(self.gain.at_least / gain_limit_bb(self.plays_on))
             .max(1.0);
@@ -212,6 +251,7 @@ mod tests {
             visited_enough: true,
             moved: points.map(|points| Moved {
                 points,
+                worth: None,
                 ev_noise: None,
             }),
         };
@@ -272,6 +312,42 @@ mod tests {
             !settled(MIN_DEALS, &under, &[(1.0, Some(0.1)), (0.5, None)]),
             "nobody knows how far it moved"
         );
+    }
+
+    /// A decision that moved far passes by what the move is worth there, and the one named is the one that does not pass.
+    #[test]
+    fn a_move_worth_next_to_nothing_does_not_count() {
+        // (In units of which a big blind is worth 100.)
+        let look = |decisions: &[(f64, Option<f64>)]| {
+            let mut accuracy = measured(MIN_DEALS, &[0.0], &[]);
+            accuracy.decisions = decisions
+                .iter()
+                .map(|&(points, worth_bb)| Learnt {
+                    line: format!("[{points}]"),
+                    reached: 1.0,
+                    visited_enough: true,
+                    moved: Some(Moved {
+                        points,
+                        worth: worth_bb.map(|worth| 100.0 * worth),
+                        ev_noise: None,
+                    }),
+                })
+                .collect();
+            Look::of(&accuracy, 100.0)
+        };
+        let (far, little, much) = (
+            4.0 * SETTLED_MOVE_POINTS,
+            Some(0.9 * SETTLED_MOVE_WORTH_BB),
+            Some(1.1 * SETTLED_MOVE_WORTH_BB),
+        );
+        let passes = look(&[(far, little), (0.1, much)]);
+        assert!(passes.settled());
+        assert!(passes.farthest.unwrap().only_its_worth_is_small());
+        assert!(!look(&[(far, much)]).settled(), "it costs something");
+        assert!(!look(&[(far, None)]).settled(), "nobody knows what it costs");
+        let blocked = look(&[(far, little), (1.1 * SETTLED_MOVE_POINTS, much)]);
+        assert!(!blocked.settled());
+        assert_eq!(blocked.farthest.unwrap().line, format!("[{}]", 1.1 * SETTLED_MOVE_POINTS));
     }
 
     #[test]

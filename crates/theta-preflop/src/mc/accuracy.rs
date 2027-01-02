@@ -860,6 +860,29 @@ mod tests {
         assert!(mc.learnt().iter().all(|l| l.moved.is_none()));
     }
 
+    /// The worth of a move is what the earlier play loses by the newer EVs, counted here from the two plays themselves.
+    #[test]
+    fn a_move_is_worth_what_the_earlier_play_loses() {
+        let remembered = super::super::settled::MIN_DEALS >> 5;
+        let (mut mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, remembered, None);
+        let plays = |mc: &McSolver| -> Vec<Vec<f64>> {
+            let first = mc.nodes[0].decision().unwrap();
+            (0..first.buckets()).map(|b| first.average(b)).collect()
+        };
+        let earlier = plays(&mc);
+        mc.run(remembered);
+        let (newer, first) = (plays(&mc), mc.nodes[0].decision().unwrap());
+        let (mut lost, mut hands) = (0.0, 0.0);
+        for (b, (new, old)) in newer.iter().zip(&earlier).enumerate() {
+            let values = first.action_values(b).unwrap();
+            let ev = |play: &[f64]| play.iter().zip(&values).map(|(p, v)| p * v).sum::<f64>();
+            lost += crate::hands::class_weight(b) as f64 * (ev(new) - ev(old)).max(0.0);
+            hands += crate::hands::class_weight(b) as f64;
+        }
+        let worth = mc.learnt()[0].moved.unwrap().worth.unwrap();
+        assert!(lost > 0.0 && (worth - lost / hands).abs() < 1e-3 * worth, "{worth} {}", lost / hands);
+    }
+
     /// A run with a number of hands far below the stop rule's: once its play stands still, it is measured until the limit of the gain is decided.
     #[test]
     fn a_short_run_is_measured_until_its_gain_is_decided() {

@@ -650,12 +650,14 @@ of the watched decisions have a frequency lock.
    player up to 3 % of the hands dealt; a seat that is known well enough is not measured again. **With play after the flop this is
    only what can be won by playing otherwise before the flop**: the play after it stays as it is, and the rule says nothing of how good that is;
 3. no decision the hand comes to at least 1 % of the time still moved (`SETTLED_MOVE_POINTS`) the last time the number of hands doubled: how often the whole
-   range takes an action, the largest change.
+   range takes an action, the largest change. One that did still passes when the move is worth little there (`SETTLED_MOVE_WORTH_BB`): what its earlier play
+   loses against the newer one by the newer EVs, a hand on average. A hand whose earlier play was the better one counts as 0, so gains make up for no loss.
+   Where that EV is not known, the decision does not pass. (Weak offsuit hands of the BB against an open and a call stay between fold and call for a very long time, and it costs next to nothing.)
 
 The numbers are in [`nash`, `iterations`](../operations.md), written there from the program.
 
-It looks when enough hands are dealt and at every doubling. What is missing is in `quality.settled`, in the text and in the progress
-("At the look at 60 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points"). The time left is an estimate: a gain falls
+It looks when enough hands are dealt and at every doubling. What is missing is in `quality.settled.missing`, by which part the play stands still in `quality.settled.still` (`frequencies` or `worth`); the text says both, and the progress what is missing
+("At the look at 60 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points, worth 0.03bb there"). The time left is an estimate: a gain falls
 about as the hands grow, a movement about as their square root. With play after
 the flop the gain falls slowly (four times the hands halve it), which is why it has a limit of its own. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. Under
 prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt

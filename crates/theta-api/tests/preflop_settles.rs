@@ -46,6 +46,7 @@ fn it_stops_by_itself_with_the_answer_of_as_many_hands() {
     let asked = asked.join().unwrap();
     assert_eq!(by_itself["iterations"], FIRST_LOOK);
     assert!(settled(&by_itself).settled && settled(&by_itself).missing.is_empty());
+    assert!(settled(&by_itself).still.is_some(), "it says which part of the rule let it stop");
     for part in ["nodes", "ev", "quality"] {
         assert_eq!(by_itself[part], asked[part], "{part}");
     }
@@ -113,7 +114,7 @@ fn stopped_it_says_what_is_missing() {
     assert!(
         s.missing.len() == 3
             && s.missing[1].starts_with("all seats together can still gain ")
-            && s.missing[2].ends_with(" points"),
+            && s.missing[2].contains(" points, worth ") && s.missing[2].ends_with("bb there") && s.still.is_none(),
         "{s:?}"
     );
     let seen = seen.lock().unwrap();

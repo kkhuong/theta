@@ -446,7 +446,7 @@ fn moves(name: &str, reference: u64) {
 
 /// How much the plays are apart that changed places between two looks at a decision: the gap between a hand's two best actions (% of the pot), averaged over
 /// the hands by how much of the range changed its play.
-fn worth_of_the_change(before: &Seen, now: &Seen) -> f64 {
+fn apart_where_it_changed(before: &Seen, now: &Seen) -> f64 {
     let (mut gaps, mut changed) = (0.0, 0.0);
     for class in 0..169 {
         let moved: f64 = now.plays[class].iter().zip(&before.plays[class]).map(|(a, b)| (a - b).abs()).sum::<f64>() * now.reach[class];
@@ -478,13 +478,8 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
         let look = mc.look(threads).unwrap().expect("something is measured");
         let farthest = look.farthest.clone().expect("remembered at half the deals");
         let now = seen(&mc, pot);
-        let worth = at_looks.last().map(|(_, before): &(Look, Vec<Option<Seen>>)| {
-            let place = mc.nodes.iter().position(|n| n.path_string() == farthest.line).expect("a decision of this hand");
-            let apart_pct = before[place].as_ref().zip(now[place].as_ref()).map(|(before, now)| worth_of_the_change(before, now));
-            apart_pct.unwrap_or(f64::NAN) / 100.0 * pot / mc.big_blind_value().unwrap()
-        });
         println!("{name}\t{seed}\t{threads}\t{dealt}\t{dealing:.0}\t{:.0}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.2}\t{}\t{}\t{:.4}", started.elapsed().as_secs_f64() - dealing, mc.accuracy.as_ref().unwrap().deals_each,
-            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled(), worth.unwrap_or(f64::NAN));
+            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled(), farthest.worth_bb.unwrap_or(f64::NAN));
         at_looks.push((look, now));
     }
     if times == 0 {
@@ -498,7 +493,7 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
         let mean = |k: usize| pairs.iter().map(|p| p[k]).sum::<f64>() / pairs.len() as f64;
         println!("{name}\t{seed}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}", look.deals, times * dealt, pairs.len(), worst(0), mean(0), worst(1), mean(1));
         let mut spots: Vec<(f64, f64, String)> = now.iter().zip(&best).zip(&mc.nodes)
-            .filter_map(|((now, best), node)| Some((apart(now.as_ref()?, best.as_ref()?)[0], worth_of_the_change(now.as_ref()?, best.as_ref()?), node.path_string())))
+            .filter_map(|((now, best), node)| Some((apart(now.as_ref()?, best.as_ref()?)[0], apart_where_it_changed(now.as_ref()?, best.as_ref()?), node.path_string())))
             .collect();
         spots.sort_by(|a, b| b.0.total_cmp(&a.0));
         for (points, worth_pct, line) in spots.iter().take(5) {

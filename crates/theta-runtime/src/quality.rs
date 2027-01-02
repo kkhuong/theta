@@ -172,9 +172,29 @@ pub struct StopRule {
     /// measure); big blinds. The play after the flop stays as it is: how good that is, this does not say.
     pub gain_at_least_bb: f64,
     pub gain_at_most_bb: f64,
+    /// By which part of the rule the play stands still. None: it still moves, or nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still: Option<Still>,
     /// What keeps it from being settled, each in a few words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,
+}
+
+/// Why a sampled hand's play counts as standing still.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Still {
+    pub by: StillBy,
+    /// The same in words.
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StillBy {
+    /// No common decision moved far.
+    Frequencies,
+    /// Some did, but the move is worth next to nothing there.
+    Worth,
 }
 
 /// How far a sampled solve's frequencies still moved over the second half of its deals: the largest at a common decision.
@@ -441,6 +461,9 @@ impl Quality {
         }
         if let Some(rule) = m.stop_rule.as_ref().filter(|rule| !rule.settled) {
             said.push(format!("not settled yet: {}", rule.missing.join(", ")));
+        }
+        if let Some(rule) = m.stop_rule.as_ref().filter(|rule| rule.settled) {
+            said.extend(rule.still.iter().filter(|s| s.by == StillBy::Worth).map(|s| format!("settled: {}", s.text)));
         }
         said.extend(not_good.iter().map(|n| n.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));
