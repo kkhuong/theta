@@ -69,9 +69,10 @@ was bent for speed, the plain one is taken. Each commit says what it cost, and t
 
 **What stays heads-up's own:** its showdown core (the ends of a river in one sweep), and the storages that are built on two ranges: compact rows, shared rivers, dead-card rivers. Each says that it takes two players.
 
-**One walk for two, three and four** is looked at again with that limit: one walk through the decisions, and behind one interface a showdown core for each number of players. After T3 both walks read one
-tree, so it can be tried: a throwaway, times for river, turn and flop, one and four threads, then a recommendation. Until then they stay apart. Who does it is settled with the session of the
-[one loop](one_loop_2027-01.md).
+**One walk for two, three and four.** The walk through the decisions is one already (`street.rs`: learning and measuring, for any number of players, and one update for every rule; theta-step-table-0102).
+What is apart is what each game tells it: `river.rs` for two, `multiway/river.rs` for two to four. They become one in this order: one `Decision`, with what predicting rules remember kept by the
+decision's number; one `End`; then the showdown core behind a trait, chosen by the number of players. The types are this session's (T3), the walk on them and its times the loop session's (T3b).
+Two things differ today and move answers, so they are decided and not tidied: two players discount the regrets of a decision nobody comes to, more do not; a nodelocked hand learns on behind its nodelock with three and more only.
 
 An end's payoff comes from a table (T0 measures what that costs). Under a tournament's prizes two players look each end up by its chips in a hash map today, so there a row by number should be faster.
 
@@ -88,7 +89,7 @@ Each lands alone, full suites, the same answers to the bit unless it says otherw
 | T2 | one `State` and one walk, `grow`, with its growers; `raises_per_street` | both builders, the counts of `estimate.rs` | the name in a file's list |
 | T3 | ends by the table for two; one `Node`, `Decision`, `Deal` | the two walks, `save.rs`, 149 places of the GPU plans, theta-pio by its view | bytes of a tree, so the memory an estimate says |
 | T4 | one builder; one reader and writer of files (`save.rs` and `multiway/save.rs`, `of_two` and `of_many`) | | nothing |
-| T3b | a throwaway: two players through the walk of three and four, and its numbers | | |
+| T3b | one `Game` of `street.rs` in place of two, by the loop session | | nothing, or what is decided above |
 | T5 | one `Game`; nodelocks by F1's type | theta-study, theta-api, theta-play, realize | nothing |
 
 T3 and T5 need the Mac: the host plans of both kernel families read these nodes. No kernel changes.
@@ -113,7 +114,7 @@ The hand itself is there once already: a new solve makes the list, both engines 
 meets it at the sizes and caps.
 
 **For the app (F6), in C2:** every answer that gives a handle, or finds one again, has the `SpotCall` the spot was made from as `spot`: a solve and its job, `postflop_load` (which has it today),
-`postflop_resolve`, and one question for a handle that is open. Not `postflop_node`, which is asked at every click. So a page keeps no copy of its own. Place and shape are settled with that session first.
+`postflop_resolve`, and one question for a handle that is open. Not `postflop_node`, which is asked at every click: `postflop_spot` answers it, and without a handle lists the open spots (today `postflop_close` does). So a page keeps no copy of its own. Place and shape are settled with that session first.
 
 ## What could go wrong without a word
 
