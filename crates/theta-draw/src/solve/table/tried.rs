@@ -70,11 +70,11 @@ struct Dealer {
 impl Dealer {
     fn of(place: &Place, now: Hand, me: usize, hole: [Card; 4], thrown: u64) -> Dealer {
         let others = (0..now.n())
-            .filter(|&s| s != me && !now.folded(s))
+            .filter(|&seat| seat != me && !now.folded(seat))
             .map(|seat| {
                 let mut sum = 0.0;
-                let upto = place.ranges[seat].iter().map(|&x| {
-                    sum += f64::from(x);
+                let upto = place.ranges[seat].iter().map(|&share| {
+                    sum += f64::from(share);
                     sum
                 });
                 Held {
@@ -99,20 +99,23 @@ impl Dealer {
 
     /// None where no deal is found in which nobody holds another's card, or one that was thrown.
     fn deal(&self, rng: &mut Rng) -> Option<Hand> {
-        let mine = self.hole.iter().fold(self.thrown, |m, &c| m | 1 << c);
+        let mine = self
+            .hole
+            .iter()
+            .fold(self.thrown, |mask, &card| mask | 1 << card);
         (0..DEALS).find_map(|_| {
             let (mut holes, mut used) = ([None; MAX_PLAYERS], mine);
             holes[self.me] = Some(self.hole);
-            for x in &self.others {
-                let u = rng.unit() * x.upto.last()?;
-                let bucket = x.upto.partition_point(|&sum| sum <= u);
+            for other in &self.others {
+                let point = rng.unit() * other.upto.last()?;
+                let bucket = other.upto.partition_point(|&sum| sum <= point);
                 let of = self.hands.get(bucket)?;
                 let hand = &combos()[of[rng.below(of.len())] as usize];
                 if hand.mask & used != 0 {
                     return None;
                 }
                 used |= hand.mask;
-                holes[x.seat] = Some(hand.cards);
+                holes[other.seat] = Some(hand.cards);
             }
             let holes = &holes[..self.now.n()];
             Some(self.now.redealt(holes, self.thrown, rng.next()))
@@ -139,12 +142,17 @@ impl Sums {
 
     fn add(&mut self, wins: &[f64]) {
         self.n += 1.0;
-        self.wins.iter_mut().zip(wins).for_each(|(a, b)| *a += b);
-        let pairs = wins.iter().flat_map(|a| wins.iter().map(move |b| a * b));
+        self.wins
+            .iter_mut()
+            .zip(wins)
+            .for_each(|(sum, more)| *sum += more);
+        let pairs = wins
+            .iter()
+            .flat_map(|sum| wins.iter().map(move |more| sum * more));
         self.products
             .iter_mut()
             .zip(pairs)
-            .for_each(|(a, b)| *a += b);
+            .for_each(|(sum, more)| *sum += more);
     }
 
     fn join(&mut self, other: &Sums) {
@@ -152,31 +160,31 @@ impl Sums {
         self.wins
             .iter_mut()
             .zip(&other.wins)
-            .for_each(|(a, b)| *a += b);
+            .for_each(|(sum, more)| *sum += more);
         self.products
             .iter_mut()
             .zip(&other.products)
-            .for_each(|(a, b)| *a += b);
+            .for_each(|(sum, more)| *sum += more);
     }
 
-    fn mean(&self, k: usize) -> f64 {
-        self.wins[k] / self.n
+    fn mean(&self, choice: usize) -> f64 {
+        self.wins[choice] / self.n
     }
 
     fn best(&self) -> usize {
         let all = 0..self.wins.len();
-        all.max_by(|&a, &b| self.mean(a).total_cmp(&self.mean(b)))
+        all.max_by(|&one, &other| self.mean(one).total_cmp(&self.mean(other)))
             .unwrap_or(0)
     }
 
     /// The standard error of what `k` wins, or of how much that is beside `other`.
-    fn error(&self, k: usize, other: Option<usize>) -> f64 {
-        let of = |a: usize, b: usize| {
-            self.products[a * self.wins.len() + b] / self.n - self.mean(a) * self.mean(b)
+    fn error(&self, choice: usize, other: Option<usize>) -> f64 {
+        let of = |one: usize, two: usize| {
+            self.products[one * self.wins.len() + two] / self.n - self.mean(one) * self.mean(two)
         };
         let spread = match other {
-            Some(o) => of(k, k) + of(o, o) - 2.0 * of(k, o),
-            None => of(k, k),
+            Some(beside) => of(choice, choice) + of(beside, beside) - 2.0 * of(choice, beside),
+            None => of(choice, choice),
         };
         (spread.max(0.0) / self.n).sqrt()
     }
@@ -196,14 +204,17 @@ impl TableStrategy {
     ) -> Result<AllTried, SolveError> {
         // Who acts, by the rules alone: what it did before may be nothing the strategy does.
         let mut now = Hand::start(self.spec().setup.clone())?;
-        line.iter().try_for_each(|&x| apply(&mut now, x))?;
+        line.iter()
+            .try_for_each(|&choice| apply(&mut now, choice))?;
         let me = now.actor().ok_or(SolveError::NotADecision)?;
         let place = self.walk_with(line, Some(me))?.place;
         let mut now = place.hand.clone();
         now.set_hole(me, hole);
         let chances = self.chances(&now, hole).ok_or(SolveError::NeverPlayed)?;
         let mut choices = chances;
-        if let Some(act) = also.filter(|a| choices.iter().all(|c| c.0 != *a)) {
+        if let Some(act) =
+            also.filter(|act| choices.iter().all(|known_choice| known_choice.0 != *act))
+        {
             choices.push((act, 0.0));
         }
         let bucket = place.buckets.labels.of[crate::hands::combo_index(hole)] as usize;
@@ -219,9 +230,9 @@ impl TableStrategy {
             for _ in 0..AT_ONCE {
                 let (start, luck) = (dealer.deal(&mut rng)?, rng.next());
                 for ((act, _), to) in choices.iter().zip(&mut wins) {
-                    let mut h = start.clone();
-                    act_on(&mut h, *act).ok()?;
-                    *to = play(&h, &all, &mut Rng::new(luck)).0[me] + paid;
+                    let mut hand = start.clone();
+                    act_on(&mut hand, *act).ok()?;
+                    *to = play(&hand, &all, &mut Rng::new(luck)).0[me] + paid;
                 }
                 sums.add(&wins);
             }
@@ -232,19 +243,22 @@ impl TableStrategy {
         for from in (0..parts).step_by(threads) {
             go_on()?;
             let many = threads.min(parts - from);
-            for part in numbered(many, threads, |x| some(from + x)) {
+            for part in numbered(many, threads, |part| some(from + part)) {
                 let part = part.ok_or(SolveError::RangeEmpty)?;
                 sums.join(&part);
             }
         }
         let best = sums.best();
-        let told = choices.iter().enumerate().map(|(k, &(act, chance))| Tried {
-            act,
-            chance,
-            wins: sums.mean(k),
-            wins_error: sums.error(k, None),
-            error: sums.error(k, Some(best)),
-        });
+        let told = choices
+            .iter()
+            .enumerate()
+            .map(|(choice, &(act, chance))| Tried {
+                act,
+                chance,
+                wins: sums.mean(choice),
+                wins_error: sums.error(choice, None),
+                error: sums.error(choice, Some(best)),
+            });
         Ok(AllTried {
             choices: told.collect(),
             known,

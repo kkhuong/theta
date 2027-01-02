@@ -380,7 +380,7 @@ impl Hand {
         for (seat, cards) in holes.iter().enumerate() {
             let Some(cards) = cards else { continue };
             hand.hole[seat] = *cards;
-            held |= cards.iter().fold(0, |m, &c| m | 1 << c);
+            held |= cards.iter().fold(0, |mask, &card| mask | 1 << card);
             if let Some(mask) = &mut hand.pending[seat] {
                 *mask = 0;
             }

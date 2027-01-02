@@ -182,7 +182,8 @@ fn cases() -> Vec<Case> {
         case("turn cards", vec![
             ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "accuracy": 0, "max_iterations": 6, "handle": "h"})),
-            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"}))]),
+            ("postflop_turn_cards", json!({"handle": "h", "line": "check, check"})),
+            ("postflop_river_cards", json!({"handle": "h", "line": "check, check, Ac, check, check"}))]),
         case("saved and loaded", vec![
             ("postflop_solve", with(turn(), json!({"max_iterations": 20}))),
             ("postflop_save", json!({"handle": "h", "save": "{TMP}/spot.theta"})),
@@ -198,6 +199,7 @@ fn cases() -> Vec<Case> {
         case("tables", vec![
             ("equity", json!({"hero": "AKs", "villain": "22+", "by_hand": true})), ("eval", json!({"cards": "AsKsQsJsTs2d3c"})),
             ("icm", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20]})),
+            ("icm_bust_outs", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20], "player": 2})), ("quiz_grade", json!({"strategy": [0.6, 0.4], "evs": [1.5, 1.495], "action": 1, "pot_swing": 2.5})),
             ("payout_ladder", json!({"prizes": [{"first": 1, "prize": 1000}, {"first": 2, "prize": 600}, {"first": 3, "last": 4, "prize": 200}]})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),

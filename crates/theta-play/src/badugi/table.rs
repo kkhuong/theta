@@ -145,8 +145,8 @@ impl TablePlay {
             act,
         });
         if let Act::Draw(mask) = act {
-            let out = (0..4).filter(|i| mask & (1 << i) != 0);
-            out.for_each(|i| self.thrown |= 1 << hole[i]);
+            let out = (0..4).filter(|card| mask & (1 << card) != 0);
+            out.for_each(|card| self.thrown |= 1 << hole[card]);
         }
         self.act(act)?;
         self.bots()
@@ -157,11 +157,11 @@ impl TablePlay {
         let who = self.name(seat);
         act_on(&mut self.hand, act)?;
         let (choice, said) = match act {
-            Act::Bet(b) => (Choice::Bet(b), b.word().to_string()),
+            Act::Bet(bet) => (Choice::Bet(bet), bet.word().to_string()),
             Act::Draw(0) => (Choice::Draw(0), "stand pat".into()),
             Act::Draw(mask) => {
-                let n = mask.count_ones() as u8;
-                (Choice::Draw(n), format!("draw {n}"))
+                let cards = mask.count_ones() as u8;
+                (Choice::Draw(cards), format!("draw {cards}"))
             }
         };
         if matches!(choice, Choice::Draw(_)) {
@@ -174,7 +174,7 @@ impl TablePlay {
 
     /// The bots act until it is the human's turn or the hand is over.
     fn bots(&mut self) -> Result<(), PlayError> {
-        while let Some(seat) = self.hand.actor().filter(|&s| s != self.human) {
+        while let Some(seat) = self.hand.actor().filter(|&seat| seat != self.human) {
             debug_assert!(!self.hand.folded(seat));
             let act = choice_of(&*self.strategy, &self.hand, &mut self.rng);
             self.act(act.unwrap_or_else(|| passive(&self.hand)))?;
@@ -192,7 +192,7 @@ impl TablePlay {
 
     fn say_end(&mut self) {
         if self.hand.phase() == Phase::Showdown {
-            for seat in (0..self.hand.n()).filter(|&s| !self.hand.folded(s)) {
+            for seat in (0..self.hand.n()).filter(|&seat| !self.hand.folded(seat)) {
                 let (who, cards) = (self.name(seat), hand_text(self.hand.hole(seat)));
                 let won = match self.hand.payouts()[seat] {
                     0 => String::new(),
@@ -211,8 +211,8 @@ impl TablePlay {
         }
         self.log.push(match self.net() {
             0 => "You neither win nor lose.".into(),
-            n if n > 0 => format!("You win {n}."),
-            n => format!("You lose {}.", -n),
+            chips if chips > 0 => format!("You win {chips}."),
+            chips => format!("You lose {}.", -chips),
         });
     }
 
@@ -221,57 +221,70 @@ impl TablePlay {
         if !self.over() {
             return Err(PlayError::HandNotOver);
         }
-        if let Some(r) = &self.reviewed {
-            return Ok(r.clone());
+        if let Some(known) = &self.reviewed {
+            return Ok(known.clone());
         }
-        let all: Result<Vec<_>, PlayError> =
-            (0..self.taken.len()).map(|k| self.judged(k)).collect();
+        let all: Result<Vec<_>, PlayError> = (0..self.taken.len())
+            .map(|decision| self.judged(decision))
+            .collect();
         let all = all?;
         self.reviewed = Some(all.clone());
         Ok(all)
     }
 
-    fn judged(&self, k: usize) -> Result<Reviewed, PlayError> {
-        let t = &self.taken[k];
-        let seed = self.seed ^ (u64::from(self.hand_no) << 20) ^ k as u64;
-        let mut r = Reviewed::not_yet(t.street, t.hole, t.act);
-        let line = &self.line[..t.line];
-        let tried = match self
-            .strategy
-            .tried(line, t.hole, t.thrown, Some(t.act), self.times, seed)
-        {
+    fn judged(&self, decision: usize) -> Result<Reviewed, PlayError> {
+        let taken = &self.taken[decision];
+        let seed = self.seed ^ (u64::from(self.hand_no) << 20) ^ decision as u64;
+        let mut judged = Reviewed::not_yet(taken.street, taken.hole, taken.act);
+        let line = &self.line[..taken.line];
+        let tried = match self.strategy.tried(
+            line,
+            taken.hole,
+            taken.thrown,
+            Some(taken.act),
+            self.times,
+            seed,
+        ) {
             Ok(tried) => tried,
             // A line the strategy never plays leaves the others no range to hold.
             Err(SolveError::NeverPlayed | SolveError::RangeEmpty | SolveError::NoSuchLine) => {
-                return Ok(r)
+                return Ok(judged)
             }
-            Err(e) => return Err(e.into()),
+            Err(error) => return Err(error.into()),
         };
-        r.source = JudgedBy::Table;
-        r.rough = !tried.known;
-        r.error = tried.choices.iter().map(|x| x.error).fold(0.0, f64::max);
+        judged.source = JudgedBy::Table;
+        judged.rough = !tried.known;
+        judged.error = tried
+            .choices
+            .iter()
+            .map(|choice| choice.error)
+            .fold(0.0, f64::max);
         let named = tried
             .choices
             .iter()
-            .map(|x| (act_word(t.hole, x.act), x.chance, x.wins));
-        r.options = named.collect();
-        judge(&mut r);
-        Ok(r)
+            .map(|choice| (act_word(taken.hole, choice.act), choice.chance, choice.wins));
+        judged.options = named.collect();
+        judge(&mut judged);
+        Ok(judged)
     }
 
     pub fn view(&self) -> PlayView {
-        let (hand, n) = (&self.hand, self.hand.n());
+        let (hand, players) = (&self.hand, self.hand.n());
         let actor = hand.actor();
         let hole = hand.hole(self.human);
         let yours = actor == Some(self.human);
         let drawing = yours && hand.phase() == Phase::Drawing;
-        let shows =
-            |s: usize| hand.phase() == Phase::Showdown && s != self.human && !hand.folded(s);
+        let shows = |seat: usize| {
+            hand.phase() == Phase::Showdown && seat != self.human && !hand.folded(seat)
+        };
         let hint = drawing
             .then(|| self.strategy.chances(hand, hole))
             .flatten()
-            .and_then(|all| all.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)))
-            .map(|x| match x.0 {
+            .and_then(|all| {
+                all.into_iter()
+                    .max_by(|one, other| one.1.total_cmp(&other.1))
+            })
+            .map(|choice| match choice.0 {
                 Act::Draw(mask) if mask > 0 => format!("throw {}", discard_text(hole, mask)),
                 _ => "stand pat".into(),
             });
@@ -281,10 +294,10 @@ impl TablePlay {
             phase: hand.phase(),
             pot: if self.over() { 0 } else { hand.pot() },
             stacks: hand.stacks().to_vec(),
-            seats: (0..n).map(|s| Seat::of(hand, s)).collect(),
-            folded: (0..n).map(|s| hand.folded(s)).collect(),
-            shown: (0..n)
-                .map(|s| shows(s).then(|| cards_view(hand.hole(s))))
+            seats: (0..players).map(|seat| Seat::of(hand, seat)).collect(),
+            folded: (0..players).map(|seat| hand.folded(seat)).collect(),
+            shown: (0..players)
+                .map(|seat| shows(seat).then(|| cards_view(hand.hole(seat))))
                 .collect(),
             button: hand.button(),
             human: self.human,
@@ -303,7 +316,7 @@ impl TablePlay {
             cap: hand.cap_on(),
             bot_kind: BotKind::Table,
             bot_status: format!(
-                "The bots play the trained {n}-max strategy, {} passes.",
+                "The bots play the trained {players}-max strategy, {} passes.",
                 self.strategy.passes()
             ),
             bot_training: false,

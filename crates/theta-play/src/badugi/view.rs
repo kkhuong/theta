@@ -24,16 +24,18 @@ pub(super) fn cards_view(cards: [Card; 4]) -> HandView {
     }
 }
 
-pub(super) fn draw_counts(h: &Hand) -> Vec<[u8; 3]> {
-    let of = |s| [0, 1, 2].map(|draw| h.draw_count(s, draw));
-    (0..h.n()).map(of).collect()
+pub(super) fn draw_counts(hand: &Hand) -> Vec<[u8; 3]> {
+    let of = |seat| [0, 1, 2].map(|draw| hand.draw_count(seat, draw));
+    (0..hand.n()).map(of).collect()
 }
 
 /// How many draws each of two players has behind it.
-pub(super) fn draws_done(h: &Hand) -> Vec<usize> {
-    let before = 3 - h.street().draws_left();
-    let now = |s| h.phase() == Phase::Drawing && h.has_acted(s);
-    (0..h.n()).map(|s| before + usize::from(now(s))).collect()
+pub(super) fn draws_done(hand: &Hand) -> Vec<usize> {
+    let before = 3 - hand.street().draws_left();
+    let now = |seat| hand.phase() == Phase::Drawing && hand.has_acted(seat);
+    (0..hand.n())
+        .map(|seat| before + usize::from(now(seat)))
+        .collect()
 }
 
 #[derive(Clone, Debug)]

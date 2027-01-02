@@ -163,7 +163,12 @@
             "reached": 0.0315422607,
             "reached_text": "3.2%"
           }
-        ]
+        ],
+        "icm_units": {
+          "chips_in_play": 32.0,
+          "prizes_left": 100.0,
+          "cste_bb_per_ev": 0.32
+        }
       },
       "text": [
         "BTN   start    37.7431  ev    38.5251  (+0.7821)  exploitable by 0.000000",

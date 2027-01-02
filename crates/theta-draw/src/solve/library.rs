@@ -59,7 +59,7 @@ impl Table {
         let players = players
             .parse()
             .ok()
-            .filter(|n| (2..=MAX_PLAYERS).contains(n))?;
+            .filter(|number| (2..=MAX_PLAYERS).contains(number))?;
         let table = match rest.strip_prefix('-') {
             None => Self::usual(players),
             Some(stack) => Table {
@@ -95,16 +95,16 @@ fn tables_in(folder: &Path) -> Vec<Table> {
 
 /// The tables there is a strategy for.
 pub fn tables() -> Vec<Table> {
-    folder().map_or_else(Vec::new, |f| tables_in(&f))
+    folder().map_or_else(Vec::new, |folder| tables_in(&folder))
 }
 
 /// The one of `tables` that is played like `asked`: itself, or where nobody can be all in any other of that sort.
 pub fn played_like(asked: Table, tables: &[Table]) -> Option<Table> {
-    let deep = |t: &&Table| t.players == asked.players && t.spec().never_all_in();
-    let same = tables.iter().find(|t| **t == asked);
+    let deep = |table: &&Table| table.players == asked.players && table.spec().never_all_in();
+    let same = tables.iter().find(|table| **table == asked);
     same.or_else(|| {
         let asked_deep = asked.spec().never_all_in();
-        tables.iter().find(|t| asked_deep && deep(t))
+        tables.iter().find(|table| asked_deep && deep(table))
     })
     .copied()
 }
@@ -187,7 +187,7 @@ pub fn strategy(table: Table) -> Result<Option<Arc<TableStrategy>>, Error> {
     let path = folder.join(table.file());
     filed(&slot, &path, || {
         TableStrategy::open_filed(table.spec(), &path)
-            .map_err(|e| err!("{} cannot be read: {e}", table.file()))
+            .map_err(|error| err!("{} cannot be read: {error}", table.file()))
     })
 }
 
@@ -207,7 +207,7 @@ pub fn net(strategy: &TableStrategy) -> Result<Option<Arc<Net>>, Error> {
     );
     let path = folder.join(NET);
     filed(&slot, &path, || {
-        Net::open_for(strategy, &path).map_err(|e| err!("{NET} cannot be used: {e}"))
+        Net::open_for(strategy, &path).map_err(|error| err!("{NET} cannot be used: {error}"))
     })
 }
 
@@ -221,8 +221,8 @@ struct Source {
 impl PartialEq for Source {
     fn eq(&self, other: &Source) -> bool {
         let nets = match (&self.net, &other.net) {
-            (Some(a), Some(b)) => a.ptr_eq(b),
-            (a, b) => a.is_none() && b.is_none(),
+            (Some(one), Some(other_net)) => one.ptr_eq(other_net),
+            (one, other_net) => one.is_none() && other_net.is_none(),
         };
         nets && self.strategy.ptr_eq(&other.strategy)
     }
@@ -249,7 +249,7 @@ fn rest<T: Send + Sync + 'static>(
     let slot = slot(of, (table, before.to_vec()));
     let mut known = slot.wait()?;
     match &*known {
-        Some((fine, from, x)) if *fine <= target && from == source => Ok(x.clone()),
+        Some((fine, from, rest)) if *fine <= target && from == source => Ok(rest.clone()),
         _ => {
             let made = Arc::new(make()?);
             *known = Some((target, source.clone(), made.clone()));
@@ -306,17 +306,18 @@ pub fn exact(
         strategy: Arc::downgrade(strategy),
         net: net.map(Arc::downgrade),
     };
-    let net = net.map(|n| &**n);
+    let net = net.map(|net| &**net);
     if !can_solve(strategy, net, line) {
         return None;
     }
-    let rounds = ROUNDS.get_or_init(|| ["badugi.draw1", "badugi.draw2"].map(|x| kept(x, KEPT)));
+    let rounds =
+        ROUNDS.get_or_init(|| ["badugi.draw1", "badugi.draw2"].map(|name| kept(name, KEPT)));
     let spec = strategy.spec();
     let solve = || {
         let mut last = None::<(Street, Arc<SolvedRounds>)>;
         // For the ranges that what was solved before brings, or the strategy where nothing was.
         let walk = |last: &Option<(_, Arc<SolvedRounds>)>, before: &[Choice]| match last {
-            Some((_, x)) => x.walk(before),
+            Some((_, solved)) => solved.walk(before),
             None => strategy.walk(before),
         };
         for (street, of) in [Street::Draw1, Street::Draw2].into_iter().zip(rounds) {
@@ -340,19 +341,19 @@ pub fn exact(
             let start = walk(&last, before)?;
             let make = || DrawThree::after(spec, before, start, target);
             let of = LAST.get_or_init(|| kept("badugi.draw3", KEPT));
-            let x = rest(of, table, &source, before, target, make)?;
+            let solved = rest(of, table, &source, before, target, make)?;
             return Ok(Exact {
-                line: x.line(line, values)?,
+                line: solved.line(line, values)?,
                 from: Street::Draw3,
-                off: x.off,
+                off: solved.off,
                 by_net: false,
             });
         }
-        let (from, x) = last.ok_or(SolveError::NotADecision)?;
+        let (from, solved) = last.ok_or(SolveError::NotADecision)?;
         Ok(Exact {
-            line: x.line(line, values)?,
+            line: solved.line(line, values)?,
             from,
-            off: x.off,
+            off: solved.off,
             by_net: from == Street::Draw1,
         })
     };

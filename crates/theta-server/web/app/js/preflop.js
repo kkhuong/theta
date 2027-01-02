@@ -597,7 +597,7 @@ export function preflopPage() {
       return { w, s, aev, ev, aevBest, eq, eqr, unsolved: !!missing?.[k] };
     });
     const fixed = !!nodelockText(node) || !!spot?.args?.models?.seats?.[seats[node.player]]; // (the mix is typed in: the quiz grades by EV)
-    quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
+    quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, pot: node.table?.pot_swing ?? null, dealt: dealtAt(spot, htree, node, last.nodes) };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     const sel = () => (isolated.length === 1 ? isolated[0] : null);
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
@@ -790,7 +790,7 @@ export function preflopPage() {
         lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
         h('div', { class: 'rin-btns' },
-          button(mc() ? 'Frequency lock…' : 'Set a frequency…', () => (mc() ? COMMANDS.frequencyLock(page, path) : lockFrequency(path)).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'e.g. open 40%: hands are chosen by EV' }),
+          button('Frequency lock…', () => COMMANDS.frequencyLock(page, path).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'How often each action is taken, e.g. open 40%: the server chooses the hands, by EV' }),
           button('Edit a range…', () => lockRange(), { kind: 'sm', title: 'Paint the hands that take an action' }),
           button('Node menu…', (e) => openNodeMenu(path, defaultAction(d), e.currentTarget), { kind: 'sm', title: 'Every node command: copy / paste, lock, set strategy, best response, prune (Shift+F10, right-click)' }),
           locks.length || lockedHere ? button('Unlock all', () => unlockAll(), { kind: 'sm danger' }) : null),
@@ -933,7 +933,8 @@ export function preflopPage() {
     const before = replies(p);
     const its = iterations ?? (mc() ? Number(store.get('preflop.mcResample', SOLVER.deals)) : SOLVER.iterations);
     try {
-      await argumentsOf(form.places, () => solver.applySteps(steps, { iterations: its }));
+      const said = await argumentsOf(form.places, () => solver.applySteps(steps, { iterations: its }));
+      for (const { message } of said) toast(`${message[0].toUpperCase()}${message.slice(1)}.`);
     } catch (e) {
       toast(e, 'error');
       lockBefore = null;
@@ -965,7 +966,6 @@ export function preflopPage() {
     mc,
     board: () => (boardData && boardData.path === path ? boardData.board : ''),
     apply,
-    lockFrequency: (p) => lockFrequency(p),
   };
 
   async function openNodeMenu(p, ai, at) {
@@ -1004,46 +1004,6 @@ export function preflopPage() {
     await COMMANDS.editRange(page, path, pick).catch((e) => toast(e, 'error'));
   }
 
-  /** Push/fold: a frequency filled by EV (the hands that gain most take the action first), locked, solved again. */
-  async function lockFrequency(p = path) {
-    const { acts, deco, node } = decisionOf(p);
-    const pickSel = select(deco.map((a) => [a.index, `${a.label} (now ${fmt.pct1(a.frequency)})`]), deco[0].index, null, { label: 'Action' });
-    const freq = num(Math.round((deco[0].frequency ?? 0) * 100), { min: 0, max: 100, step: 1, width: '90px' });
-    pickSel.addEventListener('change', () => { const a = deco.find((x) => String(x.index) === pickSel.value); freq.value = Math.round((a.frequency ?? 0) * 100); });
-    const ok = await dialog({
-      title: 'Lock a frequency',
-      body: [field('Action', pickSel), field('Frequency (% of the hands that get here)', freq),
-        h('p', { class: 'small muted' }, 'Hands are chosen by EV: those that gain most from this action over their best alternative take it first, the last one in part (as GTO Wizard fills a frequency). The action\'s range is then locked and the spot solved again.')],
-      buttons: [['Cancel', null], ['Lock and solve', true, 'primary']],
-    });
-    if (!ok) return;
-    const ai = Number(pickSel.value);
-    const target = Math.max(0, Math.min(100, Number(freq.value))) / 100;
-    const reach = node.reach || new Array(169).fill(1);
-    const a = acts[ai];
-    // Rank by (EV of this action - best other EV); without EVs, by the current frequency.
-    const gain = (k) => {
-      const mine = a.ev?.[k];
-      if (mine == null) return a.strategy?.[k] ?? 0;
-      let best = -Infinity;
-      acts.forEach((b, j) => { if (j !== ai && b.ev?.[k] != null) best = Math.max(best, b.ev[k]); });
-      return mine - (best === -Infinity ? 0 : best);
-    };
-    const order = [...Array(169).keys()].filter((k) => reach[k] > 0).sort((x, y) => gain(y) - gain(x));
-    let total = 0;
-    for (const k of order) total += reach[k] * combosIn(k);
-    let need = target * total;
-    const strat = new Float64Array(169);
-    for (const k of order) {
-      const c = reach[k] * combosIn(k);
-      if (need <= 0) break;
-      strat[k] = Math.min(1, need / c);
-      need -= c * strat[k];
-    }
-    const range = rangeText(strat, 'pio') || 'AA:0';
-    await apply([{ lock: { node: p.slice(1, -1), action: ai, range } }], `Locked ${deco.find((x) => x.index === ai).label} at ${fmt.pct(target)}`, { path: p });
-  }
-
   /** Every locked action of the decisions locked in this session (and this one): unlocked, solved on. */
   async function unlockAll() {
     const run = solver.current;
@@ -1069,8 +1029,8 @@ export function preflopPage() {
   let quizData = null;
   function quiz() {
     if (!quizData) return;
-    const { cells, deco, fixed, who, unit: u, dealt } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt), unit: u, fixed });
+    const { cells, deco, fixed, who, unit, dealt, pot } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt, pot), unit, fixed });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

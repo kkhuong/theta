@@ -45,8 +45,8 @@ struct List {
 const LOOK: Duration = Duration::from_millis(200);
 
 fn curl(args: &[&str]) -> Command {
-    let mut c = Command::new("curl");
-    c.args([
+    let mut command = Command::new("curl");
+    command.args([
         "-q",
         "--fail",
         "--silent",
@@ -55,10 +55,11 @@ fn curl(args: &[&str]) -> Command {
         "--max-redirs",
         "5",
     ]);
-    c.args(["--connect-timeout", "20", "--user-agent", "theta"])
+    command
+        .args(["--connect-timeout", "20", "--user-agent", "theta"])
         .args(args);
-    c.stdin(Stdio::null()).stderr(Stdio::piped());
-    c
+    command.stdin(Stdio::null()).stderr(Stdio::piped());
+    command
 }
 
 /// What curl says when it cannot write what came.
@@ -80,7 +81,7 @@ fn plain(name: &str) -> bool {
     !name.starts_with('.')
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))
+            .all(|letter| letter.is_ascii_alphanumeric() || "-._".contains(letter))
 }
 
 /// The files published at `from`.
@@ -99,7 +100,7 @@ pub fn list(from: &str) -> Result<Vec<Published>, Error> {
             "the list of files is made for a newer version of this program"
         ));
     }
-    let names = |f: &Published| plain(&f.file) && plain(&f.download);
+    let names = |file: &Published| plain(&file.file) && plain(&file.download);
     Ok(list.files.into_iter().filter(names).collect())
 }
 
@@ -130,7 +131,7 @@ fn alone(
         match lock.try_lock() {
             Ok(()) => return Ok(Some(lock)),
             Err(TryLockError::WouldBlock) => {}
-            Err(TryLockError::Error(e)) => return Err(e).context(path.display()),
+            Err(TryLockError::Error(error)) => return Err(error).context(path.display()),
         }
         if stop() {
             return Ok(None);
@@ -152,7 +153,7 @@ pub fn fetch(
     std::fs::create_dir_all(folder).context(folder.display())?;
     // Named by its content: a part of an older one is never gone on with.
     let part = folder.join(format!("{}.part", file.download));
-    let there = || std::fs::metadata(&part).map_or(0, |m| m.len());
+    let there = || std::fs::metadata(&part).map_or(0, |about| about.len());
     let Some(_lock) = alone(folder, file, &|| say(there()), stop)? else {
         return Ok(None);
     };
@@ -197,7 +198,10 @@ pub fn fetch(
         };
         if !status.success() {
             let mut said = Vec::new();
-            child.stderr.take().map(|mut e| e.read_to_end(&mut said));
+            child
+                .stderr
+                .take()
+                .map(|mut pipe| pipe.read_to_end(&mut said));
             return Err(err!("{}", reason(status, &said)));
         }
     }
@@ -240,17 +244,17 @@ fn unpack(
         if stop() {
             return Ok(false);
         }
-        let n = packed.read(&mut block).context(part.display())?;
-        if n == 0 {
+        let read = packed.read(&mut block).context(part.display())?;
+        if read == 0 {
             break;
         }
-        size += n as u64;
+        size += read as u64;
         // No more is written than was announced.
         if size > file.bytes {
             break;
         }
-        sum.update(&block[..n]);
-        out.write_all(&block[..n]).context(to.display())?;
+        sum.update(&block[..read]);
+        out.write_all(&block[..read]).context(to.display())?;
     }
     if size != file.bytes || sum.finish_hex() != file.sha256 {
         return Err(err!("{}: unpacked it is not what was published", file.file));

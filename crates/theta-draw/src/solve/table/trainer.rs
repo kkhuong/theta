@@ -688,7 +688,7 @@ impl TableTrainer {
     pub fn averaged_now(&self) -> String {
         let mut powers = AVERAGE.to_vec();
         powers.dedup();
-        powers.iter().map(|p| format!("t{p}")).collect()
+        powers.iter().map(|power| format!("t{power}")).collect()
     }
 
     /// Takes sums that were averaged by `powers` as if they had been by [`AVERAGE`]: each view's as heavy as so many passes now
@@ -702,7 +702,7 @@ impl TableTrainer {
                 let most = others * weight_of_all(self.iters, to);
                 if from > to && row.sums.iter().sum::<f64>() > most {
                     let by = weight_of_all(self.iters, to) / weight_of_all(self.iters, from);
-                    row.sums.iter_mut().for_each(|x| *x *= by);
+                    row.sums.iter_mut().for_each(|sum| *sum *= by);
                 }
             }
         }
@@ -711,10 +711,10 @@ impl TableTrainer {
     /// By what power the sums were averaged, when their file does not say: 1 or 4, as no others ever were. The first
     /// decision of a hand is met in every pass by each of the others, with the whole range.
     pub(super) fn power_of_sums(&self) -> u8 {
-        let first = View::of(&self.start, &self.spec).and_then(|v| self.rows.get(&v));
-        let all: f64 = first.map_or(0.0, |r| r.sums.iter().sum());
+        let first = View::of(&self.start, &self.spec).and_then(|view| self.rows.get(&view));
+        let all: f64 = first.map_or(0.0, |row| row.sums.iter().sum());
         let passes = all / (self.start.n() as f64 - 1.0);
-        let apart = |p: i32| (passes / weight_of_all(self.iters, p)).ln().abs();
+        let apart = |power: i32| (passes / weight_of_all(self.iters, power)).ln().abs();
         if all > 0.0 && apart(4) < apart(1) {
             4
         } else {

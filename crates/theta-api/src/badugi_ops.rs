@@ -1,7 +1,7 @@
 //! Badugi ranking, last-round solve, and heads-up Play. Kept out of lib.rs.
 
 use crate::{Operation, Output};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_cards::cards::Card;
 use theta_draw::rules::Street;
@@ -532,15 +532,17 @@ fn table_asked(
     Ok((table, tables, stacks))
 }
 
-fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
-    let line: Vec<Choice> = a
+fn badugi_study_op(args: BadugiStudyArgs) -> Result<Output, Error> {
+    let line: Vec<Choice> = args
         .line
         .iter()
-        .map(|s| parse_choice(s))
+        .map(|text| parse_choice(text))
         .collect::<Result<_, _>>()?;
-    let (table, tables, stacks) = table_asked(a.players, a.stack_bb)?;
+    let (table, tables, stacks) = table_asked(args.players, args.stack_bb)?;
     let quick = library::Table::usual(two());
-    let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
+    let target = args
+        .exact_target_pct
+        .map_or(draw_three::TARGET, |percent| percent / 100.0);
     if !TARGETS.contains(&target) {
         return Err(err!(
             "exact_target_pct: {} to {}",
@@ -551,57 +553,57 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     // Between two players: whether the rest can be solved, and from where and how well it was.
     let (mut exact_possible, mut exact) = (false, None);
     let (mut stopped, mut problem) = (false, None);
-    let hand = a
+    let hand = args
         .hand
         .as_deref()
         .map(theta_cards::badugi::parse_hand)
         .transpose()?;
-    let thrown = theta_cards::cards::parse_cards(&a.thrown)
-        .ok_or_else(|| err!("thrown: could not read {}", a.thrown))?;
+    let thrown = theta_cards::cards::parse_cards(&args.thrown)
+        .ok_or_else(|| err!("thrown: could not read {}", args.thrown))?;
     if thrown != 0 && hand.is_none() {
         return Err(err!("thrown: goes with hand"));
     }
-    if hand.is_some_and(|h| thrown & theta_cards::cards::mask_of(&h) != 0) {
+    if hand.is_some_and(|cards| thrown & theta_cards::cards::mask_of(&cards) != 0) {
         return Err(err!("thrown: a card cannot be in the hand too"));
     }
     let built_in = "the strategy built in has none; fetch the table";
-    let mut yours = hand.map(|_| no_evs(built_in));
+    let mut yours = hand.map(|_| Yours::none(built_in));
     let mut trained = None;
-    let (walked, passes, deep) = if let Some(b) = library::strategy(table)? {
-        let net = library::net(&b).unwrap_or_else(|e| {
-            problem = Some(e.to_string());
+    let (walked, passes, deep) = if let Some(strategy) = library::strategy(table)? {
+        let net = library::net(&strategy).unwrap_or_else(|error| {
+            problem = Some(error.to_string());
             None
         });
-        exact_possible = library::can_solve(&b, net.as_deref(), &line);
-        let solved = a
+        exact_possible = library::can_solve(&strategy, net.as_deref(), &line);
+        let solved = args
             .exact
-            .then(|| library::exact(table, &b, net.as_ref(), &line, target, a.values));
+            .then(|| library::exact(table, &strategy, net.as_ref(), &line, target, args.values));
         let walked = match solved.flatten() {
             // Nobody waits for it any more: what was trained is known without it.
             Some(Err(SolveError::Stopped)) => {
                 stopped = true;
-                b.line(&line)
+                strategy.line(&line)
             }
-            Some(solved) => solved.map(|x| {
+            Some(solved) => solved.map(|solved| {
                 exact = Some((
-                    x.from,
-                    b.until(&line, x.from).map(<[_]>::len),
-                    x.off,
-                    x.by_net,
+                    solved.from,
+                    strategy.until(&line, solved.from).map(<[_]>::len),
+                    solved.off,
+                    solved.by_net,
                 ));
-                x.line
+                solved.line
             }),
-            None if a.values => match b.line_with_values(&line) {
+            None if args.values => match strategy.line_with_values(&line) {
                 Err(SolveError::Stopped) => {
                     stopped = true;
-                    b.line(&line)
+                    strategy.line(&line)
                 }
                 line => line,
             },
-            None => b.line(&line),
+            None => strategy.line(&line),
         };
-        let told = (walked, b.passes(), b.spec().never_all_in());
-        trained = Some(b);
+        let told = (walked, strategy.passes(), strategy.spec().never_all_in());
+        trained = Some(strategy);
         told
     } else if table == quick {
         let waiting = |status: String| {
@@ -610,30 +612,32 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 text: status,
             })
         };
-        let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK)
-        {
-            Shared::Ready(b) => b,
-            Shared::Training { done, of } => {
-                return waiting(format!(
-                    "The strategy is being trained: {:.0}% done.",
-                    100.0 * done as f64 / of as f64
-                ))
-            }
-            Shared::Missing => return waiting("The strategy is being prepared.".into()),
-            Shared::Failed(e) => return Err(err!("the strategy could not be trained: {e}")),
-        };
-        (b.line(&line), b.passes(), false)
+        let strategy =
+            match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
+                Shared::Ready(strategy) => strategy,
+                Shared::Training { done, of } => {
+                    return waiting(format!(
+                        "The strategy is being trained: {:.0}% done.",
+                        100.0 * done as f64 / of as f64
+                    ))
+                }
+                Shared::Missing => return waiting("The strategy is being prepared.".into()),
+                Shared::Failed(error) => {
+                    return Err(err!("the strategy could not be trained: {error}"))
+                }
+            };
+        (strategy.line(&line), strategy.passes(), false)
     } else {
         return Err(err!(
             "the strategy of {} on this computer cannot be read",
             table.file()
         ));
     };
-    let walked = walked.map_err(|e| err!("line: {e}"))?;
-    if let Reached::Decision(s) = &walked.reached {
-        let drew = walked.steps.iter().filter(|x| x.actor == s.actor);
-        let drew = drew.map(|x| match x.choices[x.took] {
-            Choice::Draw(n) => u32::from(n),
+    let walked = walked.map_err(|error| err!("line: {error}"))?;
+    if let Reached::Decision(spot) = &walked.reached {
+        let drew = walked.steps.iter().filter(|step| step.actor == spot.actor);
+        let drew = drew.map(|step| match step.choices[step.took] {
+            Choice::Draw(drawn) => u32::from(drawn),
             Choice::Bet(_) => 0,
         });
         let drew: u32 = drew.sum();
@@ -641,13 +645,13 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
             return Err(err!("thrown: this player drew {drew} so far"));
         }
         // Last of all, when nothing is left to refuse: it takes a second or two.
-        if let (Some(b), Some(hole)) = (&trained, hand) {
-            match yours_json(b, &line, hole, thrown) {
+        if let (Some(strategy), Some(hole)) = (&trained, hand) {
+            match Yours::of(strategy, &line, hole, thrown) {
                 Err(SolveError::Stopped) => {
                     stopped = true;
-                    yours = Some(no_evs("stopped"));
+                    yours = Some(Yours::none("stopped"));
                 }
-                said => yours = Some(said.map_err(|e| err!("hand: {e}"))?),
+                said => yours = Some(said.map_err(|error| err!("hand: {error}"))?),
             }
         }
     }
@@ -660,16 +664,16 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     };
     let status = format!(
         "{}-max, {each}, limit 10/20, no ante. {passes} training passes.",
-        a.players
+        args.players
     );
     let mut json = json!({
-        "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
-        "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1), "exact_by_net": exact.is_some_and(|x| x.3), "net_problem": problem, "yours": yours,
-        "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
-        "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
+        "ready": true, "status": status, "line": args.line, "players": args.players, "tables": tables, "stack_bb": table.big_blinds, "stacks_bb": stacks, "deep_above_bb": deep_above, "passes": passes, "big_blind": BIG_BLIND,
+        "exact_possible": exact_possible, "exact_off": exact.map(|solved| short(solved.2)), "exact_from": exact.map(|solved| solved.0.word()), "exact_after": exact.map(|solved| solved.1), "exact_by_net": exact.is_some_and(|solved| solved.3), "net_problem": problem, "yours": yours,
+        "history": walked.steps.iter().map(|step| step_json(step, deep)).collect::<Vec<_>>(),
+        "bunching": if args.players == two() { NO_BUNCHING } else { FOLDED_APART },
     });
     control::mark_stopped(&mut json, stopped);
-    let words = |seats: &[Seat]| seats.iter().map(|s| s.word()).collect::<Vec<_>>();
+    let words = |seats: &[Seat]| seats.iter().map(|seat| seat.word()).collect::<Vec<_>>();
     let (rest, text) = match &walked.reached {
         Reached::Over { pot, left } => (
             json!({"over": true, "pot": pot, "seats": words(left)}),
@@ -681,23 +685,23 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 ),
             },
         ),
-        Reached::Decision(s) => {
-            let mix: Vec<f64> = (0..s.choices.len())
-                .map(|i| s.rows.iter().map(|r| r.weight * r.chances[i]).sum())
+        Reached::Decision(spot) => {
+            let mix: Vec<f64> = (0..spot.choices.len())
+                .map(|i| spot.rows.iter().map(|r| r.weight * r.chances[i]).sum())
                 .collect();
-            let hands: Vec<Value> = s
+            let hands: Vec<Value> = spot
                 .rows
                 .iter()
                 .map(|r| {
                     let live: String = r
                         .live
                         .iter()
-                        .map(|&x| theta_cards::badugi::rank_char(x))
+                        .map(|&rank| theta_cards::badugi::rank_char(rank))
                         .collect();
                     json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances), "values": r.values.iter().map(|v| v.map(short)).collect::<Vec<_>>()})
                 })
                 .collect();
-            let said: Vec<String> = s
+            let said: Vec<String> = spot
                 .choices
                 .iter()
                 .zip(&mix)
@@ -707,29 +711,29 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
                 joined([
                     json!({"over": false}),
                     at_table(
-                        (s.actor, s.street),
-                        &s.choices,
-                        s.pot,
-                        stack_shown(s.stack, deep),
+                        (spot.actor, spot.street),
+                        &spot.choices,
+                        spot.pot,
+                        stack_shown(spot.stack, deep),
                     ),
                     json!({
-                        "to_call": s.to_call, "choices": choice_words(&s.choices), "mix": shorts(&mix), "hands": hands, "unseen": short(s.unseen),
-                        "seats": words(&s.players),
+                        "to_call": spot.to_call, "choices": choice_words(&spot.choices), "mix": shorts(&mix), "hands": hands, "unseen": short(spot.unseen),
+                        "seats": words(&spot.players),
                     }),
                 ]),
                 format!(
                     "{} acts, {}, pot {}, {} to call: {}",
-                    s.actor.word(),
-                    s.street,
-                    s.pot,
-                    s.to_call,
+                    spot.actor.word(),
+                    spot.street,
+                    spot.pot,
+                    spot.to_call,
                     said.join(", ")
                 ),
             )
         }
     };
     let text = match &yours {
-        Some(y) => format!("{text}\n{}", yours_text(y)),
+        Some(yours) => format!("{text}\n{}", yours.text()),
         None => text,
     };
     Ok(Output {
@@ -741,54 +745,82 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
 /// Times a hand is played out for its EVs.
 const PLAYED_OUT: usize = 20_000;
 
-/// No EVs for a hand, and why.
-fn no_evs(problem: &str) -> Value {
-    json!({"known": false, "choices": [], "problem": problem})
+/// What the choices of one hand win, by playing them out.
+#[derive(Default, Serialize)]
+struct Yours {
+    known: bool,
+    choices: Vec<ChoiceWins>,
+    /// Why there are none.
+    problem: Option<&'static str>,
 }
 
-/// The EVs of a hand in a line.
-fn yours_text(yours: &Value) -> String {
-    if let Some(problem) = yours["problem"].as_str() {
-        return format!("no EV for this hand: {problem}");
-    }
-    let all = yours["choices"].as_array().into_iter().flatten();
-    let said = all.map(|x| {
-        let (word, of) = (x["choice"].as_str(), |k: &str| x[k].as_f64().unwrap_or(0.0));
-        format!(
-            "{} wins {:.2} (± {:.2})",
-            word.unwrap_or(""),
-            of("wins"),
-            of("wins_error")
-        )
-    });
-    format!(
-        "this hand, in chips: {}",
-        said.collect::<Vec<_>>().join(", ")
-    )
+#[derive(Serialize)]
+struct ChoiceWins {
+    choice: String,
+    chance: f64,
+    wins: f64,
+    wins_error: f64,
+    error: f64,
 }
 
-/// What each choice of `hole` wins after `line`.
-fn yours_json(
-    strategy: &TableStrategy,
-    line: &[Choice],
-    hole: [Card; 4],
-    thrown: u64,
-) -> Result<Value, SolveError> {
-    let tried = match strategy.tried(line, hole, thrown, None, PLAYED_OUT, 1) {
-        Ok(tried) => tried,
-        Err(SolveError::NeverPlayed | SolveError::RangeEmpty | SolveError::NoSuchLine) => {
-            return Ok(no_evs("the strategy never gets here with these ranges"))
+impl Yours {
+    fn none(problem: &'static str) -> Yours {
+        Yours {
+            problem: Some(problem),
+            ..Yours::default()
         }
-        Err(e) => return Err(e),
-    };
-    let choices = tried.choices.iter().map(|x| {
-        let choice = match x.act {
-            Act::Bet(b) => Choice::Bet(b),
-            Act::Draw(thrown) => Choice::Draw(thrown.count_ones() as u8),
+    }
+
+    /// For `hole` after `line`, with the cards it threw before.
+    fn of(
+        strategy: &TableStrategy,
+        line: &[Choice],
+        hole: [Card; 4],
+        thrown: u64,
+    ) -> Result<Yours, SolveError> {
+        let tried = match strategy.tried(line, hole, thrown, None, PLAYED_OUT, 1) {
+            Ok(tried) => tried,
+            Err(SolveError::NotADecision) => return Ok(Yours::none("the hand is over")),
+            Err(SolveError::NeverPlayed | SolveError::RangeEmpty | SolveError::NoSuchLine) => {
+                return Ok(Yours::none(
+                    "the strategy never gets here with these ranges",
+                ))
+            }
+            Err(error) => return Err(error),
         };
-        json!({"choice": choice_word(&choice), "chance": short(x.chance), "wins": short(x.wins), "wins_error": short(x.wins_error), "error": short(x.error)})
-    });
-    Ok(json!({"known": tried.known, "choices": choices.collect::<Vec<_>>(), "problem": null}))
+        let choices = tried.choices.iter().map(|one| {
+            let choice = match one.act {
+                Act::Bet(bet) => Choice::Bet(bet),
+                Act::Draw(thrown) => Choice::Draw(thrown.count_ones() as u8),
+            };
+            ChoiceWins {
+                choice: choice_word(&choice),
+                chance: short(one.chance),
+                wins: short(one.wins),
+                wins_error: short(one.wins_error),
+                error: short(one.error),
+            }
+        });
+        Ok(Yours {
+            known: tried.known,
+            choices: choices.collect(),
+            problem: None,
+        })
+    }
+
+    fn text(&self) -> String {
+        if let Some(problem) = self.problem {
+            return format!("no EV for this hand: {problem}");
+        }
+        let said = self.choices.iter().map(|one| {
+            format!(
+                "{} wins {:.2} (± {:.2})",
+                one.choice, one.wins, one.wins_error
+            )
+        });
+        let said = said.collect::<Vec<_>>().join(", ");
+        format!("this hand, in chips: {said}")
+    }
 }
 
 fn drawing(choices: &[Choice]) -> bool {

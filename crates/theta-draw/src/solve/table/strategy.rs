@@ -213,52 +213,52 @@ impl Player for Blueprint {
     }
 }
 
-/// What `player` does as the one to act in `h`. None where it has no answer.
-pub fn choice_of(player: &dyn Player, h: &Hand, rng: &mut Rng) -> Option<Act> {
-    let u = rng.unit();
-    let chances = player.chances(h, h.hole(h.actor()?))?;
+/// What `player` does as the one to act in `hand`. None where it has no answer.
+pub fn choice_of(player: &dyn Player, hand: &Hand, rng: &mut Rng) -> Option<Act> {
+    let point = rng.unit();
+    let chances = player.chances(hand, hand.hole(hand.actor()?))?;
     let mut acc = 0.0;
-    let one = chances.iter().find(|x| {
-        acc += x.1;
-        u < acc
+    let one = chances.iter().find(|choice| {
+        acc += choice.1;
+        point < acc
     });
-    one.or(chances.last()).map(|x| x.0)
+    one.or(chances.last()).map(|choice| choice.0)
 }
 
 /// What is done where nobody has an answer: nothing thrown, no chip more than must be.
-pub fn passive(h: &Hand) -> Act {
-    if h.phase() == Phase::Drawing {
+pub fn passive(hand: &Hand) -> Act {
+    if hand.phase() == Phase::Drawing {
         Act::Draw(0)
-    } else if h.legal_bets().contains(&BetAction::Check) {
+    } else if hand.legal_bets().contains(&BetAction::Check) {
         Act::Bet(BetAction::Check)
     } else {
         Act::Bet(BetAction::Call)
     }
 }
 
-/// `h` after `act`, whose draw is a mask over the cards of the player to act.
-pub fn act_on(h: &mut Hand, act: Act) -> Result<(), RuleError> {
+/// `hand` after `act`, whose draw is a mask over the cards of the player to act.
+pub fn act_on(hand: &mut Hand, act: Act) -> Result<(), RuleError> {
     match act {
-        Act::Bet(b) => h.bet(b),
-        Act::Draw(m) => h.draw(m),
+        Act::Bet(bet) => hand.bet(bet),
+        Act::Draw(mask) => hand.draw(mask),
     }
 }
 
-/// Net chips of each seat once `h` is played to its end, and how many decisions nobody had an answer to. Those are played
+/// Net chips of each seat once `hand` is played to its end, and how many decisions nobody had an answer to. Those are played
 /// passively, without a draw.
-pub fn play(h: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
-    let mut h = h.clone();
+pub fn play(hand: &Hand, players: &[&dyn Player], rng: &mut Rng) -> (Vec<f64>, u32) {
+    let mut hand = hand.clone();
     let mut lost = 0;
-    while let Some(s) = h.actor() {
-        let act = choice_of(players[s], &h, rng).unwrap_or_else(|| {
+    while let Some(seat) = hand.actor() {
+        let act = choice_of(players[seat], &hand, rng).unwrap_or_else(|| {
             lost += 1;
-            passive(&h)
+            passive(&hand)
         });
-        act_on(&mut h, act).expect("an action the rules offer");
+        act_on(&mut hand, act).expect("an action the rules offer");
     }
     (
-        (0..h.n())
-            .map(|s| h.payouts()[s] as f64 - h.contrib(s) as f64)
+        (0..hand.n())
+            .map(|seat| hand.payouts()[seat] as f64 - hand.contrib(seat) as f64)
             .collect(),
         lost,
     )
