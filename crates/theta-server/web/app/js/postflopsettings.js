@@ -55,7 +55,7 @@ export const POSTFLOP_SETTINGS = [
   { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Tree preset', kind: 'select', def: '',
     options: [['', 'The sizes above'], ['gtow_library', 'GTO Wizard library', 'Single-raised pots: flop b20 to b125 with a b33 lead, turn b20 to b200, rivers by SPR']],
     help: 'GTO Wizard\'s library sizes instead of the ones above; a much bigger tree' },
-  ...treeSettings({ arg: 'bets.oop', names: (args) => twoNames(args.seats), own: OWN_ROWS, dealt: DEALT,
+  ...treeSettings({ arg: 'bets.oop', names: (args) => twoNames(args.seats, args.table), own: OWN_ROWS, dealt: DEALT,
     rows: [['oopBet', 'OOP bets'], ['oopRaise', 'OOP raises'], ['donk', 'OOP leads'], ['ipBet', 'IP bets'], ['ipRaise', 'IP raises']],
     off: (f) => (f.treePreset ? 'the whole tree is chosen above' : ''),
     help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree' }),

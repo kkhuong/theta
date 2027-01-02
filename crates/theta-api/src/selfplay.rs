@@ -151,7 +151,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     }
     let board = match &a.board {
         Some(text) => {
-            Some(theta_preflop::cards::Board::given(text)?.streets)
+            Some(theta_preflop::cards::Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets)
         }
         None => None,
     };

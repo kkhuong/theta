@@ -482,7 +482,7 @@ fn sums_again(g: &Game, way: Way, div: &mut Division) -> Codes {
         }
     }
     let maxh = g.t.hands[0].len().max(g.t.hands[1].len());
-    let decay = crate::solver::averaging::factor(g.iteration + 1, g.kernel_options().variant.averaging().unwrap());
+    let decay = crate::kernel::averages_factor(g.iteration + 1, g.kernel_options().variant.averaging().unwrap());
     div.settled(|div| {
         let mut w = Walk { g, twins: crate::solver::symmetry::orbit_table(g, maxh), maxh, decay, way, div, out: Codes::default() };
         (0..2).for_each(|p| go(&mut w, &g.root, p, &g.t.weights[p]));

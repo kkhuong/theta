@@ -246,7 +246,7 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   the solved strategy's order of preference, but a strong hand folds as readily as any other that calls: a nit's 70 %
   had top set fold 45 % of the time where the solve never folds it.
 - With both the locks are suit-symmetric, so a suit-isomorphic tree stays reduced.
-- **Hands that never fold** (`theta_postflop::unbeaten`): on the river a hand that nothing the other player may hold there
+- **Hands that never fold** (`theta_study::unbeaten`): on the river a hand that nothing the other player may hold there
   (weight above 0) beats does not fold, whatever the model's number; a tie counts as unbeaten, so the nuts never fold and
   nobody folds where the board plays. The other hands make up for it. Where they cannot, `model.never_folds` says at how
   many decisions, and for the worst what was asked and reached. The same rule holds for every fit of `postflop_lock`, the

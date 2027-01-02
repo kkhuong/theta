@@ -19,9 +19,9 @@
 # - theta-server: mcp.rs (JSON-RPC: a null id is another thing than none); theta-script: functions of the script, no JSON
 # - theta-check: measuring programs, which stop at a name that is not there
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
-theta-api lookup 192
+theta-api lookup 190
 theta-api word 318
-theta-api string-error 515
+theta-api string-error 517
 theta-cards string-error 14
 theta-cards word 3
 theta-check lookup 5
@@ -47,7 +47,7 @@ theta-postflop lookup 6
 theta-postflop string-error 0
 theta-postflop word 33
 theta-preflop lookup 11
-theta-preflop string-error 404
+theta-preflop string-error 403
 theta-preflop word 12
 theta-runtime lookup 36
 theta-runtime word 33
@@ -61,7 +61,7 @@ theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
 theta-study word 189
-theta-study string-error 506
+theta-study string-error 508
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -70,23 +70,48 @@ theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
 app copied 703
-theta-api copied 1116
+theta-api copied 1115
 theta-cards copied 78
 theta-check copied 201
 theta-cli copied 90
 theta-data copied 66
 theta-desktop copied 71
 theta-history copied 2241
+theta-draw copied 3
 theta-hrc copied 23
 theta-library copied 264
 theta-payout copied 57
 theta-pio copied 1856
 theta-play copied 144
-theta-postflop copied 4029
-theta-preflop copied 1421
+theta-postflop copied 3833
+theta-preflop copied 1396
 theta-runtime copied 79
 theta-save copied 77
 theta-script copied 19
 theta-server copied 80
-theta-study copied 494
+theta-study copied 491
 theta-update copied 38
+app one-letter 5783
+theta-api one-letter 3510
+theta-cards one-letter 558
+theta-check one-letter 123
+theta-cli one-letter 118
+theta-data one-letter 111
+theta-desktop one-letter 32
+theta-draw one-letter 1585
+theta-grade one-letter 1
+theta-history one-letter 560
+theta-hrc one-letter 172
+theta-library one-letter 603
+theta-payout one-letter 296
+theta-pio one-letter 1527
+theta-play one-letter 902
+theta-postflop one-letter 6994
+theta-preflop one-letter 2808
+theta-runtime one-letter 1176
+theta-save one-letter 320
+theta-script one-letter 43
+theta-server one-letter 92
+theta-study one-letter 4804
+theta-tracker one-letter 11
+theta-update one-letter 53

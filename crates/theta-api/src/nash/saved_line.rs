@@ -96,7 +96,7 @@ pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize)
             if strategy.len() != NUM_CLASSES {
                 return Err("a decision before the flop without hand classes".into());
             }
-            theta_preflop::rare::play_on(&mut range, &strategy);
+            theta_preflop::reach::play_on(&mut range, &strategy);
         }
     }
     Ok(range)

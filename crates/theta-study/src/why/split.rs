@@ -435,21 +435,20 @@ struct Totals {
     target: Vec<f64>,
     parts: Vec<[f64; NP]>,
     /// Per part, the group of hands it comes from: the caller's and, last, the pieces level with the hand ([`SAME_HAND`]).
-    who: Vec<Vec<Vec<f64>>>,
+    by_group: Vec<Vec<Vec<f64>>>,
 }
 
 impl Totals {
-    /// `group_of`: each piece's group; `groups`: how many there are.
-    fn add_up(at: &OpenDecision, pieces: &[Vec<usize>], group_of: &[usize], groups: usize, replies: &Replies, values: &LineValues) -> Totals {
+    /// `group_of`: each piece's group; `level_group`: the last one, of the pieces level with the hand.
+    fn add_up(at: &OpenDecision, pieces: &[Vec<usize>], group_of: &[usize], level_group: usize, replies: &Replies, values: &LineValues) -> Totals {
         let (np, no) = (at.reach[at.player].len(), at.reach[1 - at.player].len());
         let river = is_river(at);
         let eqs = equities(at, pieces);
         let LineValues { after_base, after_reply, after_folding } = values;
-        let same = groups;
-        let (mut parts, mut who) = (vec![[0f64; NP]; np], vec![vec![vec![0f64; groups + 1]; NP]; np]);
-        let (mut cfv_b, mut cfv_t) = (vec![0f64; np], vec![0f64; np]);
+        let mut sums = Totals { base: vec![0f64; np], target: vec![0f64; np], parts: vec![[0f64; NP]; np], by_group: vec![vec![vec![0f64; level_group + 1]; NP]; np] };
         for (piece, (members, eq)) in pieces.iter().zip(&eqs).enumerate() {
-            let j0 = members[0];
+            // A piece's hands play alike: its first stands for them.
+            let first = members[0];
             for h in 0..np {
                 let (eq, level) = eq[h];
                 if eq.is_nan() {
@@ -457,37 +456,37 @@ impl Totals {
                 }
                 let ahead = eq > 0.5;
                 // A level piece is no better or worse hand of its kind.
-                let group = if level { same } else { group_of[piece] };
-                let base = after_base[piece][h] as f64;
-                cfv_b[h] += base;
+                let group = if level { level_group } else { group_of[piece] };
+                let base_worth = after_base[piece][h] as f64;
+                sums.base[h] += base_worth;
                 for k in 0..replies.kinds.len() {
-                    let val = after_reply[k][piece][h] as f64;
-                    cfv_t[h] += val;
-                    let g = val - replies.strategy[k * no + j0] as f64 * base;
-                    if g == 0.0 {
+                    let worth = after_reply[k][piece][h] as f64;
+                    sums.target[h] += worth;
+                    let gain = worth - replies.strategy[k * no + first] as f64 * base_worth;
+                    if gain == 0.0 {
                         continue;
                     }
-                    let part = part_of(replies.kinds[k], g > 0.0, ahead, level, river);
+                    let part = part_of(replies.kinds[k], gain > 0.0, ahead, level, river);
                     let mut add = |part: usize, x: f64| {
                         if x != 0.0 {
-                            parts[h][part] += x;
-                            who[h][part][group] += x;
+                            sums.parts[h][part] += x;
+                            sums.by_group[h][part][group] += x;
                         }
                     };
                     match &after_folding[k] {
                         // Raised on the river by a better hand, and still gains: only what it earns
                         // on top of folding to the raise is bluff.
                         Some(giving_up) if part == BLUFF && replies.kinds[k] == Reply::Raise => {
-                            let (bluff, draw) = raised_behind(g, val - giving_up[piece][h] as f64);
+                            let (bluff, draw) = raised_behind(gain, worth - giving_up[piece][h] as f64);
                             add(BLUFF, bluff);
                             add(DRAW, draw);
                         }
-                        _ => add(part, g),
+                        _ => add(part, gain),
                     }
                 }
             }
         }
-        Totals { base: cfv_b, target: cfv_t, parts, who }
+        sums
     }
 }
 
@@ -508,13 +507,13 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
     // Pieces: opponent hands with reach, each with its suit twins where the tree keeps them together.
     let pieces = at.smallest_groups();
     let values = LineValues::of(&at, &pieces, base, &replies, later, &share)?;
-    let same = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
-    if same > SAME_HAND as usize {
+    let level_group = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
+    if level_group > SAME_HAND as usize {
         return Err(err!("opponent groups must be below {SAME_HAND}"));
     }
     // Labels are given in this game's order; a piece's members are frame hands.
     let group_of = |members: &Vec<usize>| groups[(0..no).find(|&hand| at.place(o, hand) == members[0]).unwrap_or(members[0])] as usize;
-    let sums = Totals::add_up(&at, &pieces, &pieces.iter().map(group_of).collect::<Vec<_>>(), same, &replies, &values);
+    let sums = Totals::add_up(&at, &pieces, &pieces.iter().map(group_of).collect::<Vec<_>>(), level_group, &replies, &values);
     let mut view = WhySplit {
         player: p,
         base,
@@ -538,9 +537,9 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
         view.gain.push(if live { (sums.target[f] - sums.base[f]) / d } else { f64::NAN });
         view.parts.push(if live { sums.parts[f].map(|x| x / d) } else { [0.0; NP] });
         view.who.push(
-            sums.who[f]
+            sums.by_group[f]
                 .iter()
-                .map(|row| row.iter().enumerate().filter(|(_, &x)| live && x != 0.0).map(|(g, &x)| (if g == same { SAME_HAND } else { g as u16 }, x / d)).collect())
+                .map(|row| row.iter().enumerate().filter(|(_, &x)| live && x != 0.0).map(|(g, &x)| (if g == level_group { SAME_HAND } else { g as u16 }, x / d)).collect())
                 .collect(),
         );
     }

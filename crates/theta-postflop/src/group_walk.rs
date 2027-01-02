@@ -36,8 +36,8 @@ pub(crate) struct Cols<'a> {
     members: Vec<u32>,
     off: &'a [usize],
     /// The card masks of the members, and of every hand of the traverser ([`masks`]).
-    mmask: Vec<u64>,
-    hmask: &'a [u64],
+    member_cards: Vec<u64>,
+    hand_cards: &'a [u64],
     /// Per suit pair the range allows (`Tables::suit_perm`): the place of each member's suit twin, in the same column.
     /// `u32::MAX` where the column has no such member: it holds the hands with reach, so the twin has none.
     twins: [Vec<u32>; 6],
@@ -57,7 +57,7 @@ pub(crate) fn masks(g: &Tables, trav: usize) -> Vec<u64> {
 }
 
 impl<'a> Cols<'a> {
-    pub(crate) fn new(g: &Tables, trav: usize, members: Vec<u32>, off: &'a [usize], hmask: &'a [u64]) -> Cols<'a> {
+    pub(crate) fn new(g: &Tables, trav: usize, members: Vec<u32>, off: &'a [usize], hand_cards: &'a [u64]) -> Cols<'a> {
         let twins = std::array::from_fn(|pair| {
             let Some(swap) = g.suit_perm[1 - trav][pair].as_ref() else { return vec![] };
             let place = |of: &[usize]| {
@@ -66,15 +66,15 @@ impl<'a> Cols<'a> {
             };
             off.windows(2).flat_map(place).collect()
         });
-        let mmask = members.iter().map(|&j| g.hands[1 - trav][j as usize]).map(|(a, b)| mask(a, b)).collect();
-        Cols { members, off, mmask, hmask, twins }
+        let member_cards = members.iter().map(|&j| g.hands[1 - trav][j as usize]).map(|(a, b)| mask(a, b)).collect();
+        Cols { members, off, member_cards, hand_cards, twins }
     }
 
     /// The same columns with every member's suits swapped; a member keeps its reach. (Not the reach moved to the twin's
     /// place, as in `br_walk`: a twin without reach has no place here.)
     fn swapped(&self, g: &Tables, trav: usize, pair: u8) -> Cols<'a> {
         let swap = super::opponent_swap(g, trav, pair);
-        Cols::new(g, trav, self.members.iter().map(|&j| swap[j as usize]).collect(), self.off, self.hmask)
+        Cols::new(g, trav, self.members.iter().map(|&j| swap[j as usize]).collect(), self.off, self.hand_cards)
     }
 
     fn len(&self) -> usize {
@@ -127,17 +127,17 @@ impl Walk<'_> {
                 against_all(out);
                 let out = &mut out[..k * n];
                 match g.bunching.as_deref().and_then(|b| b.at(pay.board).marginal()) {
-                None => terminal(g, node, trav, cols, reach, pay, &live[..k], out),
-                // Marginal bunching, as `fold_terminal` / `showdown_terminal`: the members' reach and our values times the
-                // hands' weights on this board.
-                Some((rb, q)) => {
-                    let mut ro = Buf::copy_of(reach);
-                    for (r, &j) in ro.iter_mut().zip(&cols.members) {
-                        *r *= q[1 - trav][j as usize];
+                    None => terminal(g, node, trav, cols, reach, pay, &live[..k], out),
+                    // Marginal bunching, as `fold_terminal` / `showdown_terminal`: the members' reach and our values times the
+                    // hands' weights on this board.
+                    Some((rb, q)) => {
+                        let mut weighed = Buf::copy_of(reach);
+                        for (r, &j) in weighed.iter_mut().zip(&cols.members) {
+                            *r *= q[1 - trav][j as usize];
+                        }
+                        terminal(g, node, trav, cols, &weighed, pay, &live[..k], out);
+                        out.chunks_exact_mut(n).for_each(|col| super::marginal_scale(col, rb, &q[trav]));
                     }
-                    terminal(g, node, trav, cols, &ro, pay, &live[..k], out);
-                    out.chunks_exact_mut(n).for_each(|col| super::marginal_scale(col, rb, &q[trav]));
-                }
                 }
             }
             Node::Chance(ch) => self.cards_dealt(ch, reach, whole, pay, &live[..k], out),
@@ -180,25 +180,25 @@ impl Walk<'_> {
         let mut rows = Buf::new(ch.cards.len() * columns * n);
         let reps = iso_reps(g, &ch.board, &ch.cards);
         // Shared river subtrees (compact storage) as instances (`crate::rivers`).
-        let one = |card: u8, child: crate::rivers::Child<'_>, cols: &Cols, whole: Option<Whole>, row: &mut [f32]| {
-            let mut ro = Buf::copy_of(reach);
-            for (r, &mj) in ro.iter_mut().zip(&cols.mmask) {
-                if mj & 1u64 << card != 0 {
+        let walk_card = |card: u8, child: crate::rivers::Child<'_>, cols: &Cols, whole: Option<Whole>, row: &mut [f32]| {
+            let mut left = Buf::copy_of(reach);
+            for (r, &cards) in left.iter_mut().zip(&cols.member_cards) {
+                if cards & 1u64 << card != 0 {
                     *r = 0.0;
                 }
             }
             let dealt = whole.map(|w| dealt(g, 1 - trav, card, w.reach));
             let whole = whole.zip(dealt.as_deref()).map(|(w, reach)| Whole { reach, ..w });
-            child.with(|child| Walk { cols, ..*self }.walk(child, &ro, whole, pay.deal(card), row));
+            child.with(|child| Walk { cols, ..*self }.walk(child, &left, whole, pay.deal(card), row));
             take_out(g, trav, card, row);
         };
-        walked_cards(ch, &reps, &mut rows, columns * n, |card, child, row| one(card, child, cols, whole, row));
+        walked_cards(ch, &reps, &mut rows, columns * n, |card, child, row| walk_card(card, child, cols, whole, row));
         // As `br_walk`, for all columns together: one that parts twins has the card walked for each.
         let opponents: Vec<&[f32]> = [reach].into_iter().chain(whole.map(|w| w.reach)).collect();
         let twin = |i: usize, pair: u8| if i == 0 { &cols.twins[pair as usize][..] } else { opponent_swap(g, trav, pair) };
         let own = left_out(&opponents, twin, from_twins(ch, &reps), apart, |m, swapped| {
             let mut row = Buf::new(columns * n);
-            one(ch.cards[m.rep], ch.child(m.rep), &cols.swapped(g, trav, m.pair), whole.zip(swapped.get(1)).map(|(w, reach)| Whole { reach, ..w }), &mut row);
+            walk_card(ch.cards[m.rep], ch.child(m.rep), &cols.swapped(g, trav, m.pair), whole.zip(swapped.get(1)).map(|(w, reach)| Whole { reach, ..w }), &mut row);
             row
         });
         sum_of_cards(g, trav, ch, &reps, &rows, &own, |c| c >= k || live[c], out);
@@ -209,24 +209,23 @@ impl Walk<'_> {
     fn own_decision(&self, a: &ActionNode, reach: &[f32], whole: Option<Whole>, pay: Pay<'_>, out: &mut [f32]) {
         let rows = self.each_action(a, pay, out.len(), |_| (reach, whole));
         let (k, columns, n) = self.columns(whole, out);
-        // The traverser's own hands: `n` of them.
-        let (np, na) = (n, a.children.len());
-        let mut st = Buf::new(na * np);
-        super::average_of(a, np, &mut st);
+        let na = a.children.len();
+        let mut play = Buf::new(na * n);
+        super::average_of(a, n, &mut play);
         let mut best = None;
         if let Some(w) = whole {
-            let own = Buf::copy_of(&st);
-            play_best(a, |i| &rows[(i * columns + k) * n..(i * columns + columns) * n], &mut st);
+            let own = Buf::copy_of(&play);
+            play_best(a, |i| &rows[(i * columns + k) * n..(i * columns + columns) * n], &mut play);
             // The column of all hands is the best reply's, whoever plays otherwise.
-            best = Some(Buf::copy_of(&st));
-            for h in (0..np).filter(|&h| w.own[h]) {
-                (0..na).for_each(|i| st[i * np + h] = own[i * np + h]);
+            best = Some(Buf::copy_of(&play));
+            for h in (0..n).filter(|&h| w.own[h]) {
+                (0..na).for_each(|i| play[i * n + h] = own[i * n + h]);
             }
         }
         out.fill(0.0);
-        for (i, (crows, srow)) in rows.chunks_exact(columns * n).zip(st.chunks_exact(np)).enumerate() {
+        for (i, (crows, srow)) in rows.chunks_exact(columns * n).zip(play.chunks_exact(n)).enumerate() {
             for (c, (col, crow)) in out.chunks_exact_mut(n).zip(crows.chunks_exact(n)).enumerate() {
-                let srow = best.as_ref().filter(|_| c == k).map_or(srow, |b| &b[i * np..(i + 1) * np]);
+                let srow = best.as_ref().filter(|_| c == k).map_or(srow, |b| &b[i * n..(i + 1) * n]);
                 for ((o, &x), &s) in col.iter_mut().zip(crow).zip(srow) {
                     *o += x * s;
                 }
@@ -238,24 +237,24 @@ impl Walk<'_> {
     #[inline(always)]
     fn other_decision(&self, a: &ActionNode, reach: &[f32], whole: Option<Whole>, pay: Pay<'_>, live: &[bool], out: &mut [f32]) {
         let (np, na) = (self.g.hands[a.player].len(), a.children.len());
-        let mut st = Buf::new(na * np);
-        super::average_of(a, np, &mut st);
+        let mut play = Buf::new(na * np);
+        super::average_of(a, np, &mut play);
         // Each child's member reach: the strategy times the reach (`br_walk`'s order).
-        let mut rch = Buf::new(na * reach.len());
-        for (rrow, srow) in rch.chunks_exact_mut(reach.len()).zip(st.chunks_exact(np)) {
-            for ((r, &j), &b) in rrow.iter_mut().zip(&self.cols.members).zip(reach) {
-                *r = srow[j as usize];
+        let mut reach_after = Buf::new(na * reach.len());
+        for (after, play_row) in reach_after.chunks_exact_mut(reach.len()).zip(play.chunks_exact(np)) {
+            for ((r, &j), &b) in after.iter_mut().zip(&self.cols.members).zip(reach) {
+                *r = play_row[j as usize];
                 *r *= b;
             }
         }
-        let after = whole.map(|w| {
+        let whole_after = whole.map(|w| {
             let mut all = Buf::new(na * np);
             crate::street::measure::come_on_average(a, np, w.reach, &mut all);
             all
         });
         let rows = self.each_action(a, pay, out.len(), |i| {
-            let whole = whole.zip(after.as_ref()).map(|(w, all)| Whole { reach: &all[i * np..(i + 1) * np], ..w });
-            (&rch[i * reach.len()..(i + 1) * reach.len()], whole)
+            let whole = whole.zip(whole_after.as_ref()).map(|(w, all)| Whole { reach: &all[i * np..(i + 1) * np], ..w });
+            (&reach_after[i * reach.len()..(i + 1) * reach.len()], whole)
         });
         let size = out.len();
         out.copy_from_slice(&rows[..size]);
@@ -273,17 +272,17 @@ impl Walk<'_> {
     }
 }
 
-/// The traverser's strategy `st` (the average; actions x hands) made the best reply: each hand takes the action worth most to it, `value(i)` what action
+/// The traverser's strategy `play` (the average; actions x hands) made the best reply: each hand takes the action worth most to it, `value(i)` what action
 /// `i` is worth to each hand. A hand that a lock holds keeps its play, as in `br_walk`.
-fn play_best<'v>(a: &ActionNode, value: impl Fn(usize) -> &'v [f32], st: &mut [f32]) {
+fn play_best<'v>(a: &ActionNode, value: impl Fn(usize) -> &'v [f32], play: &mut [f32]) {
     let na = a.children.len();
-    let n = st.len() / na;
+    let n = play.len() / na;
     let held = a.plays_its_rows();
     for h in (0..n).filter(|&h| !held.as_ref().is_some_and(|held| held(h))) {
         let best = (1..na).fold(0, |b, i| if value(i)[h] > value(b)[h] { i } else { b });
-        (0..na).for_each(|i| st[i * n + h] = f32::from(u8::from(i == best)));
+        (0..na).for_each(|i| play[i * n + h] = f32::from(u8::from(i == best)));
     }
-    a.play_locked(st);
+    a.play_locked(play);
 }
 
 /// [`Walk::walk`] at a fold or a showdown (`reach` with the bunching weights in, `live` the columns with reach).
@@ -293,7 +292,7 @@ fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pa
     match node {
         Node::Fold { folder, pot, invested, .. } => {
             let u = pay.fold(trav, *folder, *pot, *invested);
-            let hm = cols.hmask;
+            let hm = cols.hand_cards;
             let mut matched = Buf64::new(n);
             for (c, col) in out.chunks_exact_mut(n).enumerate() {
                 let (lo, hi) = (cols.off[c], cols.off[c + 1]);
@@ -317,7 +316,7 @@ fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pa
                 }
                 // Per hand, the members it does not block, in member order.
                 matched.fill(0.0);
-                for (&mj, &r) in cols.mmask[lo..hi].iter().zip(&reach[lo..hi]) {
+                for (&mj, &r) in cols.member_cards[lo..hi].iter().zip(&reach[lo..hi]) {
                     let r = r as f64;
                     for (m, &x) in matched.iter_mut().zip(hm) {
                         *m += if x & mj == 0 { r } else { 0.0 };
@@ -330,13 +329,13 @@ fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pa
         }
         Node::Showdown { pot, invested, table, .. } => {
             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            let hm = cols.hmask;
+            let hm = cols.hand_cards;
             let (mine, theirs) = (&table.strength[trav], &table.strength[1 - trav]);
             let mut sums = Buf64::new(3 * n);
             for (c, col) in out.chunks_exact_mut(n).enumerate() {
                 let (lo, hi) = (cols.off[c], cols.off[c + 1]);
                 // The sweep's `cum`: reach of the members off the board.
-                let cum: f64 = cols.mmask[lo..hi]
+                let cum: f64 = cols.member_cards[lo..hi]
                     .iter()
                     .zip(&reach[lo..hi])
                     .filter(|(&mj, _)| pay.board & mj == 0)
@@ -379,7 +378,7 @@ fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pa
                 sums.fill(0.0);
                 let (w, rest) = sums.split_at_mut(n);
                 let (l, matched) = rest.split_at_mut(n);
-                for ((&j, &mj), &r) in cols.members[lo..hi].iter().zip(&cols.mmask[lo..hi]).zip(&reach[lo..hi]) {
+                for ((&j, &mj), &r) in cols.members[lo..hi].iter().zip(&cols.member_cards[lo..hi]).zip(&reach[lo..hi]) {
                     if mj & pay.board != 0 || r == 0.0 {
                         continue;
                     }

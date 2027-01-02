@@ -573,7 +573,7 @@ mod tests {
                     // Both widths on every target, whatever its default.
                     v::WIDEST_NOW.set([4, 8][t as usize % 2]);
                     for trav in 0..2 {
-                        let d = Discount::at(t);
+                        let d = Discount::weighted(t, crate::solver::averaging::DEFAULT);
                         let n = a.t.hands[trav].len();
                         let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
                         let run = |g: &mut Game, out: &mut [f32], phases: bool| {
@@ -668,7 +668,7 @@ mod tests {
                     .any(|c| matches!(c, Node::Action(_)) && street::fits(c))
         );
         let n = a.t.hands[0].len();
-        let d = Discount::at(1);
+        let d = Discount::weighted(1, crate::solver::averaging::DEFAULT);
         for trav in [0, 1, 0, 1] {
             let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
             let run = |g: &mut Game, out: &mut [f32]| {

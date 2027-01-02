@@ -32,7 +32,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 {
   "board": "Ks 8d 4c 7h",                 // 3, 4 or 5 cards
   "pot": 9,                               // chips in the pot at the start (side pots made before the board too)
-  "players": [                            // postflop action order: the first acts first
+  "players": [                            // by seat in any order, else as they act
     {"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,..."},
     {"name": "CO",  "stack": 97.5, "range": "..."},
     {"name": "BTN", "stack": 60,   "range": "...",
@@ -112,13 +112,20 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
-**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Players whose `name` is a seat (U9 to BB; BU is BTN; GTO Wizard's UTG,
-UTG+1.. where `seats.players` says the table's size), or to whom `table_stacks` gives a `seat`, are refused in another order: it would be another game. A player with any other name is taken
-where the list has them. Heads-up the big blind comes first, as the button posts the small blind and is BTN or SB; with more dealt in, or nothing said, SB comes before BB. Two were dealt in
-where `seats.players` is 2, the table has two, `bunching` is "nobody folded" with two in the pot, or FGS or continuation plays on with nobody else at the table. Refused too: more players in
-the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than the place in `table_stacks`.
-`postflop_solve` goes by the same rules for `seats`, and so do the files of both when they are opened. "Nobody folded" with more dealt in than
-are in the pot is refused as well. A name that is a seat only at a table of a known size (UTG without `seats.players`) is taken where it is listed, and the answer says so (`seats_not_known`).
+**The order of the players.** After the flop the blinds act first and the button last. Players given by seat can be listed in any order: Theta puts them, their bounties (without
+`table_stacks`) and a nodelock's `player` by number into the order they act in, and the answer and the file list them so; a call that lists them otherwise is told (`warnings`, `players_put_in_order`), and an error gives a player the call's own number. By seat is: every `name` is one (U9 to BB; BU is BTN; GTO
+Wizard's UTG, UTG+1.. where `seats.players` says the table's size), or `table_stacks` gives each player a `seat`. Else `players` is the order they act in, and those who are named after a seat
+have to stand in it. Heads-up the big blind acts first, as the button posts the small blind and is BTN or SB; with more dealt in SB acts before BB. Two were dealt in where `seats.players` is 2,
+the table has two, `bunching` is "nobody folded" with two in the pot, or FGS or continuation plays on with nobody else at the table. Nobody said, and BB is listed before SB: refused, as it
+may be either game.
+
+**A dead small blind is said, never guessed from the order.** In `table_stacks` the place before the big blind is the small blind's, who acts first, unless `seats.dead_sb` is true or the player
+there is called BTN: then it is the button's, who acts last. A list of players without names that only a dead small blind would put in that order is solved with the small blind there, and
+`warnings` says so (`small_blind_taken_as_seated`).
+
+Refused too: a known seat where it cannot be (BTN listed before anybody, as it acts last; Ann, Bob, BB, as one seat acts before BB), `seats.in_pot` or `bunching.in_pot` with others than the
+players, how many were dealt in said as two numbers (`seats.players` 8 with 6 `table_stacks`), more players in the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than
+the place in `table_stacks`. `postflop_solve` is told who is out of position (`oop_range`, `seats.oop`), and refuses `seats` that say otherwise. The files of both are held to the same.
 
 ## Alike suits
 

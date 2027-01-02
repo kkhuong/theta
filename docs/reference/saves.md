@@ -83,7 +83,7 @@ their names' bytes, each the name, a 0 and the value, then `}`; a field that is 
 |---|---|
 | `version`, `algorithm` | the form of the list; how a hand is solved |
 | `poker_game`, `betting`, `hands`, `rake`, `table` | the game's own fingerprint has every field of them, as built (`tree` and `start` are in both: bet settings that give the same decisions still give two fingerprints) |
-| `blinds_given`, `method_chosen` | words |
+| `blinds_given`, `method_chosen`, `dealt_in`, `seats` | words |
 | `accuracy_of` of `flop_values` | how exact the flop solves are, no part of the hand (a postflop file's `target` is outside the list) |
 | nodelocks, bonuses for actions, a trusted read, iterations | not in the list: they are of the solve, and the file names them (`settings.locked`, `incentives`, `trusted_read`). Two files of one game may differ in them, and their answers do |
 | `small_blind`, `big_blind`, `ante`, `ante_type`, `payoffs.moving_button` | after the flop, but for FGS and the continuation model, which play the next hands; `ante_type` also there, and before the flop, where no ante is above 0 |
@@ -345,7 +345,7 @@ Not covered: a file set aside by one program version and read by another of the 
 - **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
 - **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new
-  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`; 2027-01-01: every file that names its rules, one of each kind in `before-2027-01-01`; the same day every file of 3 and more players, whose bet sizes took the two-player form, one in `before-2027-01-01-menus`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
+  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`; 2027-01-01: every file that names its rules, one of each kind in `before-2027-01-01`; the same day every file of 3 and more players, whose bet sizes took the two-player form, one in `before-2027-01-01-menus`; and every file after the flop, when two players and more got one list, one of each kind in `before-2027-01-01-one-list`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
   needs a new `VERSION`.
 - **One solver for any number of players:** the two postflop writers and the two openers become one. What each file says is the table above; the 3-way file still leaves
   `low_memory` and the bunching to its settings, which should be said in the file then.

@@ -141,7 +141,8 @@ fn a_file_of_more_players_than_this_theta_solves_is_whole() {
         let many = d.changed(&file, |m| {
             m["players"] = json!(n);
             let i = &mut m["settings"]["inputs"];
-            ["/tree/stacks", "/tree/bets", "/tree/sits_out", "/hands"].iter().for_each(|k| longer(i.pointer_mut(k).unwrap()));
+            ["/tree/stacks", "/tree/bets", "/tree/sits_out", "/hands", "/seats"].iter().for_each(|k| longer(i.pointer_mut(k).unwrap()));
+            i["dealt_in"] = json!(n);
             longer(&mut m["layout"]["hands"]);
         });
         let meta = Index::read_file(&many).unwrap().meta;

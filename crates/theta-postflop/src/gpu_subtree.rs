@@ -1323,11 +1323,7 @@ impl SubtreeSolver {
 
     /// The DCFR parameters of iteration `t` for traverser `trav` (`top`: the top walk).
     fn params(&self, t: u32, trav: u32, top: bool) -> Params {
-        let gamma = crate::solver::averaging::factor(t, self.averaging);
-        let t = t as f64;
-        let prev = t - 1.0;
-        let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
-        let neg = if prev > 0.0 && !self.li { 0.5 } else { 0.0 };
+        let crate::solver::Discount { pos, neg, strat: gamma } = crate::solver::Discount::on_gpu(t, self.averaging, self.li);
         Params { trav, n0: self.n[0], n1: self.n[1], pos, neg, gamma, top: top as u32, first: 0 }
     }
 

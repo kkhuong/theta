@@ -3,9 +3,11 @@
 use super::amounts::{parts_of_steps, whole};
 use super::typed::{Call, Player};
 use super::*;
+use theta_preflop::positions::{Position, Table};
 use theta_study::equity::EquityArgs;
 use theta_study::spots::{bets, blinds, caps};
 use theta_study::spots::bunching::Seats;
+use theta_study::spots::resolved::PutIn;
 
 /// The amounts of chips of a call that the engine keeps in whole units, by name.
 pub(super) fn amounts(call: &Call, equity: &EquityArgs) -> Result<Vec<(String, f64)>, String> {
@@ -188,6 +190,12 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     if table_stacks.is_empty() && seats.iter().any(Option::is_some) {
         return Err("a player's seat is a place in table_stacks (every player's stack in preflop order, the big blind last): give it too".into());
     }
+    let table = places.map_or(Table::default(), Seats::table);
+    let named: Vec<Option<Position>> = players.iter().map(|p| table.named(p.name.as_deref()?)).collect();
+    let table = match seats.iter().copied().collect::<Option<Vec<usize>>>() {
+        Some(at) if !table_stacks.is_empty() => Table::of_places(places.and_then(|s| s.dead_sb), table_stacks.len(), &at, &named),
+        _ => table,
+    };
     let (behind, seat): (Vec<i64>, Vec<usize>) = if !table_stacks.is_empty() {
         let seat: Vec<usize> = seats.iter().map(|s| s.ok_or("with 'table_stacks', each player needs 'seat'")).collect::<Result<_, _>>()?;
         if let Some(s) = seat.iter().find(|s| **s >= table_stacks.len()) {
@@ -198,7 +206,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         if let Some(s) = (1..n).find(|&p| seat[..p].contains(&seat[p])).map(|p| seat[p]) {
             return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
         }
-        theta_study::spots::icm::in_order(&seat, table_stacks.len(), "players are in the order they act")?;
+        theta_study::spots::icm::in_order(&seat, table_stacks.len(), table.dead_sb, "players are in the order they act")?;
         for (p, &s) in seat.iter().enumerate() {
             if (table_stacks[s] - call.players[p].stack).abs() > 1e-6 {
                 return Err(theta_runtime::fault::said::seat_stacks().text(format!(
@@ -253,12 +261,12 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
     // (Equal shares are one pot, whoever paid the ante.)
     let put_in = match share {
-        Some(x) => put_in::PutIn { by_player: vec![x; n], folded: vec![] },
+        Some(x) => PutIn { by_player: vec![x; n], folded: vec![] },
         None if all_in => {
             let seated = if table_stacks.is_empty() {
                 places.and_then(|s| put_in::Table::named(s, &stacks))
             } else {
-                Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
+                Some(put_in::Table { behind: behind.clone(), seat: seat.clone(), dead_sb: table.dead_sb, whole: true })
             };
             let others = call.folded_invested.iter().flatten().map(|&x| units(x)).collect();
             let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table: seated, blinds };
@@ -266,14 +274,20 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
             let (live, folded, told) = put_in::read(said, &units, &chips, &|p| name_of(&players[p], p))?;
             warnings.extend(told);
             let list = |l: Vec<i64>| l.into_iter().map(chips).collect();
-            put_in::PutIn { by_player: list(live), folded: list(folded) }
+            PutIn { by_player: list(live), folded: list(folded) }
         }
-        None => put_in::PutIn { by_player: vec![], folded: vec![] },
+        None => PutIn { by_player: vec![], folded: vec![] },
     };
-    let read = inputs::Read { cfg, invested: put_in, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
-    let mut inputs = inputs::Inputs::of(read)?;
-    inputs.as_typed(call);
-    Ok((inputs, warnings))
+    // (Of a table, or of the players' names.)
+    let by_seat: Option<Vec<Position>> = if table_stacks.is_empty() {
+        named.into_iter().collect()
+    } else {
+        seat.iter().map(|&s| Position::at(s, table_stacks.len(), table.dead_sb)).collect()
+    };
+    let seats_named = by_seat.map(|seats| seats.into_iter().map(|p| p.name().to_string()).collect());
+    let dealt_in = table.dealt_in;
+    let read = inputs::Read { cfg, invested: put_in, ranges, setup, model, seats: seat, behind, blinds, rake, folds, names: seats_named, dealt_in };
+    Ok((inputs::of(read, call)?, warnings))
 }
 
 #[cfg(test)]
@@ -340,7 +354,7 @@ pub(super) mod tests {
         let (v, said) = list(json!({"caps": {"bet_increment": third}, "pot": 12.0 + third}));
         assert_eq!((v["tree"]["parts_of_a_chip"].as_i64().unwrap() % 3, &v["tree"]["chip_unit"], said), (0, &json!(1.0), vec![]));
         assert_eq!(list(json!({"round_to": third, "pot": 12.0 + 1e-7})).1.len(), 1);
-        let built = filled_in(&typed(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None, None).unwrap().0.build(true, true).unwrap().cfg;
+        let built = filled_in(&typed(json!({"round_to": third, "caps": {"min_bet": 2.0 * third}})), None, None).map(|(list, _)| inputs::build(list, true, true)).unwrap().unwrap().cfg;
         let part = built.chip / 3;
         assert_eq!((built.chip % 3, built.pot, built.round_to, built.caps.min_bet, built.stacks), (0, 36 * part, part, Some(2 * part), vec![60 * part, 105 * part, 180 * part]));
     }
