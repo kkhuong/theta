@@ -90,6 +90,7 @@ mod tests {
         let judged = |source, off| Reviewed {
             street: theta_draw::rules::Street::Draw3,
             draw: false,
+            pot: 15,
             cards: String::new(),
             action: String::new(),
             source,
@@ -98,6 +99,7 @@ mod tests {
             error: 0.0,
             off,
             verdict: theta_play::badugi::Verdict::Good,
+            outside_choices: false,
             rough: false,
         };
         let exact = |off| judged(JudgedBy::ExactRound, Some(off));
