@@ -396,13 +396,15 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
     }
 }
 
-/// An export with how good its numbers are over them: the first line of a csv, and of the page an html shows.
-fn headed(content: String, quality: &Quality) -> String {
+/// An export with how good its numbers are over them, where it is a page. A csv begins with its columns' names, for every program that reads one: how good it is
+/// stands in the answer beside it.
+fn headed(content: String, format: &str, quality: &Quality) -> String {
+    if format == "csv" {
+        return content;
+    }
     match content.find("<body").and_then(|at| Some(at + content[at..].find('>')? + 1)) {
         Some(at) => format!("{}\n<p>{}</p>{}", &content[..at], quality.text, &content[at..]),
-        // (A page begins with a tag, a table with a column's name.)
-        None if content.trim_start().starts_with('<') => format!("<p>{}</p>\n{content}", quality.text),
-        None => format!("# {}\n{content}", quality.text),
+        None => format!("<p>{}</p>\n{content}", quality.text),
     }
 }
 
@@ -439,7 +441,7 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, quality);
+    let content = headed(content, &a.format, quality);
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
@@ -583,7 +585,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, quality);
+    let content = headed(content, &a.format, quality);
     let mut out = json!({"format": a.format, "node": path, "unit": unit.label().trim()});
     if d.street > 0 {
         out["board"] = json!(Board { streets: boards[..=d.street].to_vec() }.to_string_by_street());
@@ -646,12 +648,11 @@ mod tests {
     fn export_of_a_solved_hand() {
         let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 50,
                           "export": {"format": "csv", "action": 1}});
-        // (How good the numbers are is the first line.)
+        // (How good the numbers are is beside the table, not in it.)
         let table = |args: &serde_json::Value| {
             let answer = call("nash", args).unwrap().json;
-            let (quality, csv) = answer["export"]["content"].as_str().unwrap().split_once('\n').unwrap();
-            assert!(quality.starts_with("# quality: "), "{quality}");
-            csv.to_string()
+            assert!(answer["quality"]["text"].is_string(), "{answer}");
+            answer["export"]["content"].as_str().unwrap().to_string()
         };
         let csv = table(&hand);
         assert!(csv.starts_with("Hand,Played,EV\n22,1.000,"));

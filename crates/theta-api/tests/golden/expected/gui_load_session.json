@@ -831,9 +831,9 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 3021,
-            "$sha": "e4650963bdeaeaa4",
-            "$head": "# quality: not converged: all players together could still win at least 0.39bb, 26% of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at the first decision and 5 more. Solve on: about 270000 more deals\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-"
+            "$string_len": 2762,
+            "$sha": "4d6026f9bd8f8b8f",
+            "$head": "Hand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460,-0.027\n82o,0.426,-0.399\n92o,0.513,0.004\nT2o,0.148,-0.286\nJ2o,0.688,0.262\nQ2o,0.643,0.258\nK2o,0.314,0.608\nA2o,0.020,0.088\n32s,0.296,-0.100\n33,0.394,-0.753\n43o,0.154,-0.021\n53o,0.018,-0.046\n63o,"
           }
         },
         "quality": {
@@ -1708,9 +1708,9 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 2955,
-            "$sha": "db1527efd2f4b35f",
-            "$head": "# quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460"
+            "$string_len": 2762,
+            "$sha": "4d6026f9bd8f8b8f",
+            "$head": "Hand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460,-0.027\n82o,0.426,-0.399\n92o,0.513,0.004\nT2o,0.148,-0.286\nJ2o,0.688,0.262\nQ2o,0.643,0.258\nK2o,0.314,0.608\nA2o,0.020,0.088\n32s,0.296,-0.100\n33,0.394,-0.753\n43o,0.154,-0.021\n53o,0.018,-0.046\n63o,"
           }
         },
         "quality": {

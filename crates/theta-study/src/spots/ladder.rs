@@ -610,17 +610,18 @@ fn ladders(args: &Value) -> Result<Output, String> {
     let quality = of_the_ladder(&record, &spot);
     // An export is for others to read: without the folders of this computer, as in a saved file.
     let given = super::ladder_record::of_a_file(record.clone());
-    let (mut text, format) = match a.format.as_deref() {
-        None | Some("json") => (serde_json::to_string_pretty(&given).unwrap_or_default(), "json"),
+    let (text, format) = match a.format.as_deref() {
+        // (The file says how good it is too.)
+        None | Some("json") => {
+            let mut export = json!(given);
+            export["quality"] = json!(quality);
+            (serde_json::to_string_pretty(&export).unwrap_or_default(), "json")
+        }
         Some("csv") => (given.csv(), "csv"),
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {
         theta_runtime::files::write_over(f.as_ref(), &text).map_err(|e| format!("{f}: {e}"))?;
-    }
-    // (A table stays a table.)
-    if format == "json" {
-        quality.say(&mut text);
     }
     Ok(Output { text, json: json!({"quality": quality, "handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
 }

@@ -280,9 +280,6 @@ fn lazy_load_equals_load() {
     // (An .hrcz does not say how good the hand is: loaded whole it is measured, read lazily it is not.)
     let numbers = |mut answer: Value| {
         theta_runtime::quality::Quality::take_out(&mut answer);
-        if let Some(content) = answer["export"]["content"].as_str() {
-            answer["export"]["content"] = json!(content.lines().filter(|l| !l.starts_with("# quality")).collect::<Vec<_>>());
-        }
         answer
     };
     let td = theta_runtime::tempdir::TempDir::new("selection");

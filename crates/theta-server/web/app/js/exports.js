@@ -54,14 +54,19 @@ async function exportContent(ctx, s) {
 
 // ---------- Copy as CSV ----------
 
+/** The csv of one action with that action's name over its frequencies. (Its head says whose numbers they are.)
+ *  @param {string} csv @param {string} action */
+export function withAction(csv, action) {
+  const name = /[,"]/.test(action) ? `"${action.replaceAll('"', '""')}"` : action;
+  return csv.replace(/^Hand,Played,EV/, `Hand,${name},EV`);
+}
+
 export async function copyCsv(ctx) {
   const { acts } = decisionOf(ctx);
   const action = defaultAction(ctx, acts);
   if (action === 0 && !isMc(ctx)) throw new Error('The first action (usually the fold) has no EVs against itself: select another action.');
   const content = await exportContent(ctx, spec(ctx, 'csv', { action }));
-  // (Its head says whose numbers they are.)
-  const head = `Hand,${/[,"]/.test(acts[action].label) ? `"${acts[action].label.replaceAll('"', '""')}"` : acts[action].label},EV`;
-  await copyText(content.replace(/^Hand,Played,EV/, head), `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
+  await copyText(withAction(content, acts[action].label), `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
   return content;
 }
 

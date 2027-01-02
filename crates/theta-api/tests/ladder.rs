@@ -163,6 +163,10 @@ fn an_overfold_ladder_locks_the_whole_node_by_call_ev_and_the_earlier_node_at_th
     assert_eq!(lines.len(), 4, "header, theory, two steps:\n{}", csv.text);
     assert!(lines[0].starts_with("step,points,applied,OOP f,") && lines[1].starts_with("theory,") && lines[3].starts_with("+10,"));
     assert_eq!(std::fs::read_to_string(&csv_file).unwrap(), csv.text);
+    let json_file = dir.path().join("ladder.json");
+    let export = call("postflop_ladders", json!({"handle": "ld-1", "index": 0, "file": json_file.to_string_lossy()}));
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(&json_file).unwrap()).unwrap();
+    assert!(written["quality"]["text"].is_string() && written["quality"] == export["quality"], "{written}");
     let save = dir.path().join("spot.theta");
     call("postflop_save", json!({"handle": "ld-1", "save": save.to_string_lossy()}));
     call("postflop_load", json!({"file": save.to_string_lossy(), "handle": "ld-1b"}));
