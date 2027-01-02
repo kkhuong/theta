@@ -1,4 +1,4 @@
-//! The native save (`.theta`, kind multiway): solve, save, load from the file's own settings:
+//! The native save (`.theta`): solve, save, load from the file's own settings:
 //! strategies and values identical (f32 and 16-bit storage, isomorphic turn, locks), strategy16
 //! within its quantization, and a loaded game solves on.
 

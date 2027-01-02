@@ -99,21 +99,15 @@ fn the_fingerprint_is_what_the_format_says() {
                 h.update([0]);
             }
             h.update([0; 17]);
-            if weights.len() > 2 {
-                // The pot, each stack, and the parts of a chip.
-                h.update(10_000_000i64.to_le_bytes());
-                (0..weights.len()).for_each(|_| h.update(20_000_000i64.to_le_bytes()));
-                h.update(m["settings"]["inputs"]["tree"]["parts_of_a_chip"].as_i64().unwrap().to_le_bytes());
-            }
+            // The pot, and each stack.
+            h.update(10_000_000i64.to_le_bytes());
+            (0..weights.len()).for_each(|_| h.update(20_000_000i64.to_le_bytes()));
             let mut line = String::new();
             for p in 0..weights.len() {
                 h.update(&line);
                 h.update([0, p as u8]);
                 h.update(10_000_000i64.to_le_bytes());
-                if weights.len() == 2 {
-                    h.update([0; 16]);
-                }
-                h.update(if weights.len() == 2 { "c\0" } else { "x\0" });
+                h.update("x\0");
                 line += if p == 0 { "x" } else { "-x" };
             }
             // The game's own in hex, then what the list says beside: here its tree alone (chip EV, nobody known to have folded).

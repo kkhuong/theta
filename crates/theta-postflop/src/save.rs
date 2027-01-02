@@ -642,14 +642,14 @@ impl Index {
         self.of(Pot::TwoPlayers)
     }
 
-    /// Itself, where it has three players or more.
+    /// Itself, where the solver for any number of players made it.
     pub fn of_many(self) -> Result<Index, FileError> {
         self.of(Pot::ThreeAndMore)
     }
 
     fn of(self, want: Pot) -> Result<Index, FileError> {
-        let is = Pot::of(self.words.players);
-        if is == want { Ok(self) } else { Err(is.instead_of(want)) }
+        let is = Pot::of(&self);
+        if (is == Pot::TwoPlayers) == (want == Pot::TwoPlayers) { Ok(self) } else { Err(is.instead_of(want)) }
     }
 
     /// Iterations done when the file was written.
@@ -708,17 +708,24 @@ pub fn players_of_file(path: impl AsRef<std::path::Path>) -> Option<usize> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pot {
     TwoPlayers,
+    /// Two players, solved by `postflop_solve_multiway`: what was typed is that operation's.
+    TwoAsMore,
     ThreeAndMore,
 }
 
 impl Pot {
-    fn of(players: usize) -> Pot {
-        if players == 2 { Pot::TwoPlayers } else { Pot::ThreeAndMore }
+    fn of(file: &Index) -> Pot {
+        match file.words.players {
+            2 if file.settings().pointer("/spot/players").is_some() => Pot::TwoAsMore,
+            2 => Pot::TwoPlayers,
+            _ => Pot::ThreeAndMore,
+        }
     }
 
     fn named(self) -> (&'static str, &'static str) {
         match self {
             Pot::TwoPlayers => ("a postflop spot with two players", "Postflop"),
+            Pot::TwoAsMore => ("a pot with two players solved as one with more", "3-way"),
             Pot::ThreeAndMore => ("a pot with three or more players", "3-way"),
         }
     }

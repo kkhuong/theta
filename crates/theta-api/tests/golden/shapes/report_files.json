@@ -10,7 +10,11 @@
       "null",
       "string"
     ],
-    "path": "string"
+    "path": "string",
+    "players": [
+      "null",
+      "number"
+    ]
   },
   "postflop_close": {
     "closed": {

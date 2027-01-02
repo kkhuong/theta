@@ -369,7 +369,7 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_load_multiway",
-            description: "Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): \
+            description: "Open a multiway game saved by postflop_solve_multiway (save: a .theta file): \
                           the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are \
                           put back (exact), then optionally solved further; returns the same report as the solve.",
             input_schema: postflop::multiway_load_schema(),

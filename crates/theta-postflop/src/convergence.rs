@@ -83,12 +83,17 @@ impl Checks {
 
     /// Of a file whose solve is `iteration` iterations in.
     pub fn possible(&self, iteration: u32) -> Result<(), Error> {
-        let in_order = self.made.windows(2).all(|two| two[0].iteration < two[1].iteration);
-        let fits = self.made.last().is_none_or(|last| last.iteration <= u64::from(iteration));
-        if in_order && fits && self.made.iter().all(|c| c.iteration > 0 && c.pct.is_finite() && c.pct >= 0.0) {
-            return Ok(());
+        let mut before = 0;
+        for (at, check) in self.made.iter().enumerate() {
+            if check.iteration <= before || check.iteration > u64::from(iteration) {
+                return Err(err!("checks.made[{at}].iteration: {}, after {before} and of {iteration} in all", check.iteration));
+            }
+            if !(check.pct.is_finite() && check.pct >= 0.0) {
+                return Err(err!("checks.made[{at}].pct: {} is below 0", check.pct));
+            }
+            before = check.iteration;
         }
-        Err(err!("checks: each has an iteration later than the one before, the last at most {iteration}, and a share of the pot of 0 or more"))
+        Ok(())
     }
 }
 

@@ -770,7 +770,7 @@ pub fn schema() -> Value {
             "lines": lines_schema(),
             "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"},
             "hand_evs": {"type": "boolean", "default": false},
-            "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
+            "save": {"type": "string", "description": "after solving, write theta's native save (.theta) to this file: these arguments, every regret and strategy sum, locks"},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"},
             "save_settings": {"type": "object", "description": "the arguments stored in the save (default: these arguments without the file keys)"}
         }

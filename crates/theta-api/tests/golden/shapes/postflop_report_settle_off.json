@@ -184,8 +184,12 @@
         "folds": "boolean",
         "fraction": "number"
       },
+      "random_state": "null",
       "runout_rules": {
         "[]": []
+      },
+      "stacks": {
+        "[]": "number"
       },
       "table": "string"
     },

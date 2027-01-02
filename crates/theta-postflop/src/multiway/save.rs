@@ -143,7 +143,8 @@ pub fn same_numbers(file: &Index, game: &Game) -> bool {
 /// Puts a file's numbers into `game`, built from the file's settings (`json::solve_with` with
 /// `"load"`): every decision's shape is checked. Returns the directory.
 pub fn install<R: Read + Seek>(game: &mut Game, reader: &mut R) -> Result<Index, Error> {
-    let index = Index::read(reader)?.of_many()?;
+    // (A tree of two players too, whoever solved it: the fingerprint and every decision's shape say whether it is this one.)
+    let index = Index::read(reader)?;
     // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
     let (file, here) = (index.words.variant()?, game.algorithm);
     if file != here && (file.averages_apart() || here.averages_apart()) {

@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(file_kind(&tree), Some("postflop"));
         assert!(Report::read_file(&tree)
             .unwrap_err().to_string()
-            .contains("a postflop spot with two players, not of a report"));
+            .contains("a postflop spot, not of a report"));
         // Cut short.
         let path = dir.join("r.theta");
         sample().write_file(&path, 0, &Value::Null).unwrap();

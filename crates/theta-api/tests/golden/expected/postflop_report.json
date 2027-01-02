@@ -902,6 +902,10 @@
           "players": 2,
           "board": "each of the flops",
           "pot": 10.0,
+          "stacks": [
+            10.0,
+            10.0
+          ],
           "effective_stack": 10.0,
           "table": "none",
           "bets": [
@@ -987,7 +991,8 @@
           "bunching": "none",
           "algorithm": "dcfr-g4",
           "pruning": false,
-          "answer": "average"
+          "answer": "average",
+          "random_state": null
         },
         "solved_with": "<masked>",
         "run_device": {
@@ -2950,6 +2955,10 @@
           "players": 2,
           "board": "each of the flops",
           "pot": 10.0,
+          "stacks": [
+            10.0,
+            10.0
+          ],
           "effective_stack": 10.0,
           "table": "none",
           "bets": [
@@ -3035,7 +3044,8 @@
           "bunching": "none",
           "algorithm": "dcfr-g4",
           "pruning": false,
-          "answer": "average"
+          "answer": "average",
+          "random_state": null
         },
         "solved_with": "<masked>",
         "run_device": {
@@ -4121,6 +4131,10 @@
           "players": 2,
           "board": "each of the flops",
           "pot": 10.0,
+          "stacks": [
+            10.0,
+            10.0
+          ],
           "effective_stack": 10.0,
           "table": "none",
           "bets": [
@@ -4216,7 +4230,8 @@
           "bunching": "none",
           "algorithm": "dcfr-g4",
           "pruning": false,
-          "answer": "average"
+          "answer": "average",
+          "random_state": null
         },
         "solved_with": "<masked>",
         "run_device": {
@@ -4871,6 +4886,10 @@
           "players": 2,
           "board": "each of the flops",
           "pot": 10.0,
+          "stacks": [
+            10.0,
+            10.0
+          ],
           "effective_stack": 10.0,
           "table": "none",
           "bets": [
@@ -4956,7 +4975,8 @@
           "bunching": "none",
           "algorithm": "dcfr-g4",
           "pruning": false,
-          "answer": "average"
+          "answer": "average",
+          "random_state": null
         },
         "solved_with": "<masked>",
         "run_device": {
