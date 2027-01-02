@@ -342,7 +342,7 @@ export function preflopPage() {
     if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
     // (Until it has settled: how many hands, what is still missing and about how long, in the solver's words.)
-    if (p.until_settled) return { f: p.fraction, t: `${p.status}. ${secs((Date.now() - (run.started || Date.now())) / 1000)} so far` };
+    if (p.until_settled) return { f: p.fraction, t: `${p.status}. ${fmt.time((Date.now() - (run.started || Date.now())) / 1000)} so far` };
     if (p.phase === 'rare_spots') return { f: p.fraction, t: p.status };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
