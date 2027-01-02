@@ -379,6 +379,13 @@ One round alone, the rest played as trained (120 lines each):
 4. **Seats:** the button keeps its chair and the human moves on, as the strategy is read by seat.
 5. **Limits:** the others are dealt together from their ranges, and a deal in which two hold the same card is dealt anew as a whole, as ranges are only right that way. With six hands out that is 284 deals of 285. Where the strategy has nothing to say, a decision is not judged.
 
+## Think-through, EVs of a typed hand with any number of players (2027-01-02)
+
+1. **Who uses it:** `badugi_study` with `hand`, and the field "Your hand" of Badugi study where the chart has no EVs. It is `TableStrategy::tried`, which Play's review uses already.
+2. **Silent mistakes:** a wrong share of the cards between three hands, or a walk that gives a wrong range, would shift every EV a little and look fine. So whole hands are dealt from a full deck and played, those along the line kept, and what they win is held against what is said of the same hands, with three and four players, deep and short, before and after a draw (`what_is_said_of_many_players_is_what_dealt_hands_win`). The large run, 3-max with 40bb after 300 passes, in chips, dealt against said: first decision 0.52 ± 0.05 and 0.53 ± 0.10; raise, call, call 21.23 ± 0.21 and 20.93 ± 0.13; after draw 1 18.79 ± 0.45 and 18.66 ± 0.14.
+3. **A lesson on the way:** the first two runs of that test were 2 to 4 errors apart, and the test was at fault. It met every hand with the same 250 deals, so its errors were larger than it said, and it shuffled and played by the same small seeds.
+4. **Left out:** cards the player threw before are not known in Study (Play knows them), and folded hands are held against each hand by itself.
+
 ## Think-through, what every choice wins (2027-01-02)
 
 1. **Who else uses this?** `Row::values` is empty unless asked for, so every reader of a line sees what it saw. `rest.rs` counts them with the walk that grades a strategy (`loss`), `last_round.rs` with the one Play's review asks (`action_values`, now a column of `values_at`).
@@ -441,3 +448,11 @@ One round alone, the rest played as trained (120 lines each):
 2. **Same logic twice?** Some 26 places. The sums over rows of buckets are now in `bucket_rows`, threads in `side_by_side`, a trained player's own draw in `BadugiHandBuckets::own_draw` (both trainers), the cards of a dealt pair in `Game::fresh`, a file's sum in `checkpoint`, the card's repeated lines in small `#[cube]` functions. `rest.rs` and `duel.rs` still walk apart, as one checks the other; they share what a decision is worth once its choices are known.
 3. **Silent mistakes:** a sum in another order, a random number more or less, a byte of a file. Held before and after, bit for bit: trainings of 2, 3 and 6 players, responders and the older trainers (the bytes of their files), 12 lessons, three rests graded, draw 2 and draw 3 solved in Study's way, and what the card knows after 4, 8 and 12 passes.
 4. **Speed:** the trainers and the solver take as long as before with one codegen unit, as releases are built. With four, whether the compiler joined the innermost loops was luck, and a showdown took up to five times as long. They now count where they zipped, and sum in an array of their own.
+
+## Plan, once the first version stands (decided by the owner, 2027-01-02)
+
+1. Grade the first version: 3-max, 6-max and heads-up, common and rare lines apart, more than two players too. These grades are what every later model has to beat.
+2. Lessons everywhere: a broad set over all tables, stacks and lines.
+3. Lessons where it is weak: rare lines, the worst graded, and the spots people look up (kept on their computer, with the table's version and the target reached), many of each kind.
+4. Train on both together, neither left out.
+5. A new model takes the old one's place only if it is better on spots neither has seen, on the chosen kinds, and no worse on the ordinary ones. Otherwise the old one stays. Every version is kept.

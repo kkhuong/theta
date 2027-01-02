@@ -40,6 +40,7 @@ badugi_study.stack_bb	app	badugistudy.js
 badugi_study.exact	app	badugistudy.js
 badugi_study.exact_target_pct	app	badugistudy.js
 badugi_study.values	app	badugistudy.js
+badugi_study.hand	app	badugistudy.js
 badugi_tables	app	badugitables.js
 badugi_tables.online	out	the page always asks the web; what is here is in badugi_study's tables
 badugi_table_get	app	badugitables.js

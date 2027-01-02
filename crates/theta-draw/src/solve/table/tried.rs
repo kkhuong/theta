@@ -212,6 +212,102 @@ mod tests {
         }
     }
 
+    /// Whole hands dealt from a full deck and played by the strategy, those that go along `line` kept: what the player to act
+    /// then wins on average, and what [`TableStrategy::tried`] says of the same hands. No range and no walk is in the first.
+    fn dealt_and_tried(s: &TableStrategy, line: &[Choice], most: usize, deals: u64) -> [f64; 4] {
+        let of = |h: &Hand, act: Act| match act {
+            Act::Draw(mask) => Choice::Draw(mask.count_ones() as u8),
+            Act::Bet(b) => B(b),
+        };
+        let one = |seed: u64| -> Option<(f64, [Card; 4], u64)> {
+            // Numbers far apart for the deck and for the play: neither may know of the other, or of the hand before.
+            let mut far = Rng::new(seed);
+            let (seed, mut rng) = (far.next(), Rng::new(far.next()));
+            let mut h = Hand::start(crate::rules::Setup {
+                seed,
+                ..s.spec().setup.clone()
+            })
+            .unwrap();
+            let mut thrown = vec![0; h.n()];
+            for &to in line {
+                let act = super::super::strategy::choice_of(s, &h, &mut rng)?;
+                if of(&h, act) != to {
+                    return None;
+                }
+                if let Act::Draw(mask) = act {
+                    let me = h.actor().unwrap();
+                    let hole = h.hole(me);
+                    (0..4)
+                        .filter(|i| mask >> i & 1 == 1)
+                        .for_each(|i| thrown[me] |= 1 << hole[i]);
+                }
+                act_on(&mut h, act).unwrap();
+            }
+            let me = h.actor()?;
+            s.chances(&h, h.hole(me))?;
+            let paid = f64::from(h.contrib(me));
+            let all: Vec<&dyn Player> = vec![s; h.n()];
+            Some((
+                play(&h, &all, &mut rng).0[me] + paid,
+                h.hole(me),
+                thrown[me],
+            ))
+        };
+        let threads = theta_runtime::resources::threads();
+        let some = |k: usize| -> Vec<_> {
+            let k = k as u64 * 1_000;
+            (k + 1..=k + 1_000).filter_map(one).collect()
+        };
+        let came = numbered(deals as usize / 1_000, threads, some).concat();
+        let n = came.len() as f64;
+        let mean = came.iter().map(|x| x.0).sum::<f64>() / n;
+        let spread = came.iter().map(|x| (x.0 - mean).powi(2)).sum::<f64>() / n;
+        let few = &came[..most.min(came.len())];
+        let said: Vec<f64> = (few.iter().zip(1..))
+            .map(|(&(_, hole, thrown), seed)| {
+                // A seed of its own for each, or all of them would meet the same few deals.
+                let all = s.tried(line, hole, thrown, None, 250, seed * 7919);
+                all.unwrap().choices.iter().map(|x| x.chance * x.wins).sum()
+            })
+            .collect();
+        let m = said.len() as f64;
+        let told = said.iter().sum::<f64>() / m;
+        let apart = said.iter().map(|x| (x - told).powi(2)).sum::<f64>() / m;
+        [mean, (spread / n).sqrt(), told, (apart / m).sqrt()]
+    }
+
+    /// With three and four players in the pot, before and after a draw: no count to the end there is to compare with.
+    #[test]
+    fn what_is_said_of_many_players_is_what_dealt_hands_win() {
+        use crate::rules::BetAction::Raise;
+        for (players, stack) in [(3, 400), (3, 60), (4, 400)] {
+            let mut t = TableTrainer::new(TableSpec::whole_hand(players, stack, 1)).unwrap();
+            t.train(300, 2);
+            let s = t.strategy();
+            let called = [vec![B(Raise)], vec![B(Call); players - 1]].concat();
+            // Then the draws most of them make.
+            let mut drawn = called.clone();
+            for _ in 0..players {
+                let x = s
+                    .line(&drawn)
+                    .and_then(crate::solve::spot::Line::spot)
+                    .unwrap();
+                let often = |i: usize| x.rows.iter().map(|r| r.weight * r.chances[i]).sum::<f64>();
+                let most = (0..x.choices.len()).max_by(|&i, &j| often(i).total_cmp(&often(j)));
+                drawn.push(x.choices[most.unwrap()]);
+            }
+            for line in [called, drawn] {
+                let [won, off, said, off_said] = dealt_and_tried(&s, &line, 1_500, 600_000);
+                let off = off.hypot(off_said);
+                assert!(off < 5.0, "too few hands went along {line:?}: {off}");
+                assert!(
+                    (won - said).abs() < 4.0 * off,
+                    "{players} with {stack}, {line:?}: {won} {said} ± {off}"
+                );
+            }
+        }
+    }
+
     /// With six hands out most deals clash, and every decision is still judged.
     #[test]
     fn the_first_of_six_players_is_judged() {

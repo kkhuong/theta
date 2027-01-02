@@ -13,8 +13,9 @@ import { bb } from './simsmodel.js';
 
 /** @typedef {{ actor: string, street: string, drawing: boolean, pot: number, stack: number | null, choices: string[], mix: number[], took?: string | null }} Step */
 /** Hands with the same live cards: their share of the range, a chance for each choice, and what each wins in chips where that was asked for. @typedef {{ live: string, weight: number, chances: number[], values: (number | null)[] }} Row */
+/** What the choices of one hand win, by playing them out. @typedef {{ known: boolean, choices: { choice: string, chance: number, wins: number, error: number }[], problem: string | null }} Yours */
 /** What every ready answer of badugi_study says. @typedef {{ line: string[], tables: number[], stacks_bb: number[], stack_bb: number, deep_above_bb: number, big_blind: number, status: string, history: Step[],
- *   exact_possible: boolean, exact_off: number | null, exact_from: string | null, exact_after: number, exact_by_net: boolean, net_problem: string | null, pot: number, seats: string[] }} Told */
+ *   exact_possible: boolean, exact_off: number | null, exact_from: string | null, exact_after: number, exact_by_net: boolean, net_problem: string | null, pot: number, seats: string[], yours: Yours | null }} Told */
 /** A decision. @typedef {Told & Step & { ready: true, over: false, hands: Row[], to_call: number, unseen: number }} Spot */
 /** The end of a hand. @typedef {Told & { ready: true, over: true }} Over */
 /** An answer of badugi_study, which no golden holds: it takes a trained table. @typedef {Spot | Over | { ready: false, status: string, tables: number[] }} Study */
