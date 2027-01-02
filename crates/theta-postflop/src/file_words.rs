@@ -234,6 +234,7 @@ pub struct Caller {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Typed {
+    players: Option<serde::de::IgnoredAny>,
     algorithm: Option<TypedAlgorithm>,
     equity: Option<Value>,
 }
@@ -272,6 +273,11 @@ impl Caller {
     /// The payoff model in words; None: the caller says nothing of it.
     pub fn paid(&self) -> Option<&Value> {
         self.payoffs.as_ref().or(self.spot.as_ref().and_then(|s| s.equity.as_ref())).filter(|p| p.is_object())
+    }
+
+    /// What was typed names its players in a list, as `postflop_solve_multiway` does.
+    pub fn lists_players(&self) -> bool {
+        self.spot.as_ref().is_some_and(|spot| spot.players.is_some())
     }
 
     /// The one of Pio's algorithms the settings name; None: theta's own.

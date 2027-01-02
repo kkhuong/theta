@@ -482,7 +482,7 @@ fn game_of_two(game: &Game) -> GameInWords<'_> {
         json!({"street": street, "cards": dealt, "line": rule.line, "spr": rule.spr, "players": rule.sizes.each_ref().map(|s| s.as_ref().map(menu_in_words))})
     });
     GameInWords {
-        board: &config.board, pot: config.pot, stacks: vec![config.eff_stack; 2], menus: &config.sizes, runout_rules: runout_rules.collect(), bets_and_raises_per_street: config.cap as u32, chip_unit: config.chip_unit,
+        board: &config.board, pot: config.pot, stacks: vec![config.eff_stack; 2], menus: &config.sizes, runout_rules: runout_rules.collect(), bets_and_raises_per_street: config.cap, chip_unit: config.chip_unit,
         allin_threshold: config.allin_threshold, allin_commit: config.allin_commit,
         caps: json!({"max_bet": config.caps.max_bet, "max_bet_total": config.caps.max_bet_total, "max_raises": config.caps.max_raises, "bet_increment": config.caps.bet_increment, "min_bet": config.caps.min_bet}),
         rake: RakeInWords { fraction: game.rake_fraction, cap: game.rake_cap, folds: game.rake_folds },
@@ -716,7 +716,7 @@ enum Pot {
 impl Pot {
     fn of(file: &Index) -> Pot {
         match file.words.players {
-            2 if file.settings().pointer("/spot/players").is_some() => Pot::TwoAsMore,
+            2 if Caller::of(file.settings()).is_ok_and(|caller| caller.lists_players()) => Pot::TwoAsMore,
             2 => Pot::TwoPlayers,
             _ => Pot::ThreeAndMore,
         }
