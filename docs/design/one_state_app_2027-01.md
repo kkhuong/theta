@@ -53,18 +53,21 @@ show and not to keep. (Settled with F3, 2027-01-02.)
 
 ## The parts of the Postflop page
 
-`postflopPage` is one function of 1,780 lines with about a hundred inner functions over shared variables. After commit 5 the parts share one object, the open spot (its handle, question, line, decision and accuracy), and nothing else:
+`postflopPage` is one function of 1,780 lines with about a hundred inner functions over shared variables. After commit 5 the parts share one object, the open spot (its handle, line, decision, answer and view); what one does for another stands in what it returns, and the rest it keeps to
+itself. The cut is a script, `scripts/cut-postflop-page.mjs`, tried on the page of 2 January (eight smoke pages pass):
 
 | Part | Shows or does |
 |---|---|
-| `postflop.js` | puts the parts on the page; keys; leaving. Under 200 lines |
+| `postflop.js` | puts the parts on the page; keys; leaving. Some 130 lines |
 | `postflop/setup.js` | the spot form: board, ranges, sizes, accuracy, the memory line |
 | `postflop/solving.js` | Solve, Solve further, Exact; the nodelocks of the spot before put back; the accuracy line |
 | `postflop/decision.js` | the line, the actions, the grid and the hands of one decision |
 | `postflop/bestresponse.js` | best response and WHY over the grid |
 | `postflop/values.js` | EV, equity and EQR of the two players |
 | `postflop/ladder.js` | the exploit ladder |
-| `postflop/side.js` | game value, nodelocks, player model |
+| `postflop/nodelocks.js` | nodelocks, trust the read, player models |
+| `postflop/side.js` | the pane on the right: game value, both ranges; the trainer |
+| `postflop/sims.js` | the Sims screen and the flop reports |
 | `postflop/files.js` | open, save, autosave |
 
 3-way and 4-way use the same parts where they show the same thing (commit 6).
