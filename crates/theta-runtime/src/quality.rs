@@ -564,7 +564,7 @@ impl Quality {
             said.push(format!("not settled yet: {}", rule.missing.join(", ")));
         }
         if let Some(rule) = m.stop_rule.as_ref().filter(|rule| rule.settled) {
-            said.extend(rule.still.iter().filter(|s| s.by == StillBy::Worth).map(|s| format!("settled: {}", s.text)));
+            said.extend(rule.still.iter().filter(|still| still.by == StillBy::Worth).map(|still| format!("settled: {}", still.text)));
         }
         said.extend(not_good.iter().map(|n| n.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));

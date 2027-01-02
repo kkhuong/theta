@@ -283,7 +283,7 @@ impl Sampled<'_> {
 
     /// Of the whole hand.
     pub(super) fn hand(&self) -> Quality {
-        let common = || self.accuracy.iter().flat_map(|a| a.common());
+        let common = || self.accuracy.iter().flat_map(|accuracy| accuracy.common());
         let moved = self
             .accuracy
             .and_then(Accuracy::farthest)
@@ -368,19 +368,19 @@ impl Sampled<'_> {
 }
 
 /// How far the decision moved that is farthest from standing still, and for how much, in words.
-fn moved(f: &Farthest, setup: &HandSetup) -> String {
-    let worth = match f.worth_bb {
-        _ if f.points < SETTLED_MOVE_POINTS => String::new(),
-        Some(worth) if f.only_its_worth_is_small() => format!(", worth only {}bb there", two_digits(worth)),
+fn moved(farthest: &Farthest, setup: &HandSetup) -> String {
+    let worth = match farthest.worth_bb {
+        _ if farthest.points < SETTLED_MOVE_POINTS => String::new(),
+        Some(worth) if farthest.only_its_worth_is_small() => format!(", worth only {}bb there", two_digits(worth)),
         Some(worth) => format!(", worth {}bb there", two_digits(worth)),
         None => String::new(),
     };
-    format!("{} moved {:.1} points{worth}", spot_in_words(&f.line, setup), f.points)
+    format!("{} moved {:.1} points{worth}", spot_in_words(&farthest.line, setup), farthest.points)
 }
 
 /// By which part of the rule the play stands still.
 fn still(look: &Look, setup: &HandSetup) -> Option<Still> {
-    let farthest = look.farthest.as_ref().filter(|f| f.stands_still())?;
+    let farthest = look.farthest.as_ref().filter(|farthest| farthest.stands_still())?;
     let by = if farthest.only_its_worth_is_small() { StillBy::Worth } else { StillBy::Frequencies };
     Some(Still { by, text: moved(farthest, setup) })
 }
@@ -393,7 +393,7 @@ fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
         format!("all seats together can still gain {least} to {most}bb{}", if look.plays_on { " before the flop" } else { "" })
     };
     let moves = || match &look.farthest {
-        Some(f) => moved(f, setup),
+        Some(farthest) => moved(farthest, setup),
         None => "nobody knows yet how far the play still moves".into(),
     };
     [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moves)].into_iter().flatten().collect()
@@ -403,7 +403,7 @@ fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
 pub(super) fn settling(p: &theta_preflop::mc::Progress, learnt_before: u64, setup: &HandSetup) -> String {
     let mut said = vec![format!("{} hands", rounded(learnt_before + p.deals))];
     let settled = p.look.as_ref().is_some_and(Look::settled);
-    said.extend(p.look.as_ref().filter(|l| !l.settled()).map(|l| format!("At the look at {}: {}", rounded(l.deals), missing(l, setup).join("; "))));
+    said.extend(p.look.as_ref().filter(|look| !look.settled()).map(|look| format!("At the look at {}: {}", rounded(look.deals), missing(look, setup).join("; "))));
     match p.time_left_ms {
         _ if p.measuring => said.push("Measuring what can still be gained".into()),
         _ if settled => said.push("Settled".into()),

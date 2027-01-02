@@ -238,7 +238,7 @@ impl Until {
     /// The deals it is sure to take, or may take under a target: what an estimate of its time goes by.
     pub fn least(self) -> u64 {
         match self {
-            Until::Deals(n) | Until::Indicator { most: n, .. } => n,
+            Until::Deals(most) | Until::Indicator { most, .. } => most,
             Until::Settled => MIN_DEALS,
         }
     }
@@ -246,7 +246,7 @@ impl Until {
     /// The deals it takes at most: what its sampling ([`super::Stretch`]) is made for.
     pub fn most(self) -> u64 {
         match self {
-            Until::Deals(n) | Until::Indicator { most: n, .. } => n,
+            Until::Deals(most) | Until::Indicator { most, .. } => most,
             Until::Settled => u64::MAX,
         }
     }
@@ -372,13 +372,13 @@ impl McSolver {
         let mut run = Run { until, learnt_before: self.learnt_from(), started: Instant::now(), start_ms, dealt: 0, total: 0, time_left: TimeLeft::new(start_ms), look: None };
         let mut cancelled = false;
         match until {
-            Until::Deals(n) | Until::Indicator { most: n, .. } => run.total = n,
+            Until::Deals(most) | Until::Indicator { most, .. } => run.total = most,
             // (A hand may have settled before: in its file, or in the run before.)
             Until::Settled => cancelled = !self.look_in(&mut run, control)?,
         }
         let chunk = match until {
             Until::Indicator { interval, .. } if interval > 0 => interval,
-            Until::Deals(n) if !control.active() => n,
+            Until::Deals(most) if !control.active() => most,
             _ if control.chunk == 0 => 25_000,
             _ => control.chunk,
         };
@@ -495,7 +495,7 @@ impl Run {
             Until::Settled => {
                 // (Where it should have settled by what is known; before the first look that is the first look, the earliest there is.)
                 let learnt = self.learnt_before + self.dealt;
-                let expected = self.look.as_ref().map_or_else(|| next_look(learnt), |l| l.expected_deals().max(next_look(learnt)));
+                let expected = self.look.as_ref().map_or_else(|| next_look(learnt), |look| look.expected_deals().max(next_look(learnt)));
                 let more = if at == At::Done { 0 } else { expected - learnt };
                 Progress {
                     fraction: share(self.dealt + more),

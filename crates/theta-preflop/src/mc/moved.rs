@@ -117,13 +117,13 @@ pub struct Learnt {
 impl super::Accuracy {
     /// The decisions the hand comes to often ([`COMMON`]).
     pub fn common(&self) -> impl Iterator<Item = &Learnt> {
-        self.decisions.iter().filter(|d| d.reached >= COMMON)
+        self.decisions.iter().filter(|decision| decision.reached >= COMMON)
     }
 
     /// The common decision that moved the most, and how far, points. None: of some nobody knows how far it moved.
     pub fn farthest(&self) -> Option<(&Learnt, f64)> {
-        let moved: Vec<(&Learnt, f64)> = self.common().map(|d| Some((d, d.moved?.points))).collect::<Option<_>>()?;
-        moved.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
+        let moved: Vec<(&Learnt, f64)> = self.common().map(|decision| Some((decision, decision.moved?.points))).collect::<Option<_>>()?;
+        moved.into_iter().max_by(|one, other| one.1.total_cmp(&other.1))
     }
 }
 
@@ -264,19 +264,19 @@ impl Decision {
         } else {
             0.0
         };
-        let lost = |b: usize| -> Option<f64> {
-            let change = |a: usize| now[b][a] - f64::from(was.plays[b * actions + a]);
-            let moved: Vec<usize> = (0..actions).filter(|&a| change(a).abs() > ROUNDING).collect();
+        let lost = |bucket: usize| -> Option<f64> {
+            let change = |action: usize| now[bucket][action] - f64::from(was.plays[bucket * actions + action]);
+            let moved: Vec<usize> = (0..actions).filter(|&action| change(action).abs() > ROUNDING).collect();
             if moved.is_empty() {
                 return Some(0.0);
             }
-            let values = self.action_values(b)?;
-            let won = moved.iter().map(|&a| change(a) * values[a]).sum::<f64>();
+            let values = self.action_values(bucket)?;
+            let won = moved.iter().map(|&action| change(action) * values[action]).sum::<f64>();
             won.is_finite().then(|| won.max(0.0))
         };
         let worth = (0..self.buckets())
-            .filter(|&b| range[b] > 0.0)
-            .map(|b| Some(range[b] * lost(b)?))
+            .filter(|&bucket| range[bucket] > 0.0)
+            .map(|bucket| Some(range[bucket] * lost(bucket)?))
             .sum::<Option<f64>>()
             .map(|lost| if all > 0.0 { lost / all } else { 0.0 });
         let mut gaps: Vec<(f64, f64)> = (0..self.buckets())

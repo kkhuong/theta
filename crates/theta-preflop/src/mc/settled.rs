@@ -81,18 +81,18 @@ impl Farthest {
     fn of(accuracy: &Accuracy, big_blind: f64) -> Option<Farthest> {
         let common: Vec<Farthest> = accuracy
             .common()
-            .map(|d| {
-                let moved = d.moved?;
+            .map(|decision| {
+                let moved = decision.moved?;
                 Some(Farthest {
-                    line: d.line.clone(),
+                    line: decision.line.clone(),
                     points: moved.points,
                     worth_bb: moved.worth.map(|worth| worth / big_blind),
                 })
             })
             .collect::<Option<_>>()?;
-        common.into_iter().max_by(|a, b| {
-            let still = (!a.stands_still()).cmp(&!b.stands_still());
-            still.then(a.points.total_cmp(&b.points))
+        common.into_iter().max_by(|one, other| {
+            let still = (!one.stands_still()).cmp(&!other.stands_still());
+            still.then(one.points.total_cmp(&other.points))
         })
     }
 }
@@ -125,9 +125,9 @@ impl AllSeats {
     pub fn of(gains: &[Gain], big_blind: f64) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
         AllSeats {
-            at_least: sum(|g| g.at_least) / big_blind,
-            error: sum(|g| g.error * g.error).sqrt() / big_blind,
-            at_most: sum(|g| g.at_most) / big_blind,
+            at_least: sum(|gain| gain.at_least) / big_blind,
+            error: sum(|gain| gain.error * gain.error).sqrt() / big_blind,
+            at_most: sum(|gain| gain.at_most) / big_blind,
         }
     }
 
@@ -195,11 +195,11 @@ impl Look {
     /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement and its worth about as their
     /// square root.
     pub fn expected_deals(&self) -> u64 {
-        let too_far = self.farthest.as_ref().map_or(1.0, |f| {
-            let worth = f
+        let too_far = self.farthest.as_ref().map_or(1.0, |farthest| {
+            let worth = farthest
                 .worth_bb
                 .map_or(f64::INFINITY, |worth| worth / SETTLED_MOVE_WORTH_BB);
-            (f.points / SETTLED_MOVE_POINTS).min(worth)
+            (farthest.points / SETTLED_MOVE_POINTS).min(worth)
         });
         let times = (too_far * too_far)
             .max(self.gain.at_least / gain_limit_bb(self.plays_on))
@@ -225,7 +225,7 @@ impl McSolver {
             self.measure(threads, Care::UntilDecided)?;
         }
         let big_blind = self.big_blind_value()?;
-        Ok(self.accuracy.as_ref().map(|a| Look::of(a, big_blind)))
+        Ok(self.accuracy.as_ref().map(|accuracy| Look::of(accuracy, big_blind)))
     }
 
     /// What a big blind is worth in the unit of the hand's EVs.
