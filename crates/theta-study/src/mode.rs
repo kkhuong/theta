@@ -238,6 +238,15 @@ pub fn off_text(pct: f64) -> String {
     format!("off by {pct:.*}% of the pot on average", digits(pct))
 }
 
+/// Three digits that count, and no more: 0.0005, 0.025, 4.11.
+pub fn three_digits(pct: f64) -> f64 {
+    if pct == 0.0 || !pct.is_finite() {
+        return pct;
+    }
+    let places = (2 - pct.abs().log10().floor() as i32).clamp(0, 12);
+    format!("{pct:.*}", places as usize).parse().unwrap_or(pct)
+}
+
 fn digits(pct: f64) -> usize {
     if pct < 0.1 {
         3
@@ -648,6 +657,7 @@ mod tests {
         assert_eq!(text(json!({"flop": "50", "turn": [66], "river": 75, "raise": "60"}), 0), "the same sizes");
         assert!(text(json!({"bet": "25,50,75,100", "raise": "60"}), 2).contains("flop bet 50 (was 25,50,75,100)"), "{}", text(json!({"bet": "25,50,75,100", "raise": "60"}), 2));
         assert!(text(json!({"bet": "50", "raise": "60", "oop": {"bet": "25,50,75"}}), 2).contains("oop turn bet 50 (was 25,50,75)"));
+        assert_eq!([0.0005, 0.025, 4.11124853, 0.1, 2.0, 30.04, 0.0].map(three_digits), [0.0005, 0.025, 4.11, 0.1, 2.0, 30.0, 0.0]);
         assert_eq!(accuracy_text(1.43), "accurate to 1.4% of the pot");
         assert_eq!(accuracy_text(0.456), "accurate to 0.46% of the pot");
     }

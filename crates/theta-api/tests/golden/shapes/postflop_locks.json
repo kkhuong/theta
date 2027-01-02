@@ -304,6 +304,12 @@
       "[]": "string"
     },
     "model": "null",
+    "target": {
+      "accuracy_of": "string",
+      "accuracy_pct": "number",
+      "from": "string",
+      "max_iterations": "number"
+    },
     "trust": "null"
   },
   "postflop_node": {

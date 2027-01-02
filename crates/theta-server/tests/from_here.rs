@@ -9,7 +9,7 @@ use std::process::Command;
 fn what_the_screen_says_of_a_decision_and_of_solving_on() {
     let call = |op: &str, args: Value| theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json;
     call("postflop_solve", json!({"handle": "fh", "board": "Ks9d5c2h", "pot": 20, "stack": 40, "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-        "bets": {"turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50", "raise": "100"}}, "accuracy": 0, "max_iterations": 12}));
+        "bets": {"turn": {"bet": "50", "raise": "100"}, "river": {"bet": "50", "raise": "100"}}, "accuracy": 0.1, "max_iterations": 12}));
     let here = call("postflop_accuracy_at", json!({"handle": "fh", "line": "check, check, 7c"}))["here"].clone();
     let sizes = call("postflop_other_sizes", json!({"handle": "fh", "line": "check, check, 7c", "sizes": [25, 120]}));
     let solved_on = call("postflop_solve_on", json!({"handle": "fh", "line": "check, check, 7c"}));

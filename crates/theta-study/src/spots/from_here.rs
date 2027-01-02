@@ -9,6 +9,7 @@
 //! The engine's part is `theta_postflop::solver::cut_out`; why it is done so, and what it measured: docs/design/solve_on_from_here_2027-01-01.md.
 
 use super::action::DecisionAt;
+use super::aim::{Goal, LEAST, OF_A_NEW_SOLVE, OF_THE_CALL, REACHED};
 use super::lock::compare_nodes;
 use super::*;
 use crate::postflop::PerPlayer;
@@ -20,9 +21,6 @@ use theta_runtime::error::Error;
 
 /// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
 pub(super) const SOLVED_PCT: f64 = 1.0;
-/// What a decision is solved on to, % of the pot there, where the call names nothing.
-pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
-pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
 /// Iterations between two looks at how exact it is.
 pub(super) const LOOK_EVERY: u32 = 25;
 /// What the whole hand may be less exact than before, % of the pot: a rounding.
@@ -195,9 +193,8 @@ pub(super) fn named(
     Ok((path, line, at))
 }
 
-/// The accuracy a call asks for, % of the pot at the decision.
-pub(super) fn accuracy_asked(accuracy: Option<f64>) -> Result<f64, Error> {
-    let accuracy = accuracy.unwrap_or(DEFAULT_ACCURACY_PCT);
+/// An accuracy a part can be solved to, % of the pot at the decision.
+pub(super) fn accuracy_asked(accuracy: f64) -> Result<f64, Error> {
     if accuracy.is_finite() && accuracy > 0.0 {
         Ok(accuracy)
     } else {
@@ -205,9 +202,9 @@ pub(super) fn accuracy_asked(accuracy: Option<f64>) -> Result<f64, Error> {
     }
 }
 
-/// The most iterations a call asks for.
-pub(super) fn iterations_asked(most: Option<u32>) -> Result<u32, Error> {
-    match most.unwrap_or(DEFAULT_ITERATIONS) {
+/// The most iterations of a part.
+pub(super) fn iterations_asked(most: u32) -> Result<u32, Error> {
+    match most {
         0 => Err("max_iterations: at least 1".into()),
         most => Ok(most),
     }
@@ -280,6 +277,8 @@ struct AccuracyAt {
     whole: Whole,
     /// postflop_solve_on takes this decision: it is on a turn or a river, hands come there, and the spot can be solved on at all.
     can_solve_on: bool,
+    /// To what, where the call names nothing.
+    solve_on: SolveOnTo,
     /// [`Whole::ranges_text`], where the decision itself is solved.
     ranges_text: Option<String>,
 }
@@ -310,6 +309,7 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
     Ok(Output {
         json: json!(AccuracyAt {
             can_solve_on,
+            solve_on: SolveOnTo::of(spot.goal(None, None)),
             handle,
             path,
             line,
@@ -330,6 +330,38 @@ pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
 
 // ---------------------------------------------------------------- postflop_solve_on
 
+/// What a decision is solved on to: the numbers of the solve the spot was made by, as every operation that solves it again ([`Goal`]).
+#[derive(Serialize)]
+struct SolveOnTo {
+    /// % of the pot at the decision.
+    accuracy: f64,
+    accuracy_from: &'static str,
+    max_iterations: u64,
+    /// "to 0.025% of the pot here, as this hand was solved".
+    to_text: String,
+}
+
+impl SolveOnTo {
+    fn of(goal: Goal) -> SolveOnTo {
+        let why = match goal.from {
+            OF_THE_CALL => "as asked",
+            REACHED => "what this hand had reached",
+            LEAST => "the least there is",
+            OF_A_NEW_SOLVE => "as a new solve",
+            _ => "as this hand was solved",
+        };
+        SolveOnTo {
+            accuracy: goal.accuracy,
+            accuracy_from: goal.from,
+            max_iterations: goal.max,
+            to_text: format!(
+                "to {}% of the pot here, {why}",
+                crate::mode::three_digits(goal.accuracy)
+            ),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SolveOnArgs {
@@ -347,8 +379,8 @@ struct SolveOnArgs {
 
 pub fn solve_on_schema() -> Value {
     let mut properties = place();
-    properties["accuracy"] = json!({"type": "number", "default": DEFAULT_ACCURACY_PCT, "description": "Solve until neither player's mistake from here on is above this % of the pot here."});
-    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "default": DEFAULT_ITERATIONS, "description": "Most iterations."});
+    properties["accuracy"] = json!({"type": "number", "description": "Solve until neither player's mistake from here on is above this % of the pot here. Default: what the spot was solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached."});
+    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "description": "Most iterations. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river."});
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "line"], "properties": properties})
 }
 
@@ -385,9 +417,10 @@ struct SolvedOn {
     ending: Ending,
     /// [`Ending::said`].
     said: &'static str,
-    /// The accuracy asked for, % of the pot here, and whether the play that was put in has it. (Guarded play can leave more: what it would have to give
+    /// The accuracy it was to have, and whether the play that was put in has it. (Guarded play can leave more: what it would have to give
     /// up to close the rest, another hand would take.)
-    accuracy: f64,
+    #[serde(flatten)]
+    to: SolveOnTo,
     reached: bool,
     /// The iterations ended before the new play was as exact as asked.
     ran_out: bool,
@@ -458,15 +491,16 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         refuse_multiway(file)?;
         return Err("solving on changes the spot, so it takes an open one: open the file with postflop_load and give its handle".into());
     }
-    let (accuracy, cap) = (
-        accuracy_asked(asked.accuracy)?,
-        iterations_asked(asked.max_iterations)?,
-    );
     let (handle, spot) = spot_to_read(&asked.handle, &None)?;
     let mut spot = spot.lock().unwrap();
     let (path, line, _) = named(&mut spot, &asked.line)?;
     spot.engine.may_edit_locks()?;
     may_solve_on(&spot, 1)?;
+    let goal = spot.goal(asked.accuracy, asked.max_iterations.map(u64::from));
+    let (accuracy, cap) = (
+        accuracy_asked(goal.accuracy)?,
+        iterations_asked(u32::try_from(goal.max).unwrap_or(u32::MAX))?,
+    );
     if !past_the_flop(&spot, &path) {
         return Err("solving on from here is for a turn or a river: from a decision on the flop it is nearly the whole hand, which postflop_resolve solves on".into());
     }
@@ -497,9 +531,10 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         .whole
         .ranges_text()
         .filter(|_| matches!(ending, Ending::PutIn | Ending::ExactAlready));
+    let to = SolveOnTo::of(goal);
     let text = format!(
-        "{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average{}",
-        ending.said(&path), before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct,
+        "{path}: {} ({})\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average{}",
+        ending.said(&path), to.to_text, before.here.text(), after.here.text(), before.whole.exploitability_pct, after.whole.exploitability_pct,
         ranges_text.as_ref().map_or(String::new(), |text| format!("\n{text}"))
     );
     let done = SolvedOn {
@@ -508,7 +543,7 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
         path,
         line,
         ending,
-        accuracy,
+        to,
         reached: after.here.largest_pct() <= accuracy,
         ran_out,
         guarded,

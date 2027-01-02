@@ -33,6 +33,12 @@
     },
     "path": "string",
     "ranges_text": "null",
+    "solve_on": {
+      "accuracy": "number",
+      "accuracy_from": "string",
+      "max_iterations": "number",
+      "to_text": "string"
+    },
     "whole": {
       "best_response": {
         "ip": "number",
@@ -408,6 +414,7 @@
   },
   "postflop_solve_on": {
     "accuracy": "number",
+    "accuracy_from": "string",
     "after": {
       "comes": {
         "ip": "number",
@@ -507,6 +514,7 @@
     "line": {
       "[]": "string"
     },
+    "max_iterations": "number",
     "node": {
       "actions": {
         "[]": {
@@ -627,6 +635,7 @@
       }
     },
     "said": "string",
+    "to_text": "string",
     "whole_after": {
       "best_response": {
         "ip": "number",

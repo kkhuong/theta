@@ -2830,8 +2830,8 @@ Solve a turn or river of a solved 2-way postflop spot on from one decision, far 
 |---|---|---|---|---|
 | `handle` | string | yes |  | A spot solved by postflop_solve (or loaded). |
 | `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
-| `accuracy` | number |  | `0.1` | Solve until neither player's mistake from here on is above this % of the pot here. |
-| `max_iterations` | integer |  | `2000` | Most iterations. |
+| `accuracy` | number |  |  | Solve until neither player's mistake from here on is above this % of the pot here. Default: what the spot was solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. |
+| `max_iterations` | integer |  |  | Most iterations. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
 
 
 ## postflop_other_sizes

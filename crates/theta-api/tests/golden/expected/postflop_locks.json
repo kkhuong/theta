@@ -1938,7 +1938,13 @@
         "edits": 1,
         "incentives": [],
         "trust": null,
-        "model": null
+        "model": null,
+        "target": {
+          "accuracy_pct": 0.2,
+          "accuracy_of": "largest gain",
+          "max_iterations": 1200,
+          "from": "the solve's own"
+        }
       },
       "text": [
         "r:0",
@@ -5591,7 +5597,13 @@
         "edits": 3,
         "incentives": [],
         "trust": null,
-        "model": null
+        "model": null,
+        "target": {
+          "accuracy_pct": 0.5,
+          "accuracy_of": "largest gain",
+          "max_iterations": 1200,
+          "from": "the solve's own"
+        }
       },
       "text": [
         "r:0",

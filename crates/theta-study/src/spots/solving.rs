@@ -21,7 +21,8 @@ struct Running<'a> {
     est: Option<Value>,
     begun: bool,
     rule: Rule,
-    /// In the pot's unit.
+    /// % of the pot, and in the pot's unit.
+    target_pct: f64,
     target: f64,
     max: u64,
     from: u64,
@@ -57,6 +58,7 @@ impl Running<'_> {
         m["handle"] = json!(self.handle);
         m["estimate"] = json!(self.est);
         m["accuracy_of"] = json!(self.rule);
+        m["target_exploitability_pct"] = json!(self.target_pct);
         m["exploitability"] = json!(r.exploitability);
         m["exploitability_pct"] = json!(pct);
         m["ev"] = json!(r.ev);
@@ -198,7 +200,7 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     let grid = |done: u64| pace.check_every.after(done);
     let when = Limits { clock: time_limit, since: started, timing, guard, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
     let mut s = Running {
-        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at,
+        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target_pct: accuracy, target, max, from: start_at, done: start_at,
         gpu, both, brought_back: true, results, fresh: true, both_gains: vec![], timeline: vec![], iterate_ms: 0.0, tracked, target_at: None,
     };
     let theta_postflop::run::Ended { iterations: done, why, guard: gr, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;

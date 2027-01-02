@@ -13,7 +13,7 @@
      "turn": { "bet": "50", "raise": "100" },
      "river": { "bet": "50", "raise": "100" }
     },
-    "accuracy": 0,
+    "accuracy": 0.1,
     "max_iterations": 20,
     "handle": "g-from-here"
    }
