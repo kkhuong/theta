@@ -11,7 +11,7 @@
 #   scripts/unsafe-checks.sh --kani-harness NAME  these Kani harnesses (repeatable; what each CI job of kani.yml runs)
 #   scripts/unsafe-checks.sh --asan-suite     the whole workspace's tests under AddressSanitizer (but theta-check,
 #                                              which needs the network): the phase-end run. In groups of ASAN_GROUP test files
-#                                              (default 25), whose programs are deleted once they ran: all 377 at once filled a
+#                                              (default 25), whose programs are deleted once they ran: all 373 at once filled a
 #                                              hosted Mac's disk while linking. (The examples, no tests, are not built.)
 #   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy, --kani-jobs N
 #
