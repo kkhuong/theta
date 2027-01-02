@@ -3235,7 +3235,7 @@ export interface Answers {
     pot: number;
     strategy?: Array<number>;
   };
-  quiz_grade: { best: number; ev_loss: null | number; ev_loss_pct_pot: null | number; frequency: number; verdict: string; without_ev: null | number; words: string; };
+  quiz_grade: { best: null | number; ev_loss: null | number; ev_loss_pct_pot: null | number; frequency: number; verdict: string; without_ev: null | number; words: string; };
   postflop_report: {
     accuracy_of?: string;
     bunching?: { method: string; reason: string; };

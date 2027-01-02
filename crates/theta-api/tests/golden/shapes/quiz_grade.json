@@ -1,6 +1,9 @@
 {
   "quiz_grade": {
-    "best": "number",
+    "best": [
+      "null",
+      "number"
+    ],
     "ev_loss": [
       "null",
       "number"

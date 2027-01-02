@@ -82,7 +82,7 @@
       "json": {
         "verdict": "not_judged",
         "frequency": 0.0,
-        "best": 0,
+        "best": null,
         "ev_loss": null,
         "ev_loss_pct_pot": null,
         "without_ev": 1,
@@ -97,14 +97,14 @@
       "json": {
         "verdict": "not_judged",
         "frequency": 0.9,
-        "best": 0,
+        "best": null,
         "ev_loss": null,
         "ev_loss_pct_pot": null,
         "without_ev": 1,
         "words": "Not judged"
       },
       "text": [
-        "not judged: the solve plays it 90% of the time, action 1, which it plays too, has no EV"
+        "not judged: the solve plays it 90% of the time, but action 1 has no EV"
       ]
     },
     {

@@ -60,7 +60,7 @@ pub fn grade(args: &Value) -> Result<Output, Error> {
         (Some(loss), Some(pct), _) => format!("EV loss {loss:.4} ({pct:.2}% of the pot)"),
         (Some(loss), None, _) => format!("EV loss {loss:.4}"),
         (None, _, Some(action)) if action != asked.action => {
-            format!("action {action}, which it plays too, has no EV")
+            format!("but action {action} has no EV")
         }
         (None, ..) => "its EV is not known".into(),
     };

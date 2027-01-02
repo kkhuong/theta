@@ -14,7 +14,7 @@
 // }
 
 /** @typedef {import('./simsmodel.js').StripCard | import('./simsmodel.js').FoldsCard} Card */
-/** @typedef {{ label: string, title?: string, run: () => unknown, off?: string | null | false }} CardTool */
+/** @typedef {{ label: string, title?: string, run: () => unknown, off?: string | null | false, key?: string }} CardTool */
 /**
  * @typedef {{ goTo: (index: number) => unknown, play: (index: number, token: string) => unknown, openFolds: (index: number) => unknown, canGo?: (index: number) => boolean, openStreet?: string | null,
  *   amount?: (x: import('./ui.js').Num) => string, streetTools?: (c: import('./simsmodel.js').StreetCard) => CardTool[] | undefined, cardTools?: (c: import('./simsmodel.js').SeatCard) => CardTool[] | undefined }} Does

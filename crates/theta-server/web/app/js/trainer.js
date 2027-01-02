@@ -3,7 +3,8 @@
 // your EV loss and a verdict; Space or Enter deals the next. The session score (hands, verdicts,
 // total EV lost) is kept in this browser.
 //
-//   openTrainer({ title, deal: () => hand | null, unit, board, fixed })   fixed: the decision is nodelocked, or its player plays as a model
+//   openTrainer({ title, deal: () => hand | null, unit, board, fixed, sampled })   fixed: the decision is nodelocked, or its player plays as a model;
+//                                                                                  sampled: the EVs are a Monte Carlo solve's
 //   hand: { label, cards?: "AhKh" | null, note, actions: decorated actions, strategy: [per action index],
 //           aev: [per action index], pot: what the pot is worth in the unit of the EVs (the server's pot_swing) }
 //
@@ -25,10 +26,10 @@ const NO_SCORE = { hands: 0, best: 0, good: 0, ok: 0, close: 0, costly: 0, mista
 export const scored = (score, graded) => (graded.verdict === 'not_judged' ? score
   : { ...score, hands: score.hands + 1, [graded.verdict]: (score[graded.verdict] ?? 0) + 1, loss: score.loss + (graded.ev_loss ?? 0) });
 
-export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false }) {
+export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false, sampled = false }) {
   let score = store.get('trainer.score', NO_SCORE);
   const d = h('dialog', { class: 'dlg', style: { width: 'min(620px, calc(100vw - 32px))' } });
-  const bodyEl = h('div', { class: 'dlg-body tr' });
+  const bodyEl = h('div', { class: 'dlg-body tr', tabindex: '-1', style: { outline: 'none' } });
   const scoreEl = h('span', { class: 'small muted num' });
   const close = () => { d.close(); d.remove(); };
   d.append(
@@ -79,7 +80,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
       if (answered && answered.chosen === action.index) key.classList.add('tr-chosen');
       return key;
     }));
-    const parts = [head, h('p', { class: 'small muted' }, answered ? (fixed ? 'This decision is nodelocked or played as a model: your choice is graded by EV, not by the mix.' : '') : 'What do you do? Click an action or press 1–9.'), acts];
+    const parts = [head, h('p', { class: 'small muted' }, answered ? [fixed ? 'This decision is nodelocked or played as a model: your choice is graded by EV, not by the mix.' : '', sampled ? 'These EVs are sampled (Monte Carlo): a small loss can be chance.' : ''].filter(Boolean).join(' ') : 'What do you do? Click an action or press 1–9.'), acts];
     if (answered) {
       const unknown = hand.actions.find((action) => action.index === answered.without_ev);
       parts.push(h('div', { class: `tr-verdict tr-${answered.verdict}` }, h('b', null, answered.words),
@@ -95,7 +96,8 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
       parts.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: next }, 'Next hand', h('kbd', null, 'Space'))));
     }
     clear(bodyEl, parts);
-    if (answered) bodyEl.querySelector('.btn.primary')?.focus({ preventScroll: true });
+    // (What had the focus is gone with the last drawing: without one in the dialog it hears no key.)
+    (answered ? bodyEl.querySelector('.btn.primary') : bodyEl)?.focus({ preventScroll: true });
   }
   d.addEventListener('keydown', (e) => {
     if (/^[1-9]$/.test(e.key) && hand && !answered) { const a = hand.actions[Number(e.key) - 1]; if (a) { choose(a.index); e.preventDefault(); } }

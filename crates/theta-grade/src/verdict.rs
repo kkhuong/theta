@@ -5,7 +5,8 @@
 //!    worth most is best, however rarely it is played.
 //! 3. From 1 % on it is costly where the solve plays it 5 % or more (a pure strategy too, with a better action elsewhere), else a mistake.
 //! 4. Without its own EV, or that of another action which the solve plays 5 % or more, it is not judged: no loss, and no part of a score.
-//! 5. Where the mix was typed in (a nodelock, a player who plays as a model) how often an action is played says nothing: the EV alone judges.
+//! 5. Where the mix was typed in (a nodelock, a player who plays as a model) how often an action is played says nothing: the EV alone judges, and
+//!    without the EV of any action it is not judged.
 
 use serde::Serialize;
 
@@ -88,13 +89,13 @@ pub struct Graded {
     pub verdict: Verdict,
     /// How often the solve makes the choice.
     pub frequency: f64,
-    /// The action worth most, of those with an EV; None: there is none.
+    /// The action worth most; None: not judged.
     pub best: Option<usize>,
     /// What the choice costs against it; None: not judged.
     pub ev_loss: Option<f64>,
     /// None: not judged, or a pot worth nothing.
     pub ev_loss_pct_pot: Option<f64>,
-    /// Why the choice is not judged: this action, itself or another that the solve plays, has no EV.
+    /// Why the choice is not judged: this action, itself or another that may be the best, has no EV.
     pub without_ev: Option<usize>,
 }
 
@@ -122,13 +123,13 @@ pub fn judge(choice: &Choice) -> Graded {
     };
     let frequency = often(choice.chosen);
     let without_ev = std::iter::once(choice.chosen)
-        .chain((0..choice.evs.len()).filter(|action| often(*action) >= PLAYED_AT_ALL))
+        .chain((0..choice.evs.len()).filter(|action| choice.fixed || often(*action) >= PLAYED_AT_ALL))
         .find(|action| ev(*action).is_none());
     if without_ev.is_some() {
         return Graded {
             verdict: Verdict::NotJudged,
             frequency,
-            best: best.map(|best| best.0),
+            best: None,
             ev_loss: None,
             ev_loss_pct_pot: None,
             without_ev,
@@ -257,6 +258,19 @@ mod tests {
         assert_eq!(
             judged(&[0.5, 0.5], &[None, None], 1),
             (Verdict::NotJudged, Some(1))
+        );
+        // Where the mix was typed in, how often says nothing: any action's.
+        let typed_in = judge(&Choice {
+            strategy: &[0.0, 1.0],
+            evs: &[None, Some(200.0)],
+            chosen: 1,
+            pot: Some(100.0),
+            standard_error: 0.0,
+            fixed: true,
+        });
+        assert_eq!(
+            (typed_in.verdict, typed_in.without_ev, typed_in.best),
+            (Verdict::NotJudged, Some(0), None)
         );
     }
 

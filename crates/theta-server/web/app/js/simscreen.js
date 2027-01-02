@@ -20,7 +20,7 @@
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
 //   save()                                            saves the solved spot (none: nothing to save)
-//   cardTools(node) -> [{ label, title, run, off }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed
+//   cardTools(node) -> [{ label, title, run, off, key }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed; key: the key that runs it
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
 //   nextCard(node) -> 'TURN' | 'RIVER' | null         what comes after the current decision when it ends the street
@@ -425,6 +425,8 @@ export function createSimScreen(adapter) {
       const a = n.actions[Number(e.key) - 1];
       if (a) { play(cur, a.token); return true; }
     }
+    const tool = adapter.cardTools?.(n)?.find((t) => t.key === e.key && !t.off);
+    if (tool) { tool.run(); return true; }
     return false;
   }
 
