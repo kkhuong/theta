@@ -40,7 +40,7 @@ impl Aside {
 
     fn read(&self) -> Result<theta_postflop::save::Index, Error> {
         let mut file = std::fs::File::open(&self.file).context(self.file.display())?;
-        theta_postflop::save::Index::read(&mut file).map_err(Error::from)
+        theta_postflop::save::Index::read(&mut file)
     }
 
     /// An error where the file is no longer the one written.
