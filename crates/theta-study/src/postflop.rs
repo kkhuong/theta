@@ -669,7 +669,7 @@ pub fn quiz_schema() -> Value {
 fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Grade {
     let known: Vec<Option<f64>> = evs.iter().map(|ev| ev.is_finite().then_some(*ev)).collect();
     let judged = theta_grade::quiz::judge(&theta_grade::quiz::Choice { strategy, evs: &known, chosen, pot: Some(pot), fixed });
-    let mix_ev: f64 = strategy.iter().zip(&known).filter_map(|(s, e)| Some(s * (*e)?)).sum();
+    let mix_ev: f64 = strategy.iter().zip(&known).filter_map(|(share, ev)| Some(share * (*ev)?)).sum();
     Grade {
         chosen, frequency: round(judged.frequency, 4), best: judged.best, ev_loss: judged.ev_loss.and_then(|loss| round(loss, 3)), ev_loss_pct_pot: judged.ev_loss_pct_pot.and_then(|pct| round(pct, 2)),
         mix_ev: round(mix_ev, 3), verdict: judged.verdict,
@@ -700,27 +700,27 @@ fn action_index(actions: &[Action], v: &Value) -> Result<usize, String> {
 }
 
 pub fn quiz(args: &Value) -> Result<Output, String> {
-    let a: QuizArgs = crate::parse(args)?;
-    let d = node_data(&a.handle, &a.file, &a.line)?;
-    let n = &d.node;
-    let NodeKind::Decision { player: p, pot, invested, .. } = n.kind else { return Err("the quiz needs a decision node".into()) };
-    let side = side_of(&n.rows[p]);
-    let board = d.board.iter().fold(0u64, |s, &c| s | 1u64 << c);
-    let t = theta_preflop::hands::combos();
-    let live: Vec<usize> = (0..N).filter(|&i| side.range[i] > 0.0 && t.cards[i] & board == 0).collect();
+    let asked: QuizArgs = crate::parse(args)?;
+    let data = node_data(&asked.handle, &asked.file, &asked.line)?;
+    let node = &data.node;
+    let NodeKind::Decision { player, pot, invested, .. } = node.kind else { return Err("the quiz needs a decision node".into()) };
+    let side = side_of(&node.rows[player]);
+    let board = data.board.iter().fold(0u64, |s, &c| s | 1u64 << c);
+    let combos = theta_preflop::hands::combos();
+    let live: Vec<usize> = (0..N).filter(|&i| side.range[i] > 0.0 && combos.cards[i] & board == 0).collect();
     if live.is_empty() {
         return Err("the player to act has no hands here".into());
     }
-    let i = match &a.hand {
-        Some(h) => {
-            let i = combo_of_name(h.trim()).ok_or_else(|| format!("not a hand: \"{h}\""))?;
-            if !live.contains(&i) {
-                return Err(format!("{h} is not in the range of {} here", PLAYERS[p]));
+    let hand = match &asked.hand {
+        Some(name) => {
+            let named = combo_of_name(name.trim()).ok_or_else(|| format!("not a hand: \"{name}\""))?;
+            if !live.contains(&named) {
+                return Err(format!("{name} is not in the range of {} here", PLAYERS[player]));
             }
-            i
+            named
         }
         None => {
-            let mut x = a.seed.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7)) | 1;
+            let mut x = asked.seed.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7)) | 1;
             for _ in 0..4 {
                 x ^= x << 13;
                 x ^= x >> 7;
@@ -740,37 +740,37 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
             pick
         }
     };
-    let actions: Vec<Action> = n.actions.iter().map(|x| x.action.clone()).collect();
+    let actions: Vec<Action> = node.actions.iter().map(|x| x.action.clone()).collect();
     let labels: Vec<&str> = actions.iter().map(|x| x.label.as_str()).collect();
-    let cat = categories::categorise(&d.board, (t.high[i], t.low[i]));
+    let category = categories::categorise(&data.board, (combos.high[hand], combos.low[hand]));
     let mut out = json!({
-        "handle": d.handle, "path": n.path, "board": d.board_name, "player": PLAYERS[p], "pot": pot + invested[0] + invested[1],
-        "hand": combo_name(i), "class": class_name(i), "made": cat.made_name(), "draws": cat.draw_names(),
-        "equity": round(side.eq[i], 4),
+        "handle": data.handle, "path": node.path, "board": data.board_name, "player": PLAYERS[player], "pot": pot + invested[0] + invested[1],
+        "hand": combo_name(hand), "class": class_name(hand), "made": category.made_name(), "draws": category.draw_names(),
+        "equity": round(side.eq[hand], 4),
         "actions": labels,
     });
-    let mut text = format!("{} on {}: {} ({}). Actions: {}", PLAYERS[p], d.board_name, combo_name(i), cat.made_name(), labels.join(", "));
-    if let Some(v) = &a.action {
-        let k = action_index(&actions, v)?;
-        let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
-        let own: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
-        let evs = crate::spots::values_of_hand(&d.handle, &n.path, &combo_name(i), &own, &n.actions)?;
+    let mut text = format!("{} on {}: {} ({}). Actions: {}", PLAYERS[player], data.board_name, combo_name(hand), category.made_name(), labels.join(", "));
+    if let Some(chosen) = &asked.action {
+        let chosen = action_index(&actions, chosen)?;
+        let strategy: Vec<f64> = data.strategy.iter().map(|row| row[hand]).collect();
+        let own: Vec<f64> = data.action_ev.iter().map(|row| row[hand]).collect();
+        let evs = crate::spots::values_of_hand(&data.handle, &node.path, &combo_name(hand), &own, &node.actions)?;
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
-        let fixed = n.locked || crate::spots::as_model::player(&d.handle) == Some(p);
-        let g = grade(&strategy, &evs, k, n.pot_value, fixed);
+        let fixed = node.locked || crate::spots::as_model::player(&data.handle) == Some(player);
+        let graded = grade(&strategy, &evs, chosen, node.pot_value, fixed);
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
             text,
-            labels[k],
-            g.verdict.name(),
-            strategy[k] * 100.0,
-            g.ev_loss.unwrap_or(0.0),
+            labels[chosen],
+            graded.verdict.name(),
+            strategy[chosen] * 100.0,
+            graded.ev_loss.unwrap_or(0.0),
             labels.iter().enumerate().map(|(j, x)| format!("{x} {:.0}% (EV {:.2})", strategy[j] * 100.0, evs[j])).collect::<Vec<_>>().join(", ")
         );
         out["strategy"] = json!(strategy.iter().map(|x| round(*x, 4)).collect::<Vec<_>>());
         out["action_ev"] = json!(evs.iter().map(|x| round(*x, 3)).collect::<Vec<_>>());
-        out["grade"] = json!(g);
+        out["grade"] = json!(graded);
         if fixed {
             out["note"] = json!("this decision is nodelocked or played as a model: the choice is graded by its EV loss alone, not by the mix");
         }

@@ -1028,8 +1028,8 @@ export function preflopPage() {
   let quizData = null;
   function quiz() {
     if (!quizData) return;
-    const { cells, deco, fixed, who, unit: u, dealt, pot } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt, pot), unit: u, fixed });
+    const { cells, deco, fixed, who, unit, dealt, pot } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt, pot), unit, fixed });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

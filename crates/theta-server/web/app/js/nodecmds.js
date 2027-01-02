@@ -144,27 +144,27 @@ export const COMMANDS = {
     await page.apply([{ set_strategy: { node: name(path), ranges, lock: lockBox.checked, ...boardOf(page, d) } }], 'Set the strategy', { path });
   },
   async frequencyLock(page, path) {
-    const d = page.decision(path);
+    const decision = page.decision(path);
     const mc = page.mc();
     let mode = 'freq';
-    const inputs = d.node.actions.map((a, i) => num('', { min: 0, max: 100, step: 0.1, label: `${labelOf(d, i)} target`, width: '90px' }));
+    const inputs = decision.node.actions.map((_, action) => num('', { min: 0, max: 100, step: 0.1, label: `${labelOf(decision, action)} target`, width: '90px' }));
     const hint = h('p', { class: 'small muted' });
     const setHint = () => { hint.textContent = mode === 'freq' ? `Target % of the hands that get here, per action; empty: Auto (the others share the rest). ${mc ? 'The server keeps sampling to these frequencies.' : 'The hands that lose least by it change their play, as with a nodelock after the flop; the spot is then solved on.'}` : 'An edge per action in the display unit: the action is taken by the hands whose EV for it is at least this much better than the alternatives; empty: none.'; };
     setHint();
     // (An edge steers the sampling: a push/fold solve has none.)
-    const seg = mc && segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (v) => { mode = v; setHint(); }, { label: 'Lock by', small: true });
+    const seg = mc && segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (chosen) => { mode = chosen; setHint(); }, { label: 'Lock by', small: true });
     const ok = await dialog({
       title: 'Frequency lock',
-      body: [seg || null, hint, h('div', { class: 'grid2' }, d.node.actions.map((a, i) => field(`${labelOf(d, i)} (now ${fmt.pct1(d.acts[i].frequency)})`, inputs[i])))],
+      body: [seg || null, hint, h('div', { class: 'grid2' }, decision.node.actions.map((_, action) => field(`${labelOf(decision, action)} (now ${fmt.pct1(decision.acts[action].frequency)})`, inputs[action])))],
       buttons: [['Cancel', null], ['Reset', 'reset'], ['Lock', true, 'primary']],
     });
     if (!ok) return;
-    const vals = ok === 'reset' ? [] : inputs.map((x) => (x.value === '' ? null : Number(x.value)));
+    const typed = ok === 'reset' ? [] : inputs.map((field) => (field.value === '' ? null : Number(field.value)));
     const lock = ok === 'reset'
-      ? { node: name(path), targets: d.node.actions.map(() => -1), edge: [] }
+      ? { node: name(path), targets: decision.node.actions.map(() => -1), edge: [] }
       : mode === 'freq'
-        ? { node: name(path), targets: vals.map((v) => (v == null ? -1 : Math.max(0, Math.min(100, v)) / 100)), edge: [] }
-        : { node: name(path), targets: d.node.actions.map(() => -1), edge: vals.map((v) => v ?? 0) };
+        ? { node: name(path), targets: typed.map((percent) => (percent == null ? -1 : Math.max(0, Math.min(100, percent)) / 100)), edge: [] }
+        : { node: name(path), targets: decision.node.actions.map(() => -1), edge: typed.map((edge) => edge ?? 0) };
     await page.apply([{ frequency_lock: lock }], ok === 'reset' ? 'Frequency lock removed' : 'Frequency lock set', { path });
   },
   async bestResponse(page, path, ai) {

@@ -379,23 +379,23 @@ fn nash_pot_value(args: &Value, start_equity: Option<&[Option<f64>]>) -> Option<
         splash: Option<f64>,
     }
     // (`nash` has refused what is wrong with them; what it takes in another form has no pot here.)
-    let t = Table::deserialize(args).ok().filter(|t| t.display.is_none())?;
-    let bb = t.big_blind;
-    let sb = if t.skip_sb == Some(true) { 0.0 } else { t.small_blind? };
-    let ante = t.ante.unwrap_or(0.0);
-    let antes = match t.ante_type.as_deref().unwrap_or("regular") {
-        "regular" => ante * t.stacks.len() as f64,
+    let table = Table::deserialize(args).ok().filter(|table| table.display.is_none())?;
+    let big_blind = table.big_blind;
+    let small_blind = if table.skip_sb == Some(true) { 0.0 } else { table.small_blind? };
+    let ante = table.ante.unwrap_or(0.0);
+    let antes = match table.ante_type.as_deref().unwrap_or("regular") {
+        "regular" => ante * table.stacks.len() as f64,
         _ => ante,
     };
-    let straddle = match t.straddle.as_deref().unwrap_or("off") {
-        "single" | "button" => 2.0 * bb,
-        "double" => 6.0 * bb,
+    let straddle = match table.straddle.as_deref().unwrap_or("off") {
+        "single" | "button" => 2.0 * big_blind,
+        "double" => 6.0 * big_blind,
         _ => 0.0,
     };
-    let chips = sb + bb + antes + straddle + t.splash.unwrap_or(0.0);
-    let start: f64 = start_equity?.iter().flatten().sum();
-    let total: f64 = t.stacks.iter().sum();
-    crate::equity::worth_of_the_pot(chips, total, start)
+    let chips = small_blind + big_blind + antes + straddle + table.splash.unwrap_or(0.0);
+    let start_total: f64 = start_equity?.iter().flatten().sum();
+    let chips_total: f64 = table.stacks.iter().sum();
+    crate::equity::worth_of_the_pot(chips, chips_total, start_total)
 }
 
 /// What is read of a preflop solve's answer. (JSON writes a NaN as null.)
