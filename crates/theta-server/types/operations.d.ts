@@ -3216,7 +3216,17 @@ export interface Answers {
     class: string;
     draws: Array<never>;
     equity: number;
-    grade?: { best: number; chosen: number; ev_loss: number; ev_loss_pct_pot: number; frequency: number; mix_ev: number; verdict: string; };
+    grade?: {
+      best: number;
+      chosen: number;
+      ev_loss: number;
+      ev_loss_pct_pot: number;
+      frequency: number;
+      mix_ev: number;
+      verdict: string;
+      without_ev: null;
+      words: string;
+    };
     hand: string;
     handle: string;
     made: string;
@@ -3225,7 +3235,7 @@ export interface Answers {
     pot: number;
     strategy?: Array<number>;
   };
-  quiz_grade: { best: number; ev_loss: null | number; ev_loss_pct_pot: null | number; frequency: number; verdict: string; };
+  quiz_grade: { best: number; ev_loss: null | number; ev_loss_pct_pot: null | number; frequency: number; verdict: string; without_ev: null | number; words: string; };
   postflop_report: {
     accuracy_of?: string;
     bunching?: { method: string; reason: string; };

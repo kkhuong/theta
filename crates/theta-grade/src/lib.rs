@@ -4,7 +4,8 @@
 //! [`grade`] is the EV loss of the action taken: give the EV of every action for the hand held
 //! (any units, from theta's solve at that node) and theta's frequency of each for that hand.
 //!
-//! [`quiz`] is the verdict of the quiz, by another rule: how often the solve makes the choice and what it costs of the pot.
+//! [`verdict`] is the one rule (the owner, 2027-01-02). The quiz judges by it; Play, Practice and the hand review still by [`grade`], which goes when
+//! they have moved over.
 //!
 //! - `ev_loss`: EV of the best action minus EV of the action taken (>= 0).
 //! - `counted_loss`: what a review counts as a mistake. An action theta itself plays at least
@@ -13,7 +14,7 @@
 //!   EV), so it counts 0. Otherwise the full `ev_loss`. A player who always plays theta's most
 //!   frequent action therefore loses exactly 0.
 
-pub mod quiz;
+pub mod verdict;
 
 use serde::Serialize;
 

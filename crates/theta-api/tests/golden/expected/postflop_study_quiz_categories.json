@@ -3012,7 +3012,9 @@
           "ev_loss": 1.719,
           "ev_loss_pct_pot": 8.59,
           "mix_ev": 29.69,
-          "verdict": "mistake"
+          "verdict": "mistake",
+          "words": "Mistake",
+          "without_ev": null
         }
       },
       "text": [

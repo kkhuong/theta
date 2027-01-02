@@ -1,11 +1,24 @@
-//! The quiz's verdict on a choice, the same before and after the flop. The EV decides: what the choice costs, as a share of the pot; how often the solve
-//! makes it only orders what is as good as equal. (Play
-//! and the hand review judge by another rule, [`crate::grade`].)
+//! The verdict on a choice: one rule for every feature that judges a play, before and after the flop.
+//!
+//! 1. What a choice costs is the EV of the best action less its own, as a share of what the pot is worth to the player at the decision.
+//! 2. Under 1 % of the pot ([`CLOSE`]) it is as good as the best, and how often the solve plays it orders it: best, good, ok, close. The action
+//!    worth most is best, however rarely it is played.
+//! 3. From 1 % on it is costly where the solve plays it 5 % or more (a pure strategy too, with a better action elsewhere), else a mistake.
+//! 4. Without its own EV, or that of another action which the solve plays 5 % or more, it is not judged: no loss, and no part of a score.
+//! 5. Where the mix was typed in (a nodelock, a player who plays as a model) how often an action is played says nothing: the EV alone judges.
 
 use serde::Serialize;
 
 /// A choice that costs less than this share of the pot is as good as the best.
 pub const CLOSE: f64 = 0.01;
+
+/// How often the solve plays what is best, good, or part of its mix at all.
+const PLAYED_MOSTLY: f64 = 0.5;
+const PLAYED_OFTEN: f64 = 0.25;
+const PLAYED_AT_ALL: f64 = 0.05;
+
+/// A difference of sampled EVs under this many standard errors is none.
+const STANDARD_ERRORS: f64 = 2.0;
 
 /// EVs this near, as a share of the pot, are the same; of a pot worth nothing, in their own unit: what doubles are off by, and no prize.
 const SAME: f64 = 1e-9;
@@ -19,6 +32,8 @@ pub struct Choice<'a> {
     pub chosen: usize,
     /// What the pot is worth in the unit of the EVs; None: nothing, or not known, and then nothing is close.
     pub pot: Option<f64>,
+    /// The standard error of what the choice costs, where the EVs are sampled; 0: they are not.
+    pub standard_error: f64,
     /// The decision is nodelocked, or its player plays as a model. Its mix is what was typed in, not an answer: the EV alone judges.
     pub fixed: bool,
 }
@@ -37,6 +52,8 @@ pub enum Verdict {
     /// It costs more, though the solve plays it 5 % or more.
     Costly,
     Mistake,
+    /// An EV is missing that the verdict needs ([`Graded::without_ev`]).
+    NotJudged,
 }
 
 impl Verdict {
@@ -48,6 +65,20 @@ impl Verdict {
             Verdict::Close => "close",
             Verdict::Costly => "costly",
             Verdict::Mistake => "mistake",
+            Verdict::NotJudged => "not judged",
+        }
+    }
+
+    /// What a player reads.
+    pub fn words(self) -> &'static str {
+        match self {
+            Verdict::Best => "Best",
+            Verdict::Good => "Good: the solver mixes it",
+            Verdict::Ok => "OK: the solver plays it sometimes",
+            Verdict::Close => "Close: it costs little",
+            Verdict::Costly => "Costly, though the solver plays it",
+            Verdict::Mistake => "Mistake",
+            Verdict::NotJudged => "Not judged",
         }
     }
 }
@@ -57,14 +88,17 @@ pub struct Graded {
     pub verdict: Verdict,
     /// How often the solve makes the choice.
     pub frequency: f64,
-    /// The action worth most; None: no EV is known.
+    /// The action worth most, of those with an EV; None: there is none.
     pub best: Option<usize>,
-    /// What the choice costs against it; None: its EV is not known.
+    /// What the choice costs against it; None: not judged.
     pub ev_loss: Option<f64>,
+    /// None: not judged, or a pot worth nothing.
     pub ev_loss_pct_pot: Option<f64>,
+    /// Why the choice is not judged: this action, itself or another that the solve plays, has no EV.
+    pub without_ev: Option<usize>,
 }
 
-/// Judges a choice. An action without an EV is no free one: rarely played, it is a mistake.
+/// Judges a choice by the rule above.
 pub fn judge(choice: &Choice) -> Graded {
     let ev = |action: usize| {
         choice
@@ -78,27 +112,43 @@ pub fn judge(choice: &Choice) -> Graded {
         .filter_map(|action| Some((action, ev(action)?)))
         .reduce(|most, next| if next.1 > most.1 { next } else { most });
     let pot = choice.pot.filter(|pot| *pot > 0.0 && pot.is_finite());
+    let often = |action: usize| {
+        choice
+            .strategy
+            .get(action)
+            .copied()
+            .filter(|share| share.is_finite())
+            .unwrap_or(0.0)
+    };
+    let frequency = often(choice.chosen);
+    let without_ev = std::iter::once(choice.chosen)
+        .chain((0..choice.evs.len()).filter(|action| often(*action) >= PLAYED_AT_ALL))
+        .find(|action| ev(*action).is_none());
+    if without_ev.is_some() {
+        return Graded {
+            verdict: Verdict::NotJudged,
+            frequency,
+            best: best.map(|best| best.0),
+            ev_loss: None,
+            ev_loss_pct_pot: None,
+            without_ev,
+        };
+    }
     let loss = ev(choice.chosen).zip(best).map(|(own, best)| best.1 - own);
     let costs_less_than = |share: f64| loss.zip(pot).is_some_and(|(loss, pot)| loss < share * pot);
     let top = costs_less_than(SAME) || pot.is_none() && loss.is_some_and(|loss| loss < SAME) || loss == Some(0.0);
-    let as_good = top || costs_less_than(CLOSE);
-    let frequency = choice
-        .strategy
-        .get(choice.chosen)
-        .copied()
-        .filter(|share| share.is_finite())
-        .unwrap_or(0.0);
+    let sampled_alike = loss.is_some_and(|loss| loss < STANDARD_ERRORS * choice.standard_error);
+    let as_good = top || costs_less_than(CLOSE) || sampled_alike;
     let played = |often: f64| !choice.fixed && frequency >= often;
-    let verdict = if top || as_good && played(0.5) {
+    let verdict = if top || as_good && played(PLAYED_MOSTLY) {
         Verdict::Best
-    } else if as_good && played(0.25) {
+    } else if as_good && played(PLAYED_OFTEN) {
         Verdict::Good
-    } else if played(0.05) && (as_good || loss.is_none()) {
-        // (Where its EV is not known, that it is played is all there is to say.)
+    } else if as_good && played(PLAYED_AT_ALL) {
         Verdict::Ok
     } else if as_good {
         Verdict::Close
-    } else if played(0.05) {
+    } else if played(PLAYED_AT_ALL) {
         Verdict::Costly
     } else {
         Verdict::Mistake
@@ -109,6 +159,7 @@ pub fn judge(choice: &Choice) -> Graded {
         best: best.map(|best| best.0),
         ev_loss: loss,
         ev_loss_pct_pot: loss.zip(pot).map(|(loss, pot)| loss / pot * 100.0),
+        without_ev: None,
     }
 }
 
@@ -128,6 +179,7 @@ mod tests {
             evs,
             chosen,
             pot: Some(pot),
+            standard_error: 0.0,
             fixed,
         });
         (graded.verdict, graded.ev_loss)
@@ -166,20 +218,85 @@ mod tests {
         );
     }
 
+    /// Never "best" and never a mistake: it is not judged, and the answer names the action without an EV.
     #[test]
-    fn an_action_without_an_ev_is_no_free_one() {
+    fn without_an_ev_it_is_not_judged() {
+        let judged = |strategy: &[f64], evs: &[Option<f64>], chosen: usize| {
+            let graded = judge(&Choice {
+                strategy,
+                evs,
+                chosen,
+                pot: Some(100.0),
+                standard_error: 0.0,
+                fixed: false,
+            });
+            assert_eq!(
+                graded.verdict == Verdict::NotJudged,
+                graded.ev_loss.is_none()
+            );
+            (graded.verdict, graded.without_ev)
+        };
+        // Its own EV, however often it is played.
+        for often in [0.0, 0.4, 1.0] {
+            for missing in [None, Some(f64::NAN)] {
+                assert_eq!(
+                    judged(&[often, 1.0 - often], &[missing, Some(200.0)], 0),
+                    (Verdict::NotJudged, Some(0))
+                );
+            }
+        }
+        // Another action's: only where the solve plays it, for then it may be the best.
         assert_eq!(
-            verdict(&[0.0, 1.0], &[None, Some(200.0)], 0, 100.0, false),
-            (Verdict::Mistake, None)
+            judged(&[0.05, 0.95], &[None, Some(200.0)], 1),
+            (Verdict::NotJudged, Some(0))
         );
         assert_eq!(
-            verdict(&[0.0, 1.0], &[None, Some(200.0)], 1, 100.0, false),
-            (Verdict::Best, Some(0.0))
+            judged(&[0.04, 0.96], &[None, Some(200.0)], 1),
+            (Verdict::Best, None)
         );
         assert_eq!(
-            verdict(&[0.0, 1.0], &[None, None], 0, 100.0, true),
-            (Verdict::Mistake, None)
+            judged(&[0.5, 0.5], &[None, None], 1),
+            (Verdict::NotJudged, Some(1))
         );
+    }
+
+    /// The solve always plays it, and another action is worth more: as good under 1 % of the pot, costly from there on, never a mistake.
+    #[test]
+    fn a_pure_strategy_with_a_better_action_elsewhere() {
+        let pure = |loss: f64| {
+            verdict(
+                &[1.0, 0.0],
+                &[Some(50.0 - loss), Some(50.0)],
+                0,
+                100.0,
+                false,
+            )
+            .0
+        };
+        assert_eq!(
+            [0.5, 1.0, 30.0].map(pure),
+            [Verdict::Best, Verdict::Costly, Verdict::Costly]
+        );
+    }
+
+    /// Sampled EVs: a cost under two standard errors is none, where that is more than 1 % of the pot.
+    #[test]
+    fn what_sampling_cannot_tell_apart_is_as_good() {
+        let sampled = |loss: f64, standard_error: f64, pot: Option<f64>| {
+            judge(&Choice {
+                strategy: &[0.0, 1.0],
+                evs: &[Some(-loss), Some(0.0)],
+                chosen: 0,
+                pot,
+                standard_error,
+                fixed: false,
+            })
+            .verdict
+        };
+        assert_eq!(sampled(3.0, 2.0, Some(100.0)), Verdict::Close);
+        assert_eq!(sampled(4.5, 2.0, Some(100.0)), Verdict::Mistake);
+        assert_eq!(sampled(0.9, 0.1, Some(100.0)), Verdict::Close);
+        assert_eq!(sampled(3.0, 2.0, None), Verdict::Close);
     }
 
     #[test]
@@ -198,7 +315,7 @@ mod tests {
     /// A seat that is safe, or every place paid the same: what doubles are off by is no loss, and a loss is no share of nothing.
     #[test]
     fn a_pot_worth_nothing() {
-        let judged = |loss: f64| judge(&Choice { strategy: &[0.1, 0.9], evs: &[Some(10.0 - loss), Some(10.0)], chosen: 0, pot: None, fixed: false });
+        let judged = |loss: f64| judge(&Choice { strategy: &[0.1, 0.9], evs: &[Some(10.0 - loss), Some(10.0)], chosen: 0, pot: None, standard_error: 0.0, fixed: false });
         assert_eq!((judged(3.6e-15).verdict, judged(3.6e-15).ev_loss_pct_pot), (Verdict::Best, None));
         assert_eq!((judged(0.3).verdict, judged(0.3).ev_loss_pct_pot), (Verdict::Costly, None));
     }

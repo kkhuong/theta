@@ -66,7 +66,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`library_mark`](#library_mark) | Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file. |
 | [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
 | [`postflop_study`](#postflop_study) | Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words. |
-| [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
+| [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, costly, mistake, not_judged). |
 | [`quiz_grade`](#quiz_grade) | The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. |
 | [`postflop_report`](#postflop_report) | Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). |
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and 2-way postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
@@ -2360,7 +2360,7 @@ Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and h
 
 ## postflop_quiz
 
-Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake).
+Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, costly, mistake, not_judged).
 
 `theta --json call postflop_quiz '{..}'` · `POST /api/postflop_quiz` · MCP tool `postflop_quiz`
 
@@ -2376,14 +2376,14 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 
 ## quiz_grade
 
-The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
+The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; not_judged without the EV of the choice, or of another action played 5%+ (without_ev names it); with the EV loss, also in % of the pot, and the verdict in words for a player. postflop_quiz judges by the same rule.
 
 `theta --json call quiz_grade '{..}'` · `POST /api/quiz_grade` · MCP tool `quiz_grade`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `strategy` | array of (number \| null) | yes |  | How often the solve takes each action with the hand. |
-| `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit. |
+| `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known, and then the action is not judged. After the flop: a hand's worth in postflop_exploit. |
 | `action` | integer | yes |  | The action chosen: its index. |
 | `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Null: nothing (the seat is safe), or not known; then nothing is close. |
 | `fixed` | boolean |  | `false` | The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges. |

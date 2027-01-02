@@ -1,5 +1,5 @@
 {
- "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; a costly one; an unknown EV, a nodelocked mix, refusals",
+ "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; a costly one; no EV of the choice, or of another action that is played; a nodelocked mix, refusals",
  "steps": [
   {
    "op": "quiz_grade",
@@ -88,6 +88,21 @@
      null
     ],
     "action": 1,
+    "pot_swing": 2.5
+   }
+  },
+  {
+   "op": "quiz_grade",
+   "args": {
+    "strategy": [
+     0.9,
+     0.1
+    ],
+    "evs": [
+     1.5,
+     null
+    ],
+    "action": 0,
     "pot_swing": 2.5
    }
   },

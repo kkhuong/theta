@@ -23,7 +23,7 @@ pub fn shares(asked: &[Option<f64>], actions: usize) -> Result<Vec<Option<f64>>,
 
 /// The hands of a share are chosen by EV. An EV carries that far once nobody can gain more than this share of the pot by playing better: what the quiz
 /// calls close.
-const MAY_STILL_GAIN: f64 = theta_grade::quiz::CLOSE;
+const MAY_STILL_GAIN: f64 = theta_grade::verdict::CLOSE;
 
 /// How many iterations are solved between two looks at whether the EVs carry.
 const ITERATIONS_BETWEEN_LOOKS: usize = 10;

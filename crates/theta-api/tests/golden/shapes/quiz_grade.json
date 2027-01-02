@@ -10,6 +10,11 @@
       "number"
     ],
     "frequency": "number",
-    "verdict": "string"
+    "verdict": "string",
+    "without_ev": [
+      "null",
+      "number"
+    ],
+    "words": "string"
   }
 }

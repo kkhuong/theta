@@ -1136,7 +1136,8 @@ one call:
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
   action (and in % of the pot), and a verdict, by the EV first: best (the top EV, or within 1 % of the pot of it and
-  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (within it, 5–25 %), costly (it costs more, though the solver plays it 5 %+), mistake. At a nodelocked decision, or one of a player who
+  played 50 %+), good (within it, 25 %+), close (within it, under 5 %), ok (within it, 5–25 %), costly (it costs more, though the solver plays it 5 %+), mistake;
+  `not_judged` without the EV of the choice, or of another action that the solver plays 5 %+ (`without_ev`: that action). `words`: the verdict as a player reads it. At a nodelocked decision, or one of a player who
   plays as a model, the mix is what was typed in: the EV loss alone judges (best, close, mistake), and `note` says so.
 - `quiz_grade`: the same verdict from numbers, for any decision, before the flop too: `strategy` and `evs` of a hand, the `action`, and `pot_swing`, what
   the pot is worth to the player to act in the EVs' unit (`table.pot_swing` of a decision of `nash` or `load` with detail `table`; under payouts his equity
