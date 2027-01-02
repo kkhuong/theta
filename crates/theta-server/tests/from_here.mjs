@@ -28,7 +28,8 @@ eq('the whole hand', /^The whole hand: [\d.]+% before, [\d.]+% now\./.test(lines
 eq('actions that moved', M.movedActions(on).length > 0 && M.movedActions(on).every((a) => a.label && a.before !== a.after), true);
 
 eq('whose hands come here, of a hand that is not solved yet', [lines.includes(on.ranges_text), M.solvedOnLines({ ...on, ranges_text: null }).length], [true, lines.length - 1]);
-const some = { ...on, reached: false, ran_out: false };
+const some = { ...on, reached: false, ran_out: false, guarded: true };
+eq('only a guard leaves a rest on purpose', [some, { ...some, guarded: false }].map((r) => /on purpose/.test(M.solvedOnLines(r)[1])), [true, false]);
 eq('out of iterations', M.solvedOnLines({ ...some, ran_out: true })[1], 'It ran out of iterations before it was as exact as it can be.');
 eq('what is left is said', M.solvedOnLines(some).length, M.solvedOnLines({ ...on, reached: true }).length + 1);
 eq('another ending in the words of the server', M.solvedOnLines({ ...on, ending: 'left_as_it_was', said: 'Left.', ranges_text: null }), ['Left.']);

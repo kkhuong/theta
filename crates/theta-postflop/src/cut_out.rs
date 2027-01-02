@@ -15,7 +15,7 @@
 use std::sync::atomic::AtomicU64;
 
 use super::problem::{attach_below, same_tree, LeftOut};
-use super::{average, fast, Discount, Frame, Game, PathNode};
+use super::{fast, Discount, Frame, Game, PathNode};
 use crate::cards::{parse_card, Card};
 use crate::run::{self, Grid, Limits, Solve};
 use crate::settle::{Settle, SettleConfig};
@@ -28,7 +28,8 @@ use theta_runtime::error::Error;
 pub enum Entrance {
     /// Both players with the ranges of the solved hand.
     AsTheyCome,
-    /// The strategy of `player` is solved; the other may come with any hand, or keep what the hand was worth to him.
+    /// The strategy of `player` is solved; the other may come with any hand, or keep what the hand was worth to him. Where the other has not acted yet he
+    /// cannot choose what he comes with, and comes as he comes.
     Guarded { player: usize },
 }
 
@@ -94,6 +95,8 @@ pub struct CutOut {
     /// The largest weight of each range in the hand.
     largest: [f32; 2],
     guard: Option<Guard>,
+    /// Whose strategy [`Game::put_back`] takes; None: both players'.
+    solved_for: Option<usize>,
 }
 
 /// How exact a solved hand is from one decision on ([`Game::gains_at`]).
@@ -199,6 +202,27 @@ impl Game {
         Ok(own)
     }
 
+    /// Who has acted on the way to `path`: only they can come with other hands than they do.
+    fn who_acted(&self, path: &str) -> Result<[bool; 2], Error> {
+        let (mut at, mut acted) = (String::from("r:0"), [false; 2]);
+        for tok in path_tokens(path)? {
+            if let Node::Action(a) = self.walk_path(&at)?.node {
+                acted[a.player] = true;
+            }
+            at = format!("{at}:{tok}");
+        }
+        Ok(acted)
+    }
+
+    /// The parts to solve at `path` and put back one after the other, so that no player can win more against the hand by coming there with other hands:
+    /// one for each player, or one for both where nobody has acted yet.
+    pub fn safe_parts(&self, path: &str) -> Result<Vec<Entrance>, Error> {
+        Ok(match self.who_acted(path)? {
+            [false, false] => vec![Entrance::AsTheyCome],
+            _ => vec![Entrance::Guarded { player: 0 }, Entrance::Guarded { player: 1 }],
+        })
+    }
+
     /// The hand from the decision at `path` on as a game of its own, not solved yet. `more_sizes`: bets (raises, where there is a bet) offered at
     /// this decision beside its menu, in % of the pot; then the caller sets the payouts again, as the new ends of the hand have none
     /// (`set_terminal_values`). This game stays as it is.
@@ -233,11 +257,13 @@ impl Game {
         game.averaging = AVERAGING;
         let frame = v.perm.clone().map(|perm| Frame { cards: v.map, perm });
         attach_below(&mut game.root, v.node, &self.t, frame.as_ref())?;
-        let guard = match entrance {
+        let solved_for = match entrance {
             Entrance::AsTheyCome => None,
-            Entrance::Guarded { player } => Some(self.guard_at(&v, player, &held[1 - player], largest[player])),
+            Entrance::Guarded { player } => Some(player),
         };
-        Ok(CutOut { game, held, largest, guard })
+        let acted = self.who_acted(path)?;
+        let guard = solved_for.filter(|player| acted[1 - player]).map(|player| self.guard_at(&v, player, &held[1 - player], largest[player]));
+        Ok(CutOut { game, held, largest, guard, solved_for })
     }
 
     /// What the other player may choose at `v` while the play of `player` is solved: `held`, the other's hands that can be held there; `largest`, the largest
@@ -297,8 +323,7 @@ impl Game {
         Ok(())
     }
 
-    /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it: the guarded player's, or both players' where they came as
-    /// they come. The rest of the hand stays as it is. Solving the whole hand on goes on from them.
+    /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it: those of the player it was solved for, or both players'. The rest of the hand stays as it is. Solving the whole hand on goes on from them.
     pub fn put_back(&mut self, path: &str, piece: &CutOut) -> Result<(), Error> {
         if self.walk_path(path)?.perm.is_some() {
             return Err(err!("{path} is read from its twin in this tree"));
@@ -312,7 +337,7 @@ impl Game {
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let same = same_tree(node, &g.root, &g.t, None, LeftOut::Any);
         if same {
-            let of = [0, 1].map(|p| piece.guard.as_ref().is_none_or(|guard| guard.player == p));
+            let of = [0, 1].map(|p| piece.solved_for.is_none_or(|player| player == p));
             let by = crate::warm::WrittenAs { hands: [0, 1].map(|p| g.t.hands[p].len()), of, sums, regrets: [piece.largest[1], piece.largest[0]] };
             crate::warm::put_strategies(node, &g.root, &g.t, None, &by);
         }
@@ -333,6 +358,11 @@ impl Game {
 impl CutOut {
     pub fn iterations(&self) -> u32 {
         self.game.iteration
+    }
+
+    /// Whether the other player may come with other hands than he does.
+    pub fn is_guarded(&self) -> bool {
+        self.guard.is_some()
     }
 
     /// The ranges the decision is solved against: what comes, and what the guarded player's opponent brings beside it.
@@ -398,11 +428,6 @@ impl CutOut {
         }
         let limits = Limits::new(cap as u64, Some(target), Grid::Multiples(every.max(1) as u64));
         Ok(run::solve(&mut part, &limits, &mut Settle::new(SettleConfig::OFF))?.reached)
-    }
-
-    /// The average strategy of a decision of this game (tests and readers of one decision).
-    pub fn strategy(&self, a: &ActionNode) -> Vec<f32> {
-        average(&a.sums(), a.actions.len(), self.game.t.hands[a.player].len())
     }
 }
 

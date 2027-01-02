@@ -945,6 +945,7 @@
         "accuracy": 0.1,
         "reached": false,
         "ran_out": false,
+        "guarded": true,
         "iterations": 175,
         "elapsed_ms": "<masked>",
         "before": {
@@ -1840,6 +1841,7 @@
         "accuracy": 5.0,
         "reached": true,
         "ran_out": false,
+        "guarded": false,
         "iterations": 0,
         "elapsed_ms": "<masked>",
         "before": {

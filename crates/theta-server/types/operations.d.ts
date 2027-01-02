@@ -4530,6 +4530,7 @@ export interface Answers {
     };
     elapsed_ms: number;
     ending: string;
+    guarded: boolean;
     handle: string;
     iterations: number;
     line: Array<string>;
