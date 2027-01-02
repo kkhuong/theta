@@ -107,7 +107,7 @@ export function postflopPage() {
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
-  const again = () => argumentsOf(formBody, () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
+  const again = () => argumentsOf(formBody, () => againArgs(f, ruleTyped));
   /** What solves the spot, by a button or by a key. It goes by numbers of the form, so it fails while one cannot be read, as a job fails. `build` makes its arguments. */
   const solveJob = (op, build, onProgress) => {
     try { return runJob(op, argumentsOf(formBody, build), onProgress); } catch (why) { return { promise: Promise.reject(why), cancel() {} }; }
