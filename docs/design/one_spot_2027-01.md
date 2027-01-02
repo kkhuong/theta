@@ -45,6 +45,23 @@ struct Game { spot: TreeConfig, root: Node, hands, ends: Ends, method: Method, r
 - `Deal` is today's two-player one, with mirrors and shared rivers; shared rivers and dead-card rivers say that they take two players.
 - `theta-pio` names nodes in about 500 places. It gets `Game::chips_at(&End) -> EndChips { folder, pot, invested: [f64; 2] }` and goes on as it is.
 
+**One walk grows the tree**, in the form and by the names of [the preflop trees](one_preflop_tree_2027-01.md) (theta-preflop-stop-0101): `grow(&TreeConfig, &mut impl Grower)` goes through the rules and
+tells a `Grower` of each decision, deal and end. Growers: the builder, the count of a tree before it is built (`TreeCount`), and whatever asks what is offered without a tree. The type of
+the tree is not shared with the flop's other side: before the flop a tree is a list of nodes with numbers; after it a walk goes down through nodes that lie in memory in the order they are
+met, and a flop has millions.
+
+**One limit of raises.** `Spot` has `raises_per_street: Option<u32>` (after the first bet; None: no limit) in place of `bets_and_raises_per_street` beside `caps.max_raises`, and the call one
+name in place of `cap` beside `caps.max_raises_per_street`. theta-game-limits-1231 reads the two as one already (`raise_limit`).
+
+**"The same spot" is a question to the spot.** `Spot::fingerprint()`: everything that changes an answer and nothing else, which is what a file's fingerprint has of the list today
+(`theta_runtime::answers`). Three ask it: the file; the solve cache, whose key is that, the method and the target; and the operation `spot_fingerprint`, by which the app marks a result its form no
+longer fits. The last two compare the call's words today, filled in by the schema and with lists of names to leave out (`cache.rs: canonical`, `NOT_THE_SPOT`, `WRITES`), so a range typed another way is another
+spot. A form that is not a spot yet (a field empty or refused) has no fingerprint, and the app says "changed".
+
+**What a page of the app holds** (F6): one `SpotCall`, typed by the operation's schema (`types/operations.d.ts`), and what is only about showing it: bb or chips, which player's range is open. It is
+what is kept, what is sent and what a file gives back as `spot`, the same JSON each time. A page for two players and one for more then differ by what they draw. What the program filled in comes back in
+the answer (`inputs`) and is shown, never kept as typed.
+
 ## What heads-up keeps for its speed
 
 Its showdown core, the ends of a river in one sweep, 16-bit, compact and shared rows, dead-card rivers, its rule which decisions go to threads, and its walk. **The two walks are not
@@ -64,7 +81,7 @@ Each lands alone, full suites, the same answers to the bit unless it says otherw
 |---|---|---|---|
 | T0 | a throwaway: two players' ends by a table; river, turn, flop in f32, 16-bit, compact | none | a stop if slower |
 | T1 | one `TreeConfig` and one `Caps`, in whole parts; `pio_rounding`, suits and storage are `BuildOptions` | 179 files name the type, most of them tests: a helper `TreeConfig::for_two(board, pot, stack)` and a script, as a commit of its own | nothing |
-| T2 | one `State`, one way from a play to what follows: a decision, a deal, an end | both builders | nothing |
+| T2 | one `State` and one walk, `grow`, with its growers; `raises_per_street` | both builders, the counts of `estimate.rs` | the name in a file's list |
 | T3 | ends by the table for two; one `Node`, `Decision`, `Deal` | the two walks, `save.rs`, 149 places of the GPU plans, theta-pio by its view | bytes of a tree, so the memory an estimate says |
 | T4 | one builder; one reader and writer of files (`save.rs` and `multiway/save.rs`, `of_two` and `of_many`) | | nothing |
 | T5 | one `Game`; nodelocks by F1's type | theta-study, theta-api, theta-play, realize | nothing |
@@ -76,7 +93,7 @@ T3 and T5 need the Mac: the host plans of both kernel families read these nodes.
 | | What | What moves |
 |---|---|---|
 | C1 | an open spot holds `Engine::Theta(Game)` or `Engine::Pio(session)`. Theta's game is built from the `Spot`, no UPI text between; the 40 or so places that send text stay for Pio's algorithms and the `upi` operation | nothing |
-| C2 | `SpotCall` is the one call; a pot of three or four opens under a handle as one of two does. `postflop_node`, `_lock`, `_locks`, `_save`, `_close`, `_resolve`, `_study` take it; what a number of players cannot do is refused by `support.rs` with the reason | the answers of three and more are a two-player spot's, by player |
+| C2 | `SpotCall` is the one call; the cache and `spot_fingerprint` ask the `Spot`; a pot of three or four opens under a handle as one of two does. `postflop_node`, `_lock`, `_locks`, `_save`, `_close`, `_resolve`, `_study` take it; what a number of players cannot do is refused by `support.rs` with the reason | the answers of three and more are a two-player spot's, by player; every key of the cache |
 | C3 | the two `_multiway` names go: a call with one is refused in one sentence that names the new one. Command line, app, docs, agents' skill, MCP | names |
 | C4 | a file's `spot` is a `SpotCall`; `game` goes, as `inputs` says it in words already | the file; old samples refused as before the first release |
 
