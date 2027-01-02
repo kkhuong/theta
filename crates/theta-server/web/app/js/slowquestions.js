@@ -1,5 +1,5 @@
-// theta app: the questions about a decision that take seconds on a flop: WHY (postflop_why) and every turn card (postflop_turn_cards), on the Sims
-// screen and the Postflop page. While one is worked on, the spot answers nothing else. So they are asked after everything else of a decision, one after
+// theta app: the questions about a decision that take seconds on a flop: WHY (postflop_why) and every next card (postflop_turn_cards, postflop_river_cards), on the
+// Sims screen and the Postflop page. While one is worked on, the spot answers nothing else. So they are asked after everything else of a decision, one after
 // another, and given up for whatever else is asked.
 //
 //   const slow = slowQuestions();

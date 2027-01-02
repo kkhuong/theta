@@ -16,7 +16,7 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 mod aim;
-mod by_frequency;
+pub(crate) mod by_frequency;
 mod call_value;
 mod rarely_played;
 pub mod as_model;
@@ -65,6 +65,9 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
+pub(crate) use lock::{rest_without_ev, share_rest};
+mod painted_lock;
+mod why_classes;
 mod notes;
 mod opening;
 mod pace;
@@ -261,6 +264,12 @@ impl Spot {
         } else {
             self.engine.rows(&format!("show_range {} {path}", if who == 0 { "OOP" } else { "IP" }))
         }
+    }
+
+    /// The weights with which `who`'s hands (1326) get to `path`. One that cannot be read is an error, not a range without a hand.
+    fn range_at(&mut self, path: &str, who: usize) -> Result<Vec<f64>, theta_runtime::error::Error> {
+        let range = self.range(who, path)?.into_iter().next().filter(|range| range.len() == NUM_COMBOS);
+        range.ok_or_else(|| theta_runtime::err!("{path}: the range cannot be read"))
     }
 
     /// `calc_ev`: chip EV per hand and its matchup weight.
@@ -2094,7 +2103,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
     let mut node = action::Node {
         json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
         combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
-        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
+        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, pot_swing: None, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
         locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
@@ -2207,6 +2216,11 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
             out["pot_value"] = json!(node.pot_value);
+            if let Some(payoffs) = &spot.payoffs {
+                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
+                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+                out["pot_swing"] = json!(node.pot_swing);
+            }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             node.to_call = invested[0].max(invested[1]) - invested[p];
             out["to_call"] = json!(node.to_call);
@@ -2392,10 +2406,31 @@ pub fn node_schema() -> Value {
 
 /// A node of an open spot or a file, for the operations that read several, and the spot's name.
 pub(crate) fn node_at(handle: &Option<String>, file: &Option<String>, line: &str, hands: bool) -> Result<(String, action::Node), String> {
+    while_held(handle, file, |mut spot| Ok((spot.handle.to_string(), spot.node(line, hands)?)))?
+}
+
+/// A spot held for an answer that reads several of its nodes: all are of the same solve, whoever locks, solves on or closes it meanwhile.
+pub(crate) struct Held<'s> {
+    pub handle: &'s str,
+    spot: std::sync::MutexGuard<'s, Spot>,
+}
+
+impl Held<'_> {
+    pub fn node(&mut self, line: &str, hands: bool) -> Result<action::Node, String> {
+        let (path, labels) = resolve(&mut self.spot, line)?;
+        read_node(&mut self.spot, &path, labels, hands)
+    }
+
+    pub fn seats(&self) -> crate::worst_gain::Seats {
+        bunching::two_seats(self.spot.kept.typed.as_deref())
+    }
+}
+
+/// `answer` from the spot of `handle`, or of `file`. (It must not ask for the spot by its handle: that waits for itself.)
+pub(crate) fn while_held<R>(handle: &Option<String>, file: &Option<String>, answer: impl FnOnce(Held) -> R) -> Result<R, theta_runtime::error::Error> {
     let (handle, spot) = spot_for(handle, file)?;
-    let mut spot = spot.lock().unwrap();
-    let (path, labels) = resolve(&mut spot, line)?;
-    Ok((handle, read_node(&mut spot, &path, labels, hands)?))
+    let spot = spot.lock().unwrap();
+    Ok(answer(Held { handle: &handle, spot }))
 }
 
 pub fn node(args: &Value) -> Result<Output, String> {
@@ -2652,6 +2687,8 @@ pub fn close(args: &Value) -> Result<Output, String> {
     Ok(Output { text: format!("closed: {}\nopen: {}", closed.join(", "), open.join(", ")), json: json!({"closed": closed, "open": open}) })
 }
 
+#[cfg(test)]
+mod held_tests;
 #[cfg(test)]
 mod cfr_tests;
 #[cfg(test)]

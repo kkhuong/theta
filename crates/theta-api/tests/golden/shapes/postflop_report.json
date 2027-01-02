@@ -144,6 +144,7 @@
               {
                 "lines": {
                   "[]": {
+                    "base_frequency": "number",
                     "bet_parts": {
                       "bloat": "number",
                       "bluff": "number",
@@ -205,6 +206,7 @@
                         }
                       }
                     },
+                    "gain": "number",
                     "kind": "string",
                     "parts": {
                       "bloat": "number",
@@ -256,6 +258,7 @@
               {
                 "lines": {
                   "[]": {
+                    "base_frequency": "number",
                     "bet_parts": {
                       "bloat": "number",
                       "bluff": "number",
@@ -326,6 +329,7 @@
                         }
                       }
                     },
+                    "gain": "number",
                     "kind": "string",
                     "parts": {
                       "bloat": "number",
