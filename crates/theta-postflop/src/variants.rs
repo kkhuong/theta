@@ -349,7 +349,7 @@ pub(crate) fn equal_norm_shift(w: &mut [f64], norm: f64) -> f64 {
 
 /// Played strategy of a scale-invariant learner for every hand (action-major `n_act x n`):
 /// `z = normalise([q + m - gamma]+)` with `|[q + m - gamma]+|_2 = |q|_2`; a hand with `q = 0`
-/// plays uniformly (its `m` is ignored). `shift[h]` gets gamma (NaN for `q = 0`).
+/// plays uniformly (its `m` is ignored), one with a `q` too small to count beside `m` the best of its actions. `shift[h]` gets gamma (NaN for `q = 0`).
 fn si_strategy(q: &[f32], m: &[f32], n: usize, z: &mut [f32], shift: &mut [f32]) {
     let k = q.len() / n;
     let mut w = [0.0f64; 64];
@@ -377,8 +377,18 @@ fn si_strategy(q: &[f32], m: &[f32], n: usize, z: &mut [f32], shift: &mut [f32])
         for x in &w[..k] {
             tot += (x - g).max(0.0);
         }
-        for a in 0..k {
-            z[a * n + h] = ((w[a] - g).max(0.0) / tot) as f32;
+        if tot > 0.0 {
+            for a in 0..k {
+                z[a * n + h] = ((w[a] - g).max(0.0) / tot) as f32;
+            }
+        } else {
+            // Regrets so small beside the prediction that they round away: what the formula comes to is the best of the actions, shared by equals. (Until
+            // 2027-01-02 0 / 0 here, and the hand began again from nothing.)
+            let best = w[..k].iter().copied().fold(f64::MIN, f64::max);
+            let equals = w[..k].iter().filter(|&&expected| expected == best).count();
+            for action in 0..k {
+                z[action * n + h] = if w[action] == best { 1.0 / equals as f32 } else { 0.0 };
+            }
         }
         shift[h] = g as f32;
     }
@@ -988,6 +998,17 @@ mod tests {
     }
 
     /// The equal-norm shift solves `sum max(w - g, 0)^2 = n^2`.
+    /// Regrets that round away beside the prediction leave a strategy, the best action (equals share), and no 0 / 0.
+    #[test]
+    fn tiny_regrets_beside_a_prediction_play_its_best_action() {
+        let (regrets, prediction) = ([1e-20, 1e-20, 0.0f32, 1e-20, 0.0, 0.0], [300.0, -5.0, 700.0, -5.0, 700.0, -9.0f32]);
+        let (mut played, mut shift) = ([9.0f32; 6], [9.0f32; 2]);
+        si_strategy(&regrets, &prediction, 2, &mut played, &mut shift);
+        // (Three actions of two hands: hand 0 expects 300, 700, 700, hand 1 -5, -5, -9.)
+        assert_eq!(played, [0.0, 0.5, 0.5, 0.5, 0.5, 0.0]);
+        assert!(shift.iter().all(|shift| shift.is_finite()));
+    }
+
     #[test]
     fn equal_norm_shift_is_exact() {
         let mut seed = 7u64;

@@ -277,3 +277,7 @@ word), in 16 bits it is lost on storing. Every round now looks at the values of 
 with the error a lasting one gives ("the solve broke down"), and no file is written. By every rule, in every storage, two to four players, Monte Carlo, and against a trusted read (`a_round_that_broke_is_never_forgotten`, in both solvers; not in a test: the trusted read).
 
 Not seen: a payoff of a line no hand reaches in that round, or one a pruning round leaves out; neither touches a regret. Rounds on a GPU do not look.
+
+**It found one at once.** The two scale-invariant rules (`iro-prm+`, `ireg-prm+`) broke by themselves, in round 4 or 5 of a flop or a turn with few hands: where a hand's regrets were so small beside its prediction that they rounded away, its strategy was 0 / 0, its value no number, and its
+regrets began again from 0. What the formula comes to there is the best action, and that is what is played now (`variants.rs: si_strategy`, `tiny_regrets_beside_a_prediction_play_its_best_action`). Their numbers move from that round on; every other rule's are the same bits (the 448
+solves above).
