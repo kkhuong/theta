@@ -356,7 +356,7 @@ impl SolveOnTo {
             max_iterations: goal.max,
             to_text: format!(
                 "to {}% of the pot here, {why}",
-                (goal.accuracy * 1e3).round() / 1e3
+                crate::mode::three_digits(goal.accuracy)
             ),
         }
     }

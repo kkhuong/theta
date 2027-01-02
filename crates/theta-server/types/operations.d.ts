@@ -2456,6 +2456,7 @@ export interface Answers {
     incentives: Array<never>;
     locked: Array<string>;
     model: null;
+    target: { accuracy_of: string; accuracy_pct: number; from: string; max_iterations: number; };
     trust: null;
   };
   postflop_incentives: { handle: string; incentives: Array<{ incentives: Array<number>; path: string; }>; stale: string; };

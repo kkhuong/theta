@@ -86,6 +86,12 @@ impl Spot {
         self.kept.target.aim.goal(accuracy, max, &self.board)
     }
 
+    /// What a solve again goes to where its call names nothing, as an answer says it.
+    pub(super) fn target_said(&self) -> Value {
+        let goal = self.goal(None, None);
+        json!({"accuracy_pct": goal.accuracy, "accuracy_of": self.stops_by(), "max_iterations": goal.max, "from": goal.from})
+    }
+
     /// The spot's target from now on, after a solve to it: with where that ended.
     pub(super) fn aimed(&mut self, accuracy: f64, max: u64, time_limit: Option<f64>, solved: bool) {
         // (Around a lock of Pio's commands the gains count what the locked hands could win: no measure of how exact the solve is.)

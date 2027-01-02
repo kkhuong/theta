@@ -291,7 +291,7 @@ fn how_solved(
         format!("With {name} a player could still win {:.2}% of the pot here by playing otherwise{end}.", solved.largest_gain_pct)
     };
     vec![
-        format!("Both were solved to {}% of the pot here, whatever the hand was solved to.", (accuracy * 1e3).round() / 1e3),
+        format!("Both were solved to {}% of the pot here, whatever the hand was solved to.", crate::mode::three_digits(accuracy)),
         menu("the sizes of the tree", in_tree),
         menu("the new sizes", with_sizes),
         format!("The solved hand, whose ranges come here: {:.2}% of the pot on average; at this decision {}.", whole.exploitability_pct, here.text()),

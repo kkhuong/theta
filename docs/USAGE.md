@@ -942,7 +942,7 @@ at the node, before and after):
 - `accuracy`, `accuracy_of`, `max_iterations`: left out, the solve goes to what the spot was last solved to (below, "Solved again").
 - `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
-- `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
+- `postflop_locks` lists the locked paths, says what a nodelock that names no accuracy solves to (`target`, as `postflop_load`'s) and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), with a `line` also `unbeaten` (the hands that
   never fold there), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
   each nodelock's 1326 hands (1 = nodelocked, Pio's `show_locked_combos`); `held` (decisions only kept as solved for

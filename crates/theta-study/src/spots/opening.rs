@@ -421,8 +421,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     out["stack"] = json!(spot.stack);
     out["board"] = json!(spot.board);
     // What a solve again goes to where its call names no number (the app fills its form with it).
-    let goal = spot.goal(None, None);
-    out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
+    out["target"] = spot.target_said();
     let mut settings = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
     crate::equity::put_parts_back(&mut settings, spot.kept.inputs.as_ref().and_then(|i| i.grain()), super::icm::grain_of_call);
     out["spot"] = settings;
