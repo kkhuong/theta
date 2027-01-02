@@ -6,6 +6,8 @@
 
 use super::*;
 use std::path::PathBuf;
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 
 /// The file of a spot of this session. It goes with this value.
 pub(super) struct Aside {
@@ -18,10 +20,10 @@ pub(super) struct Aside {
 
 impl Aside {
     /// Writes `spot` (`.theta`, f32: exact). Also what of the spot is not in the file (`saving::left_out`; None: nothing).
-    pub(super) fn write(spot: &mut Spot) -> Result<(Self, Option<Vec<String>>), String> {
+    pub(super) fn write(spot: &mut Spot) -> Result<(Self, Option<Vec<String>>), Error> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let dir = theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("spill").join(std::process::id().to_string());
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::create_dir_all(&dir).context(dir.display())?;
         let mut aside = Aside { file: dir.join(format!("{}.theta", NEXT.fetch_add(1, Ordering::Relaxed))), says: Value::Null, bytes: spot.resident_bytes() };
         // Every file says its ante. This one is nobody's but this session's: a spot that does not say it gets none in here, and has its own word back on
         // reading ([`Spot::read_aside`]).
@@ -36,22 +38,22 @@ impl Aside {
         Ok((aside, left_out))
     }
 
-    fn read(&self) -> Result<theta_postflop::save::Index, String> {
-        let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
-        theta_postflop::save::Index::read(&mut file).map_err(String::from)
+    fn read(&self) -> Result<theta_postflop::save::Index, Error> {
+        let mut file = std::fs::File::open(&self.file).context(self.file.display())?;
+        theta_postflop::save::Index::read(&mut file)
     }
 
     /// An error where the file is no longer the one written.
-    fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), Error> {
         if self.read()?.meta == self.says {
             return Ok(());
         }
-        Err(format!("{}, where this spot was set aside, holds another spot now: solve this one again", self.file.display()))
+        Err(err!("{}, where this spot was set aside, holds another spot now: solve this one again", self.file.display()))
     }
 
     /// The storage the file's numbers were in (None: strategies alone, as well in any).
-    fn storage(&self) -> Result<Option<KeptIn>, String> {
-        let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
+    fn storage(&self) -> Result<Option<KeptIn>, Error> {
+        let mut file = std::fs::File::open(&self.file).context(self.file.display())?;
         Ok(theta_postflop::save::Index::read(&mut file)?.built()?.storage)
     }
 }
@@ -77,9 +79,9 @@ impl Spot {
     }
 
     /// Writes the spot to a file and frees its tree.
-    pub(super) fn spill(&mut self) -> Result<(), String> {
+    pub(super) fn spill(&mut self) -> Result<(), Error> {
         if !self.spillable() {
-            return Err("this spot stays in memory".into());
+            return Err(err!("this spot stays in memory"));
         }
         self.spilled = Some(Aside::write(self)?.0);
         self.engine = Engine::new();
@@ -87,7 +89,7 @@ impl Spot {
     }
 
     /// The spot in `aside`, its own file: the tree is built from its settings and the file's numbers put in.
-    pub(super) fn read_aside(&self, aside: &Aside) -> Result<Spot, String> {
+    pub(super) fn read_aside(&self, aside: &Aside) -> Result<Spot, Error> {
         aside.check()?;
         let mut spot = opening::read_back(self, &aside.file.to_string_lossy())?;
         if self.kept.inputs.as_ref().is_some_and(|i| i.ante.is_none()) {
@@ -107,7 +109,7 @@ impl Spot {
             Ok(r) => r,
             Err(e) => {
                 self.spilled = Some(aside);
-                return Err(e);
+                return Err(e.into());
             }
         };
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());

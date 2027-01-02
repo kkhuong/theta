@@ -61,7 +61,7 @@ theta-server string-error 0
 theta-server word 17
 theta-study lookup 91
 theta-study word 189
-theta-study string-error 501
+theta-study string-error 473
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -112,6 +112,6 @@ theta-runtime one-letter 1169
 theta-save one-letter 315
 theta-script one-letter 43
 theta-server one-letter 92
-theta-study one-letter 4708
+theta-study one-letter 4702
 theta-tracker one-letter 11
 theta-update one-letter 52
