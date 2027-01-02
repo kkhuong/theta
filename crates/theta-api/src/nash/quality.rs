@@ -446,12 +446,12 @@ fn spot_in_words(line: &str, setup: &HandSetup) -> String {
     let words = || -> Option<String> {
         let at = theta_preflop::table::Line::new(setup).follow(strip(line)).ok()?.at;
         let big_blinds = |amount: i64| amount as f64 / setup.big_blind as f64;
-        let acts: Vec<(usize, Act)> = at.actions.iter().map(|a| (usize::from(a.player), match a.kind {
+        let acts: Vec<(usize, Act)> = at.actions.iter().map(|action| (usize::from(action.player), match action.kind {
             ActionKind::Fold => Act::Fold,
             ActionKind::Check => Act::Check,
             ActionKind::Call => Act::Call,
-            ActionKind::Raise if a.all_in => Act::AllIn(big_blinds(a.amount)),
-            ActionKind::Raise => Act::Raise(big_blinds(a.amount)),
+            ActionKind::Raise if action.all_in => Act::AllIn(big_blinds(action.amount)),
+            ActionKind::Raise => Act::Raise(big_blinds(action.amount)),
         })).collect();
         let spot = name_of(&acts, setup.players(), at.actor?);
         Some(if acts.iter().all(|(_, act)| *act == Act::Fold) { spot.sub } else { format!("{} after {}", spot.hero, spot.sub) })

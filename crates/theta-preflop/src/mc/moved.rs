@@ -44,7 +44,7 @@ struct Was {
 
 impl Was {
     fn of(decision: &Decision) -> Was {
-        let flat = |of: &dyn Fn(usize) -> Vec<f64>| (0..decision.buckets()).flat_map(of).map(|x| x as f32).collect();
+        let flat = |of: &dyn Fn(usize) -> Vec<f64>| (0..decision.buckets()).flat_map(of).map(|number| number as f32).collect();
         let unknown = vec![f64::NAN; decision.children.len()];
         Was {
             visits: decision.visits() as f64,

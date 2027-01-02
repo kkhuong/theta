@@ -219,18 +219,18 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
 /// Deals over the whole tree until it is enough: the one way a call deals, before and after its nodelocks, with a new branch, in a step and in
 /// the rounds before exact flop values. Who stops the call
 /// stops it here within a chunk. Returns what [`sample_until`] does.
-pub(super) fn deal(a: &McOptions, solver: &mut McSolver, until: Until, seed: u64) -> Result<(f64, bool), Error> {
+pub(super) fn deal(call: &McOptions, solver: &mut McSolver, until: Until, seed: u64) -> Result<(f64, bool), Error> {
     if !until.deals() {
         return Ok((f64::NAN, false));
     }
     // One sampling, whoever ends it: a hand that stops by itself after some deals is the one of a call for as many.
-    let mut stretch = theta_preflop::mc::Stretch::new(until.most(), mc_threads(a), seed);
+    let mut stretch = theta_preflop::mc::Stretch::new(until.most(), mc_threads(call), seed);
     let mut step = |solver: &mut McSolver, deals: u64| {
         let dealt = solver.deal_part(&mut stretch, deals)?;
         crate::control::chunk_done(solver);
         Ok(dealt)
     };
-    sample_until(solver, 0, until, mc_threads(a), "tree", &mut step)
+    sample_until(solver, 0, until, mc_threads(call), "tree", &mut step)
 }
 
 /// Samples below `root` until it is enough ([`McSolver::sample_until`]),
@@ -246,12 +246,12 @@ fn sample_until(
 ) -> Result<(f64, bool), Error> {
     let control = crate::control::current();
     let (setup, learnt_before) = (solver.setup.clone(), theta_preflop::mc::live::deals(solver));
-    let mut tell = |p: &theta_preflop::mc::Progress| {
-        if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
-            let mut said = crate::control::progress_json(p, phase);
+    let mut tell = |stand: &theta_preflop::mc::Progress| {
+        if let Some(progress) = control.as_ref().and_then(|control| control.progress.as_ref()) {
+            let mut said = crate::control::progress_json(stand, phase);
             if until == Until::Settled {
                 said["until_settled"] = json!(true);
-                said["status"] = json!(super::quality::settling(p, learnt_before, &setup));
+                said["status"] = json!(super::quality::settling(stand, learnt_before, &setup));
             }
             progress(&said);
         }
@@ -346,7 +346,7 @@ pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Va
     if line.iter().any(|&(parent, _)| solver.nodes[parent].decision().is_some_and(|d| d.street > 0)) {
         return Ok(None);
     }
-    let reach: Vec<Vec<f64>> = (0..n).map(|p| solver.reach_classes(node, p)).collect();
+    let reach: Vec<Vec<f64>> = (0..n).map(|player| solver.reach_classes(node, player)).collect();
     let rare: Vec<usize> = (0..n).filter(|&p| reach[p].iter().cloned().fold(f64::NEG_INFINITY, f64::max) < 0.005).collect();
     if rare.is_empty() {
         return Ok(None);
@@ -354,7 +354,7 @@ pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Va
     let seats = seats_of(&solver.setup);
     let names: Vec<&str> = rare.iter().map(|&p| seats[p].as_str()).collect();
     let players = names.join(", ");
-    if reach.iter().any(|r| theta_library::structure::stream_sum(r) < 1.0e-4) {
+    if reach.iter().any(|weights| theta_library::structure::stream_sum(weights) < 1.0e-4) {
         return Err(format!(
             "The selected decision is never reached when applying the current strategies of {players}. If this line is of \
              interest then override previous actions such that this spot is reached."
