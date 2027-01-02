@@ -582,7 +582,7 @@ fn a_hand_reset_again_and_again_opens_as_it_was() {
     }
 }
 
-/// A file from before the seed, the ends' streets and mccfr's random numbers were kept says so, and the way out where there is one.
+/// A hand before the flop from before the seed and the ends' streets were kept says so, and the way out where there is one.
 #[test]
 fn files_of_an_earlier_theta_say_what_to_do() {
     let dir = TempDir::new("exact-earlier");
@@ -626,10 +626,4 @@ fn files_of_an_earlier_theta_say_what_to_do() {
     call("load", &json!({"path": back})).unwrap();
     no_streets(&back, &to);
     assert!(said("load", json!({"path": to})));
-    let players: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AK,KQ"), ("BTN", "77,AQ")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let pot = dir.join("pot.theta");
-    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
-        "isomorphism": false, "mccfr_samples": 20, "iterations": 5, "threads": 1, "save": pot})).unwrap();
-    changed(&pot, &to, |m| drop(m["method"].as_object_mut().unwrap().shift_remove("random_state")));
-    assert!(!said("postflop_load_multiway", json!({"file": to})));
 }

@@ -219,7 +219,7 @@ impl Twins {
     }
 }
 
-/// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does): the largest of the row, as the 2-way rows' ([`Packed::steps`]).
+/// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does): the largest of the row, as the 2-way rows'.
 #[derive(Clone, Debug, Default)]
 pub struct Packed {
     pub regrets: Row<i16>,
@@ -239,38 +239,40 @@ impl Packed {
         Packed { regrets: Row::zeros(m), rscale: 0.0, strat: Row::zeros(m), sscale: 0.0 }
     }
 
-    /// What one code of the regrets and one of the sums is worth.
-    fn steps(&self) -> [f32; 2] {
-        [self.rscale / 32767.0, self.sscale / 65535.0]
+    /// Every way to the values of the rows goes through these two: what a code is worth is said here, and where the rows are encoded.
+    fn regrets_into(&self, to: &mut [f32]) {
+        let step = self.rscale / 32767.0;
+        to.iter_mut().zip(self.regrets.iter()).for_each(|(o, &x)| *o = x as f32 * step);
+    }
+
+    fn sums_into(&self, to: &mut [f32]) {
+        let step = self.sscale / 65535.0;
+        to.iter_mut().zip(self.strat.iter()).for_each(|(o, &x)| *o = x as f32 * step);
     }
 
     pub fn regrets(&self) -> Vec<f32> {
-        let [step, _] = self.steps();
-        self.regrets.iter().map(|&x| x as f32 * step).collect()
+        let mut out = vec![0.0; self.regrets.len()];
+        self.regrets_into(&mut out);
+        out
     }
 
     pub fn strat(&self) -> Vec<f32> {
-        let [_, step] = self.steps();
-        self.strat.iter().map(|&x| x as f32 * step).collect()
+        let mut out = vec![0.0; self.strat.len()];
+        self.sums_into(&mut out);
+        out
     }
 
     /// The regrets decoded into a scratch buffer.
     pub fn regrets_buf(&self) -> Buf {
-        let [step, _] = self.steps();
         let mut b = Buf::uninit(self.regrets.len());
-        for (o, &x) in b.iter_mut().zip(self.regrets.iter()) {
-            *o = x as f32 * step;
-        }
+        self.regrets_into(&mut b);
         b
     }
 
     /// The strategy sums decoded into a scratch buffer.
     pub fn strat_buf(&self) -> Buf {
-        let [_, step] = self.steps();
         let mut b = Buf::uninit(self.strat.len());
-        for (o, &x) in b.iter_mut().zip(self.strat.iter()) {
-            *o = x as f32 * step;
-        }
+        self.sums_into(&mut b);
         b
     }
 
@@ -322,13 +324,13 @@ fn rounding_mode() -> u8 {
 
 impl crate::street::PackedRows for Packed {
     fn load_regrets(&self, to: &mut [f32]) {
-        to.iter_mut().zip(self.regrets.iter()).for_each(|(o, &x)| *o = x as f32 * self.rscale);
+        self.regrets_into(to);
     }
     fn store_regrets(&mut self, from: &[f32], _hands: usize) {
         self.store_regrets_with(from, rounding_mode(), crate::tree::exact_dither());
     }
     fn load_sums(&self, to: &mut [f32]) {
-        to.iter_mut().zip(self.strat.iter()).for_each(|(o, &x)| *o = x as f32 * self.sscale);
+        self.sums_into(to);
     }
     fn store_sums(&mut self, from: &[f32]) {
         self.store_sums_with(from, rounding_mode(), crate::tree::exact_dither());

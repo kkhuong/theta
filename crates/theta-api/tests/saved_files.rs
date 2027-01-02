@@ -52,7 +52,7 @@ fn files_from_before_the_first_release_are_refused_in_plain_words() {
 fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
     for (file, op, key) in [
-        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway", "file"),
+        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"),
         ("before-2027-01-01/preflop.theta", "load", "path"), ("before-2026-12-29/preflop.theta", "load", "path"),
     ] {
         let e = call(op, &json!({key: d.join(file)})).unwrap_err();
@@ -69,7 +69,7 @@ fn files_of_two_players_or_of_more_alone_are_refused_in_plain_words() {
     for (file, op) in [
         ("before-2027-01-02-one-record/f32-reduced.theta", "postflop_load"), ("before-2027-01-02-one-record/3way-f32.theta", "postflop_load_multiway"),
         ("before-2027-01-01-one-list/f32-reduced.theta", "postflop_load"), ("before-2027-01-01-one-list/3way-f32.theta", "postflop_load_multiway"),
-        ("before-2027-01-01-menus/3way-f32.theta", "postflop_load_multiway"),
+        ("before-2027-01-01-menus/3way-f32.theta", "postflop_load_multiway"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway"),
     ] {
         let e = call(op, &json!({"file": folder.join(file)})).unwrap_err();
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
@@ -335,10 +335,10 @@ fn a_three_way_file_names_its_rake() {
     let file = d.join("spot.theta").to_string_lossy().into_owned();
     let seats: Vec<Value> = [("A", "KK,QQ"), ("B", "AA,KJ"), ("C", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     for (more, want) in [
-        (json!({}), json!("none")),
-        (json!({"rake": {"fraction": 0.05, "cap": 3}}), json!({"fraction": 0.05, "cap": 3.0})),
-        (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null})),
-        (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0})),
+        (json!({}), json!({"fraction": 0.0, "cap": null, "folds": true})),
+        (json!({"rake": {"fraction": 0.05, "cap": 3}}), json!({"fraction": 0.05, "cap": 3.0, "folds": true})),
+        (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null, "folds": true})),
+        (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0, "folds": true})),
     ] {
         let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": file});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
