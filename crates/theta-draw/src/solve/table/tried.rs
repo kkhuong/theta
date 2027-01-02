@@ -8,6 +8,7 @@ use super::super::side_by_side::numbered;
 use super::super::spot::{apply, Choice};
 use super::super::stop::go_on;
 use super::super::tree::Act;
+use super::rest::Place;
 use super::strategy::{act_on, play, Player, TableStrategy};
 use crate::hands::combos;
 use crate::hands::draw_value::Rng;
@@ -30,7 +31,9 @@ pub struct Tried {
     pub chance: f64,
     /// Chips from here on, on average: folding is 0.
     pub wins: f64,
-    /// How sure that is beside the first choice: the standard error of the gap between the two.
+    /// The standard error of `wins`.
+    pub wins_error: f64,
+    /// The standard error of the gap to the best choice: smaller, as all choices meet the same cards.
     pub error: f64,
 }
 
@@ -51,6 +54,132 @@ struct Held {
     seat: usize,
     /// Running sums of the range by bucket.
     upto: Vec<f64>,
+}
+
+/// Deals a decision anew: the hand asked about to the player to act, and to the others what the line leaves them.
+struct Dealer {
+    now: Hand,
+    me: usize,
+    hole: [Card; 4],
+    thrown: u64,
+    others: Vec<Held>,
+    /// The hands of each bucket.
+    hands: Vec<Vec<u32>>,
+}
+
+impl Dealer {
+    fn of(place: &Place, now: Hand, me: usize, hole: [Card; 4], thrown: u64) -> Dealer {
+        let others = (0..now.n())
+            .filter(|&s| s != me && !now.folded(s))
+            .map(|seat| {
+                let mut sum = 0.0;
+                let upto = place.ranges[seat].iter().map(|&x| {
+                    sum += f64::from(x);
+                    sum
+                });
+                Held {
+                    seat,
+                    upto: upto.collect(),
+                }
+            })
+            .collect();
+        let mut hands = vec![Vec::new(); place.buckets.len()];
+        for (i, &bucket) in place.buckets.labels.of.iter().enumerate() {
+            hands[bucket as usize].push(i as u32);
+        }
+        Dealer {
+            now,
+            me,
+            hole,
+            thrown,
+            others,
+            hands,
+        }
+    }
+
+    /// None where no deal is found in which nobody holds another's card, or one that was thrown.
+    fn deal(&self, rng: &mut Rng) -> Option<Hand> {
+        let mine = self.hole.iter().fold(self.thrown, |m, &c| m | 1 << c);
+        (0..DEALS).find_map(|_| {
+            let (mut holes, mut used) = ([None; MAX_PLAYERS], mine);
+            holes[self.me] = Some(self.hole);
+            for x in &self.others {
+                let u = rng.unit() * x.upto.last()?;
+                let bucket = x.upto.partition_point(|&sum| sum <= u);
+                let of = self.hands.get(bucket)?;
+                let hand = &combos()[of[rng.below(of.len())] as usize];
+                if hand.mask & used != 0 {
+                    return None;
+                }
+                used |= hand.mask;
+                holes[x.seat] = Some(hand.cards);
+            }
+            let holes = &holes[..self.now.n()];
+            Some(self.now.redealt(holes, self.thrown, rng.next()))
+        })
+    }
+}
+
+/// What the choices won, each time with the same cards for all of them.
+struct Sums {
+    n: f64,
+    wins: Vec<f64>,
+    /// By each pair of choices, the sum of the products.
+    products: Vec<f64>,
+}
+
+impl Sums {
+    fn of(choices: usize) -> Sums {
+        Sums {
+            n: 0.0,
+            wins: vec![0.0; choices],
+            products: vec![0.0; choices * choices],
+        }
+    }
+
+    fn add(&mut self, wins: &[f64]) {
+        self.n += 1.0;
+        self.wins.iter_mut().zip(wins).for_each(|(a, b)| *a += b);
+        let pairs = wins.iter().flat_map(|a| wins.iter().map(move |b| a * b));
+        self.products
+            .iter_mut()
+            .zip(pairs)
+            .for_each(|(a, b)| *a += b);
+    }
+
+    fn join(&mut self, other: &Sums) {
+        self.n += other.n;
+        self.wins
+            .iter_mut()
+            .zip(&other.wins)
+            .for_each(|(a, b)| *a += b);
+        self.products
+            .iter_mut()
+            .zip(&other.products)
+            .for_each(|(a, b)| *a += b);
+    }
+
+    fn mean(&self, k: usize) -> f64 {
+        self.wins[k] / self.n
+    }
+
+    fn best(&self) -> usize {
+        let all = 0..self.wins.len();
+        all.max_by(|&a, &b| self.mean(a).total_cmp(&self.mean(b)))
+            .unwrap_or(0)
+    }
+
+    /// The standard error of what `k` wins, or of how much that is beside `other`.
+    fn error(&self, k: usize, other: Option<usize>) -> f64 {
+        let of = |a: usize, b: usize| {
+            self.products[a * self.wins.len() + b] / self.n - self.mean(a) * self.mean(b)
+        };
+        let spread = match other {
+            Some(o) => of(k, k) + of(o, o) - 2.0 * of(k, o),
+            None => of(k, k),
+        };
+        (spread.max(0.0) / self.n).sqrt()
+    }
 }
 
 impl TableStrategy {
@@ -80,87 +209,41 @@ impl TableStrategy {
         let bucket = place.buckets.labels.of[crate::hands::combo_index(hole)] as usize;
         let known = place.ranges[me][bucket] * SELDOM >= place.buckets.share[bucket]
             && self.walk(line).is_ok();
-        let others: Vec<Held> = (0..now.n())
-            .filter(|&s| s != me && !now.folded(s))
-            .map(|seat| {
-                let mut sum = 0.0;
-                let upto = place.ranges[seat].iter().map(|&x| {
-                    sum += f64::from(x);
-                    sum
-                });
-                Held {
-                    seat,
-                    upto: upto.collect(),
-                }
-            })
-            .collect();
-        let mut hands = vec![Vec::new(); place.buckets.len()];
-        for (i, &bucket) in place.buckets.labels.of.iter().enumerate() {
-            hands[bucket as usize].push(i as u32);
-        }
-        let mine = hole.iter().fold(thrown, |m, &c| m | 1 << c);
-        let deal = |rng: &mut Rng| -> Option<Hand> {
-            (0..DEALS).find_map(|_| {
-                let (mut holes, mut used) = ([None; MAX_PLAYERS], mine);
-                holes[me] = Some(hole);
-                for x in &others {
-                    let u = rng.unit() * x.upto.last()?;
-                    let bucket = x.upto.partition_point(|&sum| sum <= u);
-                    let of = hands.get(bucket)?;
-                    let hand = &combos()[of[rng.below(of.len())] as usize];
-                    if hand.mask & used != 0 {
-                        return None;
-                    }
-                    used |= hand.mask;
-                    holes[x.seat] = Some(hand.cards);
-                }
-                Some(now.redealt(&holes[..now.n()], thrown, rng.next()))
-            })
-        };
+        let dealer = Dealer::of(&place, now.clone(), me, hole, thrown);
         let paid = f64::from(now.contrib(me));
-        let some = |part: usize| -> Option<Vec<[f64; 3]>> {
+        let some = |part: usize| -> Option<Sums> {
             let all: Vec<&dyn Player> = vec![self; now.n()];
             let mut rng = Rng::new(seed ^ (part as u64) << 32);
-            let mut sums = vec![[0.0; 3]; choices.len()];
+            let mut sums = Sums::of(choices.len());
+            let mut wins = vec![0.0; choices.len()];
             for _ in 0..AT_ONCE {
-                let (start, luck) = (deal(&mut rng)?, rng.next());
-                let mut first = 0.0;
-                for (k, ((act, _), sum)) in choices.iter().zip(&mut sums).enumerate() {
+                let (start, luck) = (dealer.deal(&mut rng)?, rng.next());
+                for ((act, _), to) in choices.iter().zip(&mut wins) {
                     let mut h = start.clone();
                     act_on(&mut h, *act).ok()?;
-                    let wins = play(&h, &all, &mut Rng::new(luck)).0[me] + paid;
-                    if k == 0 {
-                        first = wins;
-                    }
-                    let gap = wins - first;
-                    sum[0] += wins;
-                    sum[1] += gap;
-                    sum[2] += gap * gap;
+                    *to = play(&h, &all, &mut Rng::new(luck)).0[me] + paid;
                 }
+                sums.add(&wins);
             }
             Some(sums)
         };
         let threads = theta_runtime::resources::threads();
-        let (parts, mut sums) = (times.div_ceil(AT_ONCE), vec![[0.0; 3]; choices.len()]);
+        let (parts, mut sums) = (times.div_ceil(AT_ONCE), Sums::of(choices.len()));
         for from in (0..parts).step_by(threads) {
             go_on()?;
             let many = threads.min(parts - from);
             for part in numbered(many, threads, |x| some(from + x)) {
                 let part = part.ok_or(SolveError::RangeEmpty)?;
-                for (sum, x) in sums.iter_mut().zip(part) {
-                    sum.iter_mut().zip(x).for_each(|(a, b)| *a += b);
-                }
+                sums.join(&part);
             }
         }
-        let n = (parts * AT_ONCE) as f64;
-        let told = choices.iter().zip(sums).map(|(&(act, chance), x)| {
-            let gap = x[1] / n;
-            Tried {
-                act,
-                chance,
-                wins: x[0] / n,
-                error: ((x[2] / n - gap * gap).max(0.0) / n).sqrt(),
-            }
+        let best = sums.best();
+        let told = choices.iter().enumerate().map(|(k, &(act, chance))| Tried {
+            act,
+            chance,
+            wins: sums.mean(k),
+            wins_error: sums.error(k, None),
+            error: sums.error(k, Some(best)),
         });
         Ok(AllTried {
             choices: told.collect(),
@@ -212,68 +295,103 @@ mod tests {
         }
     }
 
-    /// Whole hands dealt from a full deck and played by the strategy, those that go along `line` kept: what the player to act
-    /// then wins on average, and what [`TableStrategy::tried`] says of the same hands. No range and no walk is in the first.
-    fn dealt_and_tried(s: &TableStrategy, line: &[Choice], most: usize, deals: u64) -> [f64; 4] {
-        let of = |h: &Hand, act: Act| match act {
+    /// Whole hands dealt from a full deck, each with the chance that the strategy goes along `line` with it: what each choice
+    /// then wins on average, what [`TableStrategy::tried`] says of such hands, and how far apart the two may be by luck (one
+    /// standard error). No range and no walk is in the first. Draws: standing pat, and the draw the hand makes.
+    fn dealt_and_tried(
+        s: &TableStrategy,
+        line: &[Choice],
+        most: usize,
+        deals: usize,
+    ) -> Vec<[f64; 3]> {
+        let of = |act: Act| match act {
             Act::Draw(mask) => Choice::Draw(mask.count_ones() as u8),
             Act::Bet(b) => B(b),
         };
-        let one = |seed: u64| -> Option<(f64, [Card; 4], u64)> {
+        struct Came {
+            weight: f64,
+            wins: Vec<f64>,
+            hole: [Card; 4],
+            thrown: u64,
+        }
+        let one = |seed: u64| -> Option<Came> {
             // Numbers far apart for the deck and for the play: neither may know of the other, or of the hand before.
             let mut far = Rng::new(seed);
-            let (seed, mut rng) = (far.next(), Rng::new(far.next()));
             let mut h = Hand::start(crate::rules::Setup {
-                seed,
+                seed: far.next(),
                 ..s.spec().setup.clone()
             })
             .unwrap();
-            let mut thrown = vec![0; h.n()];
+            let (mut weight, mut thrown) = (1.0, vec![0u64; h.n()]);
             for &to in line {
-                let act = super::super::strategy::choice_of(s, &h, &mut rng)?;
-                if of(&h, act) != to {
+                let me = h.actor().unwrap();
+                let hole = h.hole(me);
+                let chances = s.chances(&h, hole)?;
+                let along = || chances.iter().filter(|x| of(x.0) == to);
+                weight *= along().map(|x| x.1).sum::<f64>();
+                if weight == 0.0 {
                     return None;
                 }
+                let act = along().next()?.0;
                 if let Act::Draw(mask) = act {
-                    let me = h.actor().unwrap();
-                    let hole = h.hole(me);
-                    (0..4)
-                        .filter(|i| mask >> i & 1 == 1)
-                        .for_each(|i| thrown[me] |= 1 << hole[i]);
+                    let out = (0..4).filter(|i| mask >> i & 1 == 1);
+                    out.for_each(|i| thrown[me] |= 1 << hole[i]);
                 }
                 act_on(&mut h, act).unwrap();
             }
             let me = h.actor()?;
-            s.chances(&h, h.hole(me))?;
-            let paid = f64::from(h.contrib(me));
+            let (hole, luck) = (h.hole(me), far.next());
             let all: Vec<&dyn Player> = vec![s; h.n()];
-            Some((
-                play(&h, &all, &mut rng).0[me] + paid,
-                h.hole(me),
-                thrown[me],
-            ))
+            let wins = s.chances(&h, hole)?.into_iter().map(|(act, _)| {
+                let mut h = h.clone();
+                let paid = f64::from(h.contrib(me));
+                act_on(&mut h, act).unwrap();
+                play(&h, &all, &mut Rng::new(luck)).0[me] + paid
+            });
+            Some(Came {
+                weight,
+                wins: wins.collect(),
+                hole,
+                thrown: thrown[me],
+            })
         };
         let threads = theta_runtime::resources::threads();
         let some = |k: usize| -> Vec<_> {
             let k = k as u64 * 1_000;
             (k + 1..=k + 1_000).filter_map(one).collect()
         };
-        let came = numbered(deals as usize / 1_000, threads, some).concat();
-        let n = came.len() as f64;
-        let mean = came.iter().map(|x| x.0).sum::<f64>() / n;
-        let spread = came.iter().map(|x| (x.0 - mean).powi(2)).sum::<f64>() / n;
-        let few = &came[..most.min(came.len())];
-        let said: Vec<f64> = (few.iter().zip(1..))
-            .map(|(&(_, hole, thrown), seed)| {
-                // A seed of its own for each, or all of them would meet the same few deals.
-                let all = s.tried(line, hole, thrown, None, 250, seed * 7919);
-                all.unwrap().choices.iter().map(|x| x.chance * x.wins).sum()
-            })
+        let came: Vec<Came> = numbered(deals / 1_000, threads, some)
+            .into_iter()
+            .flatten()
             .collect();
-        let m = said.len() as f64;
-        let told = said.iter().sum::<f64>() / m;
-        let apart = said.iter().map(|x| (x - told).powi(2)).sum::<f64>() / m;
-        [mean, (spread / n).sqrt(), told, (apart / m).sqrt()]
+        let all: f64 = came.iter().map(|x| x.weight).sum();
+        // `most` of them, each as often as it weighs.
+        let (mut next, mut upto, mut few) = (0.5 * all / most as f64, 0.0, Vec::new());
+        for x in &came {
+            upto += x.weight;
+            while next < upto {
+                few.push(x);
+                next += all / most as f64;
+            }
+        }
+        // A seed of its own for each, or all of them would meet the same few deals.
+        let said = numbered(few.len(), 1, |i| {
+            let x = few[i];
+            s.tried(line, x.hole, x.thrown, None, 250, (i as u64 + 1) * 7919)
+                .unwrap()
+                .choices
+        });
+        (0..came[0].wins.len())
+            .map(|k| {
+                let won = came.iter().map(|x| x.weight * x.wins[k]).sum::<f64>() / all;
+                let off = came.iter().map(|x| (x.weight * (x.wins[k] - won)).powi(2));
+                let off = off.sum::<f64>().sqrt() / all;
+                let m = said.len() as f64;
+                let told = said.iter().map(|x| x[k].wins).sum::<f64>() / m;
+                let apart = said.iter().map(|x| (x[k].wins - told).powi(2)).sum::<f64>();
+                [won, told, off.hypot(apart.sqrt() / m)]
+            })
+            .collect()
     }
 
     /// With three and four players in the pot, before and after a draw: no count to the end there is to compare with.
@@ -297,15 +415,41 @@ mod tests {
                 drawn.push(x.choices[most.unwrap()]);
             }
             for line in [called, drawn] {
-                let [won, off, said, off_said] = dealt_and_tried(&s, &line, 1_500, 600_000);
-                let off = off.hypot(off_said);
-                assert!(off < 5.0, "too few hands went along {line:?}: {off}");
-                assert!(
-                    (won - said).abs() < 4.0 * off,
-                    "{players} with {stack}, {line:?}: {won} {said} ± {off}"
-                );
+                for [won, said, off] in dealt_and_tried(&s, &line, 1_500, 100_000) {
+                    let what = format!("{players} with {stack}, {line:?}: {won} {said} ± {off}");
+                    assert!(off < 1.7, "too few hands go along: {what}");
+                    assert!((won - said).abs() < 4.0 * off, "{what}");
+                }
             }
         }
+    }
+
+    /// Nobody holds or draws a card that was thrown, or one of the hand asked about.
+    #[test]
+    fn cards_thrown_are_gone() {
+        let mut t = TableTrainer::new(TableSpec::whole_hand(3, 400, 1)).unwrap();
+        t.train(40, 2);
+        let s = t.strategy();
+        let cards = |s: &str| theta_cards::cards::parse_cards(s).unwrap();
+        let line = [B(Call), B(Call), B(Check)];
+        let place = s.walk(&line).unwrap().place;
+        let (now, me) = (place.hand.clone(), place.hand.actor().unwrap());
+        let hole = ["As", "2h", "3d", "4c"].map(|s| theta_cards::cards::parse_card(s).unwrap());
+        let gone = |thrown: u64| -> bool {
+            let dealer = Dealer::of(&place, now.clone(), me, hole, thrown);
+            let mut rng = Rng::new(5);
+            (0..400).any(|_| {
+                let mut h = dealer.deal(&mut rng).unwrap();
+                // Everybody draws three, whoever it is.
+                while h.phase() == crate::rules::Phase::Drawing {
+                    let mask = if h.actor() == Some(me) { 0 } else { 0b111 };
+                    act_on(&mut h, Act::Draw(mask)).unwrap();
+                }
+                (0..h.n()).any(|p| h.hole(p).iter().any(|&c| cards("Ac5h7d9sKs") >> c & 1 == 1))
+            })
+        };
+        assert!(gone(0), "somebody holds one of them otherwise");
+        assert!(!gone(cards("Ac5h7d9sKs")));
     }
 
     /// With six hands out most deals clash, and every decision is still judged.

@@ -55,7 +55,7 @@ export function badugiStudy() {
   const threw = text('', { mono: true, placeholder: 'KdQs', label: 'Cards you threw', onInput: lookUp });
   /** Four cards of the hand first, then those it threw; a second click takes one back. */
   const deck = cardDeck('Pick your cards', (c) => {
-    const [mine, out] = [hand, threw].map((x) => cardsOf(x.value));
+    const mine = cardsOf(hand.value), out = drawnBefore() ? cardsOf(threw.value) : [];
     if (mine.includes(c) || (mine.length < 4 && !out.includes(c))) hand.value = clicked(mine, c, 4).join('');
     else threw.value = clicked(out, c, drawnBefore()).join('');
     lookUp();
@@ -63,6 +63,8 @@ export function badugiStudy() {
   const threwEl = h('div', { hidden: true }, field('Cards you threw', threw));
   /** The count for the typed hand. @type {ReturnType<typeof runJob> | null} */
   let trying = null;
+  /** Which look at the hand is the newest: an older one says nothing any more. */
+  let looked = 0;
   /** @type {import('./badugimodel.js').Walked | null} */
   let walked = null;
   /** @type {Set<number>} */
@@ -150,6 +152,7 @@ export function badugiStudy() {
     const mine = ++asked;
     solving?.cancel();
     solving = null;
+    stopTrying();
     try {
       const r = await study({ line: next, players: table, stack_bb: each ?? undefined, exact: isSolved(next, table, each), exact_target_pct: Number(target) });
       if (mine !== asked) return;
@@ -165,7 +168,7 @@ export function badugiStudy() {
       if (r.exact_possible && r.exact_off == null) solveRest(next, mine);
       else if (priced(r) && !r.exact_by_net) price(next, mine, r.exact_off != null);
     } catch (e) {
-      if (mine === asked) showProblem(errEl, e);
+      if (mine === asked) { showProblem(errEl, e); if (spot) lookUp(); }
     }
   }
 
@@ -290,25 +293,29 @@ export function badugiStudy() {
     clear(listEl, [...hands].reverse().flatMap((x) => [h('div', { class: 'bs-row' }, h('b', null, [...x.live].join('-')), bars(x.chances), h('span', null, share(x.weight))), wins([x])]).filter(Boolean));
   }
 
-  /** What the choices of the typed hand win where no range was counted: with more than two players, or before the first draw. @param {string} cards @param {string[]} thrown @param {HTMLElement} to */
-  async function winsOf(cards, thrown, to) {
+  /** What the choices of the typed hand win where the chart says nothing of it, by the trained strategy: with more than two players, before
+   *  the first draw, with a hand that does not get here. `solved`: the chart beside it is another strategy's. @param {string} cards @param {string[]} thrown @param {HTMLElement} to @param {boolean} solved */
+  async function winsOf(cards, thrown, to, solved) {
     if (!spot || !walked) return;
-    const { choices, big_blind: big } = spot, mine = asked;
+    const { choices, big_blind: big } = spot;
     to.textContent = 'EV is being counted…';
     const job = runJob('badugi_study', { line: upTo(walked.cur), players, stack_bb: stack ?? undefined, hand: cards, thrown: thrown.join('') });
+    trying?.cancel();
     trying = job;
     try {
       const r = /** @type {import('./badugimodel.js').Study} */ (await job.promise);
       if (trying !== job) return;
       trying = null;
-      if (mine !== asked || !r.ready) return;
-      const yours = r.yours;
+      const yours = r.ready ? r.yours : null;
       if (!yours || yours.problem) { to.textContent = `No EV: ${yours?.problem ?? 'none came'}.`; return; }
       const values = choices.map((c) => yours.choices.find((x) => x.choice === c)?.wins ?? null);
-      const off = Math.max(...yours.choices.map((x) => x.error));
-      clear(to, [wins([{ weight: 1, values }]), h('p', { class: 'small muted' }, `Played out 20,000 times: the gaps are right to about ${bb(2 * off / big, 'bb')}.${yours.known ? '' : ' Rough: the strategy hardly ever gets here with this hand.'}`)].filter(Boolean));
+      const most = (/** @type {'error' | 'wins_error'} */ what) => bb(2 * Math.max(...yours.choices.map((x) => x[what])) / big, 'bb');
+      const said = yours.choices.filter((x) => x.chance > 0.005).map((x) => `${label(x.choice)} ${Math.round(100 * x.chance)}% of the time`).join(', ');
+      clear(to, [wins([{ weight: 1, values }]), h('p', { class: 'small muted' }, `Played out 20,000 times by the trained strategy: each EV is right to about ${most('wins_error')}, the gaps to about ${most('error')}.`,
+        solved ? ` It is not the solve above: trained, this hand plays ${said}.` : '', yours.known ? '' : ' Rough: the strategy hardly ever gets here with this hand.')].filter(Boolean));
     } catch (e) { if (trying === job) { trying = null; to.textContent = ''; showProblem(errEl, e); } }
   }
+  function stopTrying() { looked++; trying?.cancel(); trying = null; }
 
   /** @param {string} s */
   const cardsOf = (s) => (s.match(/[2-9tjqka][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
@@ -316,18 +323,17 @@ export function badugiStudy() {
   const drawnBefore = () => (walked && spot ? walked.steps.slice(0, walked.cur).filter((x) => x.actor === here().actor && x.took?.startsWith('draw ')).reduce((n, x) => n + Number((x.took || '').slice(5)), 0) : 0);
 
   async function lookUp() {
-    trying?.cancel();
-    trying = null;
+    stopTrying();
+    const mine = looked;
     const drew = drawnBefore();
     threwEl.hidden = !drew;
     const cards = cardsOf(hand.value), thrown = drew ? cardsOf(threw.value) : [];
     deck.press(cards, thrown);
     if (new Set(cards).size !== 4) { clear(mineEl, [h('p', { class: 'small muted' }, 'Type or tap four cards, then those you threw.')]); return; }
     if (new Set([...cards, ...thrown]).size !== 4 + thrown.length || thrown.length > drew) { clear(mineEl, [h('p', { class: 'small muted' }, thrown.length > drew ? `You drew ${drew} so far, so no more than ${drew} can be thrown.` : 'A card you threw cannot be in your hand, or thrown twice.')]); return; }
-    const typed = hand.value + threw.value;
     try {
       const r = await run('badugi_hand', { cards: cards.join('') });
-      if (typed !== hand.value + threw.value || !spot) return;
+      if (mine !== looked || !spot) return;
       const live = (r.live.match(/../g) || []).sort((a, b) => rank(b[0]) - rank(a[0]));
       const dead = r.dead.match(/../g) || [];
       const key = live.map((c) => c[0]).join('');
@@ -335,17 +341,17 @@ export function badugiStudy() {
       paintBoxes();
       const why = (/** @type {string} */ c) => (live.some((x) => x[0] === c[0]) ? 'paired' : 'same suit');
       const row = spot.hands.find((x) => x.live === key);
-      const own = !priced(here()) || here().exact_by_net ? h('div', { class: 'small muted', role: 'status' }) : null;
+      const own = !priced(here()) || here().exact_by_net || !row ? h('div', { class: 'small muted', role: 'status' }) : null;
       clear(mineEl, [
         h('div', { class: 'bd-cards' }, live.map((c) => h('span', { class: 'bd-card live' }, cardEl(c))), dead.map((c) => h('span', { class: 'bd-card dead' }, cardEl(c)))),
         h('p', null, h('b', null, `${SIZE[live.length]} ${[...key].join('-')}`), dead.length ? h('span', { class: 'small muted' }, ` ${dead.map((c) => `${c[0]} is dead (${why(c)})`).join(', ')}`) : null),
         row ? bars(row.chances) : null,
         h('p', { class: 'small muted' }, row ? words(row.chances) : 'This hand does not get here.'),
         own ?? (row ? wins([row]) : null),
+        !own && thrown.length && counted() ? h('p', { class: 'small muted' }, 'This EV is for the two whole ranges, which do not know the cards you threw.') : null,
       ]);
-      if (own) winsOf(cards.join(''), thrown, own);
-      else if (thrown.length) mineEl.append(h('p', { class: 'small muted' }, 'This EV is of the solve for the whole range, which does not know the cards you threw.'));
-    } catch (e) { showProblem(errEl, e); }
+      if (own) winsOf(cards.join(''), thrown, own, here().exact_off != null);
+    } catch (e) { if (mine === looked) showProblem(errEl, e); }
   }
 
   const chips = (/** @type {number} */ x) => bb(x / here().big_blind, 'bb');

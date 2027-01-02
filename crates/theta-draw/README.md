@@ -382,9 +382,23 @@ One round alone, the rest played as trained (120 lines each):
 ## Think-through, EVs of a typed hand with any number of players (2027-01-02)
 
 1. **Who uses it:** `badugi_study` with `hand`, and the field "Your hand" of Badugi study where the chart has no EVs. It is `TableStrategy::tried`, which Play's review uses already.
-2. **Silent mistakes:** a wrong share of the cards between three hands, or a walk that gives a wrong range, would shift every EV a little and look fine. So whole hands are dealt from a full deck and played, those along the line kept, and what they win is held against what is said of the same hands, with three and four players, deep and short, before and after a draw (`what_is_said_of_many_players_is_what_dealt_hands_win`). The large run, 3-max with 40bb after 300 passes, in chips, dealt against said: first decision 0.52 ± 0.05 and 0.53 ± 0.10; raise, call, call 21.23 ± 0.21 and 20.93 ± 0.13; after draw 1 18.79 ± 0.45 and 18.66 ± 0.14.
+2. **Silent mistakes:** a wrong share of the cards between three hands, or a walk that gives a wrong range, would shift every EV a little and look fine. So whole hands are dealt from a full deck and played, those along the line kept, and what they win is held against what is said of the same hands, with three and four players, deep and short, before and after a draw (`what_is_said_of_many_players_is_what_dealt_hands_win`). Choice by choice, in chips (a large run, 200,000 deals, after 300 passes):
+
+| Table | Decision | Choice | Dealt hands | Said | Off by luck |
+|---|---|---|---|---|---|
+| 3-max, 40bb | first | call, raise | -7.69, -7.46 | -7.64, -7.43 | 0.43, 0.46 |
+| | raise, call, call: draw 1 | pat, draw | 15.40, 28.58 | 15.51, 28.12 | 0.53, 0.45 |
+| | after draw 1 | check, bet | 12.15, 20.92 | 12.24, 21.28 | 0.56, 0.69 |
+| 3-max, 6bb | first | call, raise | -10.19, -6.70 | -10.27, -6.42 | 0.33, 0.38 |
+| | raise, call, call: draw 1 | pat, draw | 17.34, 23.71 | 17.70, 23.98 | 0.43, 0.37 |
+| | after draw 1 | check, bet | 19.56, 22.62 | 20.54, 23.07 | 0.52, 0.59 |
+| 4-max, 40bb | first | call, raise | -11.91, -11.26 | -11.62, -11.06 | 0.43, 0.44 |
+| | raise and three calls: draw 1 | pat, draw | 16.25, 31.05 | 16.40, 30.90 | 0.41, 0.37 |
+| | after draw 1 | check, bet | 19.61, 27.44 | 20.46, 28.34 | 0.86, 1.10 |
+
+   After a draw what is said lies above in all six, by 0.6 chips on average, each within what luck allows. Probably because what the others threw is back in the deck here, so that they draw a little worse than they do (left out, below); not shown yet.
 3. **A lesson on the way:** the first two runs of that test were 2 to 4 errors apart, and the test was at fault. It met every hand with the same 250 deals, so its errors were larger than it said, and it shuffled and played by the same small seeds.
-4. **Cards thrown** before are typed beside the hand (`thrown`): nobody else holds or draws them. The solve between two players does not know them, and the page says so. **Left out:** folded hands are held against each hand by itself.
+4. **Cards thrown** before are typed beside the hand (`thrown`): nobody else holds or draws them. The solve between two players does not know them, and the page says so. **Left out:** the cards the others threw, and folded hands are held against each hand by itself.
 
 ## Think-through, what every choice wins (2027-01-02)
 
@@ -456,6 +470,7 @@ One round alone, the rest played as trained (120 lines each):
 3. Lessons where it is weak: rare lines, the worst graded, and the spots people look up (kept on their computer, with the table's version and the target reached), many of each kind.
 4. Train on both together, neither left out.
 5. A new model takes the old one's place only if it is better on spots neither has seen, on the chosen kinds, and no worse on the ordinary ones. Otherwise the old one stays. Every version is kept.
+6. Later, not now: more stacks trained (8 and 12 first), and one in between tried without training, from the nearest table's ranges and a live solve with the real stack, held against a trained one that was hidden from it.
 
 ### Ideas for cards that are gone (asked for by the owner, 2027-01-02; none decided)
 

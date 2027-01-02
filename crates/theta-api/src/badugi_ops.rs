@@ -115,8 +115,8 @@ pub(crate) fn operations() -> Vec<Operation> {
                           the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
                           exact_off what a perfect opponent would still win of the pot on average, as a share of it. exact_by_net: draw 1 \
                           alone was solved, and exact_off is what the net says, which is itself wrong by some tenths of a percent. net_problem says why a net that lies there cannot be used. A solve that is \
-                          stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins) and \
-                          how sure that is beside the first one (error, one standard error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that \
+                          stopped answers with the trained line and cancelled: true. yours, with hand: choices, each with the chance the strategy gives it, what it wins on average in chips (wins), how sure that is (wins_error, one standard error) and \
+                          how sure its gap to the best choice is (error); known is false where the strategy hardly ever comes here with this hand, and then wins is rough; problem says why there are no choices, else null. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
@@ -561,11 +561,13 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     if thrown != 0 && hand.is_none() {
         return Err(err!("thrown: goes with hand"));
     }
-    let mut yours = hand.map(|_| no_evs("the strategy built in has none; fetch the table"));
+    if hand.is_some_and(|h| thrown & theta_cards::cards::mask_of(&h) != 0) {
+        return Err(err!("thrown: a card cannot be in the hand too"));
+    }
+    let built_in = "the strategy built in has none; fetch the table";
+    let mut yours = hand.map(|_| no_evs(built_in));
+    let mut trained = None;
     let (walked, passes, deep) = if let Some(b) = library::strategy(table)? {
-        if let Some(hole) = hand {
-            yours = Some(yours_json(&b, &line, hole, thrown)?);
-        }
         let net = library::net(&b).unwrap_or_else(|e| {
             problem = Some(e.to_string());
             None
@@ -598,7 +600,9 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
             },
             None => b.line(&line),
         };
-        (walked, b.passes(), b.spec().never_all_in())
+        let told = (walked, b.passes(), b.spec().never_all_in());
+        trained = Some(b);
+        told
     } else if table == quick {
         let waiting = |status: String| {
             Ok(Output {
@@ -635,6 +639,16 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
         let drew: u32 = drew.sum();
         if thrown.count_ones() > drew {
             return Err(err!("thrown: this player drew {drew} so far"));
+        }
+        // Last of all, when nothing is left to refuse: it takes a second or two.
+        if let (Some(b), Some(hole)) = (&trained, hand) {
+            match yours_json(b, &line, hole, thrown) {
+                Err(SolveError::Stopped) => {
+                    stopped = true;
+                    yours = Some(no_evs("stopped"));
+                }
+                said => yours = Some(said.map_err(|e| err!("hand: {e}"))?),
+            }
         }
     }
     // Above this many big blinds every stack is played alike.
@@ -714,6 +728,10 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
             )
         }
     };
+    let text = match &yours {
+        Some(y) => format!("{text}\n{}", yours_text(y)),
+        None => text,
+    };
     Ok(Output {
         json: joined([json, rest]),
         text,
@@ -728,31 +746,47 @@ fn no_evs(problem: &str) -> Value {
     json!({"known": false, "choices": [], "problem": problem})
 }
 
+/// The EVs of a hand in a line.
+fn yours_text(yours: &Value) -> String {
+    if let Some(problem) = yours["problem"].as_str() {
+        return format!("no EV for this hand: {problem}");
+    }
+    let all = yours["choices"].as_array().into_iter().flatten();
+    let said = all.map(|x| {
+        let (word, of) = (x["choice"].as_str(), |k: &str| x[k].as_f64().unwrap_or(0.0));
+        format!(
+            "{} wins {:.2} (± {:.2})",
+            word.unwrap_or(""),
+            of("wins"),
+            of("wins_error")
+        )
+    });
+    format!(
+        "this hand, in chips: {}",
+        said.collect::<Vec<_>>().join(", ")
+    )
+}
+
 /// What each choice of `hole` wins after `line`.
 fn yours_json(
     strategy: &TableStrategy,
     line: &[Choice],
     hole: [Card; 4],
     thrown: u64,
-) -> Result<Value, Error> {
-    if thrown & theta_cards::cards::mask_of(&hole) != 0 {
-        return Err(err!("thrown: a card cannot be in the hand too"));
-    }
+) -> Result<Value, SolveError> {
     let tried = match strategy.tried(line, hole, thrown, None, PLAYED_OUT, 1) {
         Ok(tried) => tried,
-        Err(SolveError::NotADecision) => return Ok(no_evs("the hand is over")),
-        Err(SolveError::Stopped) => return Ok(no_evs("stopped")),
         Err(SolveError::NeverPlayed | SolveError::RangeEmpty | SolveError::NoSuchLine) => {
             return Ok(no_evs("the strategy never gets here with these ranges"))
         }
-        Err(e) => return Err(err!("hand: {e}")),
+        Err(e) => return Err(e),
     };
     let choices = tried.choices.iter().map(|x| {
         let choice = match x.act {
             Act::Bet(b) => Choice::Bet(b),
             Act::Draw(thrown) => Choice::Draw(thrown.count_ones() as u8),
         };
-        json!({"choice": choice_word(&choice), "chance": short(x.chance), "wins": short(x.wins), "error": short(x.error)})
+        json!({"choice": choice_word(&choice), "chance": short(x.chance), "wins": short(x.wins), "wins_error": short(x.wins_error), "error": short(x.error)})
     });
     Ok(json!({"known": tried.known, "choices": choices.collect::<Vec<_>>(), "problem": null}))
 }
