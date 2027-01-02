@@ -8,7 +8,7 @@ use super::aim::Again;
 use super::run::StoppedBy;
 use super::by_frequency::{folds_go_by_the_call, give_out, Hand};
 use super::call_value::CallValue;
-use super::exploit::Fit;
+use super::exploit::{Fit, Share};
 use super::rarely_played::Doubts;
 use theta_runtime::error::Error;
 
@@ -507,7 +507,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             // (Where the fold is not set, a hand keeps its own of it in what is left.)
             keep_from_folding(spot, path, player, labels, &mut strat, fold, &set)?;
             for &k in &set {
-                *short = short.take().or(Fit::short_of(spot, path, player, &strat, k, asked[k].unwrap_or(0.0), &actions)?);
+                *short = short.take().or(Fit::short_of(spot, &Share { path, player, actions: &actions, action: k, asked: asked[k].unwrap_or(0.0) }, &strat)?);
             }
         }
     }
@@ -529,7 +529,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         };
         let only = |k: usize, share: f64| (0..n).map(|j| (j == k).then_some(share)).collect::<Vec<_>>();
         let evs: std::collections::HashMap<usize, &[Option<f64>]> = hands.iter().map(|hand| (hand.at, hand.worth.as_slice())).collect();
-        let range = row(&spot.range(player, path), 0).unwrap_or_default();
+        let range = spot.range_at(path, player)?;
         let weight = |i: usize| range.get(i).copied().unwrap_or(0.0).max(0.0);
         let all: f64 = (0..NUM_COMBOS).map(weight).sum();
         if all <= 0.0 {
@@ -563,7 +563,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             // (Another action's target leaves the rest as it was shared, a fold among it.)
             keep_from_folding(spot, path, player, labels, &mut strat, fold, &[k])?;
             if free < all {
-                *short = Fit::short_of(spot, path, player, &strat, k, fl.frequency, &actions)?.or(short.take());
+                *short = Fit::short_of(spot, &Share { path, player, actions: &actions, action: k, asked: fl.frequency }, &strat)?.or(short.take());
             }
         }
     }
@@ -634,19 +634,17 @@ pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<
         return Ok(vec![false; NUM_COMBOS]);
     }
     let cards: Vec<(u8, u8)> = spot.hands.iter().map(|h| theta_postflop::cards::parse_board(h).map(|c| (c[0], c[1]))).collect::<Result<_, _>>()?;
-    let theirs = row(&spot.range(1 - player, path), 0).unwrap_or_default();
+    let theirs = spot.range_at(path, 1 - player)?;
     Ok(crate::unbeaten::unbeaten(&board, &cards, cards.iter().copied().zip(theirs)))
 }
 
 /// Takes the fold of the hands that never fold away and gives it to their other actions, as they share them (a hand that hardly took any:
-/// the best by EV); the actions that are `set` keep their share while there is another.
-pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<(), String> {
-    let folds: Vec<usize> = unbeaten_at(spot, path, player)?.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
-    if folds.is_empty() {
-        return Ok(());
-    }
-    let node = read_node(spot, path, labels.to_vec(), true)?;
-    let values: std::collections::HashMap<usize, Vec<f64>> = action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect();
+/// the best by EV); the actions that are `set` keep their share while there is another. Gives the hands that never fold.
+pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<Vec<bool>, String> {
+    let never = unbeaten_at(spot, path, player)?;
+    let folds: Vec<usize> = never.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
+    // The EVs, read once a hand asks for them: few do.
+    let mut values: Option<std::collections::HashMap<usize, Vec<f64>>> = None;
     for i in folds {
         let extra = std::mem::replace(&mut strat[fold][i], 0.0);
         let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && !set.contains(&j)).collect();
@@ -657,12 +655,16 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
         if had > HARDLY {
             to.iter().for_each(|&j| strat[j][i] += extra * strat[j][i].max(0.0) / had);
         } else {
-            let ev = |j: usize| values.get(&i).and_then(|v| v.get(j)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
+            if values.is_none() {
+                let node = read_node(spot, path, labels.to_vec(), true)?;
+                values = Some(action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect());
+            }
+            let ev = |j: usize| values.as_ref().and_then(|values| values.get(&i)).and_then(|v| v.get(j)).copied().filter(|x| x.is_finite()).unwrap_or(f64::NEG_INFINITY);
             let best = to.iter().copied().reduce(|x, y| if ev(y) > ev(x) { y } else { x }).ok_or("a decision with a fold alone")?;
             strat[best][i] += extra;
         }
     }
-    Ok(())
+    Ok(never)
 }
 
 /// Up to this much for all its other actions together a hand has not played them: an average over the iterations keeps what the first ones
@@ -699,7 +701,7 @@ fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Opti
 fn preview(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<Output, Error> {
     let NodeKind::Decision { player, .. } = spot.node(path)? else { return Err(Error::new(format!("{path} is not a decision"))) };
     let (strat, _) = lock_rows(spot, path, a, labels, &mut 0, &mut None)?;
-    let range = row(&spot.range(player, path), 0).unwrap_or_default();
+    let range = spot.range_at(path, player)?;
     let mix = |hand: usize| json!(strat.iter().map(|action| action[hand]).collect::<Vec<_>>());
     let strategy: Map<String, Value> = (0..NUM_COMBOS).filter(|&hand| range[hand] > 0.0).map(|hand| (spot.hands[hand].clone(), mix(hand))).collect();
     let mut text = format!("{} hands at {path}; nothing is nodelocked", strategy.len());
@@ -1128,7 +1130,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
     let mut details = Vec::new();
     for path in list.iter().filter(|p| !held.contains(p)) {
         let Ok(NodeKind::Decision { player, board, .. }) = spot.node(path) else { continue };
-        let range = row(&spot.range(player, path), 0).unwrap_or_default();
+        let range = spot.range_at(path, player)?;
         let strat = spot.strategy(path).unwrap_or_default();
         let all: Vec<usize> = (0..NUM_COMBOS).collect();
         let actions = action::taken(spot.actions(path).unwrap_or_default(), &strat, &range, &all);

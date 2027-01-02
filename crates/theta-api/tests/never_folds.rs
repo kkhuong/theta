@@ -59,6 +59,23 @@ fn a_fit_to_a_fold_rate_never_folds_the_nuts() {
     call("postflop_close", json!({"handle": "nf-1"}));
 }
 
+/// The nuts nodelocked to fold by hand, then a share of the range asked of the same decision: the fit has to look for it by what it will nodelock. (It had a
+/// count of its own, which gave part of that fold to the action asked for: 28.1 % found, 24.4 % nodelocked.)
+#[test]
+fn the_number_a_fit_finds_is_the_number_it_nodelocks() {
+    for action in ["call", "raise"] {
+        solve("nf-6", "Kh7d2c5s9h", WITH_THE_STRAIGHT);
+        call("postflop_lock", json!({"handle": "nf-6", "line": LINE, "strategy": {"86s": [1, 0, 0]}, "partial": true, "accuracy": 0.05, "max_iterations": 1000}));
+        let actions = call("postflop_node", json!({"handle": "nf-6", "line": LINE}))["actions"].clone();
+        let to = actions.as_array().unwrap().iter().find(|a| a["action"] == action).unwrap();
+        let asked = f(&to["frequency"]) + 0.1;
+        let r = call("postflop_lock", json!({"handle": "nf-6", "line": LINE, "frequency": {"action": to["token"], "frequency": asked}, "fit": "exploit", "max_iterations": 4000}));
+        assert!(r["fit"]["met"] == true, "{action}: {}", r["fit"]);
+        assert_eq!(folds("nf-6", "8s6s").0, 0.0, "{action}");
+    }
+    call("postflop_close", json!({"handle": "nf-6"}));
+}
+
 #[test]
 fn a_rate_within_reach_is_reached_without_them() {
     for fit in ["ev", "scale"] {
