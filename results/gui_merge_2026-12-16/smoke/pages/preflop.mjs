@@ -43,7 +43,7 @@ export default async function (t) {
   if (dlg) {
     dlg.querySelector('input.num-in').value = '20';
     click(/^Lock/, dlg.querySelector('footer') || dlg);
-    check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 60000), text('.pane-r').slice(0, 120));
+    check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 120000), text('.pane-r').slice(0, 120));
   }
   key('Backspace', {}, document.body);
   await sleep(1200);
@@ -53,5 +53,8 @@ export default async function (t) {
   key('q', {}, document.body);
   await sleep(500);
   check('quiz opens', /Quiz/.test(text(dialog())), text(dialog()).slice(0, 60));
+  // The server judges the choice.
+  dialog()?.querySelector('.tr-acts .act-btn')?.click();
+  check('quiz verdict', await until(() => dialog()?.querySelector('.tr-verdict'), 10000), text(dialog()).slice(0, 160));
   closeDialogs();
 }

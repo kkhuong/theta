@@ -155,7 +155,7 @@ export const COMMANDS = {
     const seg = mc && segmented([['freq', 'Frequency'], ['edge', 'Edge']], mode, (chosen) => { mode = chosen; setHint(); }, { label: 'Lock by', small: true });
     const ok = await dialog({
       title: 'Frequency lock',
-      body: [seg || null, hint, h('div', { class: 'grid2' }, decision.node.actions.map((_, action) => field(`${labelOf(decision, action)} (now ${fmt.pct1(decision.acts[action].frequency)})`, inputs[action])))],
+      body: [seg || null, hint, h('div', { class: 'grid2' }, decision.deco.map(({ index, label }) => field(`${label} (now ${fmt.pct1(decision.acts[index].frequency)})`, inputs[index])))],
       buttons: [['Cancel', null], ['Reset', 'reset'], ['Lock', true, 'primary']],
     });
     if (!ok) return;
